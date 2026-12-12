@@ -7,19 +7,16 @@ Standalone HTTP memory service. Clients call it; it does not orchestrate agents.
 **Service:** default local dogfood `:7700`; see
 [`docs/ops/local-launchd-service.md`](docs/ops/local-launchd-service.md).
 
-## Repository closeout
+## Tracking and closeout
 
-Completed repository work is not closed out until its in-scope changes are
-committed, the current branch is pushed, and any associated Bead is updated,
-closed, and synchronized. Do not report completed work with in-scope changes
-left uncommitted or unpushed. A user request to execute or continue
-Bead-backed repository work authorizes the ordinary commits and branch push
-required for that work's verified closeout; do not stop to request separate
-commit or push permission. This standing closeout authorization covers only
-verified in-scope changes and never authorizes history rewriting, force-pushes,
-or unrelated work. Follow
-[`docs/agent-guidance/beads-and-dolt.md`](docs/agent-guidance/beads-and-dolt.md)
-for the required sequence and verification.
+Verk is the primary tracker for Rúnir. Use project `runir` for durable work.
+For contracts, dependencies, handoffs and receipt verification, follow
+[the Verk guide](docs/agent-guidance/verk.md).
+
+A request to execute or continue tracked work authorizes ordinary commits
+and a branch push for verified in-scope changes only. Never rewrite history,
+force-push or include unrelated work. Before reporting repository work complete,
+verify the pushed branch and the Verk receipt for any associated contract.
 
 ## Commit identity (hard rule)
 
@@ -42,9 +39,6 @@ Keep this always-loaded file short. Do not add large procedural, reference, or
 command blocks to `AGENTS.md`. Put detailed topic guidance in
 `docs/agent-guidance/<topic>.md`, then add only a short conditional link here.
 
-- Agents that need durable task tracking, dependencies, blockers, project
-  memory, or tracker synchronization should read
-  [`docs/agent-guidance/beads-and-dolt.md`](docs/agent-guidance/beads-and-dolt.md).
 - Agents preparing or consuming a multi-session or agent-to-agent handoff
   should read
   [`docs/agent-guidance/handoffs.md`](docs/agent-guidance/handoffs.md).
@@ -58,8 +52,8 @@ command blocks to `AGENTS.md`. Put detailed topic guidance in
 - Agents designing Minni summary ingestion, later processing or consumer delivery
   must read [`docs/minni-summary-policy.md`](docs/minni-summary-policy.md); its
   source requirements do not establish active runtime enforcement.
-- Read-only and isolated subagents should skip both unless their task directly
-  needs that guidance.
+- Read-only and isolated subagents should skip tracker and handoff guidance
+  unless their task directly needs it.
 
 ## Shell and file operations
 

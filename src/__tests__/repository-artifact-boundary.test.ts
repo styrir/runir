@@ -21,11 +21,11 @@ describe("repository-generated artifact boundary", () => {
 });
 
 describe("agent-guidance progressive disclosure", () => {
-  it("keeps Beads/Dolt and handoff details in separate conditional guides", () => {
+  it("keeps Verk and handoff details in separate conditional guides", () => {
     const agents = readFileSync(join(ROOT, "AGENTS.md"), "utf8");
     const claude = readFileSync(join(ROOT, "CLAUDE.md"), "utf8");
-    const beads = readFileSync(
-      join(ROOT, "docs/agent-guidance/beads-and-dolt.md"),
+    const verk = readFileSync(
+      join(ROOT, "docs/agent-guidance/verk.md"),
       "utf8",
     );
     const handoffs = readFileSync(
@@ -39,7 +39,7 @@ describe("agent-guidance progressive disclosure", () => {
 
     expect(agents).toContain("Do not add large procedural, reference, or");
     expect(agents).toContain("docs/agent-guidance/styrir-workspace.md");
-    expect(agents).toContain("docs/agent-guidance/beads-and-dolt.md");
+    expect(agents).toContain("docs/agent-guidance/verk.md");
     expect(agents).toContain("docs/agent-guidance/handoffs.md");
     expect(agents).toContain("docs/agent-guidance/non-interactive-shell.md");
     expect(agents).not.toContain("```");
@@ -48,18 +48,16 @@ describe("agent-guidance progressive disclosure", () => {
       join(ROOT, "docs/agent-guidance/planning-beads-and-handoffs.md"),
     )).toBe(false);
     expect(existsSync(join(ROOT, "docs/styrir-workspace-layout.md"))).toBe(false);
-    expect(agents).not.toContain("BEGIN BEADS");
-    expect(agents).not.toContain("Beads Issue Tracker");
-    expect(claude).not.toContain("Beads");
-    expect(claude).not.toContain("Use `bd`");
     expect(claude).not.toContain("## Generated workspace");
-    expect(beads).toContain("database: `runir_product`");
-    expect(beads).toContain("issue prefix: `Rúnir-`");
-    expect(handoffs).not.toMatch(/\bbd\s/u);
+    expect(verk).toContain("vk brief");
+    expect(handoffs).toContain("](verk.md)");
+    for (const guide of [agents, claude, handoffs, verk]) {
+      expect(guide).not.toMatch(/beads-and-dolt\.md|\bbd\s+(prime|create|update|close|dolt)\b/iu);
+    }
     expect(handoffs).toContain("what is implemented, what is only proposed");
     expect(shell).toContain("BatchMode=yes");
 
-    for (const text of [agents, claude, beads, handoffs, shell]) {
+    for (const text of [agents, claude, verk, handoffs, shell]) {
       expect(text).not.toMatch(/~\/|\/Users\/|agent-ops|runir-archive/u);
     }
   });

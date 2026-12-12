@@ -31,8 +31,8 @@ an external action that was not verified.
 
 ## Where to record it
 
-For work with a durable tracker item, record the resumable summary in that
-item according to [`beads-and-dolt.md`](beads-and-dolt.md).
+For tracked work, put the resumable summary in a [Verk checkpoint](verk.md).
+Include the contract ID and the next action.
 
 Use a tracked handoff document only when the handoff itself is a maintained
 project artifact. Do not create ad hoc Markdown handoff files as a parallel
@@ -64,16 +64,13 @@ A completed handoff should state:
 3. remaining limitations or separately tracked follow-up;
 4. the in-scope commit hashes;
 5. the exact Git publication verification command and result;
-6. verified Beads/Dolt publication state when the work has an associated Bead.
+6. the Verk receipt ID and verified delivery state for tracked work.
 
 Completed repository work must not be handed off with an in-scope commit or
 push still pending. If publication is incomplete, treat the handoff as
 incomplete and record the exact blocker and next safe action instead.
-For Bead-backed work, the user's request to execute or continue the work
-already authorizes the ordinary in-scope commit and branch push required by
-closeout. Do not manufacture an incomplete handoff by pausing for a second
-commit-permission request; only an actual publication failure or an operation
-outside that standing scope is a blocker.
+If review or delivery is pending, include the contract ID and remaining step.
+The repository closeout authorization in [AGENTS.md](../../AGENTS.md) applies.
 
 The final summary must stand on its own without requiring access to collapsed
 commentary or hidden agent context.
