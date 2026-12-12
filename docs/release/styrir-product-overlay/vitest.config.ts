@@ -21,7 +21,6 @@ export default defineConfig({
       "src/__tests__/ingestion-harness.live.test.ts",
       "src/__tests__/turn-by-turn-replay-harness.live.test.ts",
       "src/__tests__/recall-integration.test.ts",
-      "test/integration/containerized-deps.test.ts",
       "test/integration/ryw-overlay-recall.test.ts",
       // Lab-coupled: scripts / harness / lab docs
       "src/__tests__/seed-and-verify.test.ts",
