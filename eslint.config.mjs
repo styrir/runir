@@ -7,9 +7,13 @@ export default tseslint.config(
     ignores: [
       ".agents/**",
       ".claude/**",
+      ".styrir/**",
       "coverage/**",
+      "dist/**",
+      "docs/analysis/**",
       "docs/reference/**",
       "node_modules/**",
+      "plugins/runir-pi/test/runir-memory-bundle.mjs",
       "src/__tests__/**",
       "site/**",
       ".beads/**",
