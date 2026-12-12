@@ -41,9 +41,10 @@ jobs:
         run: npm run lint:source
       - name: Typecheck
         run: npm run typecheck
-      - name: Provision SurrealDB for live queries and native transaction tests
-        run: |
-          docker compose -f docker-compose.test.yml up -d --wait surrealdb
+      - name: Start SurrealDB for live queries
+        run: docker compose -f docker-compose.test.yml up -d --wait surrealdb
+      - name: Install pinned SurrealDB CLI for profile collection
+        run: &install-surreal |
           docker compose -f docker-compose.test.yml cp surrealdb:/surreal "$RUNNER_TEMP/surreal"
           sudo install -m 0755 "$RUNNER_TEMP/surreal" /usr/local/bin/surreal
       - name: Compare fast and Studio execution against the merge base
@@ -87,6 +88,8 @@ jobs:
         run: npm ci
       - name: Start containerized deps (SurrealDB + Ollama)
         run: npm run test:ci:slow:up
+      - name: Install pinned SurrealDB CLI for profile collection
+        run: *install-surreal
       - name: Compare slow execution against the merge base
         env:
           RUNIR_TEST_BASE: ${{ github.event.before }}
