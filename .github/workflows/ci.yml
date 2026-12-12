@@ -39,8 +39,18 @@ jobs:
         run: npm run lint
       - name: Typecheck
         run: npm run typecheck
+      - name: Provision SurrealDB for live queries and native transaction tests
+        run: |
+          docker compose -f docker-compose.test.yml up -d --wait surrealdb
+          docker compose -f docker-compose.test.yml cp surrealdb:/surreal "$RUNNER_TEMP/surreal"
+          sudo install -m 0755 "$RUNNER_TEMP/surreal" /usr/local/bin/surreal
       - name: Unit + integration (fast)
+        env:
+          SURREAL_URL: http://127.0.0.1:18000
         run: npm run test:ci:fast
+      - name: Stop the test database
+        if: always()
+        run: docker compose -f docker-compose.test.yml down -v
 
   slow:
     name: Slow (containerized integration)
