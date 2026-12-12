@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -36,7 +38,7 @@ jobs:
       - name: Check generated-artifact boundary
         run: npm run workspace:check
       - name: Lint
-        run: npm run lint
+        run: npm run lint:source
       - name: Typecheck
         run: npm run typecheck
       - name: Provision SurrealDB for live queries and native transaction tests
@@ -44,10 +46,22 @@ jobs:
           docker compose -f docker-compose.test.yml up -d --wait surrealdb
           docker compose -f docker-compose.test.yml cp surrealdb:/surreal "$RUNNER_TEMP/surreal"
           sudo install -m 0755 "$RUNNER_TEMP/surreal" /usr/local/bin/surreal
-      - name: Unit + integration (fast)
+      - name: Compare fast and Studio execution against the merge base
         env:
-          SURREAL_URL: http://127.0.0.1:18000
-        run: npm run test:ci:fast
+          RUNIR_TEST_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          RUNIR_TEST_APPROVALS: ${{ vars.RUNIR_TEST_APPROVALS }}
+          LANE: fast
+        run: &guard |
+          base=$(git merge-base HEAD "$RUNIR_TEST_BASE")
+          mkdir -p .styrir/tmp
+          # Bootstrap once. Later changes to the guard take effect after integration.
+          test -s scripts/test-guard.mjs
+          if git cat-file -e "$base:scripts/test-guard.mjs" 2>/dev/null; then
+            git show "$base:scripts/test-guard.mjs" > .styrir/tmp/guard.mjs
+          else
+            cp scripts/test-guard.mjs .styrir/tmp/guard.mjs
+          fi
+          node .styrir/tmp/guard.mjs "$LANE"
       - name: Stop the test database
         if: always()
         run: docker compose -f docker-compose.test.yml down -v
@@ -59,6 +73,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -68,8 +84,12 @@ jobs:
         run: npm ci
       - name: Start containerized deps (SurrealDB + Ollama)
         run: npm run test:ci:slow:up
-      - name: Run slow integration tests
-        run: npm run test:ci:slow
+      - name: Compare slow execution against the merge base
+        env:
+          RUNIR_TEST_BASE: ${{ github.event.before }}
+          RUNIR_TEST_APPROVALS: ${{ vars.RUNIR_TEST_APPROVALS }}
+          LANE: slow
+        run: *guard
       - name: Stop containers
         if: always()
         run: npm run test:ci:slow:down

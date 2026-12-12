@@ -9,7 +9,9 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env --import tsx/esm index.ts",
     "dev": "node --env-file-if-exists=.env --watch --import tsx/esm index.ts",
-    "lint": "eslint . --max-warnings=0",
+    "lint": "npm run lint:source && npm run test:guard",
+    "lint:source": "eslint . --max-warnings=0",
+    "test:guard": "node scripts/test-guard.mjs",
     "check": "npm run lint && npm run typecheck && npm run test:ci",
     "deploy:preflight": "tsx scripts/deploy-preflight.ts",
     "test": "vitest run",

@@ -39,6 +39,7 @@ Keep this always-loaded file short. Do not add large procedural, reference, or
 command blocks to `AGENTS.md`. Put detailed topic guidance in
 `docs/agent-guidance/<topic>.md`, then add only a short conditional link here.
 
+- Before changing tests, follow the [test admission rules](docs/agent-guidance/test-admission.md).
 - Agents preparing or consuming a multi-session or agent-to-agent handoff
   should read
   [`docs/agent-guidance/handoffs.md`](docs/agent-guidance/handoffs.md).
