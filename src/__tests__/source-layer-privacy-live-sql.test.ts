@@ -13,6 +13,10 @@ import { inventory, verifyInventory } from "../../scripts/source-layer/privacy-i
 import { applyScrub, type ScrubDb } from "../../scripts/source-layer/scrub.js";
 import { ownedVaultFiles } from "../../scripts/source-layer/vault-ownership.js";
 
+const slow = process.env.RUNIR_TEST_SLOW_LANE === "1";
+const url = slow
+  ? process.env.RUNIR_TEST_SURREAL_URL ?? "http://127.0.0.1:18000"
+  : process.env.SURREAL_URL ?? "http://127.0.0.1:8000";
 const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
 const identity = { namespace: `runir277scrub${suffix}`, database: `scratch${suffix}` };
 const secret = "Bearer AAAAAAAAAAAAAAAAAAAAAAAA";
@@ -23,16 +27,13 @@ let connected = false;
 
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "runir277-synthetic-"));
-  const url = process.env.RUNIR_TEST_SLOW_LANE === "1"
-    ? process.env.RUNIR_TEST_SURREAL_URL ?? "http://127.0.0.1:18000"
-    : process.env.SURREAL_URL ?? "http://127.0.0.1:8000";
-  if (process.env.RUNIR_TEST_SLOW_LANE === "1") {
+  if (slow) {
     const health = await fetch(`${url}/health`, { signal: AbortSignal.timeout(2_000) }).catch(() => undefined);
     if (!health?.ok) throw new Error("slow lane SurrealDB unreachable");
   }
   db = new SurrealClient({ url, username: process.env.SURREAL_USER ?? "root", password: process.env.SURREAL_PASS ?? "root", ...identity });
   try { await db.query("INFO FOR DB;"); connected = true; available = true; }
-  catch { if (process.env.RUNIR_TEST_SLOW_LANE === "1") throw new Error("slow lane SurrealDB unreachable"); }
+  catch { if (slow) throw new Error("slow lane SurrealDB unreachable"); }
 });
 
 afterAll(async () => {
@@ -45,7 +46,7 @@ describe("Slice 3 live SQL scrub", () => {
   it("migrates an unproven source turn with datetime retention under production indexes, then replays unchanged", async (ctx) => {
     if (!available) return ctx.skip();
     const database = `schema${suffix}`;
-    const indexed = new SurrealClient({ url: process.env.SURREAL_URL ?? "http://127.0.0.1:8000",
+    const indexed = new SurrealClient({ url,
       username: process.env.SURREAL_USER ?? "root", password: process.env.SURREAL_PASS ?? "root",
       namespace: identity.namespace, database });
     const target = { namespace: identity.namespace, database };
