@@ -52,7 +52,10 @@ jobs:
           RUNIR_TEST_APPROVALS: ${{ vars.RUNIR_TEST_APPROVALS }}
           LANE: fast
         run: &guard |
-          base=$(git merge-base HEAD "$RUNIR_TEST_BASE")
+          if ! base=$(git merge-base HEAD "$RUNIR_TEST_BASE"); then
+            echo "::error::Missing integration history. Supply a reachable pre-push or PR base."
+            exit 1
+          fi
           mkdir -p .styrir/tmp
           # Bootstrap once. Later changes to the guard take effect after integration.
           test -s scripts/test-guard.mjs

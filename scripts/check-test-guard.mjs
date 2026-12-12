@@ -1,7 +1,7 @@
 // Exercise real collection and a moving merge base without touching any product test.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 mkdirSync(".styrir/tmp", { recursive: true });
@@ -39,6 +39,7 @@ try {
   const studio = "tools/review-studio/vitest.config.ts";
   put(studio, 'export default { test: { include: ["test/shared.test.ts"] } }');
   put("test/shared.test.ts", 'import { it } from "vitest"; it("shared", () => {})');
+  put("test/transfer.test.ts", 'import { it } from "vitest"; it("transfer", () => {})');
   put(file, original);
   integrate();
   const added = "give a distinct regression and gap";
@@ -72,6 +73,25 @@ try {
     check(source, [], approval);
     if (!entry.from) check(source + " // changed", ["Requires independent review"], approval);
   }
+  const transfer = "test/transfer.test.ts > transfer";
+  put(studio, 'export default { test: { include: ["test/shared.test.ts", "test/transfer.test.ts"] } }');
+  put(claims, JSON.stringify({ [transfer]: { from: transfer, lanes: "fast,studio" } }));
+  const move = check(original, ["Requires independent review"]);
+  check(original, [], JSON.parse(move.match(/exact ID: (.*)/)[1]));
+  put(studio, 'export default { test: { include: ["test/shared.test.ts"] } }');
+
+  const shared = "test/shared.test.ts";
+  const gated = shared + " > gated";
+  const initial = 'import { it } from "vitest"; it("shared", () => {})';
+  put(shared, initial + '; import { writeFileSync } from "node:fs"; it.skipIf(!process.env.RUNIR_TEST_SLOW_LANE)("gated", () => writeFileSync(".styrir/ran", ""))');
+  const claim = { regression: "Container fails readiness", gap: "Stub cannot detect startup failure", reason: "Requires containers" };
+  put(claims, JSON.stringify({ [gated]: { ...claim, skip: "fast" } }));
+  check(original, ["studio new skip"]);
+  put(claims, JSON.stringify({ [gated]: { ...claim, skip: "fast,studio" } }));
+  const approval = check(original, ["Requires independent review"]);
+  check(original, [], JSON.parse(approval.match(/exact ID: (.*)/)[1]), "slow");
+  assert.ok(existsSync(join(cwd, ".styrir/ran")));
+  put(shared, initial);
   put(claims, "{}");
   check(original.split(' it("old"')[0]);
   integrate();

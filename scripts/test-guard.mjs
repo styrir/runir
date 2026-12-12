@@ -103,6 +103,8 @@ function main() {
     console.log("Candidate");
     const after = collect(".", scratch, run);
     review(before, after, base);
+    if (run === "collect" && git("diff", "--name-only", base, "--", "scripts/*test-guard.mjs"))
+      execFileSync(process.execPath, ["scripts/check-test-guard.mjs"], { stdio: "inherit" });
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -130,7 +132,7 @@ function review(before, after, base) {
       issues.push("Remove stale entry: " + id);
       continue;
     }
-    if (!before.claims[id] && before.tests.has(id) && lanes(before.tests.get(id)) === lanes(after.tests.get(id)))
+    if (!claim.skip && !before.claims[id] && before.tests.has(id) && lanes(before.tests.get(id)) === lanes(after.tests.get(id)))
       issues.push("Unexpected claim for unchanged case: " + id);
     if (claim.regression) {
       const reason = claim.regression.trim().toLowerCase();
@@ -162,14 +164,21 @@ function review(before, after, base) {
       if (![regression, gap].every(s => typeof s === "string" && s.trim()) || regression.trim() === gap.trim())
         issues.push(claimsFile + ": give a distinct regression and gap for " + JSON.stringify(id));
     }
-    if (changed && claim) {
+    // Collection can see a gated suite, but ctx.skip() only takes effect during execution.
+    const skips = typeof claim?.skip === "string" ? claim.skip.split(",") : [];
+    const newSkip = Object.entries(test.lanes).some(([lane, t]) => t.skip && !old?.lanes[lane]?.skip);
+    const skipChange = skips.length && JSON.stringify(claim) !== JSON.stringify(before.claims[id]);
+    if (skips.length && (skips.some(lane => !Object.hasOwn(test.lanes, lane)) ||
+        typeof claim.reason !== "string" || !claim.reason.trim()))
+      issues.push("Name the skipped lanes and reason: " + id);
+    if ((changed || newSkip || skipChange) && claim) {
       const hash = digest(JSON.stringify([base, id, lanes(test), claim, digest(readFileSync(test.file))]));
       if (approvals[id] !== hash)
         issues.push("Requires independent review of exact ID: " + JSON.stringify({ [id]: hash }));
     }
     for (const [lane, t] of Object.entries(test.lanes)) {
       const prior = old?.lanes[lane];
-      if (t.skip && !prior?.skip) issues.push(lane + " new skip: " + id);
+      if (t.skip && !prior?.skip && !skips.includes(lane)) issues.push(lane + " new skip: " + id);
       if (longer(t.timeout, prior?.timeout ?? before.profiles[lane].testTimeout))
         issues.push(lane + " timeout increase: " + id);
       const retryChanged = JSON.stringify(t.retry) !== JSON.stringify(prior?.retry ?? 0);
@@ -181,7 +190,7 @@ function review(before, after, base) {
     if (!after.tests.has(id) && !moved.has(id)) console.log("Review deletion:", id);
 
   reviewSources(before, after, issues);
-  const changed = git("diff", "--name-only", base, "--", "plugins").split("\n");
+  const changed = git("diff", "--name-only", base).split("\n");
   for (const [runner, pattern] of [["Python", /\.py$/], ["Pi", /^plugins\/runir-pi\//]]) {
     const paths = changed.filter(path => pattern.test(path));
     console.log(runner, "outside Vitest budget. Changed paths:", paths.join(", ") || "none");
@@ -190,7 +199,7 @@ function review(before, after, base) {
 }
 
 // Compare syntax per file and enclosing test. Comments and embedded programs are not calls.
-function hazards(file, source) {
+function hazards(file, source, renames = new Map()) {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
   const hits = [];
   const timers = new Set(["sleep", "sleepSync", "delay", "setTimeout", "setInterval", "waitFor", "waitUntil"]);
@@ -200,9 +209,12 @@ function hazards(file, source) {
     if (ts.isCallExpression(node)) {
       const fn = node.expression.getText(tree);
       const name = fn.split(".").at(-1);
-      if (/^(it|test|describe)(\.|$)/.test(fn)) scope = node.arguments[0]?.getText(tree) ?? scope;
+      if (/^(it|test|describe)(\.|$)/.test(fn)) {
+        const name = node.arguments[0]?.text;
+        scope = renames.get(name) ?? name ?? scope;
+      }
       if (timers.has(name) || /^Atomics\.wait|^scheduler\.wait/.test(fn)) record("wait");
-      if (["skip", "skipIf", "runIf", "todo", "only", "retry", "retryTimes"].includes(name)) record("test control");
+      if (["only", "retry", "retryTimes"].includes(name)) record("test control");
       if (["beforeAll", "afterAll", "beforeEach", "afterEach"].includes(name) && node.arguments.length > 1)
         hits.push(scope + " hook deadline " + name + " " + node.arguments[1].getText(tree));
     }
@@ -230,10 +242,15 @@ function reviewSources(before, after, issues) {
     if (!suite && !/(^test\/|\/__tests__\/|^src\/testing\/|vitest\.config\.)/.test(file)) continue;
     const source = readFileSync(file, "utf8");
     const old = existsSync(path) ? readFileSync(path, "utf8") : "";
-    if (suite && !current.has(file) && (prior.has(file) || !existsSync(path) || source !== old))
+    if (suite && !current.has(file) && (prior.has(file) || !existsSync(path)))
       issues.push("Missing collection: " + file);
     if (source === old) continue;
-    const allowed = hazards(file, old);
+    const renames = new Map();
+    for (const [id, claim] of Object.entries(after.claims)) {
+      if (!before.tests.has(id) && before.tests.get(claim.from)?.file === file && after.tests.get(id)?.file === file)
+        renames.set(claim.from.split(" > ").at(-1), id.split(" > ").at(-1));
+    }
+    const allowed = hazards(file, old, renames);
     for (const hit of hazards(file, source)) {
       const index = allowed.indexOf(hit);
       if (index < 0) issues.push(file + ": new " + hit.slice(0, 180));
