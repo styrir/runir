@@ -22,8 +22,7 @@ Capture-side memory ingestion: prompt/context assembly, LLM extraction and segme
 
 ## Work Guidance
 
-- Read `docs/agent-guidance/architecture-canon.md` §3 before changing capture/write flow.
-- Read `docs/agent-guidance/storage-retrieval.md` before changing write arbitration or storage-side ingestion expectations.
+- Trace capture and storage code before changing capture/write flow or write arbitration.
 - Check neighboring extraction tests before changing prompt shape, JSON parsing, thresholds, or salience behavior.
 
 ## Verification

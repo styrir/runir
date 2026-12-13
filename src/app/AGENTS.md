@@ -26,8 +26,7 @@ HTTP service shell: app creation, middleware, auth, runtime defaults, provider/D
 
 ## Work Guidance
 
-- Read `docs/agent-guidance/service-architecture.md` before route or endpoint work.
-- Read `docs/agent-guidance/operations-and-env.md` before startup, env, readiness, deploy-adjacent, or local smoke work.
+- Use `README.md` for routes and environment, and `docs/ops/local-launchd-service.md` for local operations.
 - For hook routes, inspect plugin/client contract tests before changing request or response bodies.
 - Keep debug-only fields behind existing debug gates unless a route contract explicitly changes.
 - `/hooks/capture` timing debug mode (`captureTimingDebug`, `captureDebug`, `hexisDebug`, or `RUNIR_DEBUG=1`) may include `_debug.timings` with per-phase and nested capture durations plus the longest phase for latency diagnosis.

@@ -28,8 +28,7 @@ Prompt-time memory retrieval and shaping: intent analysis, retrieval recipes, hy
 
 ## Work Guidance
 
-- Read `docs/agent-guidance/architecture-canon.md` §2 before recall work.
-- Read `docs/agent-guidance/storage-retrieval.md` before query, SurrealDB, reranking, scope, or selection work.
+- Trace recall and storage code before changing query, reranking, scope, or selection.
 - Benchmark-driven fixes must name a generic failure mode and prove it outside the target row.
 - For `/hooks/recall` quality checks, save raw samples/baselines under `docs/testing/` when required by user preference.
 
@@ -37,7 +36,7 @@ Prompt-time memory retrieval and shaping: intent analysis, retrieval recipes, hy
 
 - Query/selection changes: focused recall tests plus `npm run typecheck`.
 - Refactor lanes affecting ranking order: use attribution replay when relevant.
-- Story Probe or LoCoMo work must follow `docs/agent-guidance/test-harness-procedures.md` and keep lane evidence separate.
+- Keep Story Probe and LoCoMo lane evidence separate.
 
 ## Child DOX Index
 

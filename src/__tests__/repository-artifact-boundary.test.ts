@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkStyrirAdoption } from "../shared/styrir-workspace.js";
 
@@ -59,6 +60,18 @@ describe("agent-guidance progressive disclosure", () => {
 
     for (const text of [agents, claude, verk, handoffs, shell]) {
       expect(text).not.toMatch(/~\/|\/Users\/|agent-ops|runir-archive/u);
+    }
+
+    const guides = execFileSync("git", ["ls-files", "*AGENTS.md", "CLAUDE.md", "docs/agent-guidance/*.md"], { cwd: ROOT, encoding: "utf8" }).trim().split("\n");
+    for (const guide of guides) {
+      const text = readFileSync(join(ROOT, guide), "utf8");
+      const links = [...text.matchAll(/\]\(([^\s)#]+\.md)(?:#[^\s)]*)?\)/gu)]
+        .map((match) => resolve(ROOT, dirname(guide), match[1]));
+      const paths = [...text.matchAll(/`((?:docs|scripts)\/[^`\s<>]+\.md)`/gu)]
+        .map((match) => resolve(ROOT, match[1]));
+      for (const target of [...links, ...paths]) {
+        expect(existsSync(target), `${guide}: ${target}`).toBe(true);
+      }
     }
   });
 });
