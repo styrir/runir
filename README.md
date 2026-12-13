@@ -300,6 +300,7 @@ Usefulness feedback on a prior recall. Requires `retrievalTraceId` and `answer`;
 | Endpoint | Condition | Response |
 |---|---|---|
 | `POST /hooks/recall` | malformed JSON body | `200 {"skipped":true,"reason":"adaptive"}` |
+| `POST /hooks/recall` | `prompt` supplied with a non-string value | `400 {"error":"prompt must be a string"}` |
 | `POST /hooks/capture` | malformed JSON body (degrades to "no messages") | `200 {"skipped":true,"reason":"no messages"}` |
 | `POST /hooks/capture` | no extraction-gateway key and no fixture override | `503 {"skipped":true,"reason":"no capture API key","retryable":true}`; source turns and client watermarks remain eligible for retry |
 | `POST /hooks/capture` | extraction gateway, timeout, or batch parsing failure | `503 {"error":"capture extraction failed","retryable":true}`; source turns and client watermarks remain eligible for retry |

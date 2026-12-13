@@ -295,7 +295,7 @@ import { shouldSkipRetrieval } from "../recall/intent/adaptive-retrieval.js";
 import { postProcessRecallResults, formatRecallInjectionFromRendered } from "../recall/selection/recall-selection.js";
 import { arbitrateWrite } from "../storage/writes/write-arbitrator.js";
 import { extractMemories } from "../capture/extraction/capture.js";
-import { cfg } from "../app/runtime.js";
+import { cfg, runtime } from "../app/runtime.js";
 import { createApp } from "../../index.js";
 
 // ---------------------------------------------------------------------------
@@ -1120,22 +1120,32 @@ describe("POST /hooks/recall — sessionKind=opener bypass (Stage 4 T4s)", () =>
 
   it("no sessionKind with empty prompt still short-circuits to {skipped:true, reason:'adaptive'} (regression control)", async () => {
     const app = createApp();
-    const res = await app.request("/hooks/recall", {
+    const recall = (payload: Record<string, unknown>) => app.request("/hooks/recall", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        userId: "sam",
-        client: "claudecode",
-        prompt: "",
-        sessionId: "test-opener-ctrl",
-      }),
+      body: JSON.stringify({ userId: "sam", client: "claudecode", sessionId: "test-opener-ctrl", ...payload }),
     });
 
-    expect(res.status).toBe(200);
-    const json = await res.json() as any;
-    expect(json).toEqual({ skipped: true, reason: "adaptive" });
-    // analyzeIntent must NOT have been called because shouldSkipRetrieval short-circuited.
+    for (const payload of [{}, { prompt: "" }]) {
+      const res = await recall(payload);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ skipped: true, reason: "adaptive" });
+    }
+
+    for (const payload of [
+      { prompt: 0 }, { prompt: false }, { prompt: null }, { prompt: [] }, { prompt: {} },
+      { prompt: false, sessionKind: "opener" },
+      { prompt: false, sessionKind: "pre_compaction" },
+    ]) {
+      const res = await recall(payload);
+      expect(res.status, JSON.stringify(payload)).toBe(400);
+      expect(await res.json()).toEqual({ error: "prompt must be a string" });
+    }
+
+    expect(shouldSkipRetrieval).toHaveBeenCalledTimes(2);
     expect(analyzeIntent).not.toHaveBeenCalled();
+    expect(runHybridQueryWithEvidenceTable).not.toHaveBeenCalled();
+    expect(runtime.db.query).not.toHaveBeenCalled();
   });
 
   it("no sessionKind with normal prompt routes through analyzeIntent without hint (regression control)", async () => {
