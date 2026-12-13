@@ -132,6 +132,11 @@ function review(before, after, base) {
       issues.push("Remove stale entry: " + id);
       continue;
     }
+    if (!claim || typeof claim !== "object" || Array.isArray(claim))
+      throw Error("Invalid claim: " + id);
+    if ("skip" in claim && (typeof claim.skip !== "string" ||
+        [...new Set(claim.skip.split(","))].sort().join(",") !== claim.skip))
+      issues.push("Invalid skip lanes: " + id);
     if (!claim.skip && !before.claims[id] && before.tests.has(id) && lanes(before.tests.get(id)) === lanes(after.tests.get(id)))
       issues.push("Unexpected claim for unchanged case: " + id);
     if (claim.regression) {
@@ -202,21 +207,36 @@ function review(before, after, base) {
 function hazards(file, source, renames = new Map()) {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
   const hits = [];
-  const timers = new Set(["sleep", "sleepSync", "delay", "setTimeout", "setInterval", "waitFor", "waitUntil"]);
+  const timers = new Map([["sleep", 0], ["sleepSync", 0], ["delay", 0], ["setTimeout", 1],
+    ["setInterval", 1], ["waitFor", null], ["waitUntil", null]]);
   function visit(node, scope) {
-    const record = reason => hits.push(scope + " " + reason + " " + node.getText(tree).replace(/\s+/g, " "));
-    if (ts.isImportSpecifier(node) && timers.has(node.propertyName?.text)) timers.add(node.name.text);
+    function record(reason, duration, text = node.getText(tree)) {
+      const prefix = (renames.get(scope) ?? scope) + " " + reason + " ";
+      const literal = duration && ts.isNumericLiteral(duration);
+      const shape = literal ? text.slice(0, duration.getStart(tree) - node.getStart(tree)) +
+        "<ms>" + text.slice(duration.end - node.getStart(tree)) : text;
+      hits.push({ key: prefix + shape.replace(/\s+/g, " "), ms: literal ? Number(duration.text) : 0,
+        message: prefix + text });
+    }
+    if (ts.isImportDeclaration(node)) {
+      const imports = node.importClause?.namedBindings;
+      const promises = /^(node:)?timers\/promises$/.test(node.moduleSpecifier.text);
+      if (imports && ts.isNamedImports(imports)) for (const spec of imports.elements) {
+        const name = (spec.propertyName ?? spec.name).text;
+        if (timers.has(name)) timers.set(spec.name.text, promises ? 0 : timers.get(name));
+      }
+    }
     if (ts.isCallExpression(node)) {
       const fn = node.expression.getText(tree);
       const name = fn.split(".").at(-1);
-      if (/^(it|test|describe)(\.|$)/.test(fn)) {
-        const name = node.arguments[0]?.text;
-        scope = renames.get(name) ?? name ?? scope;
-      }
-      if (timers.has(name) || /^Atomics\.wait|^scheduler\.wait/.test(fn)) record("wait");
+      if (/^(it|test|describe|suite)(\.|$)/.test(fn) && node.arguments[0])
+        scope += " > " + (node.arguments[0].text ?? node.arguments[0].getText(tree));
+      if (timers.has(name)) record("wait", node.arguments[timers.get(name)]);
+      else if (/^Atomics\.wait|^scheduler\.wait/.test(fn))
+        record("wait", node.arguments[fn === "scheduler.wait" ? 0 : 3]);
       if (["only", "retry", "retryTimes"].includes(name)) record("test control");
       if (["beforeAll", "afterAll", "beforeEach", "afterEach"].includes(name) && node.arguments.length > 1)
-        hits.push(scope + " hook deadline " + name + " " + node.arguments[1].getText(tree));
+        record("hook deadline", null, name + " " + node.arguments[1].getText(tree));
     }
     if (ts.isWhileStatement(node) || ts.isDoStatement(node) || ts.isForStatement(node)) {
       const condition = ts.isForStatement(node) ? node.condition : node.expression;
@@ -226,7 +246,7 @@ function hazards(file, source, renames = new Map()) {
     }
     ts.forEachChild(node, child => visit(child, scope));
   }
-  visit(tree, "");
+  visit(tree, file);
   return hits;
 }
 
@@ -248,12 +268,13 @@ function reviewSources(before, after, issues) {
     const renames = new Map();
     for (const [id, claim] of Object.entries(after.claims)) {
       if (!before.tests.has(id) && before.tests.get(claim.from)?.file === file && after.tests.get(id)?.file === file)
-        renames.set(claim.from.split(" > ").at(-1), id.split(" > ").at(-1));
+        renames.set(claim.from, id);
     }
-    const allowed = hazards(file, old, renames);
+    // Consume the smallest sufficient wait once, even if calls were reordered.
+    const allowed = hazards(file, old, renames).sort((a, b) => a.ms - b.ms);
     for (const hit of hazards(file, source)) {
-      const index = allowed.indexOf(hit);
-      if (index < 0) issues.push(file + ": new " + hit.slice(0, 180));
+      const index = allowed.findIndex(prior => prior.key === hit.key && prior.ms >= hit.ms);
+      if (index < 0) issues.push("new " + hit.message.slice(0, 180));
       else allowed.splice(index, 1);
     }
   }

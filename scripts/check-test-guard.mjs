@@ -96,6 +96,20 @@ try {
   check(original.split(' it("old"')[0]);
   integrate();
   check(original, [added]);
+  const nested = 'import { describe, it } from "vitest"; import {setTimeout as sleep} from "node:timers/promises";' +
+    'describe("left", () => it("same", () => sleep(100)));' +
+    'describe("right", () => it("same", () => sleep(20)));';
+  put(file, nested);
+  integrate();
+  const left = file + " > left > same";
+  put(claims, JSON.stringify({ [left]: { skip: ["fast"], reason: "Wrong type" } }));
+  check(nested, ["Invalid skip lanes"]);
+  put(claims, JSON.stringify({ [file + " > left > renamed"]: { from: left } }));
+  const shorter = nested.replace("same", "renamed").replace("100", "10");
+  const rename = check(shorter, ["Requires independent review"]);
+  check(shorter, [], JSON.parse(rename.match(/exact ID: (.*)/)[1]));
+  check(shorter.replace("20", "21"), ["right > same wait sleep(21)"]);
+  check(shorter.replace("sleep(10)", "(sleep(5), sleep(5))"), ["wait sleep(5)"]);
   console.log("Test guard controls passed");
 } finally {
   rmSync(cwd, { recursive: true, force: true });
