@@ -1,6 +1,7 @@
 import js from "@eslint/js";
 import globals from "globals";
 import tseslint from "typescript-eslint";
+import noAdapterImports from "./eslint-domain-imports.mjs";
 
 export default tseslint.config(
   {
@@ -75,5 +76,10 @@ export default tseslint.config(
         },
       ],
     },
+  },
+  {
+    files: ["src/domain/**/*.{js,mjs,cjs,ts,tsx}"],
+    plugins: { domain: { rules: { "no-adapter-imports": noAdapterImports } } },
+    rules: { "domain/no-adapter-imports": "error" },
   },
 );
