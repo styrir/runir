@@ -217,7 +217,7 @@ describe("runGapDetectionStep detectors", () => {
     store.getProjectContinuityState.mockResolvedValue(makeState());
     let capturedSql = "";
     const db = {
-      query: async (sql: string, vars?: Record<string, unknown>) => {
+      query: async (sql: string) => {
         capturedSql = sql;
         if (sql.includes("FROM runir_session")) {
           return [[{ id: "sess-1", last_closed_at: "2026-07-04T00:00:00.000Z", close_reason: null }]];

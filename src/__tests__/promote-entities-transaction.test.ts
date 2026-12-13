@@ -183,7 +183,7 @@ describe("promoteSessionEntities — promote rollback (Rúnir-n7ze.11)", () => {
     }).queryTransaction = (body: string, vars?: Record<string, unknown>) =>
       orig(`${body}\nTHROW "promote rollback probe";`, vars);
 
-    let logs: string[] = [];
+    const logs: string[] = [];
     const result = await promoteSessionEntities(db, USER, (msg) => logs.push(msg));
 
     // Restore
@@ -220,9 +220,9 @@ describe("promoteSessionEntities — multi-stub resilience (Rúnir-n7ze.11)", ()
     const stub1Slug = sessionSlug("failperson", "person", "sess-fail");
     const stub2Slug = sessionSlug("successperson", "person", "sess-success");
 
-    for (const [slug, nameNorm, sessionId] of [
-      [stub1Slug, "failperson", "sess-fail"],
-      [stub2Slug, "successperson", "sess-success"],
+    for (const [nameNorm, sessionId] of [
+      ["failperson", "sess-fail"],
+      ["successperson", "sess-success"],
     ] as const) {
       await upsertEntity(db, {
         kind: "person",
@@ -253,7 +253,7 @@ describe("promoteSessionEntities — multi-stub resilience (Rúnir-n7ze.11)", ()
       return orig(body, vars);
     };
 
-    let logs: string[] = [];
+    const logs: string[] = [];
     const result = await promoteSessionEntities(db, USER, (msg) => logs.push(msg));
 
     (db as unknown as {
@@ -267,6 +267,7 @@ describe("promoteSessionEntities — multi-stub resilience (Rúnir-n7ze.11)", ()
     // The failure was logged.
     expect(logs.some((l) => l.includes("failed"))).toBe(true);
 
+    expect(await entityExists(stub1Slug)).toBe(true);
     // stub2 was promoted to user scope.
     const canon2Rows = await findEntityByName(db, "successperson", "person", USER, "user");
     expect(canon2Rows.length).toBe(1);

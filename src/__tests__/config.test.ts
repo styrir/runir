@@ -53,7 +53,6 @@ import {
   resolveCaptureApiKey,
   resolveEmbeddingProvider,
 } from "../shared/config";
-import type { HybridConfig } from "../domain/memory/types";
 
 // Save env
 const savedEnv: Record<string, string | undefined> = {};

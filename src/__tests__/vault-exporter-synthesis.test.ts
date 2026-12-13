@@ -54,7 +54,7 @@ class MockSurrealClientWithSynthesis {
     private readonly synthNotes: any[] = [],
   ) {}
 
-  async query(sql: string, vars?: Record<string, unknown>): Promise<any[][]> {
+  async query(sql: string, _vars?: Record<string, unknown>): Promise<any[][]> {
     if (sql.includes("synthesis_notes")) {
       return [this.synthNotes];
     }

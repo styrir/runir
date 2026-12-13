@@ -32,20 +32,11 @@ describe("NoisePrototypeBank", () => {
 
   it("detects exact prototype match as noise", async () => {
     const bank = new NoisePrototypeBank();
-    const protoEmbedding = [1, 0, 0, 0, 0];
-    const fakeEmbedder = {
-      embedDocument: vi.fn().mockImplementation(async (_text: string, idx?: number) => {
-        // All prototypes get unique embeddings; we don't care about exact match here
-        // We'll test isNoise directly with a vector close to protoEmbedding
-        return protoEmbedding;
-      }),
-    };
-    // Manually test: bank stores [1,0,0,0,0] for first prototype
-    // A vector identical to it should be noise (cosine = 1.0 > 0.92)
-    await bank.init(fakeEmbedder);
-    if (bank.initialized) {
-      expect(bank.isNoise(protoEmbedding)).toBe(true);
-    }
+    const protoEmbedding = [1, 0];
+    await bank.init({
+      embedDocument: vi.fn().mockResolvedValueOnce(protoEmbedding).mockResolvedValue([0, 1]),
+    });
+    expect(bank.isNoise(protoEmbedding)).toBe(true);
   });
 
   it("does not flag dissimilar vector as noise", async () => {

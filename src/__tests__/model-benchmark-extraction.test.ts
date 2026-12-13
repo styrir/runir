@@ -1,9 +1,8 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   DEFAULT_CANDIDATES,
-  EXTENDED_CANDIDATES,
   assertGeminiConfigsDistinct,
   assertLunaConfigsDistinct,
   buildReasoningParam,
@@ -36,7 +35,6 @@ import {
 import {
   BENCHMARK_SCHEMA_VERSION,
   RESPONSE_PARSER_VERSION,
-  type BenchmarkCase,
   type ResultRow,
   type RunManifest,
 } from "../testing/model-benchmark/types.js";

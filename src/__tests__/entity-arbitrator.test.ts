@@ -7,7 +7,7 @@ vi.mock("../entities/entity-store.js", () => ({
   upsertEntity: vi.fn().mockResolvedValue("new-slug"),
 }));
 
-import { findEntityByName, findEntityByAlias, upsertEntity } from "../entities/entity-store.js";
+import { findEntityByName, findEntityByAlias } from "../entities/entity-store.js";
 
 const mockDb = { query: vi.fn() } as any;
 const mockFindByName = vi.mocked(findEntityByName);

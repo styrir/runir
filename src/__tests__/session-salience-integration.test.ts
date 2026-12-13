@@ -131,7 +131,7 @@ vi.mock("../recall/selection/recall-selection.js", () => ({
   toToolSearchResults: vi.fn().mockReturnValue({ results: [] }),
   toAuditSearchResults: vi.fn().mockReturnValue({ results: [] }),
   postProcessRecallResults: vi.fn().mockImplementation((hits: any[]) => hits),
-  formatAtDepth: vi.fn().mockImplementation((entry: any, depth: string) => entry.text),
+  formatAtDepth: vi.fn().mockImplementation((entry: any) => entry.text),
 }));
 
 vi.mock("../recall/query/scope-predicate.js", () => ({

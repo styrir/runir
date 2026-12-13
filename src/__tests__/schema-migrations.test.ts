@@ -11,7 +11,6 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { SurrealClient } from "../storage/surreal/surreal-store.js";
 import {
   runSchemaMigrations,
-  ensureSchemaMigrationsTable,
   type Migration,
 } from "../storage/surreal/migrations.js";
 

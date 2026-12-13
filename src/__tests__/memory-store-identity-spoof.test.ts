@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Rúnir-pn1l Q4 U0 (2026-07-07) — SPOOF REGRESSION.
 //

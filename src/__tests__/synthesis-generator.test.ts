@@ -247,7 +247,7 @@ describe("inferParaPlacement", () => {
 
 describe("upsertSynthesis", () => {
   it("collects union of tags from all source memories", async () => {
-    const queryFn = vi.fn((sql: string, params?: any) => {
+    const queryFn = vi.fn((sql: string, _params?: any) => {
       if (sql.includes("SELECT canonicalName FROM entities")) return [[]];
       if (sql.includes("CREATE")) return [[{ id: "synthesis_notes:new1" }]];
       return [[]];

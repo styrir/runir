@@ -126,7 +126,7 @@ vi.mock("../recall/selection/recall-selection.js", () => ({
   formatRecallInjectionFromRendered: vi.fn().mockReturnValue("injected-rendered"),
   toToolSearchResults: vi.fn().mockReturnValue({ results: [] }),
   toAuditSearchResults: vi.fn().mockReturnValue({ results: [] }),
-  formatAtDepth: vi.fn().mockImplementation((entry: any, depth: string) => entry.text),
+  formatAtDepth: vi.fn().mockImplementation((entry: any) => entry.text),
   postProcessRecallResults: vi.fn().mockImplementation((hits: any[], opts: any) => ({
     selected: hits.slice(0, opts.topK),
     renderedText: hits.slice(0, opts.topK).map((h: any) => h.text),
