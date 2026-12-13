@@ -1,0 +1,9 @@
+# Changed-file formatting and Python lint survey
+
+Surveyed integration 5d33c7bebcdc0ce1980b7d15c5372e031428c2f1; tracked JS, TS and Python sources. No trailing whitespace found; three TS files lack a final newline: `src/__tests__/llamacpp-provider.test.ts`, `src/__tests__/memory-extractor-unified-fixtures.test.ts`, and `src/storage/embeddings/providers/llamacpp-provider.ts`.
+
+Ruff 0.15.21 `check --select F841` found exactly two unused locals in `plugins/runir-grok/tests/test_managed_id_truncation.py`: `marker` and `bullets` in the near-cap case. Their assignments are a string construction and a list comprehension over an already materialized string; neither is used later. Removing them leaves the existing `fact_lines`, published-ID, marker, length and truncation assertions intact. Do not blanket-apply unsafe fixes: unused assignments can call functions or otherwise have side effects.
+
+`ruff format --check .` found 26 of 72 Python files would change; `ruff check --select E,W,F --statistics .` found 209 E501 and two F841 diagnostics. A pinned Prettier 3.8.1 check flagged all four sampled files (artifact boundary test at guidance branch 76364b2, and the unchanged llamacpp provider, test guard and Pi extension). Whole-file formatting of changed files is therefore noisy for current conventions; avoid adding that gate or mass reformatting.
+
+Recommendation: retain ESLint for JS/TS and `git diff --check` for patch whitespace; evaluate a pinned Ruff F841 check on changed Python after the two locals are removed, without unsafe autofixes. `git diff --check` does not enforce final newline, so fix those three separately if desired and consider a changed-file final-newline check only if that rule is adopted. Review deletions for side effects and preserve assertions; no automatic removal is justified by F841 alone.
