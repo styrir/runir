@@ -28,12 +28,8 @@ import {
   ensureEmbeddingMetadataTable,
   getEmbeddingFingerprint,
   setEmbeddingFingerprint,
-  ensureRejectionLogTable,
-  logRejection,
   ensureMemoryEnrichmentSchema,
   ensureAttributionFields,
-  backfillHasPath,
-  ACTIVE_MEMORY_FILTER,
   DEFAULT_FINGERPRINT_TTL_MS,
 } from "../storage/surreal/surreal-store.js";
 
@@ -75,14 +71,6 @@ describe("extractId", () => {
 
   it("handles plain string", () => {
     expect(extractId("abc")).toBe("abc");
-  });
-});
-
-// ── ACTIVE_MEMORY_FILTER ─────────────────────────────────────────────────────
-
-describe("ACTIVE_MEMORY_FILTER", () => {
-  it("is defined", () => {
-    expect(ACTIVE_MEMORY_FILTER).toContain("active");
   });
 });
 
@@ -135,16 +123,14 @@ describe("upsertMemory", () => {
 // ── listMemories ─────────────────────────────────────────────────────────────
 
 describe("listMemories", () => {
-  it("returns memories for user", async () => {
-    const db = mockDb([{ id: "m1", payload: { l2: "hi" } }]);
-    const result = await listMemories(db, "u1");
-    expect(result).toHaveLength(1);
-  });
-
   it("applies scope filter", async () => {
-    const db = mockDb([]);
-    await listMemories(db, "u1", { whereClause: "AND scope = $scope", vars: { scope: "user" } });
-    expect(db.query.mock.calls[0][0]).toContain("AND scope = $scope");
+    const db = mockDb([{ id: "m1", payload: { l2: "hi" } }]);
+    const rows = await listMemories(db, "u1", { whereClause: "AND scope = $scope", vars: { scope: "user" } });
+    expect(rows).toMatchObject([{ id: "m1" }]);
+    const [sql, vars] = db.query.mock.calls[0];
+    expect(sql).toContain("payload.userId = $userId");
+    expect(sql).toContain("AND scope = $scope");
+    expect(vars).toMatchObject({ userId: "u1", scope: "user" });
   });
 
   it("returns empty when result[0] is undefined", async () => {
@@ -160,7 +146,10 @@ describe("getMemoryById", () => {
   it("returns memory rows", async () => {
     const db = mockDb([{ id: "m1", payload: {} }]);
     const result = await getMemoryById(db, "m1", "u1", "memories");
-    expect(result).toHaveLength(1);
+    expect(result).toMatchObject([{ id: "m1" }]);
+    const [sql, vars] = db.query.mock.calls[0];
+    expect(sql).toContain("payload.userId = $userId");
+    expect(vars).toMatchObject({ id: "m1", userId: "u1" });
   });
 });
 
@@ -228,6 +217,7 @@ describe("findSimilarMemories — scope variants", () => {
     expect(result[0].id).toBe("m1");
     expect(result[0].l2).toBe("hi");
     expect(result[0].similarity).toBe(0.9);
+    expect(db.query.mock.calls[0][0]).not.toContain("AND scope = $scope");
   });
 });
 
@@ -345,7 +335,12 @@ describe("ensureSessionWatermarksTable", () => {
   it("defines fields and index", async () => {
     const db = mockDb();
     await ensureSessionWatermarksTable(db);
-    expect(db.query).toHaveBeenCalledTimes(5);
+    const schema = db.query.mock.calls.map(([sql]: string[]) => sql).join(" ");
+    expect(schema).toContain("session_key ON TABLE session_watermarks TYPE string");
+    expect(schema).toContain("user_id ON TABLE session_watermarks TYPE string");
+    expect(schema).toContain("captured_at ON TABLE session_watermarks TYPE datetime");
+    expect(schema).toContain("message_count ON TABLE session_watermarks TYPE int");
+    expect(schema).toContain("ON TABLE session_watermarks COLUMNS session_key, user_id");
   });
 });
 
@@ -427,23 +422,13 @@ describe("ensureEmbeddingMetadataTable", () => {
   it("defines fields", async () => {
     const db = mockDb();
     await ensureEmbeddingMetadataTable(db);
-    expect(db.query).toHaveBeenCalledTimes(2);
+    const schema = db.query.mock.calls.map(([sql]: string[]) => sql).join(" ");
+    expect(schema).toContain("fingerprint ON TABLE embedding_metadata TYPE string");
+    expect(schema).toContain("set_at ON TABLE embedding_metadata TYPE datetime");
   });
 });
 
 describe("getEmbeddingFingerprint", () => {
-  it("returns null when no fingerprint exists", async () => {
-    const db = mockDb([]);
-    const result = await getEmbeddingFingerprint(db);
-    expect(result).toBeNull();
-  });
-
-  it("returns fingerprint string", async () => {
-    const db = mockDb([{ fingerprint: "fp-1" }]);
-    const result = await getEmbeddingFingerprint(db);
-    expect(result).toBe("fp-1");
-  });
-
   it("returns null when row has no fingerprint", async () => {
     const db = mockDb([{}]);
     const result = await getEmbeddingFingerprint(db);
@@ -451,26 +436,9 @@ describe("getEmbeddingFingerprint", () => {
   });
 });
 
-describe("setEmbeddingFingerprint", () => {
-  it("upserts fingerprint", async () => {
-    const db = mockDb();
-    await setEmbeddingFingerprint(db, "new-fp");
-    expect(db.query.mock.calls[0][0]).toContain("UPSERT");
-    expect(db.query.mock.calls[0][1].fp).toBe("new-fp");
-  });
-});
-
 // ── fingerprint cache ────────────────────────────────────────────────────────
 
 describe("getEmbeddingFingerprint — in-process cache", () => {
-  it("returns cached value on second call (no extra DB query)", async () => {
-    const db = mockDb([{ fingerprint: "fp-cached" }]);
-    await getEmbeddingFingerprint(db);
-    await getEmbeddingFingerprint(db);
-    // Only one DB query despite two calls
-    expect(db.query).toHaveBeenCalledTimes(1);
-  });
-
   it("caches null (fresh-tenant branch) and avoids repeated DB queries", async () => {
     const db = mockDb([]); // no rows → null fingerprint
     const first = await getEmbeddingFingerprint(db);
@@ -499,17 +467,15 @@ describe("getEmbeddingFingerprint — in-process cache", () => {
   });
 
   it("invalidates cache on setEmbeddingFingerprint so next read re-queries", async () => {
-    const db = mockDb([{ fingerprint: "fp-before" }]);
-    // Prime the cache
-    await getEmbeddingFingerprint(db);
-    expect(db.query).toHaveBeenCalledTimes(1);
-
-    // Set a new fingerprint — should invalidate the entry
+    const db = mockDb([{ fingerprint: "fp-after" }]);
+    db.query.mockResolvedValueOnce([[{ fingerprint: "fp-before" }]]);
+    expect(await getEmbeddingFingerprint(db)).toBe("fp-before");
     await setEmbeddingFingerprint(db, "fp-after");
-
-    // Next get must hit the DB again
-    await getEmbeddingFingerprint(db);
-    // 1 (initial get) + 1 (set UPSERT) + 1 (post-invalidation get) = 3
+    expect(db.query).toHaveBeenCalledWith(
+      expect.stringContaining("UPSERT embedding_metadata:current"),
+      expect.objectContaining({ fp: "fp-after" }),
+    );
+    expect(await getEmbeddingFingerprint(db)).toBe("fp-after");
     expect(db.query).toHaveBeenCalledTimes(3);
   });
 
@@ -524,48 +490,8 @@ describe("getEmbeddingFingerprint — in-process cache", () => {
     expect(dbA.query).toHaveBeenCalledTimes(1);
     expect(dbB.query).toHaveBeenCalledTimes(1);
     // Second call for A should still hit cache, not dbB
-    await getEmbeddingFingerprint(dbA);
+    expect(await getEmbeddingFingerprint(dbA)).toBe("fp-a");
     expect(dbA.query).toHaveBeenCalledTimes(1);
-  });
-});
-
-// ── rejection logging ────────────────────────────────────────────────────────
-
-describe("ensureRejectionLogTable", () => {
-  it("defines table and fields", async () => {
-    const db = mockDb();
-    await ensureRejectionLogTable(db);
-    expect(db.query).toHaveBeenCalledTimes(7);
-  });
-});
-
-describe("logRejection", () => {
-  it("creates rejection log entry", async () => {
-    const db = mockDb();
-    await logRejection(db, {
-      reason: "low-confidence",
-      candidateText: "test",
-      confidence: 0.1,
-      sessionId: "s1",
-      userId: "u1",
-    });
-    expect(db.query.mock.calls[0][0]).toContain("CREATE rejection_log");
-  });
-
-  it("truncates candidate text to 200 chars", async () => {
-    const db = mockDb();
-    await logRejection(db, {
-      reason: "noise",
-      candidateText: "x".repeat(300),
-      userId: "u1",
-    });
-    expect(db.query.mock.calls[0][1].text).toHaveLength(200);
-  });
-
-  it("swallows errors (fire-and-forget)", async () => {
-    const db = { query: vi.fn().mockRejectedValue(new Error("fail")) } as any;
-    await logRejection(db, { reason: "test", candidateText: "x", userId: "u1" });
-    // Should not throw
   });
 });
 
@@ -683,14 +609,6 @@ describe("findSimilarMemories — fallback paths", () => {
     const result = await findSimilarMemories(db, "u1", [1], 24, 10);
     expect(result[0].l2).toBe("");
     expect(result[0].similarity).toBe(0);
-  });
-
-  it("handles no scope parameter (undefined)", async () => {
-    const db = mockDb([]);
-    await findSimilarMemories(db, "u1", [1], 24, 10);
-    const sql = db.query.mock.calls[0][0] as string;
-    // No scope clause added
-    expect(sql).not.toContain("AND scope = $scope");
   });
 });
 

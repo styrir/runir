@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, onTestFinished } from "vitest";
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -115,39 +115,34 @@ beforeEach(() => {
 
 // ── withTimeout ──────────────────────────────────────────────────────────────
 
-describe("withTimeout", () => {
-  it("returns promise value when it resolves before timeout", async () => {
-    const result = await withTimeout(Promise.resolve("ok"), 1000, "fallback", "test");
-    expect(result).toBe("ok");
-  });
+function useFakeTime() {
+  vi.useFakeTimers();
+  onTestFinished(() => { vi.useRealTimers(); });
+}
 
+describe("withTimeout", () => {
   it("returns fallback when promise times out", async () => {
-    const slow = new Promise<string>((resolve) => setTimeout(() => resolve("late"), 500));
-    const result = await withTimeout(slow, 10, "fallback", "test");
-    expect(result).toBe("fallback");
+    useFakeTime();
+    const result = withTimeout(new Promise<string>(() => {}), 10, "fallback", "test");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(await result).toBe("fallback");
   });
 
   it("calls warn on timeout", async () => {
+    useFakeTime();
     const warn = vi.fn();
-    const slow = new Promise<string>((resolve) => setTimeout(() => resolve("late"), 500));
-    await withTimeout(slow, 10, "fallback", "my-op", warn);
+    const result = withTimeout(new Promise<string>(() => {}), 10, "fallback", "my-op", warn);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(await result).toBe("fallback");
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("my-op timed out"));
   });
 
-  it("handles timeout without warn function", async () => {
-    const slow = new Promise<string>((resolve) => setTimeout(() => resolve("late"), 500));
-    const result = await withTimeout(slow, 10, "fallback", "test");
-    expect(result).toBe("fallback");
-  });
-
   it("does NOT warn after the window when the promise already won the race", async () => {
-    // Regression: the race timer was never cleared, so every SUCCESSFUL call still
-    // fired its warn ms later — the live log filled with phantom "timed out after
-    // 5000ms" lines from sub-second requests.
+    useFakeTime();
     const warn = vi.fn();
     const result = await withTimeout(Promise.resolve("ok"), 15, "fallback", "phantom-op", warn);
     expect(result).toBe("ok");
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await vi.advanceTimersByTimeAsync(16);
     expect(warn).not.toHaveBeenCalled();
   });
 });
@@ -161,9 +156,10 @@ describe("withTimeoutFlagged", () => {
   });
 
   it("reports timedOut=true and returns the fallback on timeout", async () => {
-    const slow = new Promise<string>((resolve) => setTimeout(() => resolve("late"), 500));
-    const r = await withTimeoutFlagged(slow, 10, "fallback", "test");
-    expect(r).toEqual({ value: "fallback", timedOut: true });
+    useFakeTime();
+    const result = withTimeoutFlagged(new Promise<string>(() => {}), 10, "fallback", "test");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(await result).toEqual({ value: "fallback", timedOut: true });
   });
 });
 
@@ -248,7 +244,12 @@ describe("bm25Search", () => {
     ]);
 
     const hits = await bm25Search(db, "u1", "hello", 10, new Map());
-    expect(hits.length).toBeGreaterThanOrEqual(0); // depends on BM25 scoring
+    expect(hits).toMatchObject([{
+      id: "mem-1",
+      text: "hello world",
+      scoreStages: { bm25: { rank: 1, matchedTerms: ["hello"] } },
+    }]);
+    expect(hits[0].score).toBeGreaterThan(0);
   });
 
   it("returns empty when DB returns no rows", async () => {
@@ -401,10 +402,14 @@ describe("nativeRrfSearch", () => {
     try {
       const hits = [{ id: "m1", text: "Badge identifier is stored", score: 1 }];
       const before = linkedExactQaFailureCount();
-      const result = await enrichLinkedExactQaHits({ query: () => new Promise(() => {}) } as any,
+      useFakeTime();
+      const result = enrichLinkedExactQaHits({ query: () => new Promise(() => {}) } as any,
         hits, "What is the exact badge identifier?", "u1");
-      expect(result).toBe(hits);
+      await vi.advanceTimersByTimeAsync(499);
+      expect(linkedExactQaFailureCount()).toBe(before);
+      await vi.advanceTimersByTimeAsync(1);
       expect(linkedExactQaFailureCount()).toBe(before + 1);
+      expect(await result).toBe(hits);
     } finally {
       if (priorMode === undefined) delete process.env.RUNIR_SOURCE_RECALL; else process.env.RUNIR_SOURCE_RECALL = priorMode;
       if (priorKey === undefined) delete process.env.RUNIR_SOURCE_HMAC_KEY; else process.env.RUNIR_SOURCE_HMAC_KEY = priorKey;
@@ -987,27 +992,7 @@ describe("MIM-64-1: payload.data fallback", () => {
     ]);
 
     const hits = await bm25Search(db, "u1", "legacy", 10, new Map());
-    // Should have at least 1 result if scoring works, but text should come from payload.data
-    if (hits.length > 0) {
-      expect(hits[0].text).toBe("legacy text");
-    } else {
-      // BM25 scoring may filter to 0 if the term doesn't match in test conditions
-      // But the data shape should be correct when there are results
-      expect(hits).toEqual([]);
-    }
-  });
-
-  it("bm25Search with matching term returns legacy text", async () => {
-    const db = mockDb([
-      { id: "mem-1", payload: { data: "hello world" }, text_norm: "hello world" },
-    ]);
-
-    const hits = await bm25Search(db, "u1", "hello", 10, new Map());
-    // If hits exist, verify text comes from payload.data fallback
-    expect(hits.length).toBeGreaterThanOrEqual(0);
-    if (hits.length > 0) {
-      expect(hits[0].text).toBe("hello world");
-    }
+    expect(hits).toMatchObject([{ id: "mem-legacy", text: "legacy text" }]);
   });
 });
 
