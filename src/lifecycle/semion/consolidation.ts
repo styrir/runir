@@ -415,10 +415,8 @@ export async function runConsolidationForScope(
             apiKey,
             embedText,
             logger,
-            // EXPLICIT table (y5on gotcha): the staleness helpers default to
-            // the legacy "memories" table; the live store is "semiote"
-            // (=== PRIMARY_MEMORY_TABLE).
-            tableName: "semiote",
+            // Staleness helpers default to the legacy "memories" table.
+            tableName: PRIMARY_MEMORY_TABLE,
           });
           if (stalenessResult && (stalenessResult.checked > 0 || stalenessResult.superseded > 0)) {
             logger?.(`memory-hybrid: stored-memory staleness pass for ${userId}::${scope}: facts=${recentFacts.length} checked=${stalenessResult.checked} superseded=${stalenessResult.superseded}`);

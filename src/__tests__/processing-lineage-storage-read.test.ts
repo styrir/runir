@@ -142,6 +142,8 @@ describe("storage lineage classification carrier", () => {
     expect(getSearchHitLineage(recentFacts[0])).toMatchObject({ state: "minni_verified" });
     expect(getSearchHitLineage(nearby[1])).toMatchObject({ state: "invalid" });
     expect(captureDb.query.mock.calls[0][0]).toContain("processing_lineage");
+    expect(captureDb.query.mock.calls[0][0]).toContain("FROM semiote");
+    expect(captureDb.query.mock.calls[1][0]).toContain("FROM semiote");
 
     const similarDb = dbFor([row("legacy")]);
     const similar = await findSimilarMemories(similarDb, "user.sourcec.r1", [1, 0, 0], 24, 5);
@@ -154,6 +156,7 @@ describe("storage lineage classification carrier", () => {
       continuitySubjectKeys: ["subject.sourcec.r1"],
     });
     expect(getSearchHitLineage(latest[1])).toMatchObject({ state: "invalid" });
+    expect(latestDb.query.mock.calls[0][0]).toContain("FROM semiote");
 
     const continuityDb = dbFor(allRows);
     const continuity = await listContinuityMemoryHits(continuityDb, "user.sourcec.r1", { path: "/synthetic/sourcec-r1" });

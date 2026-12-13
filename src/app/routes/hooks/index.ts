@@ -76,7 +76,7 @@ import {
   type CanonicalContextIdentity,
 } from "../../../identity/canonical-context.js";
 import { resolveRunirSession } from "../../../storage/surreal/runir-session-store.js";
-import type { RunirSessionRecord } from "../../../domain/memory/types.js";
+import { PRIMARY_MEMORY_TABLE, type RunirSessionRecord } from "../../../domain/memory/types.js";
 import { resolveBodyCanonicalContext } from "../../../recall/body-resolution.js";
 import { orchestrateRecall } from "../../../recall/orchestrator/recall-orchestrator.js";
 import { THINK_RETRIEVAL_TOP_K } from "../../../recall/orchestrator/think-synthesis.js";
@@ -1638,7 +1638,7 @@ export function registerHookRoutes(app: Hono) {
           sessionId: captureOrigin.sessionId,
           source: "agent_end",
           writeSource: "capture",
-          targetTable: "semiote",
+          targetTable: PRIMARY_MEMORY_TABLE,
           hexis: activeHexis,
           hexisFit: hexisScore.fit,
           rankingExplanation: hexisScore.explanation,

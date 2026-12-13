@@ -1,4 +1,4 @@
-import type { MemoryRecordTable, SearchHit } from "../../domain/memory/types.js";
+import { PRIMARY_MEMORY_TABLE, type MemoryRecordTable, type SearchHit } from "../../domain/memory/types.js";
 import type { HexisState } from "../../hexis/runtime-hexis.js";
 import { hydrateLatestStateRepresentativeHits, type SurrealClient } from "../../storage/surreal/surreal-store.js";
 import type { ScopeFilter } from "../query/scope-predicate.js";
@@ -36,7 +36,7 @@ export async function runLatestStateLane({
   db,
   userId,
   scopeFilter,
-  tableName = "semiote",
+  tableName = PRIMARY_MEMORY_TABLE,
   hits,
   policy,
   activeHexis,

@@ -9,7 +9,7 @@ import { TraceCollector } from "../../../recall/selection/retrieval-trace.js";
 import { runHybridQueryWithEvidenceTable, runHybridQueryWithEvidenceTableAndEntityTrace, vectorSearch, type RunHybridQueryWithEvidenceTableInput, type HybridQueryTuningOptions } from "../../../recall/query/memory-query.js";
 import { resolveRankingProfile } from "../../../recall/policy/ranking-profile.js";
 import { resolveAttrField, resolveScopeFilter, resolveWriteScope } from "../../../recall/query/scope-predicate.js";
-import type { RawExtractedFact } from "../../../domain/memory/types.js";
+import { PRIMARY_MEMORY_TABLE, type RawExtractedFact } from "../../../domain/memory/types.js";
 import { redactFact, RedactionAssertionError } from "../../../shared/source-redaction.js";
 import { recordPipelineDrop } from "../../../obs/counters.js";
 import {
@@ -114,7 +114,7 @@ export function registerMemoryRoutes(app: Hono) {
         rerankerConfig: cfg.reranker,
         embeddingProvider: provider,
         activeFilter,
-        evidenceTable: "semiote",
+        evidenceTable: PRIMARY_MEMORY_TABLE,
         trace,
         tuning,
       };
@@ -243,7 +243,7 @@ export function registerMemoryRoutes(app: Hono) {
         sessionId: resolvedSessionId,
         source: "memory_store",
         writeSource: "agent-write",
-        targetTable: "semiote",
+        targetTable: PRIMARY_MEMORY_TABLE,
         hexis: activeHexis,
         hexisFit: hexisScore.fit,
         rankingExplanation: hexisScore.explanation,
