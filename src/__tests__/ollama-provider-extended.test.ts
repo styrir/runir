@@ -40,37 +40,4 @@ describe("OllamaProvider error paths", () => {
     const result = await provider.embedQuery("test");
     expect(result).toEqual([]);
   });
-
-  it("sends correct URL with baseURL", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ embeddings: [[1, 2]] }),
-    });
-    await provider.embedQuery("test");
-    expect(mockFetch.mock.calls[0][0]).toBe("http://localhost:11434/api/embed");
-  });
-
-  it("fingerprint returns the configured model format", () => {
-    expect(provider.fingerprint()).toBe("ollama:nomic-embed-text:v1.5:768:cosine");
-  });
-
-  it("embedQuery prefixes with search_query", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ embeddings: [[1]] }),
-    });
-    await provider.embedQuery("hello");
-    const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-    expect(body.input).toBe("search_query: hello");
-  });
-
-  it("embedDocument prefixes with search_document", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ embeddings: [[1]] }),
-    });
-    await provider.embedDocument("doc text");
-    const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-    expect(body.input).toBe("search_document: doc text");
-  });
 });

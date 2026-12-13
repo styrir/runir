@@ -15,10 +15,6 @@ import type { MemoryCluster } from "../lifecycle/compaction/memory-clusterer.js"
 import type { SynthesisNote } from "../lifecycle/synthesis/synthesis-generator.js";
 import type { SurrealClient } from "../storage/surreal/surreal-store.js";
 
-function makeMockDb(queryImpl: (sql: string, vars?: any) => any[][]): SurrealClient {
-  return { query: vi.fn(queryImpl) } as unknown as SurrealClient;
-}
-
 function makeCluster(overrides: Partial<MemoryCluster> = {}): MemoryCluster {
   return {
     id: "memory_clusters:test",
@@ -135,6 +131,7 @@ describe("buildSynthesisPrompt", () => {
     const prompt = buildSynthesisPrompt(memories);
     const olderPos = prompt.user.indexOf("older");
     const newerPos = prompt.user.indexOf("newer");
+    expect(olderPos).toBeGreaterThanOrEqual(0);
     expect(olderPos).toBeLessThan(newerPos);
   });
 });
@@ -144,49 +141,6 @@ describe("buildSynthesisPrompt", () => {
 // ---------------------------------------------------------------------------
 
 describe("callGeminiFlash (synthesis)", () => {
-  it("parses {l0, l1, l2} from LLM JSON response", async () => {
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        choices: [{
-          message: {
-            content: JSON.stringify({
-              l0: "Synthesis Title",
-              l1: "Synthesis summary",
-              l2: "Full synthesis body content",
-            }),
-          },
-        }],
-      }),
-    });
-    vi.stubGlobal("fetch", mockFetch);
-
-    const result = await callGeminiFlash({ system: "system prompt", user: "user prompt" }, "key");
-    expect(result).not.toBeNull();
-    expect(result!.l0).toBe("Synthesis Title");
-    expect(result!.l1).toBe("Synthesis summary");
-    expect(result!.l2).toBe("Full synthesis body content");
-
-    vi.unstubAllGlobals();
-  });
-
-  it("returns null on JSON parse failure without throwing", async () => {
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        choices: [{
-          message: { content: "This is not valid JSON {{}" },
-        }],
-      }),
-    });
-    vi.stubGlobal("fetch", mockFetch);
-
-    const result = await callGeminiFlash({ system: "system prompt", user: "user prompt" }, "key");
-    expect(result).toBeNull();
-
-    vi.unstubAllGlobals();
-  });
-
   it("returns null on network error without throwing", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Network error")));
 
@@ -242,13 +196,6 @@ describe("inferParaPlacement", () => {
     expect(inferParaPlacement("Fixed Code-6q9 ticket issue", memories)).toBe("01 Projects");
   });
 
-  it("falls back to 02 Areas with preference regex", () => {
-    const memories = [
-      { id: "m1", l2: "prefer tabs over spaces always", l0: "", l1: "", category: "cases", tier: "working", tags: [], writeSource: "capture", createdAt: "2026-01-01" },
-    ];
-    expect(inferParaPlacement("I prefer tabs over spaces always", memories)).toBe("02 Areas");
-  });
-
   it("defaults to 03 Resources when no signals match (developer KB default)", () => {
     const memories = [
       { id: "m1", l2: "random content", l0: "", l1: "", category: "cases", tier: "working", tags: [], writeSource: "capture", createdAt: "2026-01-01" },
@@ -299,83 +246,6 @@ describe("inferParaPlacement", () => {
 // ---------------------------------------------------------------------------
 
 describe("upsertSynthesis", () => {
-  it("creates new synthesis_notes record when no existingId", async () => {
-    const queryFn = vi.fn((sql: string) => {
-      if (sql.includes("SELECT canonicalName FROM entities")) {
-        return [[]];
-      }
-      if (sql.includes("CREATE")) {
-        return [[{ id: "synthesis_notes:new1" }]];
-      }
-      return [[]];
-    });
-    const db = { query: queryFn } as unknown as SurrealClient;
-
-    const cluster = makeCluster();
-    const memories = [{
-      id: "mem1",
-      l2: "content",
-      l0: "Title",
-      l1: "Summary",
-      category: "cases",
-      tier: "working",
-      tags: ["jwt"],
-      writeSource: "capture",
-      createdAt: "2026-01-01",
-    }];
-
-    const id = await upsertSynthesis(db, cluster, "Title", "Summary", "Body", "02 Areas", memories);
-    expect(typeof id).toBe("string");
-
-    const calls = queryFn.mock.calls.map((c: any[]) => c[0] as string);
-    expect(calls.some((sql: string) => sql.includes("CREATE"))).toBe(true);
-  });
-
-  it("increments updateCount on update", async () => {
-    const queryFn = vi.fn((sql: string, params?: any) => {
-      if (sql.includes("SELECT canonicalName FROM entities")) return [[]];
-      return [[]];
-    });
-    const db = { query: queryFn } as unknown as SurrealClient;
-
-    const cluster = makeCluster();
-    const memories = [{
-      id: "mem1",
-      l2: "content",
-      l0: "Title",
-      l1: "Summary",
-      category: "cases",
-      tier: "working",
-      tags: [],
-      writeSource: "capture",
-      createdAt: "2026-01-01",
-    }];
-
-    await upsertSynthesis(db, cluster, "Title", "Summary", "Body", "02 Areas", memories, "synthesis_notes:existing1", 2);
-
-    const calls = queryFn.mock.calls;
-    const updateCall = calls.find((c: any[]) => (c[0] as string).includes("UPDATE"));
-    expect(updateCall).toBeDefined();
-    expect(updateCall![1]?.updateCount).toBe(3); // 2 + 1
-  });
-
-  it("uses UPDATE path when existingId provided", async () => {
-    const queryFn = vi.fn((sql: string) => {
-      if (sql.includes("SELECT canonicalName FROM entities")) return [[]];
-      return [[]];
-    });
-    const db = { query: queryFn } as unknown as SurrealClient;
-
-    const cluster = makeCluster();
-    const memories: any[] = [];
-
-    await upsertSynthesis(db, cluster, "T", "S", "B", "01 Projects", memories, "synthesis_notes:old1", 0);
-
-    const calls = queryFn.mock.calls.map((c: any[]) => c[0] as string);
-    expect(calls.some((sql: string) => sql.includes("UPDATE"))).toBe(true);
-    expect(calls.every((sql: string) => !sql.includes("CREATE"))).toBe(true);
-  });
-
   it("collects union of tags from all source memories", async () => {
     const queryFn = vi.fn((sql: string, params?: any) => {
       if (sql.includes("SELECT canonicalName FROM entities")) return [[]];

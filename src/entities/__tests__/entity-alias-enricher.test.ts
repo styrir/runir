@@ -12,8 +12,8 @@ describe("buildAliasEnrichmentPrompt", () => {
       canonicalName: "SurrealDB",
       kind: "concept",
     });
-    expect(p).toContain("SurrealDB");
-    expect(p).toContain("concept");
+    expect(p).toContain("Entity name: SurrealDB");
+    expect(p).toContain("Entity kind: concept");
   });
 
   it("includes the description line when description is provided", () => {
@@ -47,10 +47,6 @@ describe("buildAliasEnrichmentPrompt", () => {
     expect(p).toMatch(/aliases/i);
     expect(p).toMatch(/No markdown fences/i);
     expect(p).toMatch(/Respond with ONLY valid JSON/i);
-  });
-
-  it("renders the documented example list in the prompt", () => {
-    const p = buildAliasEnrichmentPrompt({ canonicalName: "Foo", kind: "concept" });
     expect(p).toMatch(/SurrealDB.*SRDB/);
     expect(p).toMatch(/PostgreSQL.*Postgres/);
   });
@@ -118,7 +114,7 @@ describe("enrichEntityAliases", () => {
       choices: [
         {
           message: {
-            content: '{"aliases": ["SRDB", "Surreal"]}',
+            content: '{"aliases": ["SRDB", "Surreal DB"]}',
           },
         },
       ],
@@ -134,9 +130,10 @@ describe("enrichEntityAliases", () => {
     expect(globalThis.fetch).toHaveBeenCalledOnce();
     expect(dbQuery).toHaveBeenCalledOnce();
     const call = dbQuery.mock.calls[0] as unknown as [string, { aliases: string[]; aliasesNorm: string[] }];
+    expect(call[0]).toContain("aliasesNorm = $aliasesNorm");
     const sentVars = call[1];
-    expect(sentVars.aliases).toEqual(["SRDB", "Surreal"]);
-    expect(sentVars.aliasesNorm).toEqual(["srdb", "surreal"]);
+    expect(sentVars.aliases).toEqual(["SRDB", "Surreal DB"]);
+    expect(sentVars.aliasesNorm).toEqual(["srdb", "surreal db"]);
   });
 
   it("strips markdown code fences from LLM output before parsing", async () => {

@@ -50,10 +50,6 @@ describe("formatRecallInjection with UNTRUSTED DATA wrapper", () => {
     const result = formatRecallInjection([makeHit("User likes dark mode")], 5);
     expect(result).toContain("[UNTRUSTED DATA");
     expect(result).toContain("[END UNTRUSTED DATA]");
-  });
-
-  it("keeps relevant-memories tags", () => {
-    const result = formatRecallInjection([makeHit("some fact")], 5);
     expect(result).toMatch(/^<relevant-memories>/);
     expect(result).toMatch(/<\/relevant-memories>$/);
   });

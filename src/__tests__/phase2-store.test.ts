@@ -613,6 +613,15 @@ describe("retrieval_trace persistence augmentation (A′ step 1 — Memory Impac
     expect(db.query).toHaveBeenCalledWith(
       expect.stringContaining("DEFINE FIELD IF NOT EXISTS capture_receipt ON TABLE retrieval_trace TYPE option<object>;"),
     );
+    expect(db.query).toHaveBeenCalledWith(
+      expect.stringContaining("DEFINE FIELD IF NOT EXISTS rating ON TABLE retrieval_trace TYPE option<string>;"),
+    );
+    expect(db.query).toHaveBeenCalledWith(
+      expect.stringContaining("DEFINE FIELD IF NOT EXISTS rating_note ON TABLE retrieval_trace TYPE option<string>;"),
+    );
+    expect(db.query).toHaveBeenCalledWith(
+      expect.stringContaining("DEFINE FIELD IF NOT EXISTS rated_at ON TABLE retrieval_trace TYPE option<datetime>;"),
+    );
   });
 
   it("createRetrievalTrace keeps prompt and injection text out of DB arguments", async () => {
@@ -838,20 +847,6 @@ describe("retrieval_trace persistence augmentation (A′ step 1 — Memory Impac
 });
 
 describe("retrieval_trace THIN rating (A′ step 3 — recall-quality label)", () => {
-  it("defines the additive rating / rating_note / rated_at fields on retrieval_trace", async () => {
-    const db = mockDb();
-    await ensurePhase2Schema(db);
-    expect(db.query).toHaveBeenCalledWith(
-      expect.stringContaining("DEFINE FIELD IF NOT EXISTS rating ON TABLE retrieval_trace TYPE option<string>;"),
-    );
-    expect(db.query).toHaveBeenCalledWith(
-      expect.stringContaining("DEFINE FIELD IF NOT EXISTS rating_note ON TABLE retrieval_trace TYPE option<string>;"),
-    );
-    expect(db.query).toHaveBeenCalledWith(
-      expect.stringContaining("DEFINE FIELD IF NOT EXISTS rated_at ON TABLE retrieval_trace TYPE option<datetime>;"),
-    );
-  });
-
   it("patchRetrievalTraceRating writes the label + note + rated_at, user-scoped", async () => {
     const db = mockDb();
     await patchRetrievalTraceRating(db, "trace-9", "u1", { rating: "helped", note: "nailed the config detail" });
@@ -938,18 +933,11 @@ describe("retrieval_trace THIN rating (A′ step 3 — recall-quality label)", (
       const db = mockDb();
       await ensurePhase2Schema(db, 1024);
       const allSql = (db.query as any).mock.calls.map(([q]: [string]) => q).join("\n");
-      expect(allSql).toContain("idx_semiote_embedding ON TABLE semiote FIELDS embedding HNSW DIMENSION 1024");
-      expect(allSql).toContain("idx_noema_embedding ON TABLE noema FIELDS embedding HNSW DIMENSION 1024");
+      expect(allSql).toContain("idx_semiote_embedding ON TABLE semiote FIELDS embedding HNSW DIMENSION 1024 DIST COSINE TYPE F32 EFC 150 M 12");
+      expect(allSql).toContain("idx_noema_embedding ON TABLE noema FIELDS embedding HNSW DIMENSION 1024 DIST COSINE TYPE F32 EFC 150 M 12");
       // Confirm no stale 768 literal leaked into the HNSW index definitions
       expect(allSql).not.toMatch(/idx_semiote_embedding[^;]*DIMENSION 768/);
       expect(allSql).not.toMatch(/idx_noema_embedding[^;]*DIMENSION 768/);
-    });
-
-    it("preserves the rest of the HNSW parameters unchanged (DIST COSINE TYPE F32 EFC 150 M 12)", async () => {
-      const db = mockDb();
-      await ensurePhase2Schema(db, 1024);
-      const allSql = (db.query as any).mock.calls.map(([q]: [string]) => q).join("\n");
-      expect(allSql).toContain("HNSW DIMENSION 1024 DIST COSINE TYPE F32 EFC 150 M 12");
     });
 
     it("throws on a non-positive embeddingDim before issuing any DDL", async () => {

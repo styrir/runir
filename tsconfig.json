@@ -8,6 +8,7 @@
     "skipLibCheck": true,
     "baseUrl": "."
   },
+  "files": ["test/trace-types.ts"],
   "include": [
     "index.ts",
     "src/**/*.ts",

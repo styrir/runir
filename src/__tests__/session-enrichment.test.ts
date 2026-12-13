@@ -104,22 +104,11 @@ describe("runSessionEnrichment", () => {
       createdAt: "2026-03-28",
     }));
 
-    // Make fetchUnenrichedMemoriesBySession return 10 rows
-    const querySpy = vi.fn().mockResolvedValue([mockRows.map(r => ({
-      id: r.id,
-      l2: r.l2,
-      category: r.category,
-      tier: r.tier,
-      tags: r.tags,
-      writeSource: r.writeSource,
-      createdAt: r.createdAt,
-    }))]);
-
-    // Mock fetch (used by callGeminiFlash) with 100ms delay
     const mockFetch = vi.fn().mockImplementation(async () => {
       activeCalls++;
       maxConcurrent = Math.max(maxConcurrent, activeCalls);
-      await new Promise((r) => setTimeout(r, 100));
+      // Keep requests in flight until the other workers have started.
+      await Promise.resolve();
       activeCalls--;
       return {
         ok: true,
@@ -132,15 +121,7 @@ describe("runSessionEnrichment", () => {
 
     // Mock applyEnrichment (db.query UPDATE calls)
     const mockDb = { query: vi.fn().mockImplementation((sql: string) => {
-      if (sql.includes("LIMIT")) return [mockRows.map(r => ({
-        id: r.id,
-        l2: r.l2,
-        category: r.category,
-        tier: r.tier,
-        tags: r.tags,
-        writeSource: r.writeSource,
-        createdAt: r.createdAt,
-      }))];
+      if (sql.includes("LIMIT")) return [mockRows];
       return [[]];
     }) } as unknown as SurrealClient;
 
@@ -150,8 +131,7 @@ describe("runSessionEnrichment", () => {
     expect(result.failed).toBe(0);
     expect(result.processed).toBe(10);
     // Concurrency should have peaked at 5 (not 10, not 1)
-    expect(maxConcurrent).toBeLessThanOrEqual(5);
-    expect(maxConcurrent).toBeGreaterThan(1); // Actually ran concurrently, not sequential
+    expect(maxConcurrent).toBe(5);
 
     vi.unstubAllGlobals();
   });

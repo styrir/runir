@@ -156,8 +156,9 @@ describe("rerankWithLabels", () => {
 
     const candidates = [{ id: "`mem-0`", text: "text" }];
     const result = await rerankWithLabels("q", candidates, "key", 5000);
-    // The candidate ID has backticks stripped in truncation
-    expect(result.scores.size).toBeGreaterThanOrEqual(0);
+    const request = JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string);
+    expect(request.messages[1].content).toContain("[mem-0] text");
+    expect(result.scores.get(candidates[0].id)).toBe(0.9);
   });
 
   it("truncates candidates to RERANK_MAX_CANDIDATES (default 50)", async () => {
@@ -259,6 +260,8 @@ describe("rerankLocal", () => {
     const result = await rerankLocal("q", makeCandidates(1), provider);
     expect(result.scores.get("mem-0")).toBeCloseTo(1.0);
     expect(result.labels.get("mem-0")).toBe("direct");
+    expect(result.scores.get("`mem-0`")).toBeCloseTo(1.0);
+    expect(result.labels.get("`mem-0`")).toBe("direct");
   });
 
   it("filters out irrelevant candidates (low similarity)", async () => {
@@ -266,13 +269,6 @@ describe("rerankLocal", () => {
     const provider = fakeEmbedder([1, 0], [0, 1]);
     const result = await rerankLocal("q", makeCandidates(1), provider);
     expect(result.scores.has("mem-0")).toBe(false);
-  });
-
-  it("sets backtick-wrapped keys", async () => {
-    const provider = fakeEmbedder([1, 0], [1, 0]);
-    const result = await rerankLocal("q", makeCandidates(1), provider);
-    expect(result.scores.get("`mem-0`")).toBeCloseTo(1.0);
-    expect(result.labels.get("`mem-0`")).toBe("direct");
   });
 
   it("skips candidates with failed embeddings", async () => {
@@ -324,25 +320,15 @@ describe("rerankLocal", () => {
   });
 
   it("assigns 'supporting' label for mid-range similarity", async () => {
-    // cos(θ) ≈ 0.6 for these vectors
-    const provider = fakeEmbedder([1, 0.5], [0.5, 1]);
-    const result = await rerankLocal("q", makeCandidates(1), provider);
-    // Similarity for [1,0.5]·[0.5,1] = 0.5+0.5=1.0, norms = sqrt(1.25)*sqrt(1.25)=1.25
-    // cos = 1.0/1.25 = 0.8 → direct
-    // Let's use vectors that give ~0.6
-    expect(result.scores.size).toBeGreaterThanOrEqual(0);
+    const result = await rerankLocal("q", makeCandidates(1), fakeEmbedder([1, 0], [3, 4]));
+    expect(result.scores.get("mem-0")).toBeCloseTo(0.6);
+    expect(result.labels.get("mem-0")).toBe("supporting");
   });
 
   it("assigns 'background' label for lower similarity", async () => {
-    // [1, 0, 0] and [0.3, 0.95, 0] → cos ≈ 0.3
-    const provider = fakeEmbedder([1, 0, 0], [0.3, 0.95, 0]);
-    const result = await rerankLocal("q", makeCandidates(1), provider);
-    const sim = result.scores.get("mem-0");
-    if (sim !== undefined) {
-      expect(sim).toBeGreaterThanOrEqual(0.28);
-      expect(sim).toBeLessThan(0.5);
-      expect(result.labels.get("mem-0")).toBe("background");
-    }
+    const result = await rerankLocal("q", makeCandidates(1), fakeEmbedder([1, 0], [2, 5]));
+    expect(result.scores.get("mem-0")).toBeCloseTo(2 / Math.sqrt(29));
+    expect(result.labels.get("mem-0")).toBe("background");
   });
 
   // ── abort plumbing (Rúnir-ogkn.3) ──────────────────────────────────────────

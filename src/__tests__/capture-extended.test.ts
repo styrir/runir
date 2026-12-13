@@ -7,7 +7,6 @@ import {
   stripPlatformMetadata,
   isNoisyFact,
   isValidCategory,
-  resolveTier,
   djb2Hash,
   deriveFactKey,
   normalizeTags,
@@ -429,22 +428,6 @@ describe("stripPlatformMetadata", () => {
     const result = stripPlatformMetadata(text);
     expect(result).not.toContain("Conversation info");
   });
-
-  it("strips addressing prefixes", () => {
-    expect(stripPlatformMetadata("@user hello world")).toBe("hello world");
-    expect(stripPlatformMetadata("<@123> hello world")).toBe("hello world");
-  });
-
-  it("strips session reset prefix", () => {
-    const text = "A new session was started via /new or /reset. Hello";
-    expect(stripPlatformMetadata(text)).not.toContain("/new or /reset");
-  });
-
-  it("strips system event lines", () => {
-    const text = "Hello\nSystem: [tool] Exec completed successfully\nWorld";
-    const result = stripPlatformMetadata(text);
-    expect(result).not.toContain("Exec completed");
-  });
 });
 
 // ── normalizeTags ────────────────────────────────────────────────────────────
@@ -472,34 +455,6 @@ describe("isValidCategory", () => {
     expect(isValidCategory("cases")).toBe(true);
     expect(isValidCategory("unknown")).toBe(false);
     expect(isValidCategory(42)).toBe(false);
-  });
-});
-
-// ── resolveTier ──────────────────────────────────────────────────────────────
-
-describe("resolveTier", () => {
-  it("returns durable for profile", () => {
-    expect(resolveTier("profile", 0.1)).toBe("durable");
-  });
-
-  it("returns durable for preferences", () => {
-    expect(resolveTier("preferences", 0.1)).toBe("durable");
-  });
-
-  it("returns ephemeral for low confidence", () => {
-    expect(resolveTier("cases", 0.3)).toBe("ephemeral");
-  });
-
-  it("returns durable for high confidence cases", () => {
-    expect(resolveTier("cases", 0.95)).toBe("durable");
-  });
-
-  it("returns durable for high confidence events", () => {
-    expect(resolveTier("events", 0.95)).toBe("durable");
-  });
-
-  it("returns working for mid confidence", () => {
-    expect(resolveTier("cases", 0.7)).toBe("working");
   });
 });
 

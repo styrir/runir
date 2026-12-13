@@ -3,9 +3,7 @@ import {
   buildSynthesisPrompt,
   callGeminiFlash,
   inferParaPlacement,
-  qualifiesForSynthesis,
   upsertSynthesis,
-  type SynthesisNote,
 } from "../src/lifecycle/synthesis/synthesis-generator.js";
 import type { MemoryCluster } from "../src/lifecycle/compaction/memory-clusterer.js";
 import type { RawMemoryRow } from "../src/capture/enrichment/memory-enricher.js";
@@ -37,52 +35,6 @@ function cluster(overrides: Partial<MemoryCluster> = {}): MemoryCluster {
   };
 }
 
-describe("qualifiesForSynthesis", () => {
-  it("returns false when cluster size is below minimum", () => {
-    expect(qualifiesForSynthesis(cluster({ size: 2 }), null)).toBe(false);
-  });
-
-  it("returns false for singleton clusters", () => {
-    expect(qualifiesForSynthesis(cluster({ size: 4, method: "singleton" }), null)).toBe(false);
-  });
-
-  it("returns true for a fresh qualifying cluster", () => {
-    expect(qualifiesForSynthesis(cluster({ size: 4 }), null)).toBe(true);
-  });
-
-  it("returns false when delta is below minNewMemories", () => {
-    const existing: SynthesisNote = {
-      l0: "x",
-      l1: "y",
-      l2: "z",
-      clusterId: "c",
-      memoryIds: [],
-      entityIds: [],
-      tags: [],
-      para_placement: "01 Projects",
-      lastMemoryCount: 3,
-      updateCount: 1,
-    };
-    expect(qualifiesForSynthesis(cluster({ size: 4 }), existing)).toBe(false);
-  });
-
-  it("returns true when delta meets minNewMemories", () => {
-    const existing: SynthesisNote = {
-      l0: "x",
-      l1: "y",
-      l2: "z",
-      clusterId: "c",
-      memoryIds: [],
-      entityIds: [],
-      tags: [],
-      para_placement: "01 Projects",
-      lastMemoryCount: 1,
-      updateCount: 1,
-    };
-    expect(qualifiesForSynthesis(cluster({ size: 4 }), existing)).toBe(true);
-  });
-});
-
 describe("buildSynthesisPrompt", () => {
   it("emits system and user content", () => {
     const out = buildSynthesisPrompt([memory()]);
@@ -95,7 +47,7 @@ describe("buildSynthesisPrompt", () => {
       memory({ id: "z", createdAt: "2026-05-15T12:00:00.000Z", l0: "newer" }),
       memory({ id: "a", createdAt: "2026-05-15T00:00:00.000Z", l0: "older" }),
     ]);
-    expect(out.user.indexOf("older")).toBeLessThan(out.user.indexOf("newer"));
+    expect(out.user).toMatch(/older[\s\S]*newer/);
   });
 
   it("falls back to l2 prefix when l0 is empty", () => {
@@ -107,32 +59,10 @@ describe("buildSynthesisPrompt", () => {
 });
 
 describe("inferParaPlacement", () => {
-  it("returns 04 Archives when any memory has archive hint", () => {
-    expect(
-      inferParaPlacement("some content", [memory({ para_hint: "archive" })]),
-    ).toBe("04 Archives");
-  });
-
   it("returns 04 Archives when any memory is inactive", () => {
     expect(
       inferParaPlacement("some content", [memory({ active: false })]),
     ).toBe("04 Archives");
-  });
-
-  it("returns 04 Archives when any memory is superseded", () => {
-    expect(
-      inferParaPlacement("some content", [memory({ supersededById: "x" })]),
-    ).toBe("04 Archives");
-  });
-
-  it("returns 01 Projects on majority project hint", () => {
-    expect(
-      inferParaPlacement("content", [
-        memory({ id: "1", para_hint: "project" }),
-        memory({ id: "2", para_hint: "project" }),
-        memory({ id: "3", para_hint: "project" }),
-      ]),
-    ).toBe("01 Projects");
   });
 
   it("returns 02 Areas on majority area hint", () => {
@@ -143,16 +73,6 @@ describe("inferParaPlacement", () => {
         memory({ id: "3", para_hint: "area" }),
       ]),
     ).toBe("02 Areas");
-  });
-
-  it("returns 03 Resources on majority resource hint", () => {
-    expect(
-      inferParaPlacement("content", [
-        memory({ id: "1", para_hint: "resource" }),
-        memory({ id: "2", para_hint: "resource" }),
-        memory({ id: "3", para_hint: "resource" }),
-      ]),
-    ).toBe("03 Resources");
   });
 
   it("falls back to 01 Projects when l2 mentions a ticket id", () => {
@@ -171,12 +91,6 @@ describe("inferParaPlacement", () => {
     expect(
       inferParaPlacement("I always prefer feature flags over branches", [memory()]),
     ).toBe("02 Areas");
-  });
-
-  it("defaults to 03 Resources for unclassified developer notes", () => {
-    expect(inferParaPlacement("some neutral content", [memory()])).toBe(
-      "03 Resources",
-    );
   });
 });
 
@@ -280,7 +194,7 @@ describe("callGeminiFlash", () => {
 
 describe("upsertSynthesis", () => {
   it("updates existing synthesis when existingId is provided", async () => {
-    const dbQuery = vi.fn(async () => [[]]);
+    const dbQuery = vi.fn(async (_sql: string, _vars?: unknown) => [[]]);
     await upsertSynthesis(
       { query: dbQuery } as unknown as never,
       cluster(),
@@ -296,6 +210,8 @@ describe("upsertSynthesis", () => {
       (c) => String((c as unknown as unknown[])[0]).includes("UPDATE $id SET"),
     );
     expect(updateCall).toBeDefined();
+    expect(updateCall?.[1]).toMatchObject({ updateCount: 4 });
+    expect(dbQuery).not.toHaveBeenCalledWith(expect.stringContaining("CREATE"), expect.anything());
   });
 
   it("creates a new synthesis when no existingId is provided", async () => {

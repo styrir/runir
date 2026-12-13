@@ -41,9 +41,11 @@ vi.mock("../shared/config.js", () => ({
   resolveCaptureApiKey: vi.fn().mockReturnValue("test-api-key"),
 }));
 
+const mockDbQuery = vi.hoisted(() => vi.fn().mockResolvedValue([[]]));
+
 vi.mock("../storage/surreal/surreal-store.js", () => {
   class MockSurrealClient {
-    query = vi.fn().mockResolvedValue([[]]);
+    query = mockDbQuery;
     close = vi.fn();
   }
   return {
@@ -702,13 +704,8 @@ describe("POST /hooks/recall — postProcessRecallResults pipeline (MIM-69)", ()
       body: JSON.stringify({ prompt: "test recall query" }),
     });
 
-    // Wait for fire-and-forget
-    await new Promise((r) => setTimeout(r, 10));
-
-    // The DB should only be called with accessTrackedIds, not all selected IDs
-    // We can't easily check exact args on the shared mockDbQuery, but we can verify
-    // postProcessRecallResults was called and its output was used
-    expect(postProcessRecallResults).toHaveBeenCalled();
+    const updates = mockDbQuery.mock.calls.filter(([sql]) => sql.includes("accessCount"));
+    expect(updates.map(([, vars]) => vars.ids)).toEqual([["semiote:m1"]]);
   });
 
   it("RUNIR_DEBUG=1 response includes staleness metadata in _debug.trace.hits (MIM-69 Task 14)", async () => {

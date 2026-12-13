@@ -189,10 +189,11 @@ describe("scoreSessionSalience", () => {
         };
         const messages = [msg("user", "The root cause was a null pointer, fixed by commit abc1234")];
         const text = messages.map((m) => m.content).join("\n");
-        await scoreSessionSalience(db as any, messages, text, {
+        const result = await scoreSessionSalience(db as any, messages, text, {
           userId: "test", scope: "user", sessionKey: "test", provider: provider as any,
         });
 
+        expect(result.vectorSignals).toMatchObject({ prototype_gap: 0.5, novelty: 0.5 });
         expect(noveltyQueryCalls.length).toBe(1);
         expect(noveltyQueryCalls[0]).toContain("FROM semiote");
         expect(noveltyQueryCalls[0]).not.toContain("FROM memories");
@@ -233,36 +234,6 @@ describe("scoreSessionSalience", () => {
       } finally {
         setSalienceVectorReady(false);
       }
-    });
-  });
-
-  describe("feature normalization clamping", () => {
-    // These test the normalization math directly (no DB needed).
-    // prototype_gap: normalized = clamp((raw + 2) / 4, 0, 1)  where raw ∈ [-2, 2]
-    // novelty:       normalized = clamp(raw / 2, 0, 1)         where raw ∈ [0, 2]
-
-    it("extreme cosine values stay in [0,1]", () => {
-      const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
-
-      // prototype_gap_raw = 2.0 (max possible): clamp((2+2)/4, 0, 1) = 1.0
-      expect(clamp((2 + 2) / 4, 0, 1)).toBe(1.0);
-
-      // prototype_gap_raw = -2.0 (min possible): clamp((-2+2)/4, 0, 1) = 0.0
-      expect(clamp((-2 + 2) / 4, 0, 1)).toBe(0.0);
-
-      // novelty_raw = 0 (perfect duplicate): clamp(0/2, 0, 1) = 0.0
-      expect(clamp(0 / 2, 0, 1)).toBe(0.0);
-
-      // novelty_raw = 2.0 (max possible): clamp(2/2, 0, 1) = 1.0
-      expect(clamp(2 / 2, 0, 1)).toBe(1.0);
-    });
-
-    it("mid-range prototype_gap normalizes correctly", () => {
-      const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
-      // raw = 0 → (0+2)/4 = 0.5
-      expect(clamp((0 + 2) / 4, 0, 1)).toBe(0.5);
-      // raw = 1 → (1+2)/4 = 0.75
-      expect(clamp((1 + 2) / 4, 0, 1)).toBe(0.75);
     });
   });
 });
