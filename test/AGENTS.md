@@ -38,7 +38,7 @@ Primary Vitest and Python tests plus local fixtures for service behavior, hooks,
 ## Work Guidance
 
 - Read root AGENTS.md `Test Dependencies` before integration tests.
-- Read `docs/agent-guidance/verification-and-release.md` before deciding quality gates.
+- Use `README.md` and `docs/agent-guidance/test-admission.md` when deciding quality gates.
 - Keep fixtures minimal and explicit about the contract they lock.
 
 ## Verification
