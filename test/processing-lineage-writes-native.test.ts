@@ -961,13 +961,15 @@ describe.skipIf(!runNative)("Sourceb-A native processing-lineage writes", () => 
       userId: source.targetUser.userId,
       text: "generic race previous",
     });
+    const replacementId = "native-generic-race-new";
     const originalQuery = db.query.bind(db);
     let raced = false;
-    (db as any).query = async (sql: string, vars?: Record<string, unknown>) => {
-      const result = await originalQuery(sql, vars);
-      if (!raced && sql.includes("SELECT id, user_id") && sql.includes("processing_lineage") && vars?.recordId === "native-generic-race-new") {
+    db.query = async <T>(sql: string, vars?: Record<string, unknown>) => {
+      const result = await originalQuery<T>(sql, vars);
+      if (!raced && vars?.recordId === replacementId) {
+        expect(result).toEqual([[]]);
+        await originalQuery("UPDATE type::record('semiote', $id) SET processing_lineage = $lineage;", { id: "native-generic-race-prev", lineage: source.minted.lineage });
         raced = true;
-        await db.query("UPDATE type::record('semiote', $id) SET processing_lineage = $lineage;", { id: "native-generic-race-prev", lineage: source.minted.lineage });
       }
       return result;
     };
@@ -976,7 +978,7 @@ describe.skipIf(!runNative)("Sourceb-A native processing-lineage writes", () => 
         db,
         { id: "native-generic-race-prev", l2: "generic race previous", similarity: 1, createdAt: new Date().toISOString() },
         {
-          id: "native-generic-race-new",
+          id: replacementId,
           text: "generic race replacement",
           userId: source.targetUser.userId,
           embedding: EMBEDDING,
@@ -987,14 +989,15 @@ describe.skipIf(!runNative)("Sourceb-A native processing-lineage writes", () => 
         undefined,
         "superseded",
         "semiote",
-      )).rejects.toThrow(/transaction failed/);
+      )).rejects.toThrow("metadata changed before complete-row witness");
     } finally {
-      (db as any).query = originalQuery;
+      db.query = originalQuery;
     }
     expect(raced).toBe(true);
     const previous = (await db.query<any>("SELECT * FROM type::record('semiote', $id);", { id: "native-generic-race-prev" }))[0]?.[0];
-    const replacement = await db.query<any>("SELECT * FROM type::record('semiote', $id);", { id: "native-generic-race-new" });
+    const replacement = await db.query<any>("SELECT * FROM type::record('semiote', $id);", { id: replacementId });
     expect(previous?.active).toBe(true);
+    expect(previous?.processing_lineage).toEqual(source.minted.lineage);
     expect(replacement[0]).toHaveLength(0);
   }, 30_000);
 
@@ -1100,17 +1103,19 @@ describe.skipIf(!runNative)("Sourceb-A native processing-lineage writes", () => 
       userId: source.targetUser.userId,
       text: "generic collision previous",
     });
+    const replacementId = "native-generic-collision-new";
     const originalQuery = db.query.bind(db);
     let collided = false;
-    (db as any).query = async (sql: string, vars?: Record<string, unknown>) => {
-      const result = await originalQuery(sql, vars);
-      if (!collided && sql.includes("SELECT id, user_id") && sql.includes("processing_lineage") && vars?.recordId === "native-generic-collision-new") {
-        collided = true;
+    db.query = async <T>(sql: string, vars?: Record<string, unknown>) => {
+      const result = await originalQuery<T>(sql, vars);
+      if (!collided && vars?.recordId === replacementId) {
+        expect(result).toEqual([[]]);
         await insertRawMemory(db, {
-          id: "native-generic-collision-new",
+          id: replacementId,
           userId: "other-generic-user",
           text: "other user's collision",
         });
+        collided = true;
       }
       return result;
     };
@@ -1119,7 +1124,7 @@ describe.skipIf(!runNative)("Sourceb-A native processing-lineage writes", () => 
         db,
         { id: "native-generic-collision-prev", l2: "generic collision previous", similarity: 1, createdAt: new Date().toISOString() },
         {
-          id: "native-generic-collision-new",
+          id: replacementId,
           text: "must not overwrite other user",
           userId: source.targetUser.userId,
           embedding: EMBEDDING,
@@ -1130,16 +1135,21 @@ describe.skipIf(!runNative)("Sourceb-A native processing-lineage writes", () => 
         undefined,
         "superseded",
         "semiote",
-      )).rejects.toThrow(/transaction failed/);
+      )).rejects.toMatchObject({
+        cause: { message: expect.stringContaining("generic supersede initial replacement create-only guard failed") },
+      });
     } finally {
-      (db as any).query = originalQuery;
+      db.query = originalQuery;
     }
     expect(collided).toBe(true);
     const previous = (await db.query<any>("SELECT * FROM type::record('semiote', $id);", { id: "native-generic-collision-prev" }))[0]?.[0];
-    const collision = (await db.query<any>("SELECT * FROM type::record('semiote', $id);", { id: "native-generic-collision-new" }))[0]?.[0];
+    const collision = (await db.query<any>("SELECT * FROM type::record('semiote', $id);", { id: replacementId }))[0]?.[0];
     expect(previous?.active).toBe(true);
-    expect(collision?.payload?.l2).toBe("other user's collision");
-    expect(collision?.user_id).toBe("other-generic-user");
+    expect(collision).toMatchObject({
+      active: true,
+      user_id: "other-generic-user",
+      payload: { userId: "other-generic-user", l2: "other user's collision" },
+    });
   }, 30_000);
 
   it("classifies a post-COMMIT metadata mismatch as unresolved", async () => {
