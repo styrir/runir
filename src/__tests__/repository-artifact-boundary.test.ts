@@ -1,5 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkStyrirAdoption } from "../shared/styrir-workspace.js";
@@ -62,9 +61,21 @@ describe("agent-guidance progressive disclosure", () => {
       expect(text).not.toMatch(/~\/|\/Users\/|agent-ops|runir-archive/u);
     }
 
-    const guides = execFileSync("git", ["ls-files", "*AGENTS.md", "CLAUDE.md", "docs/agent-guidance/*.md"], { cwd: ROOT, encoding: "utf8" }).trim().split("\n");
+    function agentGuides(dir: string): string[] {
+      return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory() && !entry.name.startsWith(".") && !["node_modules", "dist", "coverage"].includes(entry.name)) return agentGuides(path);
+        return entry.isFile() && entry.name === "AGENTS.md" ? [path] : [];
+      });
+    }
+    const guidanceDir = join(ROOT, "docs/agent-guidance");
+    const guides = [
+      ...agentGuides(ROOT),
+      join(ROOT, "CLAUDE.md"),
+      ...readdirSync(guidanceDir).filter((name) => name.endsWith(".md")).map((name) => join(guidanceDir, name)),
+    ];
     for (const guide of guides) {
-      const text = readFileSync(join(ROOT, guide), "utf8");
+      const text = readFileSync(guide, "utf8");
       const links = [...text.matchAll(/\]\(([^\s)#]+\.md)(?:#[^\s)]*)?\)/gu)]
         .map((match) => resolve(ROOT, dirname(guide), match[1]));
       const paths = [...text.matchAll(/`((?:docs|scripts)\/[^`\s<>]+\.md)`/gu)]
