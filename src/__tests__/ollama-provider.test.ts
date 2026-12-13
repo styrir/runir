@@ -25,7 +25,8 @@ describe("OllamaProvider", () => {
 
   it("embedQuery adds 'search_query: ' prefix to input", async () => {
     mockFetch.mockReturnValueOnce(makeEmbeddingResponse([0.1, 0.2, 0.3]));
-    await provider.embedQuery("hello world");
+    expect(await provider.embedQuery("hello world")).toEqual([0.1, 0.2, 0.3]);
+    expect(mockFetch.mock.calls[0][0]).toBe("http://localhost:11434/api/embed");
 
     expect(mockFetch).toHaveBeenCalledOnce();
     const body = JSON.parse(mockFetch.mock.calls[0][1].body);
@@ -44,12 +45,6 @@ describe("OllamaProvider", () => {
 
   it("fingerprint() returns correct string", () => {
     expect(provider.fingerprint()).toBe("ollama:nomic-embed-text:v1.5:768:cosine");
-  });
-
-  it("returns embedding vector from response", async () => {
-    mockFetch.mockReturnValueOnce(makeEmbeddingResponse([1.0, 2.0, 3.0]));
-    const result = await provider.embedQuery("test");
-    expect(result).toEqual([1.0, 2.0, 3.0]);
   });
 
   it("timeout triggers AbortError", async () => {

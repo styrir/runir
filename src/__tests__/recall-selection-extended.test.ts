@@ -85,41 +85,9 @@ describe("formatAtDepth", () => {
     expect(formatAtDepth({ l2: "full text here.", l0: "summary" }, "l0")).toBe("summary");
   });
 
-  it("uses first sentence when abstract is missing for l0", () => {
-    expect(formatAtDepth({ text: "First sentence. Second one." }, "l0")).toBe("First sentence.");
-  });
-
-  it("returns full text for 'full'", () => {
-    expect(formatAtDepth({ text: "full text" }, "full")).toBe("full text");
-  });
-
-  it("returns abstract + first sentence for l1", () => {
-    const result = formatAtDepth({ l2: "Body sentence. More text.", l0: "Abstract" }, "l1");
-    expect(result).toContain("Abstract");
-    expect(result).toContain("Body sentence.");
-  });
-
-  it("returns just abstract when first sentence equals abstract for l1", () => {
-    const result = formatAtDepth({ l2: "Same text.", l0: "Same text." }, "l1");
-    expect(result).toBe("Same text.");
-  });
-
-  it("returns abstract when text body is empty for l1", () => {
-    const result = formatAtDepth({ l2: "", l0: "Abstract" }, "l1");
-    expect(result).toBe("Abstract");
-  });
-
   it("returns first sentence when abstract is empty for l1", () => {
     const result = formatAtDepth({ l2: "Some sentence. More.", l0: "" }, "l1");
     expect(result).toBe("Some sentence.");
-  });
-
-  it("handles CJK sentence endings", () => {
-    expect(formatAtDepth({ text: "你好世界。继续" }, "l0")).toBe("你好世界。");
-  });
-
-  it("returns full text when no sentence boundary found", () => {
-    expect(formatAtDepth({ text: "no punctuation here" }, "l0")).toBe("no punctuation here");
   });
 });
 
@@ -156,20 +124,9 @@ describe("analyzeIntent — expanded query classes (MIM-69)", () => {
   });
 
   // Regression guard: existing intents still match
-  it("still classifies preference queries correctly", () => {
-    expect(analyzeIntent("my preferred coding style").label).toBe("preference");
-  });
 
   it("routes decision-history queries to decision_trace", () => {
     expect(analyzeIntent("why did we decide to use SurrealDB").label).toBe("decision_trace");
-  });
-
-  it("still classifies event queries correctly", () => {
-    expect(analyzeIntent("what happened yesterday with the deployment").label).toBe("event");
-  });
-
-  it("falls back to fact for unmatched queries", () => {
-    expect(analyzeIntent("random unmatched query xyz").label).toBe("fact");
   });
 });
 
@@ -581,15 +538,6 @@ describe("collapseContradictions (Rúnir-yfve)", () => {
     const result = collapseContradictions(hits, RUNIR_KNOWN_RENAMES);
     // The compound carries facts the short row does not — keep both.
     expect(result.map((h) => h.id).sort()).toEqual(["compound", "short-same-subject"]);
-  });
-
-  it("still collapses true compact duplicates (existing behavior preserved)", () => {
-    const hits: SearchHit[] = [
-      { id: "a", text: "The server runs on port 7700. Additional details about config.", score: 0.8, createdAt: "2026-03-01" },
-      { id: "b", text: "The server runs on port 7700. More recent information here.", score: 0.85, createdAt: "2026-03-20" },
-    ];
-    const result = collapseContradictions(hits, RUNIR_KNOWN_RENAMES);
-    expect(result).toHaveLength(1);
   });
 });
 

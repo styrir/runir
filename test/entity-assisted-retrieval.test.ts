@@ -79,31 +79,4 @@ describe("entity-assisted retrieval", () => {
 
     expect(withEmptyEntity).toEqual(withoutEntity);
   });
-
-  it("keeps entity debug details separate from the frozen trace shape", () => {
-    const debug = {
-      entityMatches: [
-        {
-          queryMention: "SurrealDB",
-          normalizedMention: "surrealdb",
-          entityId: "surrealdb_concept_user",
-          canonicalName: "SurrealDB",
-          matchedBy: "name",
-          linkedMemoryIds: ["memory-surrealdb"],
-          scoreChanges: [{ memoryId: "memory-surrealdb", before: 0, boost: 0.9, after: 0.9 }],
-        },
-        {
-          queryMention: "PostgreSQL",
-          normalizedMention: "postgresql",
-          linkedMemoryIds: [],
-          ignoredReason: "no_entity_match",
-        },
-      ],
-    };
-
-    expect(debug.entityMatches).toHaveLength(2);
-    expect(debug.entityMatches[0]?.linkedMemoryIds).toEqual(["memory-surrealdb"]);
-    expect(debug.entityMatches[0]?.scoreChanges).toEqual([{ memoryId: "memory-surrealdb", before: 0, boost: 0.9, after: 0.9 }]);
-    expect(debug.entityMatches[1]?.ignoredReason).toBe("no_entity_match");
-  });
 });

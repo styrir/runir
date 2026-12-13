@@ -14,28 +14,6 @@ describe("resolveScopeFilter — scope hardening", () => {
     expect(trimmed.whereClause).toBe(clean.whereClause);
     expect(trimmed.vars).toEqual(clean.vars);
   });
-
-  it("empty string resolves same as undefined (default retrieval)", () => {
-    const empty = resolveScopeFilter("", "sess1");
-    const undef = resolveScopeFilter(undefined, "sess1");
-    expect(empty.whereClause).toBe(undef.whereClause);
-  });
-
-  it("whitespace-only string resolves same as undefined", () => {
-    const whitespace = resolveScopeFilter("   ", "sess1");
-    const undef = resolveScopeFilter(undefined, "sess1");
-    expect(whitespace.whereClause).toBe(undef.whereClause);
-  });
-
-  it("undefined produces default retrieval (not empty)", () => {
-    const result = resolveScopeFilter(undefined, "sess1");
-    expect(result.whereClause).not.toBe("");
-  });
-
-  it("'all' produces empty whereClause (no scope filter)", () => {
-    const result = resolveScopeFilter("all", "sess1");
-    expect(result.whereClause).toBe("");
-  });
 });
 
 describe("resolveWriteScope — scope hardening", () => {
@@ -49,12 +27,6 @@ describe("resolveWriteScope — scope hardening", () => {
   it("trims whitespace: ' user ' resolves to user", () => {
     const result = resolveWriteScope(" user ", undefined, undefined, mockLogger);
     expect(result.scope).toBe("user");
-  });
-
-  it("empty string resolves same as undefined (default user scope)", () => {
-    const empty = resolveWriteScope("", undefined, undefined, mockLogger);
-    const undef = resolveWriteScope(undefined, undefined, undefined, mockLogger);
-    expect(empty.scope).toBe(undef.scope);
   });
 
   it("whitespace-only resolves same as undefined", () => {

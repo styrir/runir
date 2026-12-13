@@ -20,6 +20,8 @@ describe("resolveScopeFilter — basic scope mapping", () => {
   it("scope='user': matches both NONE and 'user' scope records", () => {
     const sf = resolveScopeFilter("user", "sess-1");
     expect(sf.whereClause).toContain("scope = NONE OR scope = $scopeVal");
+    expect(sf.whereClause).not.toContain("session_id");
+    expect(sf.whereClause).not.toMatch(/scope = .session/);
   });
 
   it("scope='session' with sessionId: returns session-specific filter", () => {
@@ -27,6 +29,8 @@ describe("resolveScopeFilter — basic scope mapping", () => {
     expect(sf.whereClause).toContain("session_id");
     expect(sf.vars.sessionId).toBe("sess-abc");
     expect(sf.vars.scopeVal).toBe("session");
+    expect(sf.whereClause).not.toContain("scope = NONE");
+    expect(sf.whereClause).not.toMatch(/scope = .user/);
   });
 
   it("scope='all': returns empty whereClause (no filtering)", () => {
@@ -62,12 +66,6 @@ describe("resolveScopeFilter — empty and whitespace strings", () => {
     const undef = resolveScopeFilter(undefined, "sess-1");
     expect(ws.whereClause).toBe(undef.whereClause);
   });
-
-  it("empty string is NOT a deny (whereClause is not empty for default retrieval)", () => {
-    const sf = resolveScopeFilter("", "sess-1");
-    // The default branch (with sessionId) produces a non-empty whereClause
-    expect(sf.whereClause).not.toBe("");
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -79,13 +77,6 @@ describe("resolveScopeFilter — deny-all invariant", () => {
     expect(sf.whereClause).toContain("false");
   });
 
-  it("deny-all is NOT empty string (which would be allow-all)", () => {
-    const deny = resolveScopeFilter("session", undefined);
-    const allowAll = resolveScopeFilter("all", "sess-1");
-    expect(deny.whereClause).not.toBe(allowAll.whereClause);
-    expect(deny.whereClause).not.toBe("");
-  });
-
   it("unknown scope string resolves to the same filter as omitted scope, not allow-all", () => {
     const unknown = resolveScopeFilter("xyzzy123", "sess-1");
     const omitted = resolveScopeFilter(undefined, "sess-1");
@@ -93,35 +84,6 @@ describe("resolveScopeFilter — deny-all invariant", () => {
 
     expect(unknown).toEqual(omitted);
     expect(unknown.whereClause).not.toBe(allowAll.whereClause);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Cross-scope contamination prevention
-// ---------------------------------------------------------------------------
-describe("cross-scope contamination", () => {
-  it("session-scope filter does NOT allow scope=NONE (user legacy) records", () => {
-    const sf = resolveScopeFilter("session", "sess-abc");
-    expect(sf.whereClause).not.toContain("scope = NONE");
-  });
-
-  it("session-scope filter does NOT allow scope='user' records", () => {
-    const sf = resolveScopeFilter("session", "sess-abc");
-    // Must not contain any widening to user scope
-    expect(sf.whereClause).not.toMatch(/scope = .user/);
-  });
-
-  it("user-scope filter does NOT allow session-scoped records", () => {
-    const sf = resolveScopeFilter("user", "sess-abc");
-    // No session_id or session scope matching
-    expect(sf.whereClause).not.toContain("session_id");
-    expect(sf.whereClause).not.toMatch(/scope = .session/);
-  });
-
-  it("user-scope filter with sessionId still excludes session records", () => {
-    // Even if sessionId is available, scope='user' should not retrieve session memories
-    const sf = resolveScopeFilter("user", "sess-xyz");
-    expect(sf.whereClause).not.toContain("session_id");
   });
 });
 

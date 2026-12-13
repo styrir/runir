@@ -85,6 +85,15 @@ describe("debug-logger unit tests", () => {
     logger.entityOutcome({ session: "s1", name: "Foo", outcome: "create" });
     logger.recallResults({ session: "s1", query: "test", count: 5, topScore: 0.9 });
     expect(lines).toHaveLength(8);
+    expect(lines[0]).toContain("watermark");
+    expect(lines[1]).toContain("normalize");
+    expect(lines[1]).toContain("count=3");
+    expect(lines[2]).toContain("segmentation");
+    expect(lines[4]).toContain("arbitration");
+    expect(lines[4]).toContain("create");
+    expect(lines[5]).toContain("entities");
+    expect(lines[7]).toContain("recall");
+    expect(lines[7]).toContain("top=0.9");
     for (const line of lines) {
       expect(line).toContain("[debug]");
     }

@@ -181,9 +181,6 @@ describe("recall-access-tracking", () => {
       body: JSON.stringify({ prompt: "search query test" }),
     });
 
-    // Allow fire-and-forget promise to resolve
-    await new Promise((r) => setTimeout(r, 10));
-
     // Check that the UPDATE query was issued
     const updateCalls = mockDbQuery.mock.calls.filter(
       (call) => typeof call[0] === "string" && call[0].includes("accessCount"),
@@ -203,8 +200,6 @@ describe("recall-access-tracking", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt: "search query test" }),
     });
-
-    await new Promise((r) => setTimeout(r, 10));
 
     const updateCalls = mockDbQuery.mock.calls.filter(
       (call) => typeof call[0] === "string" && call[0].includes("accessCount"),

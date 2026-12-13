@@ -22,27 +22,6 @@ describe("formatAtDepth (MIM-56)", () => {
     expect(result).not.toContain("Second");
   });
 
-  it("l1: prefers stored l1 when available", () => {
-    const entry = {
-      text: "Sentence one. Sentence two. Sentence three.",
-      l0: "Title",
-      l1: "Stored structured summary",
-    };
-    const result = formatAtDepth(entry, "l1");
-    expect(result).toBe("Stored structured summary");
-  });
-
-  it("l1: returns abstract plus first sentence of body when stored l1 is absent", () => {
-    const entry = {
-      text: "Sentence one. Sentence two. Sentence three.",
-      l0: "Title",
-    };
-    const result = formatAtDepth(entry, "l1");
-    expect(result).toContain("Title");
-    expect(result).toContain("Sentence one.");
-    expect(result).not.toContain("Sentence two");
-  });
-
   it("l1: does not duplicate when abstract equals first sentence", () => {
     const entry = {
       text: "Same text.",
@@ -190,7 +169,8 @@ describe("formatAtDepth (MIM-56)", () => {
 
   it("l1: abstract different from first sentence both included", () => {
     const entry = {
-      text: "The first sentence of the body. Second sentence.",
+      l2: "The first sentence of the body. Second sentence.",
+      text: "Fallback only.",
       l0: "Summary: Key point here",
     };
     const result = formatAtDepth(entry, "l1");

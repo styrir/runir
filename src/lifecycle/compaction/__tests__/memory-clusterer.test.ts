@@ -35,7 +35,8 @@ describe("jaccard", () => {
   it("is symmetric", () => {
     const left = new Set(["a", "b", "c"]);
     const right = new Set(["b", "c", "d", "e"]);
-    expect(jaccard(left, right)).toBeCloseTo(jaccard(right, left), 10);
+    expect(jaccard(left, right)).toBeCloseTo(2 / 5, 10);
+    expect(jaccard(right, left)).toBeCloseTo(2 / 5, 10);
   });
 });
 
@@ -241,7 +242,7 @@ describe("reconcileWithExisting", () => {
   it("returns the highest-overlap cluster above the 50% threshold", async () => {
     const db = {
       query: vi.fn(async () => [[
-        { id: "memory_clusters:a", memoryIds: ["m1", "m2"], entityIds: [] },
+        { id: "memory_clusters:a", memoryIds: ["m1", "m2", "m3", "m4"], entityIds: [] },
         { id: "memory_clusters:b", memoryIds: ["m2"], entityIds: [] },
       ]]),
     } as unknown as never;
@@ -282,10 +283,8 @@ describe("upsertCluster", () => {
   });
 
   it("inserts a new cluster when reconciliation finds no match", async () => {
-    const db = {
-      query: vi.fn(async () => [[]]),
-    } as unknown as never;
-    const result = await upsertCluster(db, {
+    const db = { query: vi.fn(async () => [[]]) };
+    const result = await upsertCluster(db as never, {
       fingerprintId: "fp",
       label: "new",
       memoryIds: ["m99"],
@@ -294,6 +293,7 @@ describe("upsertCluster", () => {
       method: "singleton",
     });
     expect(result.action).toBe("inserted");
+    expect(db.query).toHaveBeenCalledWith(expect.stringContaining("CREATE memory_clusters"), expect.objectContaining({ fingerprintId: "fp" }));
   });
 });
 

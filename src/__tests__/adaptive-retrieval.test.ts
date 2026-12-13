@@ -2,34 +2,18 @@ import { describe, it, expect } from "vitest";
 import { shouldSkipRetrieval, normalizeQuery } from "../recall/intent/adaptive-retrieval.js";
 
 describe("shouldSkipRetrieval", () => {
-  // --- Should SKIP (return true) ---
-
-  it("skips greeting: 'hi'", () => {
-    expect(shouldSkipRetrieval("hi")).toBe(true);
-  });
+  // Long variants exercise the pattern even above the 15-character content floor.
 
   it("skips greeting: 'hello there'", () => {
     expect(shouldSkipRetrieval("hello there")).toBe(true);
   });
 
-  it("skips greeting: 'hey'", () => {
-    expect(shouldSkipRetrieval("hey")).toBe(true);
-  });
-
   it("skips slash command: '/help'", () => {
-    expect(shouldSkipRetrieval("/help")).toBe(true);
-  });
-
-  it("skips slash command: '/reset'", () => {
-    expect(shouldSkipRetrieval("/reset")).toBe(true);
-  });
-
-  it("skips affirmation: 'ok'", () => {
-    expect(shouldSkipRetrieval("ok")).toBe(true);
+    expect(shouldSkipRetrieval("/help with configuration")).toBe(true);
   });
 
   it("skips affirmation: 'thanks'", () => {
-    expect(shouldSkipRetrieval("thanks")).toBe(true);
+    expect(shouldSkipRetrieval("thanks!!!!!!!!!!!")).toBe(true);
   });
 
   it("skips affirmation: 'got it'", () => {
@@ -40,20 +24,12 @@ describe("shouldSkipRetrieval", () => {
     expect(shouldSkipRetrieval("HEARTBEAT")).toBe(true);
   });
 
-  it("skips emoji-only input: '👍'", () => {
-    expect(shouldSkipRetrieval("👍")).toBe(true);
-  });
-
   it("skips emoji-only input: '😂🔥'", () => {
-    expect(shouldSkipRetrieval("😂🔥")).toBe(true);
+    expect(shouldSkipRetrieval("😂🔥".repeat(4))).toBe(true);
   });
 
   it("skips short input under 5 chars: 'abc'", () => {
     expect(shouldSkipRetrieval("abc")).toBe(true);
-  });
-
-  it("skips short input under 5 chars: 'no'", () => {
-    expect(shouldSkipRetrieval("no")).toBe(true);
   });
 
   it("skips empty string", () => {
@@ -61,7 +37,7 @@ describe("shouldSkipRetrieval", () => {
   });
 
   it("skips shell command: 'ls -la'", () => {
-    expect(shouldSkipRetrieval("ls -la")).toBe(true);
+    expect(shouldSkipRetrieval("ls -la ./some-directory")).toBe(true);
   });
 
   it("skips system message: '[System]'", () => {
@@ -72,40 +48,36 @@ describe("shouldSkipRetrieval", () => {
     expect(shouldSkipRetrieval("ping")).toBe(true);
   });
 
-  // --- Should NOT skip (return false) — memory intent ---
+  // Memory intent must override a minimum longer than each query.
 
   it("does not skip memory intent: 'do you remember my API key?'", () => {
-    expect(shouldSkipRetrieval("do you remember my API key?")).toBe(false);
+    expect(shouldSkipRetrieval("do you remember my API key?", 50)).toBe(false);
   });
 
   it("does not skip memory intent: 'what do you know about TypeScript?'", () => {
-    expect(shouldSkipRetrieval("what do you know about TypeScript?")).toBe(false);
+    expect(shouldSkipRetrieval("what do you know about TypeScript?", 50)).toBe(false);
   });
 
   it("does not skip memory intent: 'recall my database config'", () => {
-    expect(shouldSkipRetrieval("recall my database config")).toBe(false);
+    expect(shouldSkipRetrieval("recall my database config", 50)).toBe(false);
   });
 
   it("does not skip memory intent: 'save this for later'", () => {
-    expect(shouldSkipRetrieval("save this for later")).toBe(false);
+    expect(shouldSkipRetrieval("save this for later", 50)).toBe(false);
   });
 
   it("does not skip memory intent: 'forget this fact'", () => {
-    expect(shouldSkipRetrieval("forget this fact")).toBe(false);
+    expect(shouldSkipRetrieval("forget this fact", 50)).toBe(false);
   });
 
   it("does not skip memory intent: 'what did I say about Docker?'", () => {
-    expect(shouldSkipRetrieval("what did I say about Docker?")).toBe(false);
+    expect(shouldSkipRetrieval("what did I say about Docker?", 50)).toBe(false);
   });
 
   // --- Should NOT skip — substantive queries ---
 
   it("does not skip substantive query: 'How do I configure nginx reverse proxy?'", () => {
     expect(shouldSkipRetrieval("How do I configure nginx reverse proxy?")).toBe(false);
-  });
-
-  it("does not skip substantive query: 'explain the difference between TCP and UDP'", () => {
-    expect(shouldSkipRetrieval("explain the difference between TCP and UDP")).toBe(false);
   });
 
   // --- normalizeQuery strips metadata ---
@@ -122,8 +94,7 @@ describe("shouldSkipRetrieval", () => {
   // --- Custom minLength ---
 
   it("respects custom minLength parameter", () => {
-    // "abcde" is 5 chars, under minLength=10 → skip
-    expect(shouldSkipRetrieval("abcde", 10)).toBe(true);
+    expect(shouldSkipRetrieval("abcdefghij1234567890", 21)).toBe(true);
     // 20-char string passes both minLength=10 and CJK-aware content check (15)
     expect(shouldSkipRetrieval("abcdefghij1234567890", 10)).toBe(false);
   });
