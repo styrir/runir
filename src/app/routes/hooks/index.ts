@@ -956,11 +956,16 @@ export function registerHookRoutes(app: Hono) {
     // to {} (→ empty prompt → the adaptive skip), and the object coercion
     // covers the JSON literal `null` / bare primitives which c.req.json()
     // RESOLVES rather than throws — never an unhandled throw → Hono 500.
-    const parsedRecallBody = await c.req.json().catch(() => ({}));
-    const body = parsedRecallBody && typeof parsedRecallBody === "object" ? parsedRecallBody : {};
-    const prompt: string = body.prompt ?? "";
+    const parsedRecallBody = await c.req.json<unknown>().catch(() => undefined);
+    const body = parsedRecallBody && typeof parsedRecallBody === "object"
+      ? parsedRecallBody as Record<string, unknown>
+      : {};
     let uid: string;
     try { uid = resolveUserId(body.userId, cfg); } catch { return c.json({ error: "unauthorized" }, 400); }
+    const { prompt } = body;
+    if (prompt !== undefined && typeof prompt !== "string") {
+      return c.json({ error: "prompt must be a string" }, 400);
+    }
 
     // Orchestration extracted to src/recall/orchestrator/recall-orchestrator.ts
     // (Rúnir-qjn4.2). The route parses the body, resolves the user (the 400
@@ -976,7 +981,7 @@ export function registerHookRoutes(app: Hono) {
         retrievalStats,
         resolveActiveHexis,
       },
-      { body, prompt, uid },
+      { body, prompt: prompt ?? "", uid },
     );
     return result.statusCode ? c.json(result.body, result.statusCode) : c.json(result.body);
   });
