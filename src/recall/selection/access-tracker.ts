@@ -3,6 +3,8 @@
  * MIM-54: Unit-testable access tracking without full SurrealDB integration.
  */
 
+import { PRIMARY_MEMORY_TABLE } from "../../domain/memory/types.js";
+
 export type AccessRecord = {
   accessCount: number;
   lastAccessedAt?: string;  // ISO string
@@ -19,7 +21,7 @@ export const DEBOUNCE_MS = 500;
 export const DEFAULT_HALF_LIFE_HOURS = 168; // 1 week
 
 export class AccessTracker {
-  constructor(private readonly tableName: "memories" | "semiote" = "semiote") {}
+  constructor(private readonly tableName: "memories" | "semiote" = PRIMARY_MEMORY_TABLE) {}
 
   private pending: Map<string, { count: number; lastMs: number }> = new Map();
   private flushing = false;

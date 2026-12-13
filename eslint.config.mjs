@@ -2,6 +2,7 @@ import js from "@eslint/js";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 import noAdapterImports from "./eslint-domain-imports.mjs";
+import usePrimaryTable from "./eslint-primary-memory-table.mjs";
 
 export default tseslint.config(
   {
@@ -81,5 +82,11 @@ export default tseslint.config(
     files: ["src/domain/**/*.{js,mjs,cjs,ts,tsx}"],
     plugins: { domain: { rules: { "no-adapter-imports": noAdapterImports } } },
     rules: { "domain/no-adapter-imports": "error" },
+  },
+  {
+    files: ["src/**/*.{js,mjs,cjs,ts,tsx}"],
+    ignores: ["**/__tests__/**", "**/*.{test,spec}.*"],
+    plugins: { memory: { rules: { "use-primary-table": usePrimaryTable } } },
+    rules: { "memory/use-primary-table": "error" },
   },
 );

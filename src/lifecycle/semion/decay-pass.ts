@@ -1,5 +1,5 @@
 import type { SurrealClient } from "../../storage/surreal/surreal-store.js";
-import type { MemoryRecordTable, MemoryScope } from "../../domain/memory/types.js";
+import { PRIMARY_MEMORY_TABLE, type MemoryRecordTable, type MemoryScope } from "../../domain/memory/types.js";
 
 // Lambda values by tier (TEMM1E + FSRS literature)
 const LAMBDA_EPHEMERAL = Math.LN2 / 3;    // half-life 3h
@@ -64,7 +64,7 @@ export async function runDecayPass(
   opts?: { now?: Date; tableName?: MemoryRecordTable },
 ): Promise<DecayPassReport> {
   const now = opts?.now ?? new Date();
-  const tableName = opts?.tableName ?? "semiote";
+  const tableName = opts?.tableName ?? PRIMARY_MEMORY_TABLE;
 
   // Fetch all active memories for userId/scope
   const results = await db.query<{
@@ -161,7 +161,7 @@ export async function runPromotionPass(
 ): Promise<{ promoted_to_working: number; promoted_to_durable: number }> {
   const now = opts?.now ?? new Date();
   const nowIso = now.toISOString();
-  const tableName = opts?.tableName ?? "semiote";
+  const tableName = opts?.tableName ?? PRIMARY_MEMORY_TABLE;
 
   // Fetch all active memories for userId/scope
   const results = await db.query<{

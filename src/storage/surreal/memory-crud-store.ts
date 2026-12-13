@@ -48,7 +48,7 @@ export async function hydrateLatestStateRepresentativeHits(
     return [];
   }
 
-  const tableName = args.tableName ?? "semiote";
+  const tableName = args.tableName ?? PRIMARY_MEMORY_TABLE;
   const sf = args.scopeFilter ?? { whereClause: "", vars: {} };
   const identityClauses: string[] = [];
   if (continuitySubjectKeys.length > 0) {
@@ -534,7 +534,7 @@ export async function listRecentFactsForCaptureContext(
   userId: string,
   identity: CanonicalContextIdentity,
   opts: { limit?: number; maxAgeHours?: number } = {},
-  tableName: MemoryRecordTable = "semiote",
+  tableName: MemoryRecordTable = PRIMARY_MEMORY_TABLE,
 ): Promise<SearchHit[]> {
   const limit = Math.max(1, Math.min(opts.limit ?? 5, 10));
   const maxAgeHours = Math.max(1, Math.min(opts.maxAgeHours ?? 72, 24 * 14));
@@ -563,7 +563,7 @@ export async function listNearbyExistingForCaptureContext(
   userId: string,
   identity: CanonicalContextIdentity,
   opts: { limit?: number } = {},
-  tableName: MemoryRecordTable = "semiote",
+  tableName: MemoryRecordTable = PRIMARY_MEMORY_TABLE,
 ): Promise<SearchHit[]> {
   const limit = Math.max(1, Math.min(opts.limit ?? 5, 10));
   const { clause, supported, vars } = buildCaptureContextIdentityClauses(identity);

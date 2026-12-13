@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { DateTime, RecordId } from "surrealdb";
 import {
   isSemioteRelationKind,
+  PRIMARY_MEMORY_TABLE,
   type MemoryRecordTable,
   type MemoryScope,
   type MemoryWriteSource,
@@ -859,7 +860,7 @@ export async function getRetrievalFootprintFromTrace(
 export async function getPrimaryMemoryRowsByIds(
   db: SurrealClient,
   ids: string[],
-  tableName: MemoryRecordTable = "semiote",
+  tableName: MemoryRecordTable = PRIMARY_MEMORY_TABLE,
 ): Promise<any[]> {
   if (ids.length === 0) return [];
   const refs = ids.map((id) => `type::record('${tableName}', '${id.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}')`);

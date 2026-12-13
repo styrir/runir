@@ -19,10 +19,11 @@
  * (memory-query, scope-predicate, recall-selection, surreal-store, phase2-store,
  * …) are imported directly, so existing vi.mock interception is unchanged.
  */
-import type {
-  MemoryRole,
-  RerankerConfig,
-  SearchHit,
+import {
+  PRIMARY_MEMORY_TABLE,
+  type MemoryRole,
+  type RerankerConfig,
+  type SearchHit,
 } from "../../domain/memory/types.js";
 import { attachSelectedSearchHitLineage } from "../../domain/memory/search-hit-lineage.js";
 import type { HexisHint, HexisState } from "../../hexis/runtime-hexis.js";
@@ -619,7 +620,7 @@ export async function orchestrateRecall(
       try {
         const [{ projectState, usedPathFallback: usedProjectStateFallback }, exactContinuityHits] = await Promise.all([
           getProjectStateForRecall(db, uid, reqPath, contextIdentity.projectKey),
-          listContinuityMemoryHits(db, uid, { path: reqPath, limit: 5, tableName: "semiote" }),
+          listContinuityMemoryHits(db, uid, { path: reqPath, limit: 5, tableName: PRIMARY_MEMORY_TABLE }),
         ]);
         let continuityHits = exactContinuityHits;
         let usedPathFallback = usedProjectStateFallback;
@@ -635,7 +636,7 @@ export async function orchestrateRecall(
           });
           continuityHits = dedupeSearchHitsById([...overlayHits, ...exactContinuityHits]);
         } else if (reqPath && continuityHits.length === 0) {
-          const pathlessContinuityHits = await listContinuityMemoryHits(db, uid, { limit: 5, tableName: "semiote" });
+          const pathlessContinuityHits = await listContinuityMemoryHits(db, uid, { limit: 5, tableName: PRIMARY_MEMORY_TABLE });
           if (pathlessContinuityHits.length > 0) {
             continuityHits = pathlessContinuityHits;
             usedPathFallback = true;
@@ -941,7 +942,7 @@ export async function orchestrateRecall(
       rerankerConfig: resolveRecallRerankerConfig(cfg.reranker),
       embeddingProvider: provider,
       trace: traceCollector,
-      evidenceTable: "semiote",
+      evidenceTable: PRIMARY_MEMORY_TABLE,
       tuning: {
         rrfWeights: policy.rrfWeights,
         recencyWindowHours: policy.recencyWindowHours,
@@ -1022,7 +1023,7 @@ export async function orchestrateRecall(
         db,
         userId: uid,
         scopeFilter,
-        tableName: "semiote",
+        tableName: PRIMARY_MEMORY_TABLE,
         hits: rawResults,
         policy,
         activeHexis,

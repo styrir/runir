@@ -1,7 +1,7 @@
 import { RecordId, StringRecordId } from "surrealdb";
 import { SurrealClient, extractId } from "../storage/surreal/surreal-store.js";
 import { entityIdSlug } from "./entity-arbitrator.js";
-import { EdgeKind, EntityEdge, EntityRecord, MemoryRecordTable, MemoryScope } from "../domain/memory/types.js";
+import { PRIMARY_MEMORY_TABLE, EdgeKind, EntityEdge, EntityRecord, MemoryRecordTable, MemoryScope } from "../domain/memory/types.js";
 
 export async function ensureEntityTables(
   db: SurrealClient,
@@ -395,7 +395,7 @@ export async function linkEntityToMemory(
     scope: MemoryScope;
     sessionId?: string;
   },
-  memoryTable: MemoryRecordTable = "semiote",
+  memoryTable: MemoryRecordTable = PRIMARY_MEMORY_TABLE,
 ): Promise<string> {
   // Entity edges intentionally keep the generic `memoryId` field until the
   // semiote/noema read-model discriminator decision is made.
@@ -597,7 +597,7 @@ export async function getEntityNeighbors(
 export async function getEntityByMemory(
   db: SurrealClient,
   memoryId: string,
-  memoryTable: MemoryRecordTable = "semiote",
+  memoryTable: MemoryRecordTable = PRIMARY_MEMORY_TABLE,
 ): Promise<EntityRecord[]> {
   const result = await db.query(
     `SELECT in.* FROM entity_edges

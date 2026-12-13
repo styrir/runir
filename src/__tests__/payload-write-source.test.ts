@@ -271,6 +271,7 @@ describe("payload-write-source", () => {
     expect(mockArbitrateWrite).toHaveBeenCalled();
     const callArgs = mockArbitrateWrite.mock.calls[0][0];
     expect(callArgs.metadata.writeSource).toBe("capture");
+    expect(callArgs.targetTable).toBe("semiote");
   });
 
   it("agent-write path produces writeSource='agent-write' in metadata", async () => {
