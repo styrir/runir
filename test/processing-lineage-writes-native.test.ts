@@ -956,19 +956,29 @@ describe.skipIf(!runNative)("Sourceb-A native processing-lineage writes", () => 
       expect(transactionCalls).toBe(0);
     }
 
+    const previousId = "native-generic-race-prev";
+    const replacementId = "native-generic-race-new";
     await insertRawMemory(db, {
-      id: "native-generic-race-prev",
+      id: previousId,
       userId: source.targetUser.userId,
       text: "generic race previous",
     });
-    const replacementId = "native-generic-race-new";
     const originalQuery = db.query.bind(db);
+    let previousRead!: () => void;
+    const previousMetadata = new Promise<void>((resolve) => { previousRead = resolve; });
     let raced = false;
     db.query = async <T>(sql: string, vars?: Record<string, unknown>) => {
       const result = await originalQuery<T>(sql, vars);
+      if (!raced && vars?.recordId === previousId) {
+        expect(result[0]?.[0]).toMatchObject({ lineage_absent: true });
+        previousRead();
+      }
       if (!raced && vars?.recordId === replacementId) {
         expect(result).toEqual([[]]);
-        await originalQuery("UPDATE type::record('semiote', $id) SET processing_lineage = $lineage;", { id: "native-generic-race-prev", lineage: source.minted.lineage });
+        // The metadata reads run in parallel. Change the previous row only
+        // after both old snapshots have been read.
+        await previousMetadata;
+        await originalQuery("UPDATE type::record('semiote', $id) SET processing_lineage = $lineage;", { id: previousId, lineage: source.minted.lineage });
         raced = true;
       }
       return result;
@@ -976,7 +986,7 @@ describe.skipIf(!runNative)("Sourceb-A native processing-lineage writes", () => 
     try {
       await expect(supersedeMemory(
         db,
-        { id: "native-generic-race-prev", l2: "generic race previous", similarity: 1, createdAt: new Date().toISOString() },
+        { id: previousId, l2: "generic race previous", similarity: 1, createdAt: new Date().toISOString() },
         {
           id: replacementId,
           text: "generic race replacement",
@@ -994,7 +1004,7 @@ describe.skipIf(!runNative)("Sourceb-A native processing-lineage writes", () => 
       db.query = originalQuery;
     }
     expect(raced).toBe(true);
-    const previous = (await db.query<any>("SELECT * FROM type::record('semiote', $id);", { id: "native-generic-race-prev" }))[0]?.[0];
+    const previous = (await db.query<any>("SELECT * FROM type::record('semiote', $id);", { id: previousId }))[0]?.[0];
     const replacement = await db.query<any>("SELECT * FROM type::record('semiote', $id);", { id: replacementId });
     expect(previous?.active).toBe(true);
     expect(previous?.processing_lineage).toEqual(source.minted.lineage);
