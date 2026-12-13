@@ -15,7 +15,6 @@ export default tseslint.config(
       "docs/reference/**",
       "node_modules/**",
       "plugins/runir-pi/test/runir-memory-bundle.mjs",
-      "src/__tests__/**",
       "site/**",
       ".beads/**",
       ".git/**",

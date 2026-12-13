@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { TraceCollector } from "../recall/selection/retrieval-trace.js";
-import type { RetrievalTrace, RetrievalStageResult } from "../recall/selection/retrieval-trace.js";
 
 describe("TraceCollector", () => {
   beforeEach(() => {

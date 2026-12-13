@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("../lifecycle/semion/dag-guard.js", () => ({
   wouldCreateCycle: vi.fn().mockResolvedValue(false),

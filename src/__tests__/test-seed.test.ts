@@ -4,12 +4,10 @@
  * Uses mock SurrealClient to avoid needing a live DB connection.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   SEED_MEMORIES,
   SEED_ENTITIES,
-  SeedMemory,
-  SeedEntity,
   loadSeed,
   resetSeed,
 } from "../testing/test-seed.js";
@@ -235,7 +233,7 @@ describe("SEED_ENTITIES", () => {
 describe("loadSeed", () => {
   it("calls db.query for each memory and entity", async () => {
     const mockDb = makeMockDb();
-    const result = await loadSeed(mockDb);
+    await loadSeed(mockDb);
 
     // Should have inserted memories + entities + edges
     expect(mockDb.calls.length).toBeGreaterThan(SEED_MEMORIES.length + SEED_ENTITIES.length);

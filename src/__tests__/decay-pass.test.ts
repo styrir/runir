@@ -1,7 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { computeDecayScore, runDecayPass, runPromotionPass } from "../lifecycle/semion/decay-pass.js";
 import type { SurrealClient } from "../storage/surreal/surreal-store.js";
-import type { MemoryScope } from "../domain/memory/types.js";
 
 // ─── computeDecayScore tests ───────────────────────────────────────────────
 

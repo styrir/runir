@@ -5,16 +5,14 @@ import {
   batchDedupFacts,
   normalizeCaptureMessages,
   stripPlatformMetadata,
-  isNoisyFact,
   isValidCategory,
   djb2Hash,
   deriveFactKey,
   normalizeTags,
   canonicalizeFactKey,
-  normalizeExtractedFact,
   resolveCapturePrompt,
 } from "../capture/extraction/capture.js";
-import type { ExtractedFact, RawExtractedFact } from "../domain/memory/types.js";
+import type { ExtractedFact } from "../domain/memory/types.js";
 import { ExtractionFailure } from "../capture/extraction/extraction-failure.js";
 
 beforeEach(() => {
@@ -281,9 +279,13 @@ describe("segmentAndSummarize", () => {
       text: async () => JSON.stringify({ choices: [{ message: { content: JSON.stringify({ topics: [] }) } }] }),
     } as Response);
     const logger = vi.fn();
-    const longMsg = [{ role: "user" as const, content: "x".repeat(500000) }];
+    const longMsg = [{ role: "user" as const, content: "oldest" + "x".repeat(500000) + "newest" }];
     await segmentAndSummarize(longMsg, "key", logger);
     expect(logger).toHaveBeenCalledWith(expect.stringContaining("truncated"));
+    const request = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
+    const transcript = request.messages.at(-1).content;
+    expect(transcript).not.toContain("oldest");
+    expect(transcript.endsWith("newest")).toBe(true);
   });
 });
 

@@ -8,10 +8,7 @@ import {
   diffAgainstBaseline,
   fetchStoreMetrics,
   runRecallQuery,
-  STALE_KEYWORDS,
-  RECALL_QUERIES,
   type AuditResult,
-  type StoreMetrics,
 } from "../../scripts/recall-quality-audit.js";
 
 // ---------------------------------------------------------------------------

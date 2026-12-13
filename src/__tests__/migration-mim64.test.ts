@@ -16,7 +16,6 @@ function makeMockDb(responses: unknown[][][]): MigrationDb & { callCount: number
     get callCount() {
       return callCount;
     },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     query: vi.fn(async (_sql: string): Promise<any[][]> => {
       const result = responses[callCount] ?? [[]];
       callCount++;

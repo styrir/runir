@@ -767,7 +767,6 @@ describe("startConsolidationScheduler", () => {
 
   it("handles eligible users startup catch-up error", async () => {
     const db = mockDb();
-    let callCount = 0;
     db.query = vi.fn().mockImplementation((sql: string) => {
       if (sql.includes("staleness_backlog")) return Promise.resolve([[]]);
       if (sql.includes("GROUP BY")) {
