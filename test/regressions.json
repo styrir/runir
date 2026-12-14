@@ -75,6 +75,10 @@
     "regression": "A private timer can inherit stale startup authority, run without opt-in, close over retained work, leak exporter errors, or keep firing against an unready store.",
     "gap": "One-shot backup tests begin with a closed store and cannot observe service registration context, admission, timer retries or terminal reopen failure."
   },
+  "src/__tests__/private-backup-scheduler.test.ts > stops before export if the offline marker is replaced during strict reopen": {
+    "regression": "A replacement marker can pass a path-only check, letting the scheduler export or publish after ownership changed, admit queries or remove another owner's marker.",
+    "gap": "The existing failed reopen rejects readiness and leaves the owner unavailable. Only a separate owner with successful readiness can expose a missing marker identity check before export."
+  },
   "src/__tests__/private-backup-scheduler.test.ts > cancels a scheduled export but holds the fence and exit until settlement": {
     "regression": "A signal during export can leave the child running or force service exit and release the owner fence before the cancelled export settles.",
     "gap": "Generic shutdown tests have no owner and the failed-reopen case has no active child when signalled. Only an in-flight timer spanning the exit deadline exercises both cancellation and continued ownership."

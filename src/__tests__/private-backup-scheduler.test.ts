@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { closeSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -11,6 +11,7 @@ import { runDeploymentPreflight } from "../app/readiness.js";
 import { runOfflineMaintenance, startPrivateBackupScheduler } from "../app/maintenance.js";
 import { retainWork } from "../storage/service-work.js";
 import { backupClosedStore } from "../storage/private-backup.js";
+import { runCli } from "../storage/private-backup-cli.js";
 
 // Exercise the real service, owner, admission and signal handlers, without a
 // native engine, Darwin lock, network listener, provider or installed home.
@@ -24,7 +25,12 @@ vi.mock("node:fs", async load => {
     fs.openSync(file, file === join(home, ".runir-storage/owner.lock") ? "w+" : flags, mode), closeSync: vi.fn(fs.closeSync) };
 });
 vi.mock("../storage/private-engine.mjs", () => ({ privateEngine: async () => engine }));
-vi.mock("../storage/private-backup.js", () => ({ backupClosedStore: vi.fn() }));
+vi.mock("../storage/private-backup.js", { spy: true });
+vi.mock("../storage/private-backup-cli.js", async load => ({
+  ...await load<typeof import("../storage/private-backup-cli.js")>(),
+  stageExecutable: async () => "/synthetic/cli",
+  runCli: vi.fn(async () => "3.3.5 for macos on aarch64"),
+}));
 vi.mock("../app/readiness.js", () => ({ runDeploymentPreflight: vi.fn(), setBootstrapReadinessReport: vi.fn() }));
 vi.mock("../app/routes/hooks/index.js", () => ({ registerHookRoutes: vi.fn() }));
 vi.mock("../capture/continuity/salience-schema.js", () => ({ ensureSalienceSchema: vi.fn() }));
@@ -47,7 +53,7 @@ beforeEach(() => {
   mkdirSync(store, { recursive: true, mode: 0o700 });
   writeFileSync(join(store, "CURRENT"), "fixture");
   const target = createHash("sha256").update(JSON.stringify([store, cfg.surrealdb.namespace, cfg.surrealdb.database])).digest("hex");
-  writeFileSync(join(root, "binding.json"), JSON.stringify({ mode: "embedded", witness, target }));
+  writeFileSync(join(root, "binding.json"), JSON.stringify({ mode: "embedded", witness, target }), { mode: 0o600 });
   vi.stubGlobal("process", Object.create(process, Object.getOwnPropertyDescriptors({
     platform: "darwin", arch: "arm64", version: "v26.13.1", on: signals.on.bind(signals), exit,
     env: { RUNIR_PRIVATE_EMBEDDED: "1", RUNIR_PRIVATE_BACKUP_INTERVAL_MS: "60000",
@@ -75,6 +81,17 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   rmSync(home, { recursive: true, force: true });
 });
+
+async function expectStoppedBeforeExport() {
+  await tick();
+  expect(vi.mocked(runCli).mock.calls.map(([, args]) => args[0])).toEqual(["version"]);
+  expect(readdirSync(join(home, ".runir-storage/backups"))).toEqual([]);
+  await expect(db.query("RETURN 1")).rejects.toThrow("storage_unavailable");
+  expect(clearInterval).toHaveBeenCalledWith(timer);
+  const attempts = backup.mock.calls.length;
+  await tick();
+  expect(backup).toHaveBeenCalledTimes(attempts);
+}
 
 it("schedules outside startup admission and stops after failed strict reopen", async () => {
   // The deferred external client has no owner, even with a complete opt-in.
@@ -120,13 +137,10 @@ it("schedules outside startup admission and stops after failed strict reopen", a
   expect(db.work!.accepting).toBe(true);
   expect(console.warn).toHaveBeenLastCalledWith("runir-service: private backup failed");
   vi.mocked(runDeploymentPreflight).mockRejectedValueOnce(Error("secret provider output"));
-  await tick();
+  await expectStoppedBeforeExport();
   expect(backup).toHaveBeenCalledTimes(2);
   expect(db.work!.accepting).toBe(false);
-  expect(clearInterval).toHaveBeenCalledWith(timer);
   expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain("secret");
-  await tick();
-  expect(backup).toHaveBeenCalledTimes(2);
   const hung = Promise.withResolvers<void>();
   engine.close.mockReturnValueOnce(hung.promise);
   try {
@@ -137,6 +151,18 @@ it("schedules outside startup admission and stops after failed strict reopen", a
     hung.resolve();
     await vi.advanceTimersByTimeAsync(0);
   }
+});
+
+it("stops before export if the offline marker is replaced during strict reopen", async () => {
+  await bootstrap();
+  const marker = join(home, ".runir-storage/offline-active");
+  vi.mocked(runDeploymentPreflight).mockImplementationOnce(async () => {
+    renameSync(marker, marker + ".original");
+    mkdirSync(marker, { mode: 0o700 });
+    return ready;
+  });
+  await expectStoppedBeforeExport();
+  expect(readdirSync(marker)).toEqual([]);
 });
 
 it("cancels a scheduled export but holds the fence and exit until settlement", async () => {
