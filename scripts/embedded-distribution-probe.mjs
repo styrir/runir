@@ -12,9 +12,8 @@
  */
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -26,11 +25,28 @@ import {
 import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const repoRoot = path.resolve(fileURLToPath(new URL("../", import.meta.url)));
+const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
 
 export const PINNED_MANIFEST = Object.freeze({
   assessmentId: "vk-4451",
   nodeEngineConstraint: ">=22.12",
+  sdkPeers: [
+    {
+      name: "tslib",
+      version: "2.8.1",
+      resolved: "https://registry.npmjs.org/tslib/-/tslib-2.8.1.tgz",
+      integrity: "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==",
+    },
+    {
+      name: "typescript",
+      version: "5.9.3",
+      resolved: "https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz",
+      integrity: "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==",
+    },
+  ],
   externalCurrent: Object.freeze({
     sdk: Object.freeze({
       name: "surrealdb",
@@ -329,15 +345,16 @@ export const PINNED_MANIFEST = Object.freeze({
   }),
 });
 
-export function detectLinuxLibc() {
-  if (process.platform !== "linux") return null;
+export function detectLinuxLibc(platform = process.platform, getReport = () => process.report.getReport()) {
+  if (platform !== "linux") return null;
   try {
-    const report = process.report?.getReport?.();
-    const glibcVersion = report?.header?.glibcVersionRuntime;
-    return glibcVersion ? "glibc" : "musl";
+    const report = getReport();
+    if (report.header?.glibcVersionRuntime) return "glibc";
+    if (report.sharedObjects?.some((p) => /(?:ld-|libc\.)musl-/.test(p))) return "musl";
   } catch {
-    return "glibc";
+    // Unknown libc is not evidence for a glibc or musl build.
   }
+  return null;
 }
 
 export function resolveHostPlatformKey(
@@ -349,7 +366,7 @@ export function resolveHostPlatformKey(
     return `darwin-${arch}`;
   }
   if (platform === "linux" && (arch === "x64" || arch === "arm64")) {
-    const abi = libc === "musl" ? "musl" : "gnu";
+    const abi = libc === "musl" ? "musl" : libc === "glibc" ? "gnu" : "unknown";
     return `linux-${arch}-${abi}`;
   }
   if (platform === "win32" && (arch === "x64" || arch === "arm64")) {
@@ -395,6 +412,7 @@ export function classifyLicenseText(text) {
   if (typeof text !== "string" || text.trim().length === 0) return "missing";
   if (/Business Source License 1\.1/i.test(text)) return "BSL-1.1";
   if (/Apache License\s+Version 2\.0/i.test(text)) return "Apache-2.0";
+  if (/Permission to use, copy, modify, and\/or distribute this software for any\s+purpose with or without fee is hereby granted\./i.test(text)) return "0BSD";
   if (/MIT License/i.test(text)) return "MIT";
   return "other";
 }
@@ -412,7 +430,7 @@ export function detectLicenseAuditFindings(packageRecords) {
     if (fileKind === "BSL-1.1") {
       legalDistributionBlocked = true;
     }
-    if (pkg.declaredLicense && fileKind !== "missing" && pkg.declaredLicense !== fileKind) {
+    if (pkg.declaredLicense && !["missing", "other"].includes(fileKind) && pkg.declaredLicense !== fileKind) {
       legalDistributionBlocked = true;
       findings.push({
         severity: "blocker",
@@ -422,6 +440,15 @@ export function detectLicenseAuditFindings(packageRecords) {
         shippedLicenseFile: fileKind,
         owner: "release owner",
         detail: `package.json declares ${pkg.declaredLicense} while shipped LICENSE is ${fileKind}; automated SPDX scanners misclassify this artifact.`,
+      });
+    } else if (fileKind === "other") {
+      legalDistributionBlocked = true;
+      findings.push({
+        severity: "blocker",
+        code: "UNRECOGNIZED_LICENSE",
+        package: `${pkg.name}@${pkg.version}`,
+        detail: "Shipped license text requires manual review.",
+        owner: "release owner",
       });
     } else if (fileKind === "missing") {
       findings.push({
@@ -465,8 +492,8 @@ export function verifyLockfileIntegrity(lockfile, expectedPackages) {
       continue;
     }
     const versionMatch = actual.version === expected.version;
-    const resolvedMatch = !expected.resolved || actual.resolved === expected.resolved;
-    const integrityMatch = !expected.integrity || actual.integrity === expected.integrity;
+    const resolvedMatch = Boolean(expected.resolved) && actual.resolved === expected.resolved;
+    const integrityMatch = Boolean(expected.integrity) && actual.integrity === expected.integrity;
     const ok = versionMatch && resolvedMatch && integrityMatch;
     if (!ok) allMatched = false;
     results.push({
@@ -510,11 +537,9 @@ export function sanitizeText(input, roots = {}) {
       return "";
     }
   })();
-  if (user && user.length >= 3) {
+  if (user) {
     const re = new RegExp(`(?<=/Users/|/home/|\\\\Users\\\\)${escapeRegExp(user)}(?=[/\\\\]|$)`, "g");
     out = out.replace(re, "<USER>");
-    const wordRe = new RegExp(`\\b${escapeRegExp(user)}\\b`, "g");
-    out = out.replace(wordRe, "<USER>");
   }
 
   const host = roots.hostname ?? os.hostname();
@@ -541,8 +566,7 @@ export function sanitizeReport(value, roots = {}) {
   return value;
 }
 
-function findNativeBinaries(dir, relBase = "") {
-  if (!existsSync(dir)) return [];
+export function findNativeBinaries(dir, relBase = "") {
   const hits = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
@@ -560,7 +584,6 @@ function inspectInstalledPackages(projectDir, names) {
   const records = [];
   for (const name of names) {
     const pkgDir = path.join(projectDir, "node_modules", ...name.split("/"));
-    if (!existsSync(pkgDir)) continue;
     const pkgJson = JSON.parse(readFileSync(path.join(pkgDir, "package.json"), "utf8"));
     const entries = readdirSync(pkgDir).sort();
     const licenseName = entries.find((f) => /^licen[cs]e(\.(md|txt))?$/i.test(f)) ?? null;
@@ -584,47 +607,158 @@ function inspectInstalledPackages(projectDir, names) {
   return records;
 }
 
-function runNpmCleanInstall(dir, deps) {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    path.join(dir, "package.json"),
-    `${JSON.stringify({ name: "runir-clean-probe", private: true, type: "module", dependencies: deps }, null, 2)}\n`,
-    "utf8",
-  );
-  const start = performance.now();
-  execFileSync("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund"], {
-    cwd: dir,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  const elapsedMs = Math.round(performance.now() - start);
-  const lockfile = JSON.parse(readFileSync(path.join(dir, "package-lock.json"), "utf8"));
-  return { elapsedMs, lockfile };
+const { externalCurrent, embeddedCandidate, sdkPeers } = PINNED_MANIFEST;
+const currentPins = [externalCurrent.sdk, ...Object.values(externalCurrent.transitive), ...sdkPeers];
+const candidatePins = [
+  embeddedCandidate.sdk,
+  ...Object.values(embeddedCandidate.sdkTransitive),
+  externalCurrent.transitive.uuidv7,
+  ...sdkPeers,
+];
+
+// Check the product separately: the SDK fixtures are NOT a service installation.
+export function inspectProductLock(
+  lock = readJson(path.join(repoRoot, "package-lock.json")),
+  manifest = readJson(path.join(repoRoot, "package.json")),
+) {
+  const packages = lock.packages;
+  const pkg = (name) => packages["node_modules/" + name];
+  const integrity = verifyLockfileIntegrity(lock, currentPins);
+  const embeddedName = /(?:^|\/|npm:)@surrealdb\/node(?:-native(?:-[^/@]+)?)?(?:\/|@|$)/;
+  const embeddedPackages = Object.entries(packages)
+    .filter(([key, p]) => [key, p.name, p.resolved].some((s) => embeddedName.test(s)))
+    .map(([key]) => key);
+  const declared = { ...manifest.dependencies, ...manifest.devDependencies, ...manifest.optionalDependencies };
+  const declaredEmbedded = Object.entries(declared).some(([name, spec]) =>
+    embeddedName.test(name) || embeddedName.test(spec));
+  const sdkRange = manifest.dependencies.surrealdb;
+  const sqlite = pkg("better-sqlite3");
+  const mem = pkg("mem0ai");
+  const nativePeerRequired = Boolean(manifest.dependencies.mem0ai &&
+    mem.peerDependencies["better-sqlite3"] && !mem.peerDependenciesMeta?.["better-sqlite3"]?.optional &&
+    sqlite.peer && !sqlite.optional && !sqlite.dev && sqlite.hasInstallScript);
+  const startUsesEsbuild = Boolean(manifest.scripts.start.includes("tsx/esm") &&
+    manifest.devDependencies.tsx && pkg("tsx").dependencies.esbuild &&
+    pkg("esbuild").optionalDependencies["@esbuild/darwin-arm64"] === pkg("@esbuild/darwin-arm64").version);
+  return {
+    ok: integrity.ok && !declaredEmbedded && embeddedPackages.length === 0 && sdkRange === "^2.0.3" &&
+      packages[""].dependencies.surrealdb === sdkRange && nativePeerRequired && startUsesEsbuild &&
+      mem.version === "3.0.13" && sqlite.version === "12.9.0" &&
+      pkg("tsx").version === "4.22.5" && pkg("esbuild").version === "0.28.1",
+    sdkRange, integrity, declaredEmbedded, embeddedPackages, nativePeerRequired, startUsesEsbuild,
+    nativeDependencyExamples: [
+      `mem0ai@${mem.version} -> better-sqlite3@${sqlite.version} (required peer, install script)`,
+      `start -> tsx@${pkg("tsx").version} -> esbuild@${pkg("esbuild").version} (platform binary)`,
+    ],
+  };
 }
 
-function runExternalImportWithoutNativePath(dir) {
-  const nodeDir = path.dirname(process.execPath);
-  const res = spawnSync(
-    process.execPath,
-    [
-      "--input-type=module",
-      "-e",
-      'import { Surreal } from "surrealdb"; console.log(JSON.stringify({ surrealExportType: typeof Surreal }));',
-    ],
-    {
-      cwd: dir,
-      encoding: "utf8",
-      env: {
-        PATH: nodeDir,
-        HOME: dir,
-      },
-      timeout: 15_000,
-    },
-  );
-  if (res.status !== 0) {
-    return { ok: false, status: res.status, stderr: res.stderr.trim() };
+function isolatedEnv(dir) {
+  return { PATH: process.env.PATH, HOME: dir, TMPDIR: dir, XDG_CONFIG_HOME: dir, XDG_CACHE_HOME: dir };
+}
+
+// Pin SDK peers too: npm otherwise resolves them independently in each fixture.
+// No package code is loaded before checking the entire generated lock.
+function runNpmCleanInstall(dir, sdkPins, platformPkg = null) {
+  mkdirSync(dir, { recursive: true });
+  const required = platformPkg
+    ? [...sdkPins, embeddedCandidate.adapter, embeddedCandidate.nativeLoader]
+    : sdkPins;
+  const deps = Object.fromEntries(required.map((p) => [p.name, p.version]));
+  writeFileSync(path.join(dir, "package.json"), JSON.stringify({
+    name: "runir-clean-probe", private: true, type: "module", dependencies: deps,
+  }));
+  const start = performance.now();
+  const result = spawnSync("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund"], {
+    cwd: dir,
+    env: { ...isolatedEnv(dir), npm_config_cache: path.join(path.dirname(dir), "npm-cache") },
+    encoding: "utf8",
+    timeout: 120_000,
+  });
+  const elapsedMs = Math.round(performance.now() - start);
+  const npmInstallAccepted = result.status === 0;
+  if (!npmInstallAccepted) throw new Error(`Fixture npm install failed (exit ${result.status})`);
+  const lock = readJson(path.join(dir, "package-lock.json"));
+  const expected = platformPkg ? [...required, ...Object.values(embeddedCandidate.nativePlatforms)] : required;
+  const integrity = verifyLockfileIntegrity(lock, expected);
+  if (!integrity.ok || !lock.packages[""] || Object.keys(lock.packages).length !== expected.length + 1) {
+    throw new Error("Unexpected package set or version/URL/SRI mismatch: " +
+      integrity.checks.filter((c) => !c.ok).map((c) => c.name).join(", "));
   }
-  return { ok: true, ...JSON.parse(res.stdout.trim()) };
+  const installed = platformPkg ? [...required, platformPkg] : required;
+  const packages = inspectInstalledPackages(dir, installed.map((p) => p.name));
+  if (packages.some((p, i) => p.name !== installed[i].name || p.version !== installed[i].version)) {
+    throw new Error("Unexpected installed package identity");
+  }
+  const binaries = findNativeBinaries(path.join(dir, "node_modules"));
+  if (platformPkg
+    ? binaries.length !== 1 || !binaries[0].path.startsWith(platformPkg.name + "/") || !binaries[0].path.endsWith(".node")
+    : binaries.length !== 0 || packages.some((p) => p.licenseFileKind === "BSL-1.1" || p.declaredLicense === "BSL-1.1")) {
+    throw new Error("Unexpected native or BSL package layout");
+  }
+  return { elapsedMs, npmInstallAccepted, integrity, packages, binaries };
+}
+
+function runExternal(dir, source, env = {}) {
+  const res = spawnSync(process.execPath, [
+    "--no-addons", "--no-global-search-paths", "--experimental-strip-types", "--input-type=module", "-e",
+    `import { createRequire } from "node:module";
+     const require = createRequire(import.meta.url);
+     for (const name of ["@surrealdb/node", "@surrealdb/node-native"]) {
+       try { require.resolve(name); throw new Error("Resolved embedded dependency"); }
+       catch (e) { if (e.code !== "MODULE_NOT_FOUND") throw e; }
+     }
+     ${source}`,
+  ], {
+    cwd: dir, encoding: "utf8", env: { ...isolatedEnv(dir), PATH: "", ...env }, timeout: 20_000,
+  });
+  if (res.status !== 0) throw new Error(`Isolated external client failed (exit ${res.status})`);
+  return JSON.parse(res.stdout);
+}
+
+function probeExternalSdk(dir, pins) {
+  const install = runNpmCleanInstall(dir, pins);
+  const imported = runExternal(dir, `
+    import { Surreal } from "surrealdb";
+    console.log(JSON.stringify({ ok: typeof Surreal === "function" }));
+  `);
+  if (!imported.ok) throw new Error("External SDK import failed");
+  return {
+    sdk: "surrealdb@" + pins[0].version,
+    installElapsedMs: install.elapsedMs,
+    ignoreScriptsUsed: true,
+    integrityOk: install.integrity.ok,
+    integrity: install.integrity,
+    nativeBinaryCount: install.binaries.length,
+    importWithoutNativePath: imported,
+    packages: install.packages,
+  };
+}
+
+function probeExternalClient(dir, endpoint, password, database) {
+  // Stage the actual client dependency closure, not a reimplementation of its SQL.
+  // Node's type stripper needs explicit .ts extensions instead of build-time .js.
+  for (const file of [
+    "storage/surreal/surreal-client.ts", "domain/memory/search-hit-lineage.ts",
+    "domain/memory/processing-lineage.ts", "identity/canonical-context.ts",
+  ]) {
+    const source = readFileSync(path.join(repoRoot, "src", file), "utf8");
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    writeFileSync(path.join(dir, file), source.replace(/(from "\.[^"]+)\.js"/g, '$1.ts"'));
+  }
+  return runExternal(dir, `
+    import { SurrealClient } from "./storage/surreal/surreal-client.ts";
+    const db = new SurrealClient({
+      url: process.env.ENDPOINT, username: "root", password: process.env.PASSWORD,
+      namespace: "runir_probe", database: process.env.DATABASE,
+    });
+    try {
+      const marker = crypto.randomUUID();
+      await db.queryTransaction("CREATE external_probe:check SET marker = $marker;", { marker });
+      const [rows] = await db.query("SELECT marker FROM external_probe:check;");
+      console.log(JSON.stringify({ transactionReadback: rows.length === 1 && rows[0].marker === marker }));
+    } finally { await db.close(); }
+  `, { ENDPOINT: endpoint, PASSWORD: password, DATABASE: database });
 }
 
 async function freeLoopbackPort() {
@@ -725,7 +859,7 @@ async function runEngine(kind, url) {
   return {
     kind,
     version,
-    txOk: txResponses.every((r) => r.success),
+    txOk: txResponses.length > 0 && txResponses.every((r) => r.success),
     bm25Hits: Array.isArray(bm25?.[0]) ? bm25[0].length : 0,
     knnHits: Array.isArray(knn?.[0]) ? knn[0].length : 0,
     exportOk,
@@ -748,6 +882,7 @@ console.log(JSON.stringify(results));
   );
   const res = spawnSync(process.execPath, [scriptPath], {
     cwd: dir,
+    env: isolatedEnv(dir),
     encoding: "utf8",
     timeout: 60_000,
   });
@@ -757,20 +892,16 @@ console.log(JSON.stringify(results));
   return JSON.parse(res.stdout.trim());
 }
 
-function probePeerMismatch(dir) {
-  runNpmCleanInstall(dir, {
-    surrealdb: PINNED_MANIFEST.externalCurrent.sdk.version,
-    "@surrealdb/node": PINNED_MANIFEST.embeddedCandidate.adapter.version,
-    "@surrealdb/node-native": PINNED_MANIFEST.embeddedCandidate.nativeLoader.version,
-  });
+function probePeerMismatch(dir, platformPkg) {
+  const { npmInstallAccepted } = runNpmCleanInstall(dir, currentPins, platformPkg);
   const res = spawnSync(
     process.execPath,
     ["--input-type=module", "-e", 'import "@surrealdb/node"; console.log("LOADED");'],
-    { cwd: dir, encoding: "utf8", timeout: 15_000 },
+    { cwd: dir, env: isolatedEnv(dir), encoding: "utf8", timeout: 15_000 },
   );
   const stderr = res.stderr.trim();
   return {
-    npmInstallAccepted: true,
+    npmInstallAccepted,
     runtimeLoadFailed: res.status !== 0,
     missingExportDetected: /does not provide an export named 'LiveDispatcher'/.test(stderr),
     errorSummary: stderr.split("\n").find((l) => l.includes("SyntaxError:")) ?? stderr.slice(0, 200),
@@ -789,7 +920,9 @@ function probeBackupCli335(root, embeddedDir, hostKey) {
   const dlDir = path.join(root, "backup-cli-335");
   mkdirSync(dlDir, { recursive: true });
   const archivePath = path.join(dlDir, asset.filename);
-  execFileSync("curl", ["-sSfL", "-o", archivePath, asset.url], {
+  const cliOptions = { cwd: dlDir, env: isolatedEnv(dlDir), stdio: "pipe", timeout: 30_000 };
+  execFileSync("curl", ["-q", "-sSfL", "-o", archivePath, asset.url], {
+    ...cliOptions,
     stdio: ["ignore", "pipe", "pipe"],
     timeout: 180_000,
   });
@@ -802,11 +935,12 @@ function probeBackupCli335(root, embeddedDir, hostKey) {
   }
   const binDir = path.join(dlDir, "bin");
   mkdirSync(binDir, { recursive: true });
-  execFileSync("tar", ["-xzf", archivePath, "-C", binDir], { stdio: "pipe" });
+  execFileSync("tar", ["-xzf", archivePath, "-C", binDir], cliOptions);
   const archiveEntries = readdirSync(binDir).sort();
   const surrealBin = path.join(binDir, "surreal");
   const binarySha256 = createHash("sha256").update(readFileSync(surrealBin)).digest("hex");
-  const versionOutput = execFileSync(surrealBin, ["version"], { encoding: "utf8" }).trim();
+  const versionOutput = execFileSync(surrealBin, ["version"], { ...cliOptions, encoding: "utf8" }).trim();
+  if (!/^3\.3\.5(?:\s|$)/.test(versionOutput)) throw new Error("Wrong backup CLI version");
 
   const engines = {};
   for (const kind of ["rocksdb", "surrealkv"]) {
@@ -816,13 +950,13 @@ function probeBackupCli335(root, embeddedDir, hostKey) {
     execFileSync(
       surrealBin,
       ["export", "--endpoint", srcUrl, "--namespace", "runir_probe", "--database", "probe", dumpPath],
-      { stdio: "pipe" },
+      cliOptions,
     );
     const dumpText = readFileSync(dumpPath, "utf8");
     execFileSync(
       surrealBin,
       ["import", "--endpoint", dstUrl, "--namespace", "runir_probe", "--database", "probe", dumpPath],
-      { stdio: "pipe" },
+      cliOptions,
     );
     const check = spawnSync(
       process.execPath,
@@ -831,7 +965,7 @@ function probeBackupCli335(root, embeddedDir, hostKey) {
         "-e",
         `import { Surreal } from "surrealdb"; import { createNodeEngines } from "@surrealdb/node"; const db = new Surreal({ engines: createNodeEngines() }); await db.connect(${JSON.stringify(dstUrl)}); await db.use({ namespace: "runir_probe", database: "probe" }); const rows = await db.query("SELECT count() AS c FROM semiote GROUP ALL;"); await db.close(); console.log(JSON.stringify({ count: rows?.[0]?.[0]?.c ?? null }));`,
       ],
-      { cwd: embeddedDir, encoding: "utf8", timeout: 30_000 },
+      { cwd: embeddedDir, env: isolatedEnv(embeddedDir), encoding: "utf8", timeout: 30_000 },
     );
     const restoredCount = check.status === 0 ? JSON.parse(check.stdout.trim()).count : null;
     engines[kind] = {
@@ -853,13 +987,13 @@ function probeBackupCli335(root, embeddedDir, hostKey) {
   };
 }
 
-async function probeLocalLegacyCli(root, embeddedDir) {
-  const verRes = spawnSync("surreal", ["version"], { encoding: "utf8", timeout: 10_000 });
-  if (verRes.status !== 0) {
-    return { present: false };
+async function probeLocalLegacyCli(root, embeddedDir, currentDir, candidateDir) {
+  const cliOptions = { cwd: root, env: isolatedEnv(root), encoding: "utf8", timeout: 15_000 };
+  const verRes = spawnSync("surreal", ["version"], cliOptions);
+  if (verRes.status !== 0 || !/^3\.1\.4(?:\s|$)/.test(verRes.stdout)) {
+    throw new Error("--check-local-cli requires surreal 3.1.4 on PATH");
   }
   const versionOutput = verRes.stdout.trim();
-  const is314 = versionOutput.startsWith("3.1.4");
   const offlineCompatibility = {};
   for (const kind of ["rocksdb", "surrealkv"]) {
     const srcUrl = `${kind}://${path.join(embeddedDir, `store-${kind}`)}`;
@@ -867,11 +1001,12 @@ async function probeLocalLegacyCli(root, embeddedDir) {
     const res = spawnSync(
       "surreal",
       ["export", "--endpoint", srcUrl, "--namespace", "runir_probe", "--database", "probe", dumpPath],
-      { encoding: "utf8", timeout: 15_000 },
+      cliOptions,
     );
     const combined = `${res.stdout}\n${res.stderr}`.trim();
     offlineCompatibility[kind] = {
       ok: res.status === 0,
+      invalidRevision: res.status !== null && res.status !== 0 && combined.includes("Invalid revision"),
       errorLine:
         combined
           .split("\n")
@@ -879,20 +1014,26 @@ async function probeLocalLegacyCli(root, embeddedDir) {
     };
   }
 
-  let logicalRoundTrip = null;
-  if (is314) {
+  let logicalRoundTrip;
+  let externalClients;
+  {
     const port = await freeLoopbackPort();
+    if (!port || port === 7700 || port === 8000) throw new Error("Unsafe probe port");
+    const password = randomUUID();
     const serverProc = spawn(
       "surreal",
-      ["start", "--user", "root", "--pass", "root", "--bind", `127.0.0.1:${port}`, "memory"],
-      { stdio: ["ignore", "pipe", "pipe"] },
+      ["start", "--user", "root", "--pass", password, "--bind", `127.0.0.1:${port}`, "memory"],
+      { cwd: root, env: isolatedEnv(root), stdio: "ignore" },
     );
+    const stopped = new Promise((resolve) => serverProc.once("close", resolve));
+    let launchFailed = false;
+    serverProc.on("error", () => { launchFailed = true; });
     try {
       const endpoint = `http://127.0.0.1:${port}`;
       let healthy = false;
       for (let i = 0; i < 40; i++) {
         try {
-          const r = await fetch(`${endpoint}/health`);
+          const r = await fetch(`${endpoint}/health`, { signal: AbortSignal.timeout(500), redirect: "error" });
           if (r.ok) {
             healthy = true;
             break;
@@ -900,10 +1041,17 @@ async function probeLocalLegacyCli(root, embeddedDir) {
         } catch {
           // retry until ready
         }
+        if (launchFailed || serverProc.exitCode !== null) break;
         await new Promise((r) => setTimeout(r, 100));
       }
       if (!healthy) throw new Error("Ephemeral external surreal 3.1.4 server failed healthcheck");
 
+      externalClients = {
+        current: probeExternalClient(currentDir, endpoint, password, "current"),
+        candidate: probeExternalClient(candidateDir, endpoint, password, "candidate"),
+      };
+
+      // This separate mixed-environment migration check is not external-only evidence.
       const rtScript = path.join(embeddedDir, "legacy-roundtrip.mjs");
       writeFileSync(
         rtScript,
@@ -924,17 +1072,17 @@ await emb.query("DEFINE TABLE semiote SCHEMALESS; CREATE semiote:e1 SET text_nor
 writeFileSync(dumpFrom335, await emb.export(), "utf8");
 await emb.close();
 
-execFileSync("surreal", ["import", "--endpoint", endpoint, "--user", "root", "--pass", "root", "--ns", "runir_rt", "--db", "main", dumpFrom335], { stdio: "pipe" });
+execFileSync("surreal", ["import", "--endpoint", endpoint, "--user", "root", "--pass", process.env.PROBE_PASSWORD, "--ns", "runir_rt", "--db", "main", dumpFrom335], { stdio: "pipe" });
 
 const ext = new Surreal();
 await ext.connect(endpoint.replace(/^http/, "ws"));
-await ext.signin({ username: "root", password: "root" });
+await ext.signin({ username: "root", password: process.env.PROBE_PASSWORD });
 await ext.use({ namespace: "runir_rt", database: "main" });
 const extVer = await ext.version();
 const tx = await ext.query("BEGIN TRANSACTION; CREATE semiote:e2 SET text_norm = 'from external 3.1.4'; COMMIT TRANSACTION;").responses();
 await ext.close();
 
-execFileSync("surreal", ["export", "--endpoint", endpoint, "--user", "root", "--pass", "root", "--ns", "runir_rt", "--db", "main", dumpFrom314], { stdio: "pipe" });
+execFileSync("surreal", ["export", "--endpoint", endpoint, "--user", "root", "--pass", process.env.PROBE_PASSWORD, "--ns", "runir_rt", "--db", "main", dumpFrom314], { stdio: "pipe" });
 const emb2 = new Surreal({ engines: createNodeEngines() });
 await emb2.connect("mem://");
 await emb2.use({ namespace: "runir_rt", database: "main" });
@@ -944,7 +1092,7 @@ await emb2.close();
 
 console.log(JSON.stringify({
   externalVersion: typeof extVer === "string" ? extVer : extVer?.version ?? null,
-  sdk222ToExternal314TxOk: tx.every((r) => r.success),
+  sdk222ToExternal314TxOk: tx.length > 0 && tx.every((r) => r.success),
   roundTripCountInEmbedded335: rows?.[0]?.[0]?.c ?? null,
 }));
 `,
@@ -954,7 +1102,8 @@ console.log(JSON.stringify({
         cwd: embeddedDir,
         encoding: "utf8",
         env: {
-          ...process.env,
+          ...isolatedEnv(embeddedDir),
+          PROBE_PASSWORD: password,
           PROBE_ENDPOINT: endpoint,
           PROBE_DUMP_335: path.join(root, "rt-from-335.surql"),
           PROBE_DUMP_314: path.join(root, "rt-from-314.surql"),
@@ -962,126 +1111,92 @@ console.log(JSON.stringify({
         timeout: 30_000,
       });
       if (rt.status !== 0) {
-        throw new Error(`Legacy 3.1.4 logical round-trip failed: ${rt.stderr.trim()}`);
+        throw new Error(`Legacy 3.1.4 logical round-trip failed (exit ${rt.status})`);
       }
       logicalRoundTrip = JSON.parse(rt.stdout.trim());
     } finally {
       serverProc.kill("SIGTERM");
+      const kill = setTimeout(() => serverProc.kill("SIGKILL"), 5000);
+      await stopped;
+      clearTimeout(kill);
     }
   }
 
   return {
     present: true,
     versionOutput,
+    externalClients,
     offlineCompatibilityWith335Stores: offlineCompatibility,
     logicalRoundTrip,
   };
 }
 
+export function evaluateProbe(report, { verifyBackupCli, checkLocalCli }) {
+  const { host, productLock, embeddedCandidate: embedded, peerDependencyMismatchRepro: mismatch,
+    backupCli335: backup, localCli: legacy } = report;
+  const persistent = ["rocksdb", "surrealkv"];
+  const engines = embedded.runtimeEngines;
+  const runtimeAllOk = engines.length === 3 && ["mem", ...persistent].every((kind) => {
+    const e = engines.find((engine) => engine.kind === kind);
+    return e?.version === "surrealdb-3.3.5" && e.txOk === true && e.bm25Hits === 1 &&
+      e.knnHits === 2 && e.exportOk === true && (kind === "mem" ||
+        (e.secondProcessLockRejected === true && e.persistedCount === 2 && e.importRoundTripCount === 2));
+  });
+  const checks = {
+    productLock: productLock.ok,
+    externalSdks: [report.externalOnlyCurrent, report.externalOnlyCandidate].every((s) =>
+      s.integrityOk && s.nativeBinaryCount === 0 && s.importWithoutNativePath.ok),
+    peerMismatch: mismatch.npmInstallAccepted && mismatch.runtimeLoadFailed && mismatch.missingExportDetected,
+    embeddedIntegrity: embedded.integrity.ok && embedded.nativeBinariesInstalled.length === 1,
+    licenseBlocker: embedded.licenseAudit.legalDistributionBlocked && embedded.licenseAudit.findings.some(
+      (f) => f.code === "LICENSE_MANIFEST_CONTRADICTION" && f.shippedLicenseFile === "BSL-1.1"),
+    runtimeAllOk,
+  };
+  if (verifyBackupCli) {
+    checks.backup = backup.skipped === false && backup.archiveSha256Match && persistent.every((kind) =>
+      backup.engines[kind]?.offlineExportOk && backup.engines[kind]?.offlineImportAndEmbeddedReadCount === 2);
+  }
+  if (checkLocalCli) {
+    checks.externalClients = legacy.externalClients?.current?.transactionReadback &&
+      legacy.externalClients?.candidate?.transactionReadback;
+    checks.legacy = legacy.present && legacy.logicalRoundTrip?.externalVersion === "surrealdb-3.1.4" &&
+      persistent.every((kind) => legacy.offlineCompatibilityWith335Stores[kind]?.invalidRevision) &&
+      legacy.logicalRoundTrip?.sdk222ToExternal314TxOk && legacy.logicalRoundTrip?.roundTripCountInEmbedded335 === 2;
+  }
+  const failures = Object.keys(checks).filter((key) => checks[key] !== true);
+  const fullyProbed = failures.length === 0 && Boolean(verifyBackupCli && checkLocalCli);
+  const platformMatrix = Object.keys(embeddedCandidate.nativePlatforms).map((key) =>
+    resolvePlatformSupport(key, fullyProbed ? [host.platformKey] : []));
+  return { failures, fullyProbed, runtimeAllOk, platformMatrix };
+}
+
 export async function runProbe(options = {}) {
-  const verifyBackupCli = Boolean(options.verifyBackupCli);
-  const checkLocalCli = Boolean(options.checkLocalCli);
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), "runir-embedded-probe-"));
+  const { verifyBackupCli, checkLocalCli } = options;
   const hostKey = resolveHostPlatformKey();
-
+  const expectedPlatformPkg = embeddedCandidate.nativePlatforms[hostKey];
+  if (!expectedPlatformPkg) throw new Error("Unsupported platform or unknown libc");
+  const productLock = inspectProductLock();
+  if (!productLock.ok) throw new Error("Product lock or native dependency baseline changed; reassess");
+  const tempRoot = mkdtempSync(path.join(os.tmpdir(), "runir-embedded-probe-"));
   try {
-    // 1. External-only current pin (surrealdb@2.0.3)
     const extCurrentDir = path.join(tempRoot, "external-current");
-    const extCurrentInstall = runNpmCleanInstall(extCurrentDir, {
-      surrealdb: PINNED_MANIFEST.externalCurrent.sdk.version,
-    });
-    const extCurrentNativeBins = findNativeBinaries(path.join(extCurrentDir, "node_modules"));
-    const extCurrentImport = runExternalImportWithoutNativePath(extCurrentDir);
-    const extCurrentIntegrity = verifyLockfileIntegrity(extCurrentInstall.lockfile, [
-      PINNED_MANIFEST.externalCurrent.sdk,
-      PINNED_MANIFEST.externalCurrent.transitive["@surrealdb/cbor"],
-    ]);
-    const extCurrentPkgs = inspectInstalledPackages(extCurrentDir, ["surrealdb", "@surrealdb/cbor", "uuidv7"]);
-
-    // 2. External-only upgraded SDK candidate (surrealdb@2.2.2)
     const extCandidateDir = path.join(tempRoot, "external-candidate");
-    const extCandidateInstall = runNpmCleanInstall(extCandidateDir, {
-      surrealdb: PINNED_MANIFEST.embeddedCandidate.sdk.version,
-    });
-    const extCandidateNativeBins = findNativeBinaries(path.join(extCandidateDir, "node_modules"));
-    const extCandidateImport = runExternalImportWithoutNativePath(extCandidateDir);
-    const extCandidateIntegrity = verifyLockfileIntegrity(extCandidateInstall.lockfile, [
-      PINNED_MANIFEST.embeddedCandidate.sdk,
-      PINNED_MANIFEST.embeddedCandidate.sdkTransitive["@surrealdb/sqon"],
-      PINNED_MANIFEST.embeddedCandidate.sdkTransitive["@surrealdb/cbor"],
-    ]);
-    const extCandidatePkgs = inspectInstalledPackages(extCandidateDir, [
-      "surrealdb",
-      "@surrealdb/sqon",
-      "@surrealdb/cbor",
-      "uuidv7",
-    ]);
-
-    // 3. Reproduce broken peer dependency when surrealdb@2.0.3 pairs with @surrealdb/node@3.2.0
-    const peerMismatch = probePeerMismatch(path.join(tempRoot, "peer-mismatch"));
-
-    // 4. Embedded candidate clean install + unattended packaging + runtime + license audit
+    const externalOnlyCurrent = probeExternalSdk(extCurrentDir, currentPins);
+    const externalOnlyCandidate = probeExternalSdk(extCandidateDir, candidatePins);
+    const peerMismatch = probePeerMismatch(path.join(tempRoot, "peer-mismatch"), expectedPlatformPkg);
     const embeddedDir = path.join(tempRoot, "embedded-candidate");
-    const embeddedInstall = runNpmCleanInstall(embeddedDir, {
-      surrealdb: PINNED_MANIFEST.embeddedCandidate.sdk.version,
-      "@surrealdb/node": PINNED_MANIFEST.embeddedCandidate.adapter.version,
-      "@surrealdb/node-native": PINNED_MANIFEST.embeddedCandidate.nativeLoader.version,
-    });
-    const expectedPlatformPkg = PINNED_MANIFEST.embeddedCandidate.nativePlatforms[hostKey];
-    const embeddedExpected = [
-      PINNED_MANIFEST.embeddedCandidate.sdk,
-      PINNED_MANIFEST.embeddedCandidate.sdkTransitive["@surrealdb/sqon"],
-      PINNED_MANIFEST.embeddedCandidate.sdkTransitive["@surrealdb/cbor"],
-      PINNED_MANIFEST.embeddedCandidate.adapter,
-      PINNED_MANIFEST.embeddedCandidate.nativeLoader,
-      ...(expectedPlatformPkg ? [expectedPlatformPkg] : []),
-    ];
-    const embeddedIntegrity = verifyLockfileIntegrity(embeddedInstall.lockfile, embeddedExpected);
-    const embeddedNativeBins = findNativeBinaries(path.join(embeddedDir, "node_modules"));
-    const embeddedPkgNames = [
-      "surrealdb",
-      "@surrealdb/sqon",
-      "@surrealdb/cbor",
-      "@surrealdb/node",
-      "@surrealdb/node-native",
-      ...(expectedPlatformPkg ? [expectedPlatformPkg.name] : []),
-    ];
-    const embeddedPackages = inspectInstalledPackages(embeddedDir, embeddedPkgNames);
-    const licenseAudit = detectLicenseAuditFindings(embeddedPackages);
+    const embeddedInstall = runNpmCleanInstall(embeddedDir, candidatePins, expectedPlatformPkg);
+    const licenseAudit = detectLicenseAuditFindings(embeddedInstall.packages);
     const runtimeEngines = probeEmbeddedRuntime(embeddedDir);
-
-    const runtimeAllOk =
-      runtimeEngines.length === 3 &&
-      runtimeEngines.every(
-        (e) =>
-          e.version === "surrealdb-3.3.5" &&
-          e.txOk &&
-          e.bm25Hits === 1 &&
-          e.knnHits === 2 &&
-          e.exportOk &&
-          (e.kind === "mem" ||
-            (e.secondProcessLockRejected === true &&
-              e.persistedCount === 2 &&
-              e.importRoundTripCount === 2)),
-      );
-
-    // 5. Optional lockstep backup CLI v3.3.5 verification
     const backupCli335 = verifyBackupCli
       ? probeBackupCli335(tempRoot, embeddedDir, hostKey)
       : { skipped: true, reason: "Pass --verify-backup-cli to download and verify v3.3.5 CLI archive" };
-
-    // 6. Optional local legacy CLI cross-version probe
     const localCli = checkLocalCli
-      ? await probeLocalLegacyCli(tempRoot, embeddedDir)
-      : { skipped: true, reason: "Pass --check-local-cli to probe local surreal CLI compatibility" };
-
-    const verifiedKeys = runtimeAllOk && embeddedIntegrity.ok ? [hostKey] : [];
-    const platformMatrix = Object.keys(PINNED_MANIFEST.embeddedCandidate.nativePlatforms).map((k) =>
-      resolvePlatformSupport(k, verifiedKeys),
-    );
+      ? await probeLocalLegacyCli(tempRoot, embeddedDir, extCurrentDir, extCandidateDir)
+      : { skipped: true, reason: "Pass --check-local-cli to exercise the real external clients and migration" };
 
     const rawReport = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       assessmentId: PINNED_MANIFEST.assessmentId,
       probedAtUtc: new Date().toISOString(),
       host: {
@@ -1090,61 +1205,43 @@ export async function runProbe(options = {}) {
         libc: detectLinuxLibc(),
         platformKey: hostKey,
         nodeVersion: process.version,
-        npmVersion: execFileSync("npm", ["--version"], { encoding: "utf8" }).trim(),
+        npmVersion: execFileSync("npm", ["--version"], {
+          cwd: tempRoot, env: isolatedEnv(tempRoot), encoding: "utf8",
+        }).trim(),
       },
       gates: {
         publicBundlingAllowed: false,
         legalSignoffGranted: false,
-        legalDisposition: licenseAudit.disposition,
+        legalDisposition: "block distribution for operator decision",
         unverifiedPlatformDisposition: "unsupported",
       },
-      externalOnlyCurrent: {
-        sdk: `${PINNED_MANIFEST.externalCurrent.sdk.name}@${PINNED_MANIFEST.externalCurrent.sdk.version}`,
-        installElapsedMs: extCurrentInstall.elapsedMs,
-        ignoreScriptsUsed: true,
-        integrityOk: extCurrentIntegrity.ok,
-        nativeBinaryCount: extCurrentNativeBins.length,
-        importWithoutNativePath: extCurrentImport,
-        packages: extCurrentPkgs,
-      },
-      externalOnlyCandidate: {
-        sdk: `${PINNED_MANIFEST.embeddedCandidate.sdk.name}@${PINNED_MANIFEST.embeddedCandidate.sdk.version}`,
-        installElapsedMs: extCandidateInstall.elapsedMs,
-        ignoreScriptsUsed: true,
-        integrityOk: extCandidateIntegrity.ok,
-        nativeBinaryCount: extCandidateNativeBins.length,
-        importWithoutNativePath: extCandidateImport,
-        packages: extCandidatePkgs,
-      },
+      productLock,
+      externalOnlyCurrent,
+      externalOnlyCandidate,
       peerDependencyMismatchRepro: peerMismatch,
       embeddedCandidate: {
         pins: {
           sdk: `${PINNED_MANIFEST.embeddedCandidate.sdk.name}@${PINNED_MANIFEST.embeddedCandidate.sdk.version}`,
           adapter: `${PINNED_MANIFEST.embeddedCandidate.adapter.name}@${PINNED_MANIFEST.embeddedCandidate.adapter.version}`,
           nativeLoader: `${PINNED_MANIFEST.embeddedCandidate.nativeLoader.name}@${PINNED_MANIFEST.embeddedCandidate.nativeLoader.version}`,
-          platformPackage: expectedPlatformPkg
-            ? `${expectedPlatformPkg.name}@${expectedPlatformPkg.version}`
-            : null,
+          platformPackage: `${expectedPlatformPkg.name}@${expectedPlatformPkg.version}`,
         },
         installElapsedMs: embeddedInstall.elapsedMs,
         ignoreScriptsUsed: true,
-        integrity: embeddedIntegrity,
-        nativeBinariesInstalled: embeddedNativeBins,
-        packages: embeddedPackages,
+        integrity: embeddedInstall.integrity,
+        nativeBinariesInstalled: embeddedInstall.binaries,
+        packages: embeddedInstall.packages,
         licenseAudit,
         runtimeEngines,
-        runtimeAllOk,
       },
       backupCli335,
       localCli,
-      platformMatrix,
     };
-
-    return sanitizeReport(rawReport, {
-      tempRoot,
-      realTempRoot: existsSync(tempRoot) ? path.resolve(tempRoot) : tempRoot,
-      repoRoot: process.cwd(),
-    });
+    const { runtimeAllOk, ...verdict } = evaluateProbe(rawReport, options);
+    rawReport.embeddedCandidate.runtimeAllOk = runtimeAllOk;
+    return sanitizeReport({ ...rawReport, ...verdict }, { tempRoot, repoRoot });
+  } catch (error) {
+    throw new Error(sanitizeText(error.message, { tempRoot, repoRoot }), { cause: error });
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }
@@ -1159,7 +1256,14 @@ export function formatMarkdownReport(report) {
     `- **Public bundling allowed:** \`${report.gates.publicBundlingAllowed}\` (legal disposition: **${report.gates.legalDisposition}**)`,
     `- **Unverified platform disposition:** **${report.gates.unverifiedPlatformDisposition}**`,
     "",
-    "## External-Only Path (No Native Requirements)",
+    `- **Full private probe:** ${report.fullyProbed}; failed checks: ${report.failures.join(", ") || "none"}`,
+    "",
+    "## Product lockfile (service has other native dependencies)",
+    "",
+    `- Embedded packages: ${report.productLock.embeddedPackages.length}; SDK pins match: ${report.productLock.integrity.ok}`,
+    ...report.productLock.nativeDependencyExamples.map((entry) => "- " + entry),
+    "",
+    "## Isolated external database SDKs (no embedded addon)",
     "",
     `| Variant | Ignore scripts | Lockfile SRI ok | Native binaries | Import w/o \`surreal\` on PATH |`,
     "| --- | --- | --- | ---: | --- |",
@@ -1217,6 +1321,9 @@ export function formatMarkdownReport(report) {
       "",
       "## Local CLI Cross-Version Compatibility",
       "",
+      ...Object.entries(report.localCli.externalClients).map(([name, client]) =>
+        `- SurrealClient (${name}, --no-addons): transaction readback=${client.transactionReadback}`),
+      "",
       `- Local CLI version: \`${report.localCli.versionOutput}\``,
       `- Offline export of 3.3.5 RocksDB store: ok=\`${report.localCli.offlineCompatibilityWith335Stores.rocksdb.ok}\` (\`${report.localCli.offlineCompatibilityWith335Stores.rocksdb.errorLine ?? "none"}\`)`,
       `- Offline export of 3.3.5 SurrealKV store: ok=\`${report.localCli.offlineCompatibilityWith335Stores.surrealkv.ok}\` (\`${report.localCli.offlineCompatibilityWith335Stores.surrealkv.errorLine ?? "none"}\`)`,
@@ -1239,6 +1346,10 @@ function parseCliArgs(argv) {
     );
     process.exit(0);
   }
+  if ((args.has("--markdown") && args.has("--json")) ||
+      [...args].some((arg) => !["--json", "--markdown", "--verify-backup-cli", "--check-local-cli"].includes(arg))) {
+    throw new Error("Invalid probe options; see --help");
+  }
   return {
     markdown: args.has("--markdown"),
     verifyBackupCli: args.has("--verify-backup-cli"),
@@ -1251,12 +1362,15 @@ const isMain =
   import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
 if (isMain) {
-  const opts = parseCliArgs(process.argv);
-  const report = await runProbe({
-    verifyBackupCli: opts.verifyBackupCli,
-    checkLocalCli: opts.checkLocalCli,
-  });
-  process.stdout.write(
-    opts.markdown ? formatMarkdownReport(report) : `${JSON.stringify(report, null, 2)}\n`,
-  );
+  try {
+    const opts = parseCliArgs(process.argv);
+    const report = await runProbe(opts);
+    process.stdout.write(
+      opts.markdown ? formatMarkdownReport(report) : `${JSON.stringify(report, null, 2)}\n`,
+    );
+    if (report.failures.length) process.exitCode = 1;
+  } catch (error) {
+    console.error("Probe failed; unsupported, no distribution:", sanitizeText(error.message, { repoRoot }));
+    process.exitCode = 1;
+  }
 }

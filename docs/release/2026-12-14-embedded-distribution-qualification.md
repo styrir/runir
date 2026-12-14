@@ -5,7 +5,7 @@ Scope: sanitized, reproducible pre-bundling assessment and clean installation pr
 
 ## Executive disposition and failure/gate table
 
-Before any public bundling or fresh-install default cutover (`vk-4460`), the release and packaging owners must resolve the blocking gates recorded below. Private/test engineering on `darwin/arm64` (`vk-4457` / B2) may use the pinned candidate stack only in isolated local/test environments and must keep the external-only path free of native dependencies.
+Before any public bundling or fresh-install default cutover (`vk-4460`), the release and packaging owners must resolve the blocking gates recorded below. Private/test engineering on `darwin/arm64` (`vk-4457` / B2) may use the pinned candidate stack only in isolated local/test environments and must keep the embedded SurrealDB addon out of the external database client path. **The service install has other native dependencies** (§5).
 
 | Condition | Outcome | Owner |
 | --- | --- | --- |
@@ -20,15 +20,16 @@ Before any public bundling or fresh-install default cutover (`vk-4460`), the rel
 
 ## 1. Exact runtime pins
 
-### 1.1 External-only baseline (current production/test pin — no native requirements)
+### 1.1 External database baseline (no embedded engine required by the client)
 
-Rúnir's current external-only stack (`package.json` / `package-lock.json` / `docker-compose.test.yml`) remains completely free of native addons and BSL 1.1 npm packages:
+`package.json` declares `surrealdb: ^2.0.3`; `package-lock.json` fixes the current resolution below. The database server is a separate process, not part of the JS client installation. This inventory covers the database path, not the whole service.
 
 | Role | Package / Artifact | Exact Pin | License |
 | --- | --- | --- | --- |
 | JS SDK (current) | `surrealdb` | `2.0.3` | `Apache-2.0` |
 | Transitive CBOR codec | `@surrealdb/cbor` | `2.0.0-alpha.4` | `Apache-2.0` |
 | Transitive UUIDv7 | `uuidv7` | `1.2.1` | `Apache-2.0` |
+| SDK peers (both fixtures) | `tslib`, `typescript` | `2.8.1`, `5.9.3` | `0BSD`, `Apache-2.0` |
 | External server image (test/legacy) | `surrealdb/surrealdb` | `v3.1.4@sha256:5757ed157c13b539bdc23a798ba2db1ffba6026deb3d15513058bffc77754a60` | `BSL-1.1` (external service, not bundled) |
 
 ### 1.2 Embedded candidate stack (private/test pin for B2 only — public bundling blocked)
@@ -58,7 +59,7 @@ Rúnir's current external-only stack (`package.json` / `package-lock.json` / `do
 
 ### 2.1 npm registry packages (exact resolved URLs, SRI `sha512`, `shasum`, provenance)
 
-All packages below are published on `https://registry.npmjs.org/` with npm registry ECDSA signatures (`keyid: SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U`). **Verification gap:** `surrealdb`, `@surrealdb/sqon`, and `@surrealdb/node` publish npm SLSA v1 provenance attestations, whereas `@surrealdb/cbor`, `@surrealdb/node-native@3.3.5`, and all 8 `@surrealdb/node-native-*@3.3.5` platform packages publish **no** npm SLSA provenance attestation (`HTTP 404` on the npm attestations endpoint; upstream `surrealdb/node/publish.ts` defaults `--provenance` to `false`).
+Registry metadata at assessment time (not independent signature validation): the packages below are published on `https://registry.npmjs.org/` with npm registry ECDSA signatures (`keyid: SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U`). **Verification gap:** `surrealdb`, `@surrealdb/sqon`, and `@surrealdb/node` publish npm SLSA v1 provenance attestations, whereas `@surrealdb/cbor`, `@surrealdb/node-native@3.3.5`, and all 8 `@surrealdb/node-native-*@3.3.5` platform packages publish **no** npm SLSA provenance attestation (`HTTP 404` on the npm attestations endpoint; upstream `surrealdb/node/publish.ts` defaults `--provenance` to `false`).
 
 | Package | Version | Unpacked Size | SRI Integrity (`sha512`) | `shasum` (SHA-1) | npm SLSA v1 Provenance |
 | --- | --- | ---: | --- | --- | --- |
@@ -66,7 +67,7 @@ All packages below are published on `https://registry.npmjs.org/` with npm regis
 | `surrealdb` | `2.2.2` | 1,645,230 B | `sha512-AYgr3NlNAeTO0HHe4TIVTXJbTEOJUeEuffMuHzq7VmHdcwy5YKWizADpM+R7rQODNYJXEOaGTx92nsaAXOL29Q==` | `5a85f2855848c7273c9791efca14f86344446443` | Present |
 | `@surrealdb/sqon` | `0.2.1` | 571,836 B | `sha512-syLKHRHMoyzbimUAOni3Jn8oeEIGXpsHJjIOaZ5qJ17BQHXQvlvlhqRL5/r83YKWz7ptgt2lVNyoU857lOfvAQ==` | `e8c241cf5e66c3454f0319f500402df4051d1b24` | Present |
 | `@surrealdb/cbor` | `2.0.0-alpha.4` | 94,957 B | `sha512-l/hNZ3ZCOJq8rzwx1y5ZV/8b2bYCWdhGqRVY33Pu50NAHyAW5qLsMn3ZBkZow77mAKwNCsbDsRGnyYEuU95mjw==` | `0f94b22d9d4af357b8038b0ce11b79840226338d` | **Absent** |
-| `uuidv7` | `1.2.1` | — | `sha512-4kPkK3/XTQW9Hbm4CaqfICn+kY9LJtDVEOfgsRRra/+n2Ofg4NqzRFceAkxvQ/Ud/6BpHOPzj8cirqM7TzTN5Q==` | — | — |
+| `uuidv7` | `1.2.1` | 75,828 B | `sha512-4kPkK3/XTQW9Hbm4CaqfICn+kY9LJtDVEOfgsRRra/+n2Ofg4NqzRFceAkxvQ/Ud/6BpHOPzj8cirqM7TzTN5Q==` | `cdffa346e4750741ad19209b55b5036c787629f9` | Not advertised |
 | `@surrealdb/node` | `3.2.0` | 18,111 B | `sha512-ha8pr6rrDtfTuWYeb9WveAZmHMAbGJkFBwpKrKUFOv+3EmiCH/16TFXiQFOrmKu+JWXwbmva6Nd8QMP+jOlZEQ==` | `e542af4d66ab77f5692a05aa91b5ae16464a3a6e` | Present |
 | `@surrealdb/node-native` | `3.3.5` | 42,154 B | `sha512-vDu+uXD+kh/a+mAgpczPiD8WzwIum+uxQGo8iRVZiVlyV4DW6a6iUgW9BlbhFnDlF465mnjYWdOHUlEJVO09Qw==` | `9a65eda9942758fc857695396bb00a7cb5bc5316` | **Absent** |
 | `@surrealdb/node-native-darwin-arm64` | `3.3.5` | 40,659,206 B | `sha512-ZLRF6QhDrZhGbxl92TlU15/VQ3UQpXeyUdyiKswOsdPXAcQ1CgC0c+HrRTjB8J7oNXS8JWbVeysQjc9f92BKKA==` | `5883ebb1438b19778cd98d158435a5108dcb1014` | **Absent** |
@@ -77,6 +78,8 @@ All packages below are published on `https://registry.npmjs.org/` with npm regis
 | `@surrealdb/node-native-linux-arm64-musl` | `3.3.5` | 45,618,199 B | `sha512-YLjCOXHWRMaKugtgxsmu44kTb5fgSBVUxW1Vh4+5WFzMBJJ9NuoucxzWyzTS3HHMkKX7KGeJgk44A7Dvd61Fbw==` | `05de09646660e101506b4f56fbf5932215f4c431` | **Absent** |
 | `@surrealdb/node-native-win32-x64-msvc` | `3.3.5` | 47,001,389 B | `sha512-9zG7ZaGUCj7NOUxXyljsleycdxppfrZr083B4xekr8AJ7u8UdqiLgZjptnLHkWsXa3mIgRACvVG7z4fJmToo7w==` | `0ca3df4705e65e914ce7b4d503916b892ceddf6d` | **Absent** |
 | `@surrealdb/node-native-win32-arm64-msvc` | `3.3.5` | 41,607,992 B | `sha512-Cr+MZg0ojs3E07db7V6n3wC2qU3bN00kxt+e2H/Psvl/xqX9UO1KyD9zw9URJIzAsB+JGxT8ZPC64tXYkOSaKQ==` | `e7c7515251fe67b213e8adf4848101b2682efe91` | **Absent** |
+
+The probe also pins both auto-installed SDK peers to the product lock: `tslib@2.8.1` (0BSD, `package-lock.json:6904`) and `typescript@5.9.3` (Apache-2.0, `package-lock.json:6955`). Their exact registry URLs and SHA-512 SRI values are in `PINNED_MANIFEST.sdkPeers`. Preserve their license texts and applicable notices if redistributed. The probe compares versions, URLs and SRI; it does not authenticate provenance or use SHA-1 as a trust anchor.
 
 Resolved URLs follow standard npm registry paths (`https://registry.npmjs.org/<pkg>/-/<unscoped>-<version>.tgz`) and are enforced verbatim in `PINNED_MANIFEST` inside `scripts/embedded-distribution-probe.mjs`.
 
@@ -159,17 +162,27 @@ Rule enforced by `vk-4451`: **Unverified platform | unsupported | packaging owne
 
 ---
 
-## 5. External-only path without native requirements
+## 5. External database path without the embedded native addon
 
-The clean installation probe verified both the current external pin (`surrealdb@2.0.3`) and the upgraded SDK candidate (`surrealdb@2.2.2`) in fresh isolated directories:
+### Product lockfile evidence
 
-- `npm install --ignore-scripts --no-audit --no-fund` succeeds completely unattended with zero compiler toolchains and zero lifecycle scripts.
-- Installed `node_modules` contains **0** `.node`, `.so`, `.dylib`, `.dll`, or `.exe` binaries and **0** BSL 1.1 packages.
-- Lockfile resolved URLs and SRI `sha512` integrity hashes match `PINNED_MANIFEST` exactly.
-- Importing `{ Surreal } from "surrealdb"` succeeds with `PATH` restricted solely to the Node binary directory (no `surreal` binary reachable).
-- Connecting `surrealdb@2.2.2` over WebSocket to an ephemeral isolated external SurrealDB `3.1.4` server executes Rúnir's `signin → use → query → BEGIN/COMMIT .responses()` pattern cleanly.
+`inspectProductLock()` reads this checkout's manifest and lock, separately from the clean installations. It checks the current SDK, CBOR, UUIDv7 and SDK peer pins (version, resolved URL and SHA-512 SRI), rejects embedded packages including nested platform addons, and reports these existing native dependencies:
 
-**Packaging invariant for `vk-4457` (B2):** External-only deployments must never require `@surrealdb/node` or `@surrealdb/node-native` to be installed or imported. Embedded engine loading must remain behind an explicit dynamic `import("@surrealdb/node")` executed only when the B0 storage-mode resolver selects embedded mode, so external deployments can install with `--omit=optional` (or without embedded packages) and stay 100% pure-JS and Apache-2.0.
+| Evidence at this revision | Packaging consequence |
+| --- | --- |
+| `package.json:53`; `package-lock.json:6775,1983,7045,6904,6955` | The current external SDK and its dependencies are locked without `@surrealdb/node`, `@surrealdb/node-native` or platform packages. |
+| `package.json:52`; `package-lock.json:5157,5183,2782` | Direct dependency `mem0ai@3.0.13` requires peer `better-sqlite3@12.9.0` (not optional or dev-only). Its install script may need a compatible prebuild or local native build. Its declared Node range excludes Node 26. Omitting optional packages does not remove this peer. |
+| `package.json:10,67`; `package-lock.json:6910,3384,503` | `npm start` imports dev dependency `tsx@4.22.5`, which uses `esbuild@0.28.1` and platform binaries (e.g. `@esbuild/darwin-arm64`). Omitting dev dependencies removes the declared loader; omitting optional packages can remove esbuild's platform binary. Neither is a qualified deployment recipe. |
+
+These are examples, not a complete native inventory. No full-service install, startup, compiler-free deployment or service-wide license conclusion follows from this probe. A requirement to remove *all* native dependencies from the service would remain unmet and require separate packaging work.
+
+### Runtime evidence
+
+The full command in §6 creates two independent SDK fixtures, one per version. It installs exact pins with `npm install --ignore-scripts --no-audit --no-fund`, checks the generated lock before importing, and rejects unexpected entries. The extension scan covers `.node`, `.so`, `.dylib`, `.dll` and `.exe`; it is not a detector for arbitrary extensionless executables.
+
+For each SDK the probe stages the repository's `src/storage/surreal/surreal-client.ts` and its local runtime imports in that SDK's directory. It changes relative `.js` import suffixes to `.ts` for Node's type stripper, not client logic. Each child has empty `PATH`, no inherited Node configuration, `--no-global-search-paths` and `--no-addons`. It checks that neither embedded package resolves, then uses **Rúnir's own** `SurrealClient` to connect over WebSocket, sign in, select a database, commit a bound marker with `queryTransaction()` and read it back with `query()`. The harness, not the client, supplies a disposable loopback-only in-memory `surreal` 3.1.4 server. The separate mixed embedded/external dump rehearsal is **not** evidence of addon independence.
+
+**B2 packaging requirement:** Keep the adapter, native loader and platform packages out of the required external dependency graph. Import the adapter dynamically only after selecting embedded mode. Dynamic import alone does not make an npm dependency optional.
 
 ---
 
@@ -181,23 +194,25 @@ The clean installation probe verified both the current external pin (`surrealdb@
 # Offline unit tests for pin manifest, lockfile verification, license blocker detection, platform gating, and sanitizer
 node --test scripts/test-embedded-distribution-probe.mjs
 
-# Isolated clean installation probe (external-only + embedded runtime + license audit)
+# Partial smoke run: SDK imports, embedded runtime and license audit; no platform qualification
 node scripts/embedded-distribution-probe.mjs --markdown
 
-# Full probe including lockstep v3.3.5 backup CLI SHA-256 verification and local CLI cross-version check
+# Full integration check: requires npm registry and GitHub access, curl, tar and trusted surreal 3.1.4 on PATH
 node scripts/embedded-distribution-probe.mjs --markdown --verify-backup-cli --check-local-cli
 ```
 
-All probe runs execute inside a fresh `os.tmpdir()` scratch directory removed in `finally`, never touch `:7700`, `:8000`, live stores, repo `node_modules`, or user home configuration, and pass all output through `sanitizeReport()`.
+The probe reads repository sources and manifests, not the service configuration or installed dependencies. It uses fresh scratch directories, isolated child homes and an npm cache shared only within the run. It stops its own server and removes scratch files in `finally`. The installed legacy CLI is checked by version, **not** authenticated against the recorded release digest. The downloaded 3.3.5 archive is SHA-256 checked before extraction. No live service or existing store is needed.
+
+The full command is the networked integration check. A failed install, pin mismatch, runtime error, failed readback or failed requested CLI check gives a nonzero exit; only a passing run with **both** flags marks the current host probed for private testing. The default JSON report includes per-package integrity results; `--markdown` summarizes them. Neither grants distribution approval.
 
 ### 6.2 Sanitized results recorded on 14 December 2026 (`darwin-arm64`, Node `v26.13.1`, npm `11.20.0`)
 
 - **Probe self-tests (`scripts/test-embedded-distribution-probe.mjs`):** 7/7 passed.
-- **External-only current (`surrealdb@2.0.3`):** `--ignore-scripts` clean install ok; SRI integrity verified; 0 native binaries; stripped-`PATH` ESM import ok.
-- **External-only candidate (`surrealdb@2.2.2`):** `--ignore-scripts` clean install ok; SRI integrity verified; 0 native binaries; stripped-`PATH` ESM import ok.
+- **Product lock:** five current SDK/peer pins matched, including `uuidv7@1.2.1`; zero embedded packages. Both native dependency chains in §5 were present.
+- **Isolated external clients:** `surrealdb@2.0.3` (5 locked packages) and `surrealdb@2.2.2` (6 with SQON) each passed install, full lock verification and import with zero matching native files. Both real client transactions returned the committed marker with native addons disabled.
 - **Peer-dependency mismatch (`surrealdb@2.0.3` + `@surrealdb/node@3.2.0`):** npm install accepted without peer error; runtime import failed as expected (`SyntaxError: The requested module 'surrealdb' does not provide an export named 'LiveDispatcher'`).
 - **Embedded candidate (`surrealdb@2.2.2` + `@surrealdb/node@3.2.0` + `@surrealdb/node-native@3.3.5`):**
-  - Unattended `--ignore-scripts` install completed in `622 ms`; lockfile SRI hashes matched all 6 resolved packages; exactly 1 native binary installed (`@surrealdb/node-native-darwin-arm64@3.3.5`, 40.7 MB unpacked).
+  - Unattended `--ignore-scripts` install passed; version, URL and SRI matched all 16 non-root lock entries (6 SDK/peer packages, adapter, loader and 8 platform options); exactly 1 native binary installed (`@surrealdb/node-native-darwin-arm64@3.3.5`, 40.7 MB unpacked).
   - `mem://`, `rocksdb://`, and `surrealkv://` all reported `surrealdb-3.3.5` and passed Rúnir schema & query primitives (`DEFINE ANALYZER ... snowball(english)`, `FULLTEXT ... BM25` + `search::score(1)`, `HNSW DIMENSION 4 DIST COSINE TYPE F32 EFC 150 M 12` + `<|2,16|>` + `vector::distance::knn()`, `SCHEMAFULL` + composite `UNIQUE` index, `BEGIN TRANSACTION ... COMMIT TRANSACTION` + `.responses()`, `RELATE`).
   - Persistence across `close()` + reopen passed on both `rocksdb://` and `surrealkv://` (2/2 rows).
   - In-process `db.export()` (2,294 bytes) and `db.import()` into fresh stores passed on both `rocksdb://` and `surrealkv://` (2/2 rows).
@@ -211,6 +226,6 @@ All probe runs execute inside a fresh `os.tmpdir()` scratch directory removed in
 ## 7. Unresolved gates and handoff to downstream contracts
 
 1. **Release owner (legal / distribution gate — blocks public bundling & `vk-4460`):** Decide the BSL 1.1 redistribution posture (§3.3) and whether missing npm SLSA provenance / GitHub signatures on `@surrealdb/node-native@3.3.5` and `surreal` `v3.3.5` are acceptable with lockfile SRI + SHA-256 pinning.
-2. **Packaging owner (platform matrix gate — blocks non-macOS-arm64 claims & `vk-4460`):** Run `scripts/embedded-distribution-probe.mjs --verify-backup-cli` on Node 22 LTS (`darwin-arm64`) and each intended Linux/macOS/Windows target before reclassifying any target from `unsupported`.
-3. **B2 (`vk-4457`):** Pin `surrealdb@2.2.2`, `@surrealdb/node@3.2.0`, and `@surrealdb/node-native@3.3.5` strictly for private/test embedded verification; load `@surrealdb/node` dynamically only when B0 resolves embedded mode so external-only deployments remain native-free; layer an explicit OS lockfile + owner PID metadata above the engine lock.
+2. **Packaging owner (platform matrix gate — blocks non-macOS-arm64 claims & `vk-4460`):** Run `node scripts/embedded-distribution-probe.mjs --verify-backup-cli --check-local-cli` on Node 22 LTS (`darwin-arm64`) and each intended Linux/macOS/Windows target before reclassifying any target from `unsupported`.
+3. **B2 (`vk-4457`):** Pin `surrealdb@2.2.2`, `@surrealdb/node@3.2.0`, and `@surrealdb/node-native@3.3.5` strictly for private/test embedded verification; load `@surrealdb/node` dynamically only when B0 resolves embedded mode so the external database client does not require the embedded engine; layer an explicit OS lockfile + owner PID metadata above the engine lock.
 4. **B3 (`vk-4458`) & B4 (`vk-4459`):** Do not rely on single-string `db.export()` alone for large databases; use lockstep `surreal` `v3.3.5` for offline embedded backups/restores and logical `.surql` exports for `3.1.4` ↔ `3.3.5` migration/rollback rehearsals.

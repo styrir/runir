@@ -1,10 +1,17 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import {
   PINNED_MANIFEST,
   classifyLicenseText,
   detectLicenseAuditFindings,
+  detectLinuxLibc,
+  evaluateProbe,
+  findNativeBinaries,
+  inspectProductLock,
   formatMarkdownReport,
   resolveHostPlatformKey,
   resolvePlatformSupport,
@@ -19,6 +26,7 @@ const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 
 test("PINNED_MANIFEST records exact versions and valid checksums for all SDK, engine, and backup pins", () => {
   const npmPackages = [
+    ...PINNED_MANIFEST.sdkPeers,
     PINNED_MANIFEST.externalCurrent.sdk,
     ...Object.values(PINNED_MANIFEST.externalCurrent.transitive),
     PINNED_MANIFEST.embeddedCandidate.sdk,
@@ -62,6 +70,10 @@ test("resolvePlatformSupport marks every unverified or unpublished platform unsu
 });
 
 test("resolveHostPlatformKey maps darwin, linux (glibc/musl), and win32 consistently", () => {
+  assert.equal(detectLinuxLibc("linux", () => ({ header: { glibcVersionRuntime: "2.39" } })), "glibc");
+  assert.equal(detectLinuxLibc("linux", () => ({ sharedObjects: ["/lib/ld-musl-x86_64.so.1"] })), "musl");
+  const unknown = detectLinuxLibc("linux", () => { throw new Error("disabled"); });
+  assert.equal(resolveHostPlatformKey("linux", "x64", unknown), "linux-x64-unknown");
   assert.equal(resolveHostPlatformKey("darwin", "arm64", null), "darwin-arm64");
   assert.equal(resolveHostPlatformKey("linux", "x64", "glibc"), "linux-x64-gnu");
   assert.equal(resolveHostPlatformKey("linux", "arm64", "musl"), "linux-arm64-musl");
@@ -124,6 +136,28 @@ test("verifyLockfileIntegrity fails closed on tampered integrity hash or missing
   const missingRes = verifyLockfileIntegrity({ packages: {} }, [pkg]);
   assert.equal(missingRes.ok, false);
   assert.equal(missingRes.checks[0].reason, "missing-from-lockfile");
+
+  const lock = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
+  const baseline = inspectProductLock(lock);
+  assert.equal(baseline.ok, true);
+  assert.equal(baseline.nativePeerRequired, true);
+  assert.equal(baseline.startUsesEsbuild, true);
+  assert.deepEqual(baseline.embeddedPackages, []);
+  const nested = "node_modules/example/node_modules/@surrealdb/node-native-darwin-arm64";
+  lock.packages[nested] = { version: "3.3.5" };
+  assert.equal(inspectProductLock(lock).ok, false);
+  delete lock.packages[nested];
+  lock.packages["node_modules/uuidv7"].integrity = "sha512-TAMPERED==";
+  assert.equal(inspectProductLock(lock).ok, false);
+
+  const root = mkdtempSync(path.join(os.tmpdir(), "runir-native-scan-"));
+  try {
+    mkdirSync(path.join(root, "nested"));
+    writeFileSync(path.join(root, "nested", "addon.node"), "x");
+    assert.deepEqual(findNativeBinaries(root), [{ path: "nested/addon.node", bytes: 1 }]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("sanitizeText and sanitizeReport scrub home paths, repo roots, temp dirs, usernames, and hostnames", () => {
@@ -135,7 +169,7 @@ test("sanitizeText and sanitizeReport scrub home paths, repo roots, temp dirs, u
     hostname: "workstation.local",
   };
   const dirty = {
-    msg: "failed at /Users/alice/Code/runir/scripts/x.mjs and /tmp/runir-embedded-probe-abc/db on workstation.local for alice",
+    msg: "failed at /Users/alice/Code/runir/scripts/x.mjs and /tmp/runir-embedded-probe-abc/db on workstation.local at /home/alice/cache",
     macTmp: "file:///private/var/folders/aa/bb/T/runir-probe/index.mjs",
     nested: ["/Users/alice/.config/runir"],
   };
@@ -143,6 +177,7 @@ test("sanitizeText and sanitizeReport scrub home paths, repo roots, temp dirs, u
   const cleaned = sanitizeReport(dirty, roots);
   const serialized = JSON.stringify(cleaned);
   assert.equal(serialized.includes("alice"), false);
+  assert.equal(sanitizeText("@alice/alice-native@1.2.3", roots), "@alice/alice-native@1.2.3");
   assert.equal(serialized.includes("workstation.local"), false);
   assert.equal(serialized.includes("/private/var/folders"), false);
   assert.equal(cleaned.nested[0], "<HOME>/.config/runir");
@@ -150,7 +185,9 @@ test("sanitizeText and sanitizeReport scrub home paths, repo roots, temp dirs, u
 });
 
 test("formatMarkdownReport renders gate dispositions and platform statuses clearly", () => {
-  const md = formatMarkdownReport({
+  const options = { verifyBackupCli: true, checkLocalCli: true };
+  const report = {
+    productLock: inspectProductLock(),
     assessmentId: "vk-4451",
     probedAtUtc: "2026-12-14T00:00:00.000Z",
     host: {
@@ -182,6 +219,7 @@ test("formatMarkdownReport renders gate dispositions and platform statuses clear
     },
     peerDependencyMismatchRepro: {
       npmInstallAccepted: true,
+      missingExportDetected: true,
       runtimeLoadFailed: true,
       errorSummary: "SyntaxError: missing LiveDispatcher",
     },
@@ -193,17 +231,53 @@ test("formatMarkdownReport renders gate dispositions and platform statuses clear
         legalDistributionBlocked: true,
         disposition: "block distribution for operator decision",
         owner: "release owner",
-        findings: [],
+        findings: [{ code: "LICENSE_MANIFEST_CONTRADICTION", shippedLicenseFile: "BSL-1.1" }],
       },
-      runtimeEngines: [],
+      runtimeEngines: ["mem", "rocksdb", "surrealkv"].map((kind) => ({
+        kind, version: "surrealdb-3.3.5", txOk: true, bm25Hits: 1, knnHits: 2, exportOk: true,
+        secondProcessLockRejected: true, persistedCount: 2, importRoundTripCount: 2,
+      })),
     },
-    platformMatrix: [
-      { platform: "darwin-arm64", published: true, status: "probed-private-only", owner: "packaging owner" },
-      { platform: "linux-x64-gnu", published: true, status: "unsupported", owner: "packaging owner" },
-    ],
-  });
-
+    backupCli335: {
+      skipped: false, archiveSha256Match: true, archiveEntries: ["surreal"],
+      engines: {
+        rocksdb: { offlineExportOk: true, offlineImportAndEmbeddedReadCount: 2 },
+        surrealkv: { offlineExportOk: true, offlineImportAndEmbeddedReadCount: 2 },
+      },
+    },
+    localCli: {
+      present: true,
+      externalClients: { current: { transactionReadback: true }, candidate: { transactionReadback: true } },
+      offlineCompatibilityWith335Stores: { rocksdb: { invalidRevision: true }, surrealkv: { invalidRevision: true } },
+      logicalRoundTrip: { externalVersion: "surrealdb-3.1.4", sdk222ToExternal314TxOk: true, roundTripCountInEmbedded335: 2 },
+    },
+  };
+  const verdict = evaluateProbe(report, options);
+  assert.equal(verdict.fullyProbed, true);
+  assert.equal(evaluateProbe(report, {}).fullyProbed, false);
+  const md = formatMarkdownReport({ ...report, ...verdict });
+  assert.match(md, /better-sqlite3@12\.9\.0/);
+  assert.match(md, /esbuild@0\.28\.1/);
+  assert.match(md, /SurrealClient \(current, --no-addons\): transaction readback=true/);
+  assert.match(md, /\x60darwin-arm64\x60.*probed-private-only/);
   assert.match(md, /Public bundling allowed.*`false`/);
   assert.match(md, /block distribution for operator decision/);
   assert.match(md, /`linux-x64-gnu`.*unsupported/);
+
+  for (const [failure, breakCheck] of [
+    ["runtimeAllOk", (r) => { r.embeddedCandidate.runtimeEngines[1].persistedCount = 0; }],
+    ["runtimeAllOk", (r) => { r.embeddedCandidate.runtimeEngines[1].kind = "mem"; }],
+    ["externalSdks", (r) => { r.externalOnlyCandidate.nativeBinaryCount = 1; }],
+    ["externalClients", (r) => { r.localCli.externalClients.current.transactionReadback = false; }],
+    ["peerMismatch", (r) => { r.peerDependencyMismatchRepro.npmInstallAccepted = false; }],
+    ["backup", (r) => { r.backupCli335.skipped = true; }],
+    ["legacy", (r) => { r.localCli.logicalRoundTrip.roundTripCountInEmbedded335 = 1; }],
+  ]) {
+    const broken = structuredClone(report);
+    breakCheck(broken);
+    const failed = evaluateProbe(broken, options);
+    assert.deepEqual(failed.failures, [failure]);
+    assert.equal(failed.fullyProbed, false);
+    assert.ok(failed.platformMatrix.every((p) => p.status === "unsupported"));
+  }
 });
