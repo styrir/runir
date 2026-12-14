@@ -65,6 +65,10 @@ async function exercise(action) {
     const binding = JSON.parse(readFileSync(".runir-storage/binding.json", "utf8"));
     const { runDeploymentPreflight, getBootstrapReadinessReport } = await import("../src/app/readiness.ts");
     assert.ok((await runDeploymentPreflight({ db, provider, strict: true })).ready);
+    if (action === "scale") {
+      const { qualifyScale } = await import("./private-backup-scale.mjs");
+      return await qualifyScale({ db, provider, cli, binding, scope });
+    }
     await db.query("CREATE ONLY probe:alpha SET n = 123;");
     const { path, ...metrics } = await backup();
     assert.equal(metrics.report.equivalent, true);
@@ -96,11 +100,16 @@ async function exercise(action) {
 
 async function rehearse() {
   assert.equal(`${process.platform}-${process.arch}-${process.version}`, "darwin-arm64-v26.13.1");
+  const scale = process.argv[3] === "--scale";
+  assert.ok(scale || !process.argv[3]);
   mkdirSync(".styrir/tmp", { recursive: true });
+  if (scale) (await import("./private-backup-scale.mjs")).requireSpace(".styrir/tmp");
   const cwd = mkdtempSync(join(realpathSync(".styrir/tmp"), "backup-"));
   const env = { HOME: cwd, TMPDIR: cwd, PATH: process.env.PATH, RUNIR_PRIVATE_EMBEDDED: "1", RUNIR_API_KEY: "synthetic" };
   const run = (action, extra) => fork(resolve(cwd, "scripts/check-private-backup.mjs"), [action], {
-    cwd, env: { ...env, ...extra }, execArgv: ["--import", "tsx/esm"], timeout: 180_000, killSignal: "SIGKILL",
+    cwd, env: { ...env, ...extra }, execArgv: ["--import", "tsx/esm"],
+    // Scale uses cooperative cancellation: don't orphan a CLI and delete its cwd.
+    ...(scale ? {} : { timeout: 180_000, killSignal: "SIGKILL" }),
   });
   const pass = async (action, extra) => assert.deepEqual(await once(run(action, extra), "exit"), [0, null], action);
   try {
@@ -111,7 +120,13 @@ async function rehearse() {
     const cache = execFileSync("npm", ["config", "get", "cache"], { encoding: "utf8" }).trim();
     execFileSync("npm", ["install", "--offline", "--cache", cache, "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact",
       "surrealdb@2.2.2", "@surrealdb/node@3.2.0", "@surrealdb/node-native@3.3.5", "typescript@5.9.3", "tslib@2.8.1"], { cwd, env, timeout: 30_000 });
-    await pass("backup", { RUNIR_STORAGE_MODE: "embedded", RUNIR_CONFIRM_FRESH: "1" });
+    const fresh = { RUNIR_STORAGE_MODE: "embedded", RUNIR_CONFIRM_FRESH: "1" };
+    if (scale) {
+      const file = "scripts/private-backup-scale.mjs";
+      cpSync(file, resolve(cwd, file));
+      return await pass("scale", fresh);
+    }
+    await pass("backup", fresh);
     const fifo = resolve(cwd, "export.fifo");
     execFileSync("mkfifo", [fifo]);
     // Hold a temporary write end so even an early owner failure cannot

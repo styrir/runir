@@ -109,7 +109,7 @@ async function importNew(cli: Invocation, file: string, store: string, identity:
 
 // No bootstrap or migrations on either side of the comparison. Settle
 // both native closes before deleting trial files or reopening the service.
-async function compareTrial(store: string, trial: string, identity: Identity) {
+async function compareTrial(store: string, trial: string, identity: Identity, signal: AbortSignal) {
   const { verifyRestoreIdentity } = await import("../../scripts/private-restore-identity.mjs");
   const { privateEngine } = await import("./private-engine.mjs");
   const openStore = async (path: string) => {
@@ -126,7 +126,7 @@ async function compareTrial(store: string, trial: string, identity: Identity) {
   const source = await openStore(store);
   try {
     const restored = await openStore(trial);
-    try { return await verifyRestoreIdentity(source, restored); }
+    try { return await verifyRestoreIdentity(source, restored, undefined, signal); }
     finally { await restored.close(); }
   } finally { await source.close(); }
 }
@@ -164,7 +164,7 @@ export async function backupClosedStore(store: string, options: Options & { reta
     await importNew(cli, dump(staging), trial, identity);
     const imported = performance.now();
     cli.signal.throwIfAborted();
-    const report = await compareTrial(store, trial, identity);
+    const report = await compareTrial(store, trial, identity, cli.signal);
     const compared = performance.now();
     await syncDirectory(staging);
     const path = join(backups, name(m));

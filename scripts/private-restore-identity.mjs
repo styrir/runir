@@ -77,7 +77,7 @@ async function page(db, table, after, limit, expected) {
   return rows;
 }
 
-async function compareRows(original, restored, table, limit) {
+async function compareRows(original, restored, table, limit, signal) {
   const total = await count(original, table);
   requireRead(total === await count(restored, table), "count_mismatch");
   let after;
@@ -85,7 +85,9 @@ async function compareRows(original, restored, table, limit) {
     // Expect exactly the counted rows and an empty final probe, even for
     // empty tables and exact page multiples. A short page isn't EOF proof.
     const expected = Math.min(total - seen, limit);
+    signal?.throwIfAborted();
     const a = await page(original, table, after, limit, expected);
+    signal?.throwIfAborted();
     const b = await page(restored, table, after, limit, expected);
     if (expected === 0) return total;
     for (let i = 0; i < expected; i++) {
@@ -97,7 +99,8 @@ async function compareRows(original, restored, table, limit) {
   }
 }
 
-export async function verifyRestoreIdentity(original, restored, pageSize = 128) {
+export async function verifyRestoreIdentity(original, restored, pageSize = 128, signal) {
+  signal?.throwIfAborted();
   try {
     requireRead(Number.isInteger(pageSize) && pageSize >= 1 && pageSize <= 512, "invalid_limit");
     requireRead(original !== restored, "same_handle");
@@ -108,8 +111,10 @@ export async function verifyRestoreIdentity(original, restored, pageSize = 128) 
     requireRead(tables.length > 0, "empty_database");
     const report = { equivalent: true, tables: tables.length, indexes: 0, rows: 0 };
     for (const table of tables) {
+      signal?.throwIfAborted();
       const indexes = await compareCatalog(original, restored, table);
       for (const index of indexes) {
+        signal?.throwIfAborted();
         const sql = `INFO FOR INDEX ${identifier(index)} ON ${identifier(table)};`;
         for (const db of [original, restored]) {
           const state = (await read(db, sql))?.building;
@@ -117,11 +122,15 @@ export async function verifyRestoreIdentity(original, restored, pageSize = 128) 
         }
       }
       report.indexes += indexes.length;
-      report.rows += await compareRows(original, restored, table, pageSize);
+      report.rows += await compareRows(original, restored, table, pageSize, signal);
       requireRead(Number.isSafeInteger(report.rows));
     }
+    signal?.throwIfAborted();
     return report;
   } catch (error) {
+    // Never race a pending SDK read with abort: owners close both engines
+    // only after the in-flight call settles. Forward only caller cancellation.
+    signal?.throwIfAborted();
     // SDK diagnostics can contain SQL, identifiers and whole values. Never
     // propagate them (even as a cause) across the reporting boundary.
     if (error instanceof Refusal) throw error;
