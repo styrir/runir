@@ -1,4 +1,5 @@
 import { request } from "node:http";
+import { resolveStoreApiKey } from "./store-key.js";
 
 // Match POST /context. 15 cl100k_base tokens cover the empty success envelope.
 const minBudget = 15, maxBudget = 16384;
@@ -21,7 +22,7 @@ export function resolveContextConfig(env = process.env) {
   const token = env.RUNIR_CONTEXT_TOKEN;
   const base = /^http:\/\/(127\.0\.0\.1|\[::1\]):([1-9]\d{0,4})\/?$/.exec(env.RUNIR_CONTEXT_BASE ?? "");
   if (env.RUNIR_MCP_CONTEXT_ENABLED !== "1" || !base || Number(base[2]) > 65535 ||
-      !token || !/^rctx_[a-f0-9]{64}$/.test(token) || token === env.RUNIR_API_KEY?.trim()) return;
+      !token || !/^rctx_[a-f0-9]{64}$/.test(token) || token === resolveStoreApiKey(env)) return;
   return { hostname: base[1] === "[::1]" ? "::1" : base[1], port: Number(base[2]), token };
 }
 

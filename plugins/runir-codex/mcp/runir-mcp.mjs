@@ -5,6 +5,32 @@ import { createInterface } from "node:readline";
 
 // src/mcp/context.ts
 import { request } from "node:http";
+
+// src/mcp/store-key.ts
+import { readFileSync } from "node:fs";
+function resolveStoreApiKey(env) {
+  const direct = env.RUNIR_API_KEY?.trim();
+  if (direct) return direct;
+  const filePath = env.RUNIR_ENV_FILE?.trim();
+  if (!filePath) return void 0;
+  try {
+    const prefix2 = "RUNIR_API_KEY=";
+    for (const line of readFileSync(filePath, "utf8").split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#") || !trimmed.startsWith(prefix2)) {
+        continue;
+      }
+      const raw = trimmed.slice(prefix2.length).trim();
+      const unquoted = raw.match(/^(["'])(.*)\1$/)?.[2] ?? raw;
+      return unquoted.trim() || void 0;
+    }
+  } catch {
+    return void 0;
+  }
+  return void 0;
+}
+
+// src/mcp/context.ts
 var minBudget = 15;
 var maxBudget = 16384;
 var contextTool = {
@@ -24,7 +50,7 @@ var contextTool = {
 function resolveContextConfig(env = process.env) {
   const token = env.RUNIR_CONTEXT_TOKEN;
   const base = /^http:\/\/(127\.0\.0\.1|\[::1\]):([1-9]\d{0,4})\/?$/.exec(env.RUNIR_CONTEXT_BASE ?? "");
-  if (env.RUNIR_MCP_CONTEXT_ENABLED !== "1" || !base || Number(base[2]) > 65535 || !token || !/^rctx_[a-f0-9]{64}$/.test(token) || token === env.RUNIR_API_KEY?.trim()) return;
+  if (env.RUNIR_MCP_CONTEXT_ENABLED !== "1" || !base || Number(base[2]) > 65535 || !token || !/^rctx_[a-f0-9]{64}$/.test(token) || token === resolveStoreApiKey(env)) return;
   return { hostname: base[1] === "[::1]" ? "::1" : base[1], port: Number(base[2]), token };
 }
 var invalid = "context_invalid: supply only task, exact project and an integer token_budget (15\u201316384).";
@@ -81,7 +107,6 @@ async function callContext(config, args, signal) {
 }
 
 // src/mcp/store.ts
-import { readFileSync } from "node:fs";
 var STORE_OUTCOMES = [
   "create",
   "skip",
@@ -141,14 +166,10 @@ function resolveStoreConfig(env = process.env) {
       "runir_store: RUNIR_USER_ID is required (no default tenant on the explicit-write path)"
     );
   }
-  let apiKey = env.RUNIR_API_KEY?.trim();
-  const envFile = env.RUNIR_ENV_FILE?.trim();
-  if (!apiKey && envFile) {
-    apiKey = readDotEnvValue(envFile, "RUNIR_API_KEY");
-  }
+  const apiKey = resolveStoreApiKey(env);
   if (!apiKey) {
     throw new Error(
-      envFile ? "runir_store: RUNIR_API_KEY missing; checked process env and RUNIR_ENV_FILE" : "runir_store: RUNIR_API_KEY is required"
+      env.RUNIR_ENV_FILE?.trim() ? "runir_store: RUNIR_API_KEY missing; checked process env and RUNIR_ENV_FILE" : "runir_store: RUNIR_API_KEY is required"
     );
   }
   if (apiKey === env.RUNIR_CONTEXT_TOKEN?.trim()) {
@@ -159,23 +180,6 @@ function resolveStoreConfig(env = process.env) {
   const timeoutRaw = Number(env.RUNIR_STORE_TIMEOUT_MS ?? 15e3);
   const timeoutMs = Number.isFinite(timeoutRaw) && timeoutRaw > 0 ? timeoutRaw : 15e3;
   return { baseUrl, apiKey, userId, client, timeoutMs };
-}
-function readDotEnvValue(filePath, key) {
-  try {
-    const prefix2 = `${key}=`;
-    for (const line of readFileSync(filePath, "utf8").split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith("#") || !trimmed.startsWith(prefix2)) {
-        continue;
-      }
-      const raw = trimmed.slice(prefix2.length).trim();
-      const unquoted = raw.match(/^(["'])(.*)\1$/)?.[2] ?? raw;
-      return unquoted.trim() || void 0;
-    }
-  } catch {
-    return void 0;
-  }
-  return void 0;
 }
 function buildStoreBody(text, cfg) {
   if (typeof text !== "string" || !text.trim()) {
@@ -335,8 +339,9 @@ async function dispatch(msg, id, session, getConfig, signal) {
     case "tools/list":
       return ok(id, { ...complete, tools: session.context ? [TOOL_DEF, contextTool] : [TOOL_DEF] });
     case "tools/call": {
-      if (session.context && params.name === contextTool.name) {
-        const { text, isError } = await callContext(session.context, object(params.arguments) ? params.arguments : {}, signal);
+      const context = params.name === contextTool.name && session.context;
+      if (context) {
+        const { text, isError } = await callContext(context, object(params.arguments) ? params.arguments : {}, signal);
         if (!signal.aborted) ok(id, { ...complete, content: [{ type: "text", text }], isError });
         return;
       }
@@ -350,7 +355,13 @@ async function dispatch(msg, id, session, getConfig, signal) {
   }
 }
 async function runStdioServer(getConfig = () => resolveStoreConfig()) {
-  const session = { phase: "new", context: resolveContextConfig() };
+  const session = {
+    phase: "new",
+    // The explicit store key file can change between listing and calling.
+    get context() {
+      return resolveContextConfig();
+    }
+  };
   const pending = /* @__PURE__ */ new Map();
   let chain = Promise.resolve();
   const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
