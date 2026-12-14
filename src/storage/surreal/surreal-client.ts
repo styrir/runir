@@ -68,7 +68,8 @@ export function mapMemoryRowToSearchHit(row: any): SearchHit {
 
 export class SurrealClient {
   private surreal: Surreal;
-  private ready: Promise<void>;
+  private ready?: Promise<void>;
+  private release?: () => void;
   private config: {
     url: string;
     username: string;
@@ -84,10 +85,20 @@ export class SurrealClient {
     password: string;
     namespace: string;
     database: string;
-  }) {
+  }, connection?: "defer" | { engine: Surreal; release: () => void }) {
     this.config = config;
-    this.surreal = new Surreal();
-    this.ready = this.init(config);
+    if (connection && connection !== "defer") {
+      this.surreal = connection.engine;
+      this.release = connection.release;
+      this.ready = Promise.resolve();
+    } else {
+      this.surreal = new Surreal();
+      if (!connection) this.ready = this.init(config);
+    }
+  }
+
+  get embedded() {
+    return this.release !== undefined;
   }
 
   private async init(config: {
@@ -97,6 +108,7 @@ export class SurrealClient {
     namespace: string;
     database: string;
   }): Promise<void> {
+    if (!/^https?:\/\/|^wss?:\/\//.test(config.url)) throw new Error("external_endpoint_required");
     // Convert http(s) → ws(s) for WebSocket transport
     const wsUrl = config.url
       .replace(/^http(s?):\/\//, "ws$1://")
@@ -153,12 +165,13 @@ export class SurrealClient {
     sql: string,
     vars?: Record<string, unknown>,
   ): Promise<T[][]> {
-    await this.ready;
+    await (this.ready ??= this.init(this.config));
     try {
       const raw: unknown[] = await this.surreal.query(sql, vars);
       return this.normalizeResults<T>(raw);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
+      if (this.embedded) throw err;
       if (msg.includes("Anonymous access") || msg.includes("Not enough permissions") || msg.includes("ConnectionUnavailable")) {
         // Stale session — reconnect and retry once
         await this.reconnect();
@@ -193,7 +206,7 @@ export class SurrealClient {
     body: string,
     vars?: Record<string, unknown>,
   ): Promise<void> {
-    await this.ready;
+    await (this.ready ??= this.init(this.config));
     const tx = `BEGIN TRANSACTION;\n${body}\nCOMMIT TRANSACTION;`;
     try {
       // responses() retains every statement failure. collect()/await throws on
@@ -231,9 +244,10 @@ export class SurrealClient {
     ) as T[][];
   }
 
-  /** Cleanly close the WebSocket connection. */
+  /** Never release the OS fence before the engine closes. */
   async close(): Promise<void> {
     await this.surreal.close();
+    this.release?.();
   }
 }
 

@@ -19,7 +19,7 @@ import { registerDebugRoutes } from "./routes/debug.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerHookRoutes } from "./routes/hooks/index.js";
 import { registerMemoryRoutes } from "./routes/memory/index.js";
-import { bm25StatsCache, cfg, db, HOST, noiseBank, PORT, provider } from "./runtime.js";
+import { bm25StatsCache, cfg, db, HOST, noiseBank, PORT, provider, startStorage } from "./runtime.js";
 import { resolveUserId } from "./resolve-user-id.js";
 import { resolveCaptureApiKey } from "../shared/config.js";
 import { loadRankingProfiles } from "../recall/policy/ranking-profile.js";
@@ -58,10 +58,11 @@ export async function bootstrap() {
     console.log(`runir-service: loaded ${rankingProfiles.size} ranking profile(s) from ${rankingProfilesPath}`);
   }
 
+  await startStorage();
   const bootstrapReadiness = await runDeploymentPreflight({
     db,
     provider,
-    strict: false,
+    strict: db.embedded,
   });
   setBootstrapReadinessReport(bootstrapReadiness);
   for (const check of bootstrapReadiness.checks.filter((check) => !check.ok)) {

@@ -13,6 +13,7 @@ function getAdminDb(c: any): { adminDb: SurrealClient; isOverride: boolean } {
   const nsParam = c.req.query("ns");
   const dbParam = c.req.query("db");
   if (nsParam || dbParam) {
+    if (runtime.db.embedded) throw new Error("external_override_disabled");
     assertNotProdDbForEval(
       {
         namespace: nsParam ?? runtime.cfg.surrealdb.namespace,
