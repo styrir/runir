@@ -103,20 +103,22 @@ describe("runir-mcp stdio", () => {
   const content = [{ type: "text", text: "Remembered (new): mcp-1" }];
 
   it("lists runir_store and stores via stub HTTP (NDJSON framing)", async () => {
-    const negotiation = await exchange([
-      rpc(1, "initialize", { protocolVersion: "2099-01-01" }),
-      rpc(2, "initialize", { protocolVersion: "2024-11-05", _meta: meta }),
-      rpc(3, "initialize", { protocolVersion: "2025-11-25" }), initialized,
-      rpc(4, "tools/call", { ...store, _meta: { "io.modelcontextprotocol/clientCapabilities": {} } }),
-      rpc("mixed", "tools/call", { ...store, protocolVersion: "2026-07-28" }),
-      rpc(5, "tools/call", store),
-    ]);
-    expect(negotiation.replies).toMatchObject([
-      { id: 1, error: { code: -32602 } }, { id: 2, error: { code: -32602 } },
-      { id: 3, result: { protocolVersion: "2024-11-05" } },
-      { id: 4, error: { code: -32602 } }, { id: "mixed", error: { code: -32602 } }, { id: 5, result: { content } },
-    ]);
-    expect(negotiation.requests).toHaveLength(1);
+    for (const protocolVersion of ["2099-01-01", "2026-07-28", "2025-11-25"]) {
+      const negotiation = await exchange([
+        rpc(1, "initialize", { protocolVersion: 42 }),
+        rpc(2, "initialize", { protocolVersion, _meta: meta }),
+        rpc(3, "initialize", { protocolVersion }), initialized,
+        rpc(4, "tools/call", { ...store, _meta: { "io.modelcontextprotocol/clientCapabilities": {} } }),
+        rpc("mixed", "tools/call", { ...store, protocolVersion: "2026-07-28" }),
+        rpc(5, "tools/call", store),
+      ]);
+      expect(negotiation.replies, protocolVersion).toMatchObject([
+        { id: 1, error: { code: -32602 } }, { id: 2, error: { code: -32602 } },
+        { id: 3, result: { protocolVersion: "2024-11-05" } },
+        { id: 4, error: { code: -32602 } }, { id: "mixed", error: { code: -32602 } }, { id: 5, result: { content } },
+      ]);
+      expect(negotiation.requests).toHaveLength(1);
+    }
     const { replies, requests } = await exchange([
       rpc(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "host", version: "1" } }),
       rpc(2, "tools/call", store), initialized, rpc(3, "ping"), rpc(4, "tools/list"),

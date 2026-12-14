@@ -147,7 +147,6 @@ function validId(value) {
 var LEGACY = "2024-11-05";
 var MODERN = "2026-07-28";
 var supported = [MODERN, LEGACY];
-var legacyOffers = /* @__PURE__ */ new Set([LEGACY, "2025-03-26", "2025-06-18", "2025-11-25"]);
 var prefix = "io.modelcontextprotocol/";
 var handshake = ["protocolVersion", "capabilities", "clientInfo", "clientCapabilities"];
 var protocolField = (key) => key.startsWith(prefix) || handshake.includes(key);
@@ -220,7 +219,7 @@ async function dispatch(msg, id, session, getConfig, signal) {
   if (!object(_meta)) return invalid();
   const modernFields = Object.keys(_meta).some(protocolField);
   if (method === "initialize") {
-    if (session.phase !== "new" || modernFields || "capabilities" in params && !object(params.capabilities) || "clientInfo" in params && !object(params.clientInfo) || Object.keys(params).length && (typeof protocolVersion !== "string" || !legacyOffers.has(protocolVersion))) {
+    if (session.phase !== "new" || modernFields || "capabilities" in params && !object(params.capabilities) || "clientInfo" in params && !object(params.clientInfo) || Object.keys(params).length && (typeof protocolVersion !== "string" || !protocolVersion.trim())) {
       return invalid();
     }
     session.phase = "initializing";
@@ -309,6 +308,8 @@ async function runStdioServer(getConfig = () => resolveStoreConfig()) {
     chain = chain.then(async () => {
       try {
         if (!controller.signal.aborted) await dispatch(msg, id, session, getConfig, controller.signal);
+      } catch {
+        if (!controller.signal.aborted) fail(id, -32603, "Internal error");
       } finally {
         pending.delete(id);
       }

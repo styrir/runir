@@ -1,8 +1,10 @@
 /**
  * Minimal MCP stdio server for runir_store (newline-delimited JSON-RPC).
  * No SDK dependency — esbuild emits a self-contained artifact for Claude/Codex.
- * https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning
- * One era per stdio process; modern calls still carry their own metadata.
+ * Verified against https://modelcontextprotocol.io/specification/2026-07-28/:
+ * basic/versioning: one era per process; unsupported inline version => -32022.
+ * basic/index + server/discover: complete result, serverInfo, supportedVersions and capabilities.
+ * changelog (SEP-2575): per-request metadata replaces initialize; ping removed.
  */
 
 import { createInterface } from "node:readline";
@@ -35,8 +37,6 @@ type JsonRpcResponse = {
 const LEGACY = "2024-11-05";
 const MODERN = "2026-07-28";
 const supported = [MODERN, LEGACY];
-// Handshake offers only: negotiate down, never speak these later legacy revisions.
-const legacyOffers = new Set([LEGACY, "2025-03-26", "2025-06-18", "2025-11-25"]);
 const prefix = "io.modelcontextprotocol/";
 const handshake = ["protocolVersion", "capabilities", "clientInfo", "clientCapabilities"];
 const protocolField = (key: string) => key.startsWith(prefix) || handshake.includes(key);
@@ -128,11 +128,12 @@ async function dispatch(
 
   const modernFields = Object.keys(_meta).some(protocolField);
   if (method === "initialize") {
+    // 2024-11-05/basic/lifecycle: counteroffer our revision, even for an unknown offer.
     // Installed clients also send the empty-params handshake.
     if (session.phase !== "new" || modernFields ||
         ("capabilities" in params && !object(params.capabilities)) ||
         ("clientInfo" in params && !object(params.clientInfo)) ||
-        (Object.keys(params).length && (typeof protocolVersion !== "string" || !legacyOffers.has(protocolVersion)))) {
+        (Object.keys(params).length && (typeof protocolVersion !== "string" || !protocolVersion.trim()))) {
       return invalid();
     }
     session.phase = "initializing";
@@ -228,6 +229,8 @@ export async function runStdioServer(
     chain = chain.then(async () => {
       try {
         if (!controller.signal.aborted) await dispatch(msg, id, session, getConfig, controller.signal);
+      } catch {
+        if (!controller.signal.aborted) fail(id, -32603, "Internal error");
       } finally {
         pending.delete(id);
       }
