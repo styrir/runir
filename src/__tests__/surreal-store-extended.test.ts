@@ -22,7 +22,6 @@ import {
   getBm25CorpusStats,
   ensureSessionWatermarksTable,
   getLastWatermark,
-  createWatermark,
   fetchAllActiveMemoriesForScope,
   softArchiveInactiveOlderThan,
   ensureEmbeddingMetadataTable,
@@ -370,16 +369,6 @@ describe("getLastWatermark", () => {
     }]);
     const result = await getLastWatermark(db, "sk", "u1");
     expect(result!.captured_at).toBe("2024-01-01T00:00:00.000Z");
-  });
-});
-
-describe("createWatermark", () => {
-  it("deletes old watermark and creates new", async () => {
-    const db = mockDb();
-    await createWatermark(db, "sk", "u1", 10);
-    expect(db.query).toHaveBeenCalledTimes(2);
-    expect(db.query.mock.calls[0][0]).toContain("DELETE");
-    expect(db.query.mock.calls[1][0]).toContain("CREATE");
   });
 });
 

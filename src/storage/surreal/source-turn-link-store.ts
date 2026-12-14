@@ -65,35 +65,36 @@ export async function markFactSourceLink(
 /** Pending links carry no source text. Promote only exact tenant, scope and HMAC matches. */
 export async function reconcileSourceTurnLinks(db: SurrealClient, turn: SourceTurn): Promise<void> {
   await assertSourceKeyFingerprint(db, turn.keyFingerprint);
-  const stored = await db.query<any>(
-    `SELECT user_id, scope, content_hmac FROM type::record('session_turn', $turnId)
+  // Check persisted identity, including on spool replay when the caller's metadata may differ.
+  const compatible = `user_id = $userId AND scope = $scope
+    AND ($stored.path = NONE OR path = $stored.path)
+    AND (project_key = NONE OR project_key = $stored.project_key)
+    AND (team_id = NONE OR team_id = $stored.team_id)
+    AND ($scope != 'session' OR session_id = $stored.session_id)`;
+  await db.queryTransaction(
+    `LET $stored = (SELECT id, path, project_key, team_id, session_id FROM type::record('session_turn', $turnId)
        WHERE user_id = $userId AND scope = $scope AND content_hmac = $hmac
-         AND key_fingerprint = $keyFingerprint;`,
-    { userId: turn.userId, turnId: turn.id, scope: turn.scope,
-      hmac: turn.contentHmac, keyFingerprint: turn.keyFingerprint },
-  );
-  if (!stored[0]?.length) return;
-  await db.query(
-    `BEGIN TRANSACTION;
-     UPDATE semiote SET source_turn_link_state = 'linked'
-       WHERE user_id = $userId AND source_turn_id = $turnId
-         AND source_turn_hmac = $hmac AND source_turn_link_state = 'pending'
-         AND source_turn_key_fingerprint = $keyFingerprint
-         AND scope = $scope;
-     UPDATE source_turn_evidence SET link_state = 'linked'
-       WHERE user_id = $userId AND turn_id = $turnId
-         AND content_hmac = $hmac AND key_fingerprint = $keyFingerprint
-         AND scope = $scope AND link_state = 'pending';
-     LET $facts = SELECT VALUE id FROM semiote WHERE user_id = $userId
-       AND source_turn_id = $turnId AND source_turn_link_state = 'linked';
-     LET $evidence = SELECT VALUE id FROM source_turn_evidence WHERE user_id = $userId
-       AND turn_id = $turnId AND link_state = 'linked';
-     IF array::len($facts) > 0 OR array::len($evidence) > 0 {
-       UPDATE type::record('session_turn', $turnId) SET retention_class = 'linked', retain_until = NONE
-         WHERE user_id = $userId AND content_hmac = $hmac
-           AND key_fingerprint = $keyFingerprint;
-     };
-     COMMIT TRANSACTION;`,
+         AND key_fingerprint = $keyFingerprint)[0];
+     IF $stored.id != NONE {
+       UPDATE semiote SET source_turn_link_state = IF ${compatible} THEN 'linked' ELSE 'unavailable' END
+         WHERE user_id = $userId AND source_turn_id = $turnId AND source_turn_hmac = $hmac
+           AND source_turn_link_state = 'pending' AND source_turn_key_fingerprint = $keyFingerprint;
+       LET $pending = SELECT id, fact_id FROM source_turn_evidence
+         WHERE user_id = $userId AND turn_id = $turnId AND content_hmac = $hmac
+           AND key_fingerprint = $keyFingerprint AND scope = $scope AND link_state = 'pending';
+       FOR $edge IN $pending {
+         LET $matches = SELECT VALUE id FROM type::record('semiote', $edge.fact_id) WHERE ${compatible};
+         UPDATE $edge.id SET link_state = IF array::len($matches) = 1 THEN 'linked' ELSE 'unavailable' END;
+       };
+       LET $facts = SELECT VALUE id FROM semiote WHERE user_id = $userId
+         AND source_turn_id = $turnId AND source_turn_link_state = 'linked';
+       LET $evidence = SELECT VALUE id FROM source_turn_evidence WHERE user_id = $userId
+         AND turn_id = $turnId AND link_state = 'linked';
+       IF array::len($facts) > 0 OR array::len($evidence) > 0 {
+         UPDATE type::record('session_turn', $turnId) SET retention_class = 'linked', retain_until = NONE
+           WHERE user_id = $userId AND content_hmac = $hmac AND key_fingerprint = $keyFingerprint;
+       };
+     };`,
     { userId: turn.userId, turnId: turn.id, hmac: turn.contentHmac,
       keyFingerprint: turn.keyFingerprint, scope: turn.scope },
   );

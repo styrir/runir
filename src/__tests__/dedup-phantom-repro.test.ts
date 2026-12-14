@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import {
   SurrealClient,
@@ -124,5 +125,29 @@ describe("consolidation dedup supersede — no phantom clones (Rúnir-5jiw)", ()
        WHERE string::starts_with(<string>record::id(id), '${TABLE}:') GROUP ALL;`,
     );
     expect(phantoms[0]?.[0]?.total ?? 0).toBe(0);
+
+    // An old double-wrapped self-link is unusable. Repair it without resurrecting
+    // the row, disturbing the valid successor above, or inventing a missing turn.
+    await db.query(`
+      DEFINE TABLE source_turn_evidence SCHEMALESS;
+      DEFINE TABLE session_turn SCHEMALESS;
+      DEFINE TABLE entity_edges SCHEMALESS;
+      CREATE semiote:cycle SET active=false, inactive_reason='superseded',
+        superseded_by=$cycle, payload.supersededById=$cycle,
+        source_turn_id='missing', source_turn_link_state='pending';
+      CREATE entity_edges:orphan SET kind='mentioned_in', out=semiote:missing;
+      CREATE entity_edges:valid SET kind='mentioned_in', out=semiote:cycle;
+    `, { cycle: "semiote:⟨semiote:⟨cycle\\⟩⟩" });
+    const repair = readFileSync(new URL("../../scripts/repair-schema-integrity.surql", import.meta.url), "utf8");
+    await db.query(repair);
+    await db.query(repair);
+    const [cycle, edges, original] = await db.query(`
+      SELECT active, superseded_by, payload.supersededById AS target, source_turn_link_state FROM semiote:cycle;
+      SELECT VALUE record::id(id) FROM entity_edges;
+      SELECT VALUE superseded_by FROM type::record('semiote', $id);
+    `, { id: olderId });
+    expect(cycle).toEqual([{ active: false, source_turn_link_state: "unavailable" }]);
+    expect(edges).toEqual(["valid"]);
+    expect(original).toEqual([newerId]);
   }, 20000);
 });

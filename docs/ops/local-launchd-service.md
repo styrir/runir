@@ -133,3 +133,12 @@ not include a reasoning-effort parameter.
 Do not use `RUNIR_EXTRACTOR_MODEL` for a capture-only promotion. It is a legacy
 shared fallback and also feeds topic segmentation, entity extraction,
 continuity, and `/memory/think`.
+
+## Schema integrity repair during deployment
+
+The [offline repair](../../scripts/repair-schema-integrity.surql) is a separate operator action. Service startup upgrades the session watermark index and enforces graph endpoints. It never runs the offline repair.
+
+1. Drain every source spool, verify there is no queued or in-flight capture, then stop writers. Pending links without a stored turn will become unavailable. Do not run against a partial restore or a database with outstanding spool work.
+2. Take a fresh backup and rehearse the transaction on an isolated full restore. Confirm the namespace and database before applying the same file with SurrealDB 3.1.4. Use one connection for the entire file. Check every statement and the commit result. An error requires investigation before proceeding.
+3. Review the four counts. The transaction preserves source identity metadata but marks mismatched links unavailable, removes mention edges whose semiote is absent and clears the exact historic self-reference on inactive records. A second run should report all zeros.
+4. Start the updated service without older writers. Verify the session-watermarks and entity-tables readiness checks and the unique index on (session_key, user_id). Each pair must retain its greatest message count, with the most recent timestamp breaking ties. The old delete-and-create writer is unsafe alongside the new writer. If reverting the deployment, keep writers stopped while restoring the pre-repair backup.

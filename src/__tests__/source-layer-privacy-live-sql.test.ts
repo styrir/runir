@@ -380,6 +380,11 @@ describe("Slice 3 live SQL scrub", () => {
     const collisionInventory = await inventory(db, identity, vault);
     await expect(applyScrub(db, { ...options, inventoryHash: collisionInventory.hash,
       checkpointPath: join(dir, "collision-checkpoint.json") })).rejects.toThrow("source turn collision");
+    await db.query("UPDATE type::record('session_turn', $id) SET content_hmac = $hmac, path = 'other/path';",
+      { id: collision.id, hmac: collision.contentHmac });
+    const pathCollision = await inventory(db, identity, vault);
+    await expect(applyScrub(db, { ...options, inventoryHash: pathCollision.hash,
+      checkpointPath: join(dir, "path-collision.json") })).rejects.toThrow("source turn collision");
     const stillRaw = (await db.query<any>("SELECT payload.raw_source_text AS raw FROM type::record('semiote', 'zcollision');"))[0][0];
     expect(stillRaw.raw).toContain(secret);
   });

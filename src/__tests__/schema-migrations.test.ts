@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { SurrealClient } from "../storage/surreal/surreal-store.js";
+import { SurrealClient, createWatermark, ensureSessionWatermarksTable, getLastWatermark } from "../storage/surreal/surreal-store.js";
 import {
   runSchemaMigrations,
   type Migration,
@@ -134,6 +134,21 @@ describe("runSchemaMigrations", () => {
         ? (rows[0] as unknown as { version: number }[])
         : [];
       expect(records).toHaveLength(1);
+
+      await db.query(`
+        CREATE session_watermarks:older SET user_id='a', session_key='shared', captured_at=d'2026-01-01', message_count=9;
+        CREATE session_watermarks:newer SET user_id='a', session_key='shared', captured_at=d'2026-01-02', message_count=4;
+        DEFINE INDEX idx_sw_key_user ON session_watermarks FIELDS session_key, user_id;`);
+      await ensureSessionWatermarksTable(db);
+      await ensureSessionWatermarksTable(db);
+      expect((await getLastWatermark(db, "shared", "a"))?.message_count).toBe(9);
+      await Promise.all([10, 15, 11, 12].map(n => createWatermark(db, "shared", "a", n)));
+      await createWatermark(db, "shared", "b", 1);
+      const latest = await getLastWatermark(db, "shared", "a");
+      expect(latest?.message_count).toBe(15);
+      await createWatermark(db, "shared", "a", 3);
+      expect(await getLastWatermark(db, "shared", "a")).toEqual(latest);
+      expect((await db.query("SELECT id FROM session_watermarks;"))[0]).toHaveLength(2);
     },
     20000,
   );

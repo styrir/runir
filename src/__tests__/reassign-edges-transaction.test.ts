@@ -122,6 +122,7 @@ describe("reassignEntityEdges — atomic edge move (Rúnir-n7ze.2)", () => {
     await clearGraph();
     await makeEntity("winner");
     await makeEntity("loser");
+    await expect(relate("loser", "nodex", "related", 1.0, 0.8)).rejects.toThrow(/does not exist/i);
     await makeEntity("nodex");
     await relate("loser", "nodex", "related", 1.0, 0.8);
 

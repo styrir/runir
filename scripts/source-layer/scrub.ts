@@ -166,9 +166,14 @@ async function updateBatch(db: ScrubDb, table: PrivacyTable, page: PrivacyRow[],
         catch (error) { if (!(error instanceof RedactionAssertionError)) throw error; removed(); }
       }
       const existingTurn = migration ? (await db.query<PrivacyRow>(
-        "SELECT user_id, content_hmac, key_fingerprint FROM type::record('session_turn', $id);", { id: migration.id }))[0]?.[0] : undefined;
+        "SELECT user_id, content_hmac, key_fingerprint, scope, session_id, team_id, project_key, path FROM type::record('session_turn', $id);", { id: migration.id }))[0]?.[0] : undefined;
       if (existingTurn && (existingTurn.user_id !== migration?.userId || existingTurn.content_hmac !== migration?.contentHmac
-        || existingTurn.key_fingerprint !== migration?.keyFingerprint)) throw new Error("source turn collision");
+        || existingTurn.key_fingerprint !== migration?.keyFingerprint
+        || (existingTurn.scope ?? "user") !== migration?.scope
+        || (existingTurn.scope === "session" && existingTurn.session_id !== migration?.sessionId)
+        || (row.team_id != null && existingTurn.team_id !== row.team_id)
+        || (row.project_key != null && existingTurn.project_key !== row.project_key)
+        || (existingTurn.path != null && existingTurn.path !== row.path))) throw new Error("source turn collision");
       const chunks = migration ? chunkSourceTurn(migration.content) : [];
       const retainUntil = migration ? new Date(Math.max(Date.parse(migration.occurredAt), Date.now()) + 365 * 24 * 3600 * 1000).toISOString() : undefined;
       if (typeof row.payload === "string" || JSON.stringify(payload) !== JSON.stringify(originalPayload) || migration) await db.queryTransaction(`

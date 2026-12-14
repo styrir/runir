@@ -1,6 +1,8 @@
 import type { SessionWatermark } from "../../domain/memory/types";
 import type { SurrealClient } from "./surreal-client.js";
 
+const initialized = new WeakSet<SurrealClient>();
+
 export async function ensureSessionWatermarksTable(db: SurrealClient): Promise<void> {
   await db.query(
     "DEFINE FIELD IF NOT EXISTS session_key ON TABLE session_watermarks TYPE string;",
@@ -14,9 +16,24 @@ export async function ensureSessionWatermarksTable(db: SurrealClient): Promise<v
   await db.query(
     "DEFINE FIELD IF NOT EXISTS message_count ON TABLE session_watermarks TYPE int;",
   );
-  await db.query(
-    "DEFINE INDEX IF NOT EXISTS idx_sw_key_user ON TABLE session_watermarks COLUMNS session_key, user_id;",
-  );
+  const [info] = await db.query<{ indexes: Record<string, string> }>("INFO FOR TABLE session_watermarks;");
+  if (!/\b(?:FIELDS|COLUMNS) session_key, user_id UNIQUE$/i.test(info?.[0]?.indexes.idx_sw_key_user ?? "")) {
+    // Preserve the furthest processed offset, breaking ties by most recent capture.
+    // SurrealDB 3.1 builds the index from committed rows, so commit deduplication first.
+    await db.queryTransaction(`
+      LET $pairs = SELECT session_key, user_id, count() AS n FROM session_watermarks GROUP BY session_key, user_id;
+      FOR $pair IN $pairs {
+        IF $pair.n > 1 {
+          LET $keep = (SELECT id, message_count, captured_at FROM session_watermarks
+            WHERE session_key = $pair.session_key AND user_id = $pair.user_id
+            ORDER BY message_count DESC, captured_at DESC, id ASC LIMIT 1)[0].id;
+          IF $keep = NONE { THROW 'Missing watermark survivor'; };
+          DELETE session_watermarks WHERE session_key = $pair.session_key AND user_id = $pair.user_id AND id != $keep;
+        };
+      };`);
+    await db.query("DEFINE INDEX OVERWRITE idx_sw_key_user ON TABLE session_watermarks COLUMNS session_key, user_id UNIQUE;");
+  }
+  initialized.add(db);
 }
 
 /** Retrieves the most recent watermark for a session+user pair. */
@@ -41,26 +58,27 @@ export async function getLastWatermark(
   };
 }
 
-/** Creates (or replaces) the watermark record for a session+user pair.
- *  Uses DELETE + CREATE to ensure at most one row per session+user. */
+/** Late or repeated session-end events must not rewind the offset or refresh its timestamp. */
 export async function createWatermark(
   db: SurrealClient,
   sessionKey: string,
   userId: string,
   messageCount: number,
 ): Promise<void> {
-  const now = new Date().toISOString();
-  await db.query(
-    `DELETE session_watermarks WHERE session_key = $sk AND user_id = $uid;`,
-    { sk: sessionKey, uid: userId },
-  );
-  await db.query(
-    `CREATE session_watermarks CONTENT {
-       session_key: $sk,
-       user_id: $uid,
-       captured_at: <datetime>$now,
-       message_count: $mc
-     };`,
-    { sk: sessionKey, uid: userId, now, mc: messageCount },
-  );
+  // Bootstrap permits degraded startup. Never insert without the uniqueness constraint.
+  if (!initialized.has(db)) await ensureSessionWatermarksTable(db);
+  const sql = `INSERT INTO session_watermarks {
+    session_key: $sk, user_id: $uid, captured_at: time::now(), message_count: $mc
+  } ON DUPLICATE KEY UPDATE
+    captured_at = IF message_count < $mc THEN time::now() ELSE captured_at END,
+    message_count = math::max([message_count ?? 0, $mc]);`;
+  // Simultaneous first inserts can conflict on the unique index in RocksDB.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await db.query(sql, { sk: sessionKey, uid: userId, mc: messageCount });
+      return;
+    } catch (error) {
+      if (attempt >= 3 || !(error instanceof Error) || !error.message.startsWith("Transaction conflict:")) throw error;
+    }
+  }
 }

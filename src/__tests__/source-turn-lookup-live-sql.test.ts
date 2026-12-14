@@ -71,6 +71,11 @@ it("reads primary and evidence-only links with tenant, session, team, project an
     turnKey: "entry1", role: "user", content: "Synthetic qualifier: only on Tuesday.",
     occurredAt: "2026-01-01T00:00:00Z", scope: "session", teamId: "T1", projectKey: "P1", path: "src/a.ts" }, "synthetic-key");
   await upsertSourceTurn(db, turn);
+  await db.query("UPDATE semiote:fact SET project_key = 'P2';");
+  await markFactSourceLink(db, "fact", "A", turn, "pending");
+  await reconcileSourceTurnLinks(db, { ...turn, projectKey: "P2" });
+  expect((await db.query("SELECT VALUE source_turn_link_state FROM semiote:fact;"))[0]).toEqual(["unavailable"]);
+  await db.query("UPDATE semiote:fact SET project_key = 'P1';");
   await markFactSourceLink(db, "fact", "A", turn, "pending");
   await reconcileSourceTurnLinks(db, turn);
   const query = { userId: "A", scope: "session" as const, sessionId: "s1", teamId: "T1", projectKey: "P1", path: "src/a.ts", factId: "fact", maxChunks: 2 };
@@ -152,6 +157,11 @@ it("reads primary and evidence-only links with tenant, session, team, project an
   // The request path does not govern the selected fact's source boundary.
   expect(await lookupLinkedTurns(db, { ...query, path: "src/b.ts" })).toHaveLength(1);
   await db.query("CREATE semiote:evidence SET user_id = 'A', scope = 'session', session_id = 's1', team_id = 'T1', project_key = 'P1', path = 'src/a.ts';");
+  await db.query("UPDATE semiote:evidence SET path = 'src/b.ts';");
+  await markFactSourceLink(db, "evidence", "A", turn, "pending", true);
+  await reconcileSourceTurnLinks(db, turn);
+  expect((await db.query("SELECT VALUE link_state FROM source_turn_evidence WHERE fact_id = 'evidence';"))[0]).toEqual(["unavailable"]);
+  await db.query("UPDATE semiote:evidence SET path = 'src/a.ts';");
   await markFactSourceLink(db, "evidence", "A", turn, "pending", true);
   await reconcileSourceTurnLinks(db, turn);
   const evidence = await lookupLinkedTurns(db, { ...query, factId: "evidence" });

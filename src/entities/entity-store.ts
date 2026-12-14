@@ -119,7 +119,7 @@ export async function ensureEntityTables(
   // and `IF NOT EXISTS` will not widen that relation target set. OVERWRITE updates
   // the table definition in place without hard-deleting existing edges.
   await db.query(
-    "DEFINE TABLE OVERWRITE entity_edges TYPE RELATION FROM entities TO entities | memories | semiote SCHEMAFULL;",
+    "DEFINE TABLE OVERWRITE entity_edges TYPE RELATION FROM entities TO entities | memories | semiote ENFORCED SCHEMAFULL;",
   );
   await db.query(
     "DEFINE FIELD IF NOT EXISTS kind ON TABLE entity_edges TYPE string;",
