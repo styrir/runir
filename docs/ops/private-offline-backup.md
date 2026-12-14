@@ -120,3 +120,72 @@ loopback port 0 and a manually fired registered callback observed `/ready`
 original synthetic row after reopen (5,153 ms including probes on one run).
 This does not qualify production scheduling, large or private legacy stores,
 replay or excerpts.
+
+## Synthetic scale
+
+**Scheduling blocked.** Rotation took **62.388 s**, 2.388 s over the
+predeclared target. The scale command exited nonzero with
+`downtime_over_budget`. Investigate taking verification and retirement of
+the prior generation off the admission-critical path, preserving exclusive
+ownership and last-good recovery. Repeat the gate before scheduling; the
+faster initial backup alone is not sufficient.
+
+Run from the root with the same runtime, cached pins and staged B1 CLI as
+above. The opt-in mode takes **no data or endpoint argument**:
+
+```sh
+node --import tsx/esm scripts/check-private-backup.mjs /absolute/path/to/surreal --scale
+```
+
+The target declared before measurement was **60 s total downtime per
+handoff**, from closing admission through strict readiness, not a CLI
+timeout. The script runs an initial backup, rotates it with `retain: 1`,
+cancels the next backup during identity and restores the survivor to an
+absent directory. It checks the budget after recovery so an overrun still
+yields restore evidence. A failed gate blocks scheduling.
+
+Use a quiet volume. Below 55 GiB available the harness refuses setup.
+During generation and recovery it checks space before each insert batch
+and every 250 ms, requesting cancellation at or below 43 GiB (8 GiB
+margin above the 35 GiB reserve) or on a sampling error. The 15-minute
+run signal is also cooperative. These are not disk reservations or hard
+wall-clock bounds: a native call can delay cancellation. On ordinary
+failure the supervisor waits for child exit and removes its unique
+fixture, not other scratch. Simulated 54 GiB refused admission; an injected
+43 GiB reading during generation aborted and left no fixture. Do not
+kill the supervisor to stop a run.
+
+**14 December 2026, Darwin arm64, 64 GiB RAM.** In an otherwise fresh
+embedded store with synthetic embeddings, 16,384 rows of 128 KiB repeated
+ASCII in 32-row batches took 3.31 s to generate. Each logical export was
+2,148,190,142 bytes (>2 GiB). The content compresses well; this tests the
+streaming path, not physical store size or a typical workload.
+
+| Downtime phase (ms, rounded) | Initial | Rotation |
+| --- | ---: | ---: |
+| Drain and close | 215 | 9 |
+| Preparation and pin checks | 2983 | 2958 |
+| Export | 8133 | 8499 |
+| Readback | 1327 | 1381 |
+| Trial import and witness | 13878 | 16776 |
+| Full identity | 24190 | 26583 |
+| Publish and retire | 16 | 5958 |
+| Cleanup | 13 | 37 |
+| Reopen and strict readiness | 189 | 186 |
+| **Total** | **50945** | **62388** |
+
+Before cooperative cancellation the interrupt probe requested abort after
+one pair of payload pages but read 256 further pages, taking 21.46 s to
+return. With the signal passed through, no next page started. Both engines
+finished closing before reopen. The source returned ready in 542 ms
+from abort (37,887 ms total); only the prior verified generation remained.
+
+The separate fresh restore took 23,708 ms. Opening both stores and
+comparing took 26,044 ms. All 35 strict readiness checks then passed
+in 151 ms. Both trials and the fresh comparison matched 42 tables,
+84 ready indexes and 16,386 rows, including typed IDs and full row digests
+in 128-row pages, before running readiness against the restored store.
+Available space started at 70.26 GiB and sampled no lower than 65.13 GiB;
+the owner's peak RSS was 7,757,040 KiB (not combined process memory).
+These observations do not authorize scheduling or qualify private data,
+replay, excerpts or unattended recovery.

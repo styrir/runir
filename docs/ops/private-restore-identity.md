@@ -22,6 +22,10 @@ A rejection (`restore_identity:*`) means **no equivalence**. Stop the gate;
 do not publish the candidate or continue to replay on a failed comparison.
 Do not log query results, SQL, handles or SDK errors. The verifier returns no
 names, IDs, values or digests. It neither opens nor closes either store.
+An optional fourth argument, `signal`, requests cooperative cancellation
+between tables, indexes and page reads. Cancellation rejects with the
+caller's abort reason, not an equivalence report. Await settlement before
+closing either handle: cancellation does not interrupt an SDK read.
 
 - Compares complete database and per-table `INFO` definitions as rendered by
   3.3.5 (not hidden secrets or physical state), including empty tables. Refuses
@@ -45,5 +49,7 @@ export/import and reopen passed with two tables, two indexes and four rows
 at page sizes one and two. It refused link-to-text, integer-to-float,
 one-nanosecond, vector, ID type, count, field, index and empty-table changes,
 plus injected pending-index, truncated-read and SDK-error cases. The fixture's
-in-memory SQL export is **not** a large backup path. Corpus-scale restore,
-private legacy data, service readiness, replay and excerpts remain B3 gates.
+in-memory SQL export is **not** a large backup path. See the separate
+[streaming scale rehearsal](private-offline-backup.md#synthetic-scale)
+for synthetic restore and readiness. Private legacy data, replay and
+excerpts remain unqualified.
