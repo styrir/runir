@@ -6,6 +6,8 @@ Standalone HTTP memory service for AI agents. Rúnir provides persistent, just-i
 
 This README is the front door. The frozen zed-01 beta surface (endpoints, ratified decisions, degraded modes, known limitations) is [docs/zed-01-beta-scope.md](docs/zed-01-beta-scope.md). This repository is the filtered product tree and the active development home; the deeper architecture narrative and lab tooling remained in the pre-1.0 forge archive (provenance in [STYRIR_EXPORT.md](STYRIR_EXPORT.md)).
 
+See [Rúnir’s ideal state](IDEAL_STATE.md) for the experience we’re aiming for and how to test it.
+
 ## What it does
 
 Rúnir gives any AI agent persistent, searchable memory across sessions. The operating idea is:
