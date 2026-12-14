@@ -54,5 +54,13 @@
   "src/app/__tests__/context-diagnostics.test.ts > aggregates context events without admitting caller content or dynamic labels": {
     "regression": "Malformed labels or sensitive request fields can escape into diagnostic snapshots or distort latency buckets.",
     "gap": "Debug logger and endpoint tests cannot observe the service-local context accumulator before serialization."
+  },
+  "test/private-backup.test.ts > reaps interrupted exporters and preserves the last verified generation": {
+    "regression": "A version mismatch, killed exporter, disk full or cancellation can replace the last usable generation with partial output or leave a child holding Rocks after handoff.",
+    "gap": "The storage owner case only connects to an external server; it neither streams a child export nor observes a failure while a writer is active."
+  },
+  "test/private-backup.test.ts > rotates only intact owned backups and refuses damaged or in-place restores": {
+    "regression": "Rotation can remove a foreign or damaged artifact, or restore can follow a symlink, accept same-length corruption or overwrite an existing destination.",
+    "gap": "Exporter fault handling stops before publication; only subsequent restores and rotation across multiple generations exercise these on-disk trust boundaries."
   }
 }
