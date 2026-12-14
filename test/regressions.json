@@ -1,0 +1,14 @@
+{
+  "src/__tests__/hooks.test.ts > hook endpoints – userId resolution > keeps the legacy bearer valid for hooks, HTTP search and MCP store but not project context": {
+    "regression": "A legacy API key that still authorizes a hook, HTTP search and MCP store can now also return project context with only copied labels.",
+    "gap": "The middleware fixture uses stub routes and the MCP fixture uses a stub fetch. Neither replays the same accepted credential at the context boundary after real in-process dispatch."
+  },
+  "src/app/context-authority.test.ts > local context authority > scopes reads to the authenticated session and exact user, client, provider and project grant": {
+    "regression": "A client without a matching context grant can trigger retrieval for another client or project by sharing a user or supplying forged scope labels.",
+    "gap": "Existing consumer-policy cases cover Minni operations, not opaque local sessions or project-specific context reads. A legacy bearer refusal alone cannot detect misbinding a verified session."
+  },
+  "src/app/context-authority.test.ts > local context authority > withholds pending results and errors after grant or session changes": {
+    "regression": "A result containing private items and counts, or its error, can reach a replaced session or a revoked consumer when access changes during retrieval.",
+    "gap": "The pre-read denial case cannot observe an already admitted read crossing revocation, reissue, expiry or a session switch before delivery."
+  }
+}

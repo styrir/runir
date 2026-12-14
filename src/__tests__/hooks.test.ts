@@ -321,6 +321,8 @@ import { createRetrievalTrace, getRetrievalTrace, getPrimaryMemoryRowsByIds, ini
 import { clearActiveHexisCacheForTest } from "../hexis/active-hexis-cache.js";
 import * as runtimeModule from "../app/runtime.js";
 import { createApp } from "../../index.js";
+import { createContextAuthority } from "../app/context-authority.js";
+import { storeMemory } from "../mcp/store.js";
 
 // ---------------------------------------------------------------------------
 // Helper
@@ -415,6 +417,49 @@ describe("hook endpoints – userId resolution", () => {
       embedDocument: vi.fn().mockResolvedValue(new Array(768).fill(0)),
       fingerprint: vi.fn().mockReturnValue("mock-fingerprint"),
     });
+  });
+
+  it("keeps the legacy bearer valid for hooks, HTTP search and MCP store but not project context", async () => {
+    const apiKey = "fixture-store-only";
+    const userId = "legacy-user";
+    const client = "codex";
+    const headers = { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` };
+    vi.stubEnv("RUNIR_API_KEY", apiKey);
+    try {
+      const app = getApp();
+      for (const path of ["/hooks/recall", "/memory/search", "/memory/store"]) {
+        const res = await app.request(path, { method: "POST", body: "{}" });
+        expect(res.status).toBe(401);
+      }
+      for (const [path, body, expected] of [
+        ["/hooks/recall", { prompt: "legacy recall fixture" }, { prependContext: null, count: 0 }],
+        ["/memory/search", { query: "legacy search fixture" }, { results: [] }],
+      ] as const) {
+        const res = await app.request(path, {
+          method: "POST", headers, body: JSON.stringify({ ...body, userId, client }),
+        });
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject(expected);
+        expect(runHybridQueryWithEvidenceTable).toHaveBeenLastCalledWith(expect.objectContaining({ userId }));
+      }
+      expect(runHybridQueryWithEvidenceTable).toHaveBeenCalledTimes(2);
+      const stored = await storeMemory("Remember the legacy fixture", {
+        apiKey, userId, client, baseUrl: "http://fixture.invalid", timeoutMs: 1000,
+      }, async (url, init) => app.request(url, init));
+      expect(stored).toEqual({ id: "m1", outcome: "create", text: "Remembered (new): m1" });
+      expect(arbitrateWrite).toHaveBeenCalledWith(expect.objectContaining({ userId, scope: "user" }));
+
+      const auth = createContextAuthority();
+      const grant = { principalRef: "fixture", userId, client, provider: "openai", project: "project:fixture" };
+      auth.grant(grant);
+      const read = vi.fn();
+      for (const bearer of [apiKey, headers.Authorization, headers]) {
+        expect(await auth.withContext(bearer, grant, read)).toStrictEqual({ ok: false, code: "context_denied" });
+      }
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   // Test 5

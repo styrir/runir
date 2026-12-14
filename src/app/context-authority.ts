@@ -1,0 +1,115 @@
+import { isProxy } from "node:util/types";
+
+/** Local project context only. Neither API-key auth nor Minni delivery grants imply this capability. */
+export type ContextPrincipal = Readonly<{
+  principalRef: string;
+  userId: string;
+  client: string;
+  provider: string;
+}>;
+
+export type ContextScope = ContextPrincipal & Readonly<{ project: string }>;
+
+const denied = Object.freeze({ ok: false, code: "context_denied" } as const);
+const unavailable = Object.freeze({ ok: false, code: "context_unavailable" } as const);
+
+function identifier(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 256 && value.trim() === value;
+}
+
+function snapshot({ principalRef, userId, client, provider }: ContextPrincipal): ContextPrincipal {
+  if (![principalRef, userId, client, provider].every(identifier)) {
+    throw new TypeError("Invalid context principal");
+  }
+  return Object.freeze({ principalRef, userId, client, provider });
+}
+
+function grantKey({ principalRef, userId, client, provider }: ContextPrincipal, project: string): string {
+  return JSON.stringify([principalRef, userId, client, provider, project]);
+}
+
+// Only the scope portion of a request belongs here. Identity assertions may
+// narrow access, but neither a project alias nor a caller label selects a user.
+function requestedProject(input: unknown, principal: ContextPrincipal): string | undefined {
+  if (!input || typeof input !== "object" || isProxy(input) || Array.isArray(input)) return;
+  const prototype = Object.getPrototypeOf(input);
+  if (prototype !== Object.prototype && prototype !== null) return;
+  const project = Object.getOwnPropertyDescriptor(input, "project")?.value;
+  for (const key of Reflect.ownKeys(input)) {
+    if (key === "project") continue;
+    if (!Object.hasOwn(principal, key)
+      || Object.getOwnPropertyDescriptor(input, key)?.value !== principal[key as keyof ContextPrincipal]) return;
+  }
+  return identifier(project) ? project : undefined;
+}
+
+/**
+ * Empty, per-server registry. Keep management methods at the authenticated
+ * transport / policy owner; give the context service only withContext. A
+ * connection is a server-owned object, not a native session ID from the wire.
+ */
+export function createContextAuthority() {
+  const current = new WeakMap<object, object>();
+  const sessions = new WeakMap<object, { connection: object; principal: ContextPrincipal }>();
+  const grants = new Map<string, { scope: ContextScope; expiresAtMs: number }>();
+
+  function bindSession(connection: object, verified: ContextPrincipal): object {
+    // Invalidate pending work even if switching to the same account or if
+    // validating the new identity fails. Handles have no serializable claims.
+    current.delete(connection);
+    const principal = snapshot(verified);
+    const session = Object.freeze({});
+    sessions.set(session, { connection, principal });
+    current.set(connection, session);
+    return session;
+  }
+
+  function endSession(connection: object): void {
+    current.delete(connection);
+  }
+
+  function grant(approved: ContextScope, expiresAtMs?: number): () => void {
+    const project = approved.project;
+    if (!identifier(project) || (expiresAtMs !== undefined && !Number.isFinite(expiresAtMs))) {
+      throw new TypeError("Invalid context grant");
+    }
+    const scope = Object.freeze({ ...snapshot(approved), project });
+    const key = grantKey(scope, project);
+    const entry = { scope, expiresAtMs: expiresAtMs ?? Infinity };
+    grants.set(key, entry);
+    return function revoke() {
+      if (grants.get(key) === entry) grants.delete(key);
+    };
+  }
+
+  // The callback prepares a value privately; its return is the only delivery
+  // path. Pass the server scope to retrieval, never the original request.
+  async function withContext<T>(
+    session: unknown,
+    requestedScope: unknown,
+    read: (scope: ContextScope) => T | Promise<T>,
+  ) {
+    if (!session || typeof session !== "object") return denied;
+    const binding = sessions.get(session);
+    if (!binding) return denied;
+    const { connection, principal } = binding;
+    const project = requestedProject(requestedScope, principal);
+    if (!project) return denied;
+    const key = grantKey(principal, project);
+    const entry = grants.get(key);
+    if (!entry) return denied;
+    // Compare identities, not labels: revoke/reissue and switch/back must
+    // invalidate in-flight reads even when every visible field is identical.
+    const authorized = () => current.get(connection) === session
+      && grants.get(key) === entry && Date.now() < entry.expiresAtMs;
+    if (!authorized()) return denied;
+    try {
+      const value = await read(entry.scope);
+      return authorized() ? { ok: true, value } as const : denied;
+    } catch {
+      return authorized() ? unavailable : denied;
+    }
+  }
+
+  return Object.freeze({ bindSession, endSession, grant, withContext });
+}
