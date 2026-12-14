@@ -20,16 +20,17 @@ export interface ShutdownDeps {
   log?: (msg: string) => void;
   /** Force-exit if graceful close hasn't completed within this window. */
   timeoutMs?: number;
+  waitForOwner?: boolean;
 }
 
 export async function performGracefulShutdown(signal: string, deps: ShutdownDeps): Promise<void> {
   deps.log?.(`runir-service: ${signal} received, shutting down`);
-  const forceExit = setTimeout(() => {
+  const forceExit = deps.waitForOwner ? undefined : setTimeout(() => {
     deps.log?.("runir-service: shutdown timed out, forcing exit");
     deps.exit(1);
   }, deps.timeoutMs ?? 5000);
   // Don't let the backstop timer keep the event loop alive on its own.
-  (forceExit as { unref?: () => void }).unref?.();
+  forceExit?.unref?.();
 
   // Each step is best-effort: a failure in one must not block the others or
   // prevent the process from exiting and releasing the port.

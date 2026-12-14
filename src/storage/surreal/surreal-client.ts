@@ -1,4 +1,5 @@
 import { Surreal } from "surrealdb";
+import type { ServiceWork } from "../service-work.js";
 import type {
   SearchHit,
 } from "../../domain/memory/types";
@@ -67,9 +68,10 @@ export function mapMemoryRowToSearchHit(row: any): SearchHit {
 
 
 export class SurrealClient {
-  private surreal: Surreal;
+  protected surreal: Surreal;
   private ready?: Promise<void>;
-  private release?: () => void;
+  readonly work?: Readonly<Pick<ServiceWork, "accepting" | "run">>;
+  readonly embedded: boolean;
   private config: {
     url: string;
     username: string;
@@ -85,20 +87,16 @@ export class SurrealClient {
     password: string;
     namespace: string;
     database: string;
-  }, connection?: "defer" | { engine: Surreal; release: () => void }) {
+  }, connection?: "defer" | { engine: Surreal }) {
     this.config = config;
+    this.embedded = !!connection && connection !== "defer";
     if (connection && connection !== "defer") {
       this.surreal = connection.engine;
-      this.release = connection.release;
       this.ready = Promise.resolve();
     } else {
       this.surreal = new Surreal();
       if (!connection) this.ready = this.init(config);
     }
-  }
-
-  get embedded() {
-    return this.release !== undefined;
   }
 
   private async init(config: {
@@ -244,10 +242,8 @@ export class SurrealClient {
     ) as T[][];
   }
 
-  /** Never release the OS fence before the engine closes. */
   async close(): Promise<void> {
     await this.surreal.close();
-    this.release?.();
   }
 }
 

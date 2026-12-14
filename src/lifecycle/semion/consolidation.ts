@@ -639,6 +639,18 @@ export async function startConsolidationScheduler(
   apiKey: string,
   logger?: (msg: string) => void,
 ): Promise<() => void> {
+  const start = () => schedule(db, embedText, statsCache, intervalMs, apiKey, logger);
+  return db.work ? db.work.run(start) : start();
+}
+
+async function schedule(
+  db: SurrealClient,
+  embedText: (text: string) => Promise<number[]>,
+  statsCache: Map<string, Bm25CorpusStats>,
+  intervalMs: number,
+  apiKey: string,
+  logger?: (msg: string) => void,
+): Promise<() => void> {
   const MIN_SESSIONS = parseInt(process.env.CONSOLIDATION_MIN_SESSIONS ?? "5");
   const MIN_HOURS = parseInt(process.env.CONSOLIDATION_MIN_HOURS ?? "24");
   const minMs = MIN_HOURS * 60 * 60 * 1000;
@@ -752,7 +764,7 @@ export async function startConsolidationScheduler(
 
   // Interval installed FIRST (x46j) so retention and entity repair keep their
   // cadence even while the startup catch-up below is still running.
-  const timer = setInterval(async () => {
+  const tick = async () => {
     if (maintenanceTickInFlight) return;
     maintenanceTickInFlight = true;
     try {
@@ -796,6 +808,10 @@ export async function startConsolidationScheduler(
     } finally {
       maintenanceTickInFlight = false;
     }
+  };
+  const timer = setInterval(() => {
+    if (db.work?.accepting === false) return;
+    return db.work ? db.work.run(tick) : tick();
   }, intervalMs);
 
   // Startup catch-up: replay any pending staleness backlog entries unconditionally

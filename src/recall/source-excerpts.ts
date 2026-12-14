@@ -1,3 +1,4 @@
+import { retainWork } from "../storage/service-work.js";
 import { createHash, randomBytes } from "node:crypto";
 import type { SearchHit } from "../domain/memory/types.js";
 import { exactQaTokens } from "../domain/memory/exact-qa.js";
@@ -70,7 +71,7 @@ export async function annotateSelectedFacts(args: {
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     sources = await Promise.race([
-      readVerifiedSourceTurns(args.db, args.selected.map((h) => h.id), args.boundary),
+      retainWork(readVerifiedSourceTurns(args.db, args.selected.map((h) => h.id), args.boundary)),
       new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error("source lookup timeout")), 500); }),
     ]);
   }

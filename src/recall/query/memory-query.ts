@@ -1,3 +1,4 @@
+import { retainWork } from "../../storage/service-work.js";
 import {
   BM25_B,
   BM25_K1,
@@ -68,7 +69,7 @@ export async function enrichLinkedExactQaHits(db: Pick<SurrealClient, "query">, 
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const verified = await Promise.race([
-      readVerifiedSourceTurns(db, eligible, { userId, sessionId }),
+      retainWork(readVerifiedSourceTurns(db, eligible, { userId, sessionId })),
       new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("linked exact QA timeout")), 500); }),
     ]);
     return hits.map((hit) => {
@@ -144,7 +145,7 @@ export function withTimeoutFlagged<T>(
   // perf debugging toward timeouts that never happened.
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
-    promise.then((value) => ({ value, timedOut: false })),
+    retainWork(promise).then((value) => ({ value, timedOut: false })),
     new Promise<{ value: T; timedOut: boolean }>((resolve) => {
       timer = setTimeout(() => {
         warn?.(`memory-hybrid: ${label} timed out after ${ms}ms, returning fallback`);

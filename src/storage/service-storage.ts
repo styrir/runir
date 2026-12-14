@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { z } from "zod";
 import { resolveStorageMode } from "./storage-mode.js";
 import { SurrealClient } from "./surreal/surreal-client.js";
+import { ServiceWork } from "./service-work.js";
+import type { Surreal } from "surrealdb";
 
 type Config = ConstructorParameters<typeof SurrealClient>[0];
 const binding = z.strictObject({ mode: z.enum(["external", "embedded"]), target: z.string(), witness: z.uuid() });
@@ -29,25 +31,138 @@ function lock(root: string) {
     const stat = fstatSync(fd);
     if (!stat.isFile() || stat.nlink !== 1) throw new Error("unsafe_owner_lock");
     writeFileSync(fd, `${String(process.pid).padStart(12)}\n`);
-    return release;
+    return { release, check() {
+      const path = inspect(join(root, "owner.lock"));
+      if (!held || path?.ino !== stat.ino || path.dev !== stat.dev || path.nlink !== 1) throw Error("unsafe_owner_lock");
+    } };
   } catch (error) {
     release();
     throw error;
   }
 }
 
-async function openEmbedded(config: Config, root: string, store: string, fresh: boolean) {
+type Binding = z.infer<typeof binding>;
+
+function readBinding(root: string): Binding | null {
+  const existing = inspect(root);
+  if (!existing) return null;
+  const file = join(root, "binding.json");
+  try {
+    if (!existing.isDirectory() || (existing.mode & 0o077) || existing.uid !== process.getuid?.() || !inspect(file)?.isFile()) throw Error();
+    return binding.parse(JSON.parse(readFileSync(file, "utf8")));
+  } catch {
+    throw new Error("ambiguous_install");
+  }
+}
+
+async function checkWitness(db: SurrealClient, witness: string) {
+  const [[observed]] = await db.query("SELECT VALUE witness FROM runir_binding:owner;")
+    .catch(() => { throw new Error("storage_binding_unconfirmed"); });
+  if (observed !== witness) throw new Error("bound_store_missing");
+}
+
+async function connect(engine: Surreal, store: string, config: Config) {
+  await engine.connect(`rocksdb://${store}`, { reconnect: false });
+  await engine.use({ namespace: config.namespace, database: config.database });
+}
+
+type Verify = (candidate: SurrealClient) => Promise<void>;
+type Operation<T> = (store: string) => Promise<T>;
+
+/** The service, scheduler and routes retain one guarded client. Only the native
+ * session changes. The OS lock belongs to this owner, not to that session. */
+class EmbeddedOwner extends SurrealClient {
+  override readonly work = new ServiceWork();
+  private maintenance?: Promise<unknown>;
+  private closing?: Promise<void>;
+  private engineClosed = false;
+
+  constructor(private readonly pinned: Config, engine: Surreal, private readonly root: string,
+    private readonly store: string, private readonly identity: Binding, private readonly fence: ReturnType<typeof lock>) {
+    super(pinned, { engine });
+  }
+
+  override query<T = unknown>(sql: string, vars?: Record<string, unknown>) {
+    return this.work.statement(() => super.query<T>(sql, vars));
+  }
+
+  override queryTransaction(body: string, vars?: Record<string, unknown>) {
+    return this.work.statement(() => super.queryTransaction(body, vars));
+  }
+
+  private checkStore() {
+    this.fence.check();
+    const bound = readBinding(this.root);
+    if (bound?.mode !== "embedded" || bound.target !== this.identity.target || bound.witness !== this.identity.witness ||
+        !inspect(this.store)?.isDirectory() || !inspect(join(this.store, "CURRENT"))?.isFile()) throw Error("bound_store_missing");
+  }
+
+  async offline<T>(operation: Operation<T>, drainMs: number, verify: Verify): Promise<T> {
+    if (!this.work.accepting || this.maintenance || this.closing) throw Error("storage_unavailable");
+    if (!Number.isInteger(drainMs) || drainMs < 1 || drainMs > 0x7fffffff) throw Error("invalid_drain_timeout");
+    const transition = this.transition(operation, drainMs, verify);
+    this.maintenance = transition;
+    try { return await transition; }
+    finally { this.maintenance = undefined; }
+  }
+
+  private async transition<T>(operation: Operation<T>, drainMs: number, verify: Verify): Promise<T> {
+    try { await this.work.drain(drainMs); }
+    catch (error) {
+      this.work.accepting = !this.closing;
+      throw error;
+    }
+    this.checkStore();
+    await checkWitness(new SurrealClient(this.pinned, { engine: this.surreal }), this.identity.witness);
+    await super.close();
+    this.engineClosed = true;
+    try {
+      return await operation(this.store);
+    } finally {
+      // Do not call startup: no fresh install, external fallback or second lock.
+      const { privateEngine } = await import("./private-engine.mjs");
+      const engine = await privateEngine();
+      this.checkStore();
+      this.surreal = engine;
+      this.engineClosed = false;
+      await connect(engine, this.store, this.pinned);
+      const candidate = new SurrealClient(this.pinned, { engine });
+      await checkWitness(candidate, this.identity.witness);
+      await verify(candidate);
+      this.checkStore();
+      this.work.accepting = !this.closing;
+    }
+  }
+
+  override close() {
+    return this.closing ??= this.shutdown();
+  }
+
+  private async shutdown() {
+    this.work.accepting = false;
+    await this.maintenance?.catch(() => {});
+    await this.work.drain();
+    if (!this.engineClosed) await super.close();
+    this.fence.release();
+  }
+}
+
+export async function maintainEmbeddedStore<T>(db: SurrealClient, operation: Operation<T>, drainMs: number, verify: Verify) {
+  if (!(db instanceof EmbeddedOwner)) throw Error("embedded_owner_required");
+  return db.offline(operation, drainMs, verify);
+}
+
+async function openEmbedded(config: Config, root: string, store: string, fresh: boolean, identity: Binding) {
   const { privateEngine } = await import("./private-engine.mjs");
   const engine = await privateEngine();
   if (fresh) mkdirSync(root, { mode: 0o700 });
-  const release = lock(root);
+  const fence = lock(root);
   try {
-    await engine.connect(`rocksdb://${store}`, { reconnect: false });
-    await engine.use({ namespace: config.namespace, database: config.database });
-    return new SurrealClient(config, { engine, release });
+    await connect(engine, store, config);
+    return new EmbeddedOwner({ ...config }, engine, root, store, identity, fence);
   } catch (error) {
     await engine.close();
-    release();
+    fence.release();
     throw error;
   }
 }
@@ -61,16 +176,7 @@ export async function openServiceStorage(config: Config) {
   const root = join(realpathSync(homedir()), ".runir-storage");
   const store = join(root, "rocks");
   const file = join(root, "binding.json");
-  const existing = inspect(root);
-  let bound: z.infer<typeof binding> | null = null;
-  if (existing) {
-    try {
-      if (!existing.isDirectory() || (existing.mode & 0o077) || existing.uid !== process.getuid?.() || !inspect(file)?.isFile()) throw Error();
-      bound = binding.parse(JSON.parse(readFileSync(file, "utf8")));
-    } catch {
-      throw new Error("ambiguous_install");
-    }
-  }
+  const bound = readBinding(root);
   const local = inspect(store);
   const privateTest = env.RUNIR_PRIVATE_EMBEDDED === "1" && process.platform === "darwin" &&
     process.arch === "arm64" && process.version === "v26.13.1";
@@ -89,9 +195,9 @@ export async function openServiceStorage(config: Config) {
   const target = createHash("sha256").update(JSON.stringify([embedded ? store : config.url, config.namespace, config.database])).digest("hex");
   if (bound && bound.target !== target) throw new Error("storage_conflict");
   // Atomic mkdir elects one initializer even across competing modes.
-  const db = embedded ? await openEmbedded(config, root, store, !bound) : new SurrealClient(config);
+  const witness = bound?.witness ?? randomUUID();
+  const db = embedded ? await openEmbedded(config, root, store, !bound, { mode, target, witness }) : new SurrealClient(config);
   try {
-    const witness = bound?.witness ?? randomUUID();
     if (!bound) {
       if (!embedded) {
         const [[info]] = await db.query<{ tables: Record<string, unknown> }>("INFO FOR DB;");
@@ -106,9 +212,7 @@ export async function openServiceStorage(config: Config) {
         throw new Error("storage_binding_unconfirmed");
       }
     }
-    const [[observed]] = await db.query("SELECT VALUE witness FROM runir_binding:owner;")
-      .catch(() => { throw new Error("storage_binding_unconfirmed"); });
-    if (observed !== witness) throw new Error("bound_store_missing");
+    await checkWitness(db, witness);
     if (!bound) writeFileSync(file, JSON.stringify({ mode, target, witness }), { mode: 0o600, flag: "wx", flush: true });
     return db;
   } catch (error) {
