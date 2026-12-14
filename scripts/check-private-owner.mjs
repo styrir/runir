@@ -1,6 +1,7 @@
 // Opt-in only. Node 26.13.1 on Darwin arm64. Downloads BSL 1.1 native code
 // for this private rehearsal; the product manifest and lock stay external-only.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { execFileSync, fork } from "node:child_process";
 import { once } from "node:events";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -97,6 +98,47 @@ async function exerciseJobs(db, offline, createApp) {
   try { await timeout(); } finally { held.resolve(); await stopSourceDrainForTesting(); }
 }
 
+// /context terminates before the ordinary auth/logger middleware. Stop an
+// authorized request between its fingerprint and ranking reads.
+async function exerciseContext({ db, provider }, offline, createApp) {
+  const { setEmbeddingFingerprint } = await import("./src/storage/surreal/embedding-fingerprint-store.ts");
+  await setEmbeddingFingerprint(db, provider.fingerprint());
+  const token = "rctx_" + "a".repeat(64);
+  const project = "project:alpha";
+  process.env.RUNIR_CONTEXT_ENABLED = "1";
+  process.env.RUNIR_CONTEXT_GRANTS = JSON.stringify([{
+    tokenSha256: createHash("sha256").update(token).digest("hex"), userId: "tenant",
+    client: "codex", provider: "openai", project, expiresAtMs: Date.now() + 60_000,
+  }]);
+  const app = createApp();
+  const post = () => app.request("/context", {
+    method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({ task: "cobalt", project, token_budget: 500 }),
+  }, { incoming: { socket: { remoteAddress: "127.0.0.1" } } });
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let requests = 0;
+  provider.embedQuery = async task => {
+    if (task === "cobalt") { requests++; entered.resolve(); await release.promise; }
+    return Array(provider.dimensions).fill(0.1);
+  };
+  const response = post();
+  await Promise.race([entered.promise, response.then(() => assert.fail("context never reached the provider"))]);
+  try { await assert.rejects(offline(assert.fail, 10), /storage_drain_timeout/); }
+  catch (error) { release.resolve(); throw error; }
+  const refuse = async () => {
+    const denied = await post();
+    assert.equal(denied.status, 503);
+    assert.deepEqual(await denied.json(), { ok: false, code: "context_unavailable" });
+    assert.equal(requests, 1);
+  };
+  const handoff = offline(refuse, 5000);
+  try { await refuse(); } finally { release.resolve(); }
+  assert.equal((await response).status, 200);
+  await handoff;
+  assert.equal((await post()).status, 200);
+}
+
 async function maintenance(action, runtime, report) {
   const { db, provider } = runtime;
   const { runOfflineMaintenance: offline } = await import("./src/app/maintenance.ts");
@@ -118,6 +160,7 @@ async function maintenance(action, runtime, report) {
     assert.equal((await request("/memory/get/committed?userId=tenant")).status, 200);
   };
   provider.embedQuery = async () => Array(768).fill(0.1);
+  if (action === "context") return exerciseContext(runtime, offline, createApp);
   if (action === "jobs") return exerciseJobs(db, offline, createApp);
   if (action === "missing-current") {
     const path = resolve(".runir-storage/rocks/CURRENT");
@@ -282,12 +325,12 @@ async function rehearse() {
       if (!writer.killed) writer.kill("SIGKILL");
       await exited;
     }
-    for (const action of ["recover", "jobs", "maintenance", "close-failure", "strict", "missing-current", "shutdown", "replace", "mismatch"]) {
+    for (const action of ["recover", "context", "jobs", "maintenance", "close-failure", "strict", "missing-current", "shutdown", "replace", "mismatch"]) {
       assert.deepEqual(await once(run(action), "exit"), [0, null], action);
     }
     rmSync(resolve(cwd, ".runir-storage/rocks/CURRENT"));
     assert.deepEqual(await once(run("missing"), "exit"), [0, null]);
-    console.log("PASS: exclusive owner, SIGKILL rollback, shared migrations, BM25, drain, offline contention, strict resume, shutdown and witness refusal");
+    console.log("PASS: exclusive owner, SIGKILL rollback, shared migrations, BM25, request/context/job drain, offline contention, strict resume, shutdown and witness refusal");
   } finally { rmSync(cwd, { force: true, recursive: true }); }
 }
 

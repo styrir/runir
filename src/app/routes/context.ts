@@ -71,18 +71,25 @@ export function registerContextRoute(app: Hono) {
     if (c.req.header("Content-Type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json") {
       return c.json({ ok: false, code: "context_invalid" }, 400);
     }
-    const connection = c.req.raw;
-    try {
-      const input: unknown = await c.req.json().catch(() => undefined);
-      const session = policy.auth.bindSession(connection, recipient.principal);
-      const result = await (await policy.service()).assemble(session, input);
-      if (Date.now() >= recipient.expiresAtMs) return c.json(denied, 403);
-      if (result.ok) return c.json(result);
-      return c.json(result, result.code === "context_denied" ? 403 : result.code === "context_invalid" ? 400 : 503);
-    } catch {
-      return c.json(unavailable, 503);
-    } finally {
-      policy.auth.endSession(connection);
-    }
+    // This terminal route bypasses general middleware. Admit the entire read,
+    // including body parsing and embedding, on the current service owner.
+    const work = runtime.db.work;
+    if (work?.accepting === false) return c.json(unavailable, 503);
+    const serve = async () => {
+      const connection = c.req.raw;
+      try {
+        const input: unknown = await c.req.json().catch(() => undefined);
+        const session = policy.auth.bindSession(connection, recipient.principal);
+        const result = await (await policy.service()).assemble(session, input);
+        if (Date.now() >= recipient.expiresAtMs) return c.json(denied, 403);
+        if (result.ok) return c.json(result);
+        return c.json(result, result.code === "context_denied" ? 403 : result.code === "context_invalid" ? 400 : 503);
+      } catch {
+        return c.json(unavailable, 503);
+      } finally {
+        policy.auth.endSession(connection);
+      }
+    };
+    return work ? work.run(serve) : serve();
   });
 }

@@ -60,8 +60,8 @@ fresh initialization is attempted. Normal shutdown waits for an active
 handoff; forced process death is not a graceful shutdown.
 
 The same private rehearsal checks the drain with a held request and background
-write, independent query and transaction, scheduler catch-up and tick, and
-source-spool drain. A competing service process is refused while a separate
+write, independent query and transaction, scheduler catch-up and tick,
+source-spool drain and an authorized `/context` read paused during embedding. A competing service process is refused while a separate
 native reader opens the closed store and observes both writes. It also checks
 concurrent maintenance, timeout without close, failed close and callback,
 shutdown during handoff, blocked admission through provider verification, and
