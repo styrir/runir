@@ -43,11 +43,17 @@ async function exercise(action) {
   const { restoreBackup } = await import("../src/storage/private-backup.ts");
   const cli = resolve("surreal");
   if (action === "refuse") return assert.rejects(startStorage(), /storage_handoff_interrupted/);
+  if (action === "legacy" || action === "witness") globalThis.fetch = () => { throw Error("offline"); };
   await startStorage();
   const { db, provider } = runtime;
   provider.embedQuery = async () => Array(provider.dimensions).fill(0.1);
   const check = async () => assert.deepEqual(await db.query("SELECT VALUE n FROM probe:alpha;"), [[123]]);
   try {
+    if (action === "witness") return;
+    if (action === "legacy") {
+      const { qualifyLegacy } = await import("./private-backup-legacy.mjs");
+      return await qualifyLegacy({ db, provider, cli, scope });
+    }
     if (action === "recover") return await check();
     if (action === "interrupt") {
       // A blocking FIFO, not a timer: the export cannot finish while the
@@ -128,29 +134,41 @@ async function exercise(action) {
 async function rehearse() {
   assert.equal(`${process.platform}-${process.arch}-${process.version}`, "darwin-arm64-v26.13.1");
   const scale = process.argv[3] === "--scale";
-  assert.ok(scale || !process.argv[3]);
+  const legacy = process.argv[3] === "--legacy";
+  assert.ok(scale || legacy || !process.argv[3]);
   mkdirSync(".styrir/tmp", { recursive: true });
-  if (scale) (await import("./private-backup-scale.mjs")).requireSpace(".styrir/tmp");
+  if (scale || legacy) (await import("./private-backup-scale.mjs")).requireSpace(".styrir/tmp");
   const cwd = mkdtempSync(join(realpathSync(".styrir/tmp"), "backup-"));
   const env = { HOME: cwd, TMPDIR: cwd, PATH: process.env.PATH, RUNIR_PRIVATE_EMBEDDED: "1", RUNIR_API_KEY: "synthetic" };
   const run = (action, extra) => fork(resolve(cwd, "scripts/check-private-backup.mjs"), [action], {
     cwd, env: { ...env, ...extra }, execArgv: ["--import", "tsx/esm"],
     // Scale uses cooperative cancellation: don't orphan a CLI and delete its cwd.
-    ...(scale ? {} : { timeout: 180_000, killSignal: "SIGKILL" }),
+    ...(scale || legacy ? {} : { timeout: 180_000, killSignal: "SIGKILL" }),
+    ...(legacy ? { stdio: [action === "legacy" ? 0 : "ignore", "ignore", "ignore", "ipc"] } : {}),
   });
-  const pass = async (action, extra) => assert.deepEqual(await once(run(action, extra), "exit"), [0, null], action);
+  const pass = async (action, extra) => {
+    const child = run(action, extra);
+    if (legacy) child.on("message", metrics => console.log(JSON.stringify(metrics)));
+    assert.deepEqual(await once(child, "exit"), [0, null], action);
+  };
   try {
     await stageExecutable(resolve(process.argv[2]), cwd, AbortSignal.timeout(30_000));
     cpSync("src", resolve(cwd, "src"), { recursive: true });
     for (const file of ["scripts/check-private-backup.mjs", "scripts/private-restore-identity.mjs"]) cpSync(file, resolve(cwd, file));
     writeFileSync(resolve(cwd, "package.json"), '{"type":"module","private":true}');
-    const cache = execFileSync("npm", ["config", "get", "cache"], { encoding: "utf8" }).trim();
+    const cache = execFileSync("npm", ["config", "get", "cache"], { encoding: "utf8", stdio: "pipe" }).trim();
     execFileSync("npm", ["install", "--offline", "--cache", cache, "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact",
-      "surrealdb@2.2.2", "@surrealdb/node@3.2.0", "@surrealdb/node-native@3.3.5", "typescript@5.9.3", "tslib@2.8.1"], { cwd, env, timeout: 30_000 });
+      "surrealdb@2.2.2", "@surrealdb/node@3.2.0", "@surrealdb/node-native@3.3.5", "typescript@5.9.3", "tslib@2.8.1"], { cwd, env, timeout: 30_000, stdio: "pipe" });
     const fresh = { RUNIR_STORAGE_MODE: "embedded", RUNIR_CONFIRM_FRESH: "1" };
-    if (scale) {
+    if (scale || legacy) {
       const file = "scripts/private-backup-scale.mjs";
       cpSync(file, resolve(cwd, file));
+      if (legacy) {
+        for (const file of ["scripts/private-backup-legacy.mjs", "scripts/repair-schema-integrity.surql"]) cpSync(file, resolve(cwd, file));
+        const { importLegacy } = await import("./private-backup-legacy.mjs");
+        await importLegacy(cwd, process.argv[4], () => pass("witness", fresh));
+        return await pass("legacy");
+      }
       return await pass("scale", fresh);
     }
     await pass("backup", fresh);
@@ -188,4 +206,8 @@ async function rehearse() {
 }
 
 if (process.send) await exercise(process.argv[2]);
-else await rehearse();
+else if (process.argv[3] === "--legacy") {
+  process.umask(0o077);
+  try { await rehearse(); }
+  catch { console.error("Private recovery qualification failed"); process.exitCode = 1; }
+} else await rehearse();
