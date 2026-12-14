@@ -85,14 +85,34 @@ its lock can be available while a CLI is still running. Startup checks for the
 marker *after* taking the lock and refuses with `storage_handoff_interrupted`
 *before* opening Rocks, even after the child exits. No PID or age can clear it.
 
-For recovery, keep automatic starts disabled. Establish exclusive offline
-access and prove all prior service and CLI processes have exited (if uncertain,
-keep starts disabled across a host reboot). Never signal a PID from `owner.lock`
-or remove the lock. Check the original binding against its trusted copy, the
-store location and `CURRENT`; preserve backups and scratch for inspection.
-Only then remove **just the empty** `.runir-storage/offline-active` with
-`rmdir` and restart normally. Stop on any ambiguity, unexpected entry, witness
-failure or failed readiness. Do not initialize a new store or switch modes.
+**Preserve the original store.** A killed owner may already have resumed
+admission while exporting the frozen copy or checking the trial. The original
+`rocks/` can contain acknowledged writes newer than even a complete generation.
+Never replace it with a snapshot, trial or dump to clear an interruption.
+
+1. Disable automatic starts and scheduling. Establish exclusive offline
+   access. Check the process table and open files for the service and all
+   children, including orphaned export, import and SQL processes using the
+   staged executable or scratch. An available lock or a missing parent proves
+   too little. If exit is uncertain, keep starts disabled across a host reboot
+   and recheck. Never signal a PID from `owner.lock` or remove the lock.
+2. Verify the original binding against its trusted copy, the store location
+   and `CURRENT`. Preserve all generations. Keep `backups/.offline-*` private
+   for inspection. Each directory may hold a full snapshot, pending dump
+   and trial database. Keep them out of logs, shared folders and support
+   bundles. Stop on unexpected entries, links, ownership or permissions.
+3. Only after these checks, remove **just the original empty**
+   `.runir-storage/offline-active` with `rmdir`. Stop if the marker was
+   replaced or its identity is uncertain. Restart with the same home, mode
+   and binding. Require the original witness, strict readiness and any known
+   post-snapshot writes. On failure stop and investigate offline. Do not
+   initialize a new store or switch modes.
+4. Once recovery is verified and inspection is complete, dispose of scratch
+   under exclusive offline access. Recheck that no process uses it. Identify
+   the exact owner-only directory from the interrupted run under the verified
+   backup root. Remove only its inspected files and empty directories, without
+   following links or using wildcards. Leave ambiguous entries private for
+   investigation.
 
 ## Disposable verification · 14 December 2026
 

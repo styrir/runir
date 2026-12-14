@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Writable } from "node:stream";
@@ -24,6 +25,7 @@ vi.mock("node:fs", async load => {
   return { ...fs, createWriteStream: (...args: Parameters<typeof fs.createWriteStream>) =>
     device.stream ?? fs.createWriteStream(...args) };
 });
+vi.mock("node:fs/promises", { spy: true });
 
 let root: string, store: string, cli: string, backups: string;
 const witness = randomUUID();
@@ -58,6 +60,25 @@ afterEach(() => {
 
 it("reaps interrupted exporters and preserves the last verified generation", async () => {
   const { path } = await backupClosedStore(store, options());
+  const resumeAfterSnapshot = vi.fn(async () => {});
+  const snapshot = () => backupClosedStore(store, { ...options(), resumeAfterSnapshot });
+  const outside = join(root, "outside");
+  writeFileSync(outside, "private");
+  const entry = join(store, "table.sst");
+  for (const link of [symlinkSync, linkSync]) {
+    link(outside, entry);
+    await expect(snapshot()).rejects.toThrow("unsafe_backup_file");
+    rmSync(entry);
+  }
+  // Same length as CURRENT, so only a digest comparison can detect this.
+  vi.mocked(copyFile).mockImplementationOnce(async (_, to) => writeFileSync(to, "corrupt"));
+  await expect(snapshot()).rejects.toThrow("snapshot_integrity_failed");
+  vi.mocked(copyFile).mockRejectedValueOnce(Object.assign(Error("disk full"), { code: "ENOSPC" }));
+  await expect(snapshot()).rejects.toMatchObject({ code: "ENOSPC" });
+  expect(resumeAfterSnapshot).not.toHaveBeenCalled();
+  expect(readdirSync(backups).map(id => join(backups, id))).toEqual([path]);
+  expect(readFileSync(join(path, "data.surql"), "utf8")).toBe("original");
+
   fixture("exit 0", "3.3.50 for macos on aarch64");
   await expect(backupClosedStore(store, options())).rejects.toThrow("backup_cli_version");
   fixture("printf partial; kill -KILL $$");
