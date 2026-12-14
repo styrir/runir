@@ -158,6 +158,13 @@ qualify an exporter, backup or restore.
 
 ## Installation qualification · 14 December 2026
 
+On 14 December 2026 the Rúnir release owner approved the
+[installation matrix](#install-and-maintain) for the SurrealDB 4.1.0 source
+installer. Only confirmed fresh homes on Apple silicon Macs running native
+Node 26.13.1 default to embedded 4.1.0. External mode supports 4.1.0 without
+requiring the native SurrealDB addon. Existing installations keep their
+storage mode. This approval excludes live upgrades and binary redistribution.
+
 Previously, only private fixtures could load the engine. A standalone preflight
 could also use a deferred external client. Setup and preflight now use the
 same storage decision as startup.
@@ -180,7 +187,6 @@ same storage decision as startup.
   that the transitive better-sqlite3 12.9.0 engine range excludes Node 26.
   Setup skips lifecycle scripts and the tested service does not use SQLite.
 - The eight packaged license and notice files listed above were present.
-  The release owner still needs to confirm the matrix before shipping.
   Keep binary redistribution separate from this source installer. The
   [owner rehearsal](#private-qualification-only) passed independently.
   No running installation, live migration or automatic backup was exercised.
