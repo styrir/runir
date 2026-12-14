@@ -10,5 +10,9 @@
   "src/app/context-authority.test.ts > local context authority > withholds pending results and errors after grant or session changes": {
     "regression": "A result containing private items and counts, or its error, can reach a replaced session or a revoked consumer when access changes during retrieval.",
     "gap": "The pre-read denial case cannot observe an already admitted read crossing revocation, reissue, expiry or a session switch before delivery."
+  },
+  "src/app/__tests__/context-diagnostics.test.ts > aggregates context events without admitting caller content or dynamic labels": {
+    "regression": "Malformed labels or sensitive request fields can escape into diagnostic snapshots or distort latency buckets.",
+    "gap": "Debug logger and endpoint tests cannot observe the service-local context accumulator before serialization."
   }
 }
