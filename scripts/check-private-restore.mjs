@@ -12,7 +12,7 @@ async function exercise() {
   const original = await privateEngine();
   const restored = await privateEngine();
   async function open(db, name) {
-    await db.connect(`rocksdb://${root}/${name}`, { reconnect: false });
+    await db.connect(`surrealkv://${root}/${name}`, { reconnect: false });
     await db.use({ namespace: "synthetic", database: "fixture" });
   }
   try {
@@ -119,7 +119,7 @@ async function rehearse() {
     cpSync(new URL(import.meta.url), resolve(cwd, "check.mjs"));
     const cache = execFileSync("npm", ["config", "get", "cache"], { encoding: "utf8" }).trim();
     execFileSync("npm", ["install", "--offline", "--cache", cache, "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact",
-      "surrealdb@2.2.2", "@surrealdb/node@3.2.0", "@surrealdb/node-native@3.3.5", "typescript@5.9.3", "tslib@2.8.1"], { cwd, env });
+      "surrealdb@2.2.2", "@surrealdb/node@3.2.0", "@surrealdb/node-native@4.1.0", "typescript@5.9.3", "tslib@2.8.1"], { cwd, env });
     const child = fork(resolve(cwd, "check.mjs"), [], { cwd, env, execArgv: [], timeout: 60_000, killSignal: "SIGKILL" });
     assert.deepEqual(await once(child, "exit"), [0, null]);
   } finally { rmSync(cwd, { force: true, recursive: true }); }

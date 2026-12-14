@@ -113,7 +113,7 @@ Beyond the real-time turn lifecycle, Rúnir runs asynchronous maintenance:
 ### Install and configure
 
 For a **new service home on Apple silicon with Node.js 26.13.1**, setup installs
-embedded SurrealDB automatically. You need an embedding provider such as
+embedded [SurrealDB 4.1.0](https://surrealdb.com/releases/4.1) with SurrealKV automatically. You need an embedding provider such as
 Ollama with `nomic-embed-text:v1.5` pulled. No separate database server is needed.
 Read the [platform limits and SurrealDB BSL 1.1 notice](docs/ops/storage-binding.md)
 before installing.
@@ -132,8 +132,9 @@ to reinstall an existing embedded checkout. Never put fresh confirmation in
 a persistent environment.
 
 **External storage** remains available on Node.js ≥ 22.12. Configure the
-external connection variables below and use the ordinary root `npm ci`.
-This path needs a reachable SurrealDB server and skips the embedded packages.
+external connection variables below and use `npm run setup` with the service
+stopped. This installs the 4.x-compatible client without the embedded addon.
+Use a reachable SurrealDB server. Setup never upgrades an existing server.
 Setup also respects existing external settings. Other machines need explicit
 external configuration. No installation command migrates data.
 

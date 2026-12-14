@@ -19,7 +19,7 @@ function identifier(name) {
   return `\`${name}\``;
 }
 
-// Hash inside 3.3.5: its sorted object keys give a stable encoding and typed
+// Hash inside 4.1.0: its sorted object keys give a stable encoding and typed
 // CBOR preserves links, float vs integer and sub-millisecond dates that JS
 // JSON or SDK conversion can collapse. crypto::sha256 takes a string.
 function digestOf(expression) {
@@ -31,11 +31,14 @@ function isDigest(value) {
 }
 
 async function catalog(db, table) {
-  const scope = table === undefined ? "DB" : `TABLE ${identifier(table)}`;
+  // DDL replay increments this local counter. Compare the migration definitions
+  // and guarantees as well as every field and index, excluding only the counter.
+  const schema = table === undefined ? "INFO FOR DB" :
+    `SELECT * OMIT migrations.generation FROM ONLY (INFO FOR TABLE ${identifier(table)})`;
   const inventory = table === undefined ? "tables" : "indexes";
   // Take names before the JS bridge: even a table named __proto__ must count.
   const info = await read(db, `RETURN {
-    LET $schema = (INFO FOR ${scope});
+    LET $schema = (${schema});
     LET $names = object::keys($schema.${inventory});
     RETURN { names: $names, size: array::len($names), digest: ${digestOf("$schema")} };
   };`);
@@ -112,7 +115,7 @@ export async function verifyRestoreIdentity(original, restored, pageSize = 128, 
     requireRead(Number.isInteger(pageSize) && pageSize >= 1 && pageSize <= 512, "invalid_limit");
     requireRead(original !== restored, "same_handle");
     for (const db of [original, restored]) {
-      requireRead(db.isConnected && (await db.version()).version === "surrealdb-3.3.5", "wrong_engine");
+      requireRead(db.isConnected && (await db.version()).version === "surrealdb-4.1.0", "wrong_engine");
     }
     const tables = await compareCatalog(original, restored);
     requireRead(tables.length > 0, "empty_database");

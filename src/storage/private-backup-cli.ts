@@ -6,8 +6,8 @@ import { chmod, copyFile, lstat } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 
-// B1 private qualification: digest of the extracted executable, NOT the archive.
-const binary = "1d2781d65ba1df023bd325ba3586691f281ef31b33a83faf8562e481e5b1312b";
+// SurrealDB 4.1.0 Darwin arm64: digest of the extracted executable, NOT the archive.
+const binary = "b0478f7812f8fc1aeab56fef38d519bdc85ff44303859c258715f241f1246b0a";
 
 export async function digest(file: string, signal: AbortSignal) {
   const hash = createHash("sha256");

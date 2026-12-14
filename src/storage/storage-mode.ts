@@ -11,7 +11,7 @@ export interface StorageModeEvidence {
   /** Actual legacy settings, before filling in SURREAL_* defaults. */
   readonly legacyExternalConfigured: boolean;
   readonly confirmedFreshInstall: boolean;
-  /** Release qualification for new installs, not permission to migrate. */
+  /** Runtime eligibility for a new home. Never authorizes migration. */
   readonly freshEmbeddedQualified: boolean;
 }
 

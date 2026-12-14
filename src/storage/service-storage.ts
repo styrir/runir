@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmdirSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -12,8 +12,16 @@ type Config = ConstructorParameters<typeof SurrealClient>[0];
 const binding = z.strictObject({ mode: z.enum(["external", "embedded"]), target: z.string(), witness: z.uuid() });
 const inspect = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 
+// A RocksDB CURRENT file identifies a legacy store. Never let a 4.x open
+// implicitly convert it. SurrealKV rotates numbered manifests.
+export function hasKvStore(store: string) {
+  const dir = join(store, "manifest");
+  if (!inspect(store)?.isDirectory() || inspect(join(store, "CURRENT")) || !inspect(dir)?.isDirectory()) return false;
+  return readdirSync(dir).some(name => /^\d+\.manifest$/.test(name) && inspect(join(dir, name))?.isFile());
+}
+
 // A killed service drops its Darwin lock even if an offline child is still
-// alive. Check under that lock, before any Rocks open. No PID-based recovery.
+// alive. Check under that lock, before any SurrealKV open. No PID-based recovery.
 const handoff = (root: string) => join(root, "offline-active");
 function checkHandoff(root: string) {
   if (inspect(handoff(root))) throw Error("storage_handoff_interrupted");
@@ -69,7 +77,7 @@ async function checkWitness(db: SurrealClient, witness: string) {
 }
 
 async function connect(engine: Surreal, store: string, config: Config) {
-  await engine.connect(`rocksdb://${store}`, { reconnect: false });
+  await engine.connect(`surrealkv://${store}`, { reconnect: false });
   await engine.use({ namespace: config.namespace, database: config.database });
 }
 
@@ -103,7 +111,7 @@ class EmbeddedOwner extends SurrealClient {
     else if (inspect(handoff(this.root))?.ino !== markerInode) throw Error("storage_handoff_interrupted");
     const bound = readBinding(this.root);
     if (bound?.mode !== "embedded" || bound.target !== this.identity.target || bound.witness !== this.identity.witness ||
-        !inspect(this.store)?.isDirectory() || !inspect(join(this.store, "CURRENT"))?.isFile()) throw Error("bound_store_missing");
+        !hasKvStore(this.store)) throw Error("bound_store_missing");
   }
 
   async offline<T>(operation: Operation<T>, drainMs: number, verify: Verify): Promise<T> {
@@ -206,7 +214,7 @@ async function openEmbedded(config: Config, root: string, store: string, fresh: 
     if (!fresh) {
       const current = readBinding(root);
       if (current?.mode !== "embedded" || current.target !== identity.target || current.witness !== identity.witness ||
-          !inspect(join(store, "CURRENT"))?.isFile()) throw Error("bound_store_missing");
+          !hasKvStore(store)) throw Error("bound_store_missing");
     }
     await connect(engine, store, config);
     return new EmbeddedOwner({ ...config }, engine, root, store, identity, fence);
@@ -223,9 +231,10 @@ export function planServiceStorage() {
   const explicitMode = env.RUNIR_STORAGE_MODE ?? null;
   if (explicitMode !== null && explicitMode !== "external" && explicitMode !== "embedded") throw new Error("storage_conflict");
   const root = join(realpathSync(homedir()), ".runir-storage");
-  const store = join(root, "rocks");
+  const store = join(root, "kv");
   const bound = readBinding(root);
   if (bound?.mode === "external" && inspect(join(root, "migration.json"))) throw Error("storage_migration_interrupted");
+  if (inspect(join(root, "rocks"))) throw Error("legacy_store: keep the original engine and migrate an offline export separately");
   const local = inspect(store);
   const qualified = process.platform === "darwin" && process.arch === "arm64" && process.version === "v26.13.1"
     && !env.RUNIR_TEST_NS && !/[^\w./-]/.test(store);
@@ -248,7 +257,7 @@ export function planServiceStorage() {
   }
   const { mode } = decision;
   if (mode === "embedded" && !qualified) throw Error("embedded_not_qualified: restore the qualified runtime and original home");
-  if (local && (!local.isDirectory() || !inspect(join(store, "CURRENT"))?.isFile())) throw new Error("bound_store_missing");
+  if (local && !hasKvStore(store)) throw new Error("bound_store_missing");
   return { mode, root, store, bound, source: decision.source };
 }
 

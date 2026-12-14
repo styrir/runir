@@ -6,7 +6,22 @@ migration, redistribution or default activation. The predeclared limit was
 drain and reopen. A published generation must independently pass the full
 restore comparison. The target is not a bound on total backup time.
 
-## Environment and controls
+## SurrealDB 4.1.0 and SurrealKV
+
+The current rehearsal uses Apple silicon, Node 26.13.1, SDK 2.2.2, adapter
+3.2.0 and the 4.1.0 engine and [verified CLI](private-offline-backup.md).
+Use the isolated procedure below. Never open a 3.x store with the new engine.
+The 3.x measurements farther down are historical.
+
+For this one fingerprinted export, `importLegacy` adds the two parent field
+definitions required by 4.1.0, `memories.payload` and
+`staleness_backlog.facts.*`. It checks the unmodified stream against the
+original fingerprint and verifies the transformed SQL against SHA-256
+`cf6b3e852b58c71e8744e805ea056092312601088ee099917f0c9814c2e2f0ba`
+before initializing storage. No source file or record is rewritten.
+The byte offsets apply only to this fixture.
+
+## Historical 3.3.5 environment and controls
 
 Darwin arm64, Node 26.13.1, private SDK 2.2.2, adapter 3.2.0, native engine and
 checksummed CLI 3.3.5. Use the [offline preparation and commands](private-offline-backup.md#disposable-verification--14-december-2026)
@@ -41,7 +56,7 @@ No download or network database is needed for those tests.
 
 Run from a clean checkout of the revision under test. Record `git rev-parse HEAD`
 alongside the aggregate output. Use the Darwin runtime, offline npm cache
-and checksummed executable above. The only other inputs are the gzip archive
+and checksummed 4.1.0 executable above. The only other inputs are the gzip archive
 below and its existing source HMAC key. Supply the key as a single line from
 an approved secret reader over a private pipe. Do not export it, type it as
 an argument or write it to a file. With the pipe connected to stdin, run
@@ -71,7 +86,7 @@ run even if the remaining comparisons pass.
    as in the small rehearsal. Initialize only the binding and witness with
    `startStorage()`, close, and drop both fresh-install variables.
 2. With the owner stopped, use the staged CLI to import the fingerprinted
-   SQL into the disposable Rocks directory (main namespace and database).
+   SQL with its verified parent field additions into the disposable SurrealKV directory (main namespace and database).
    Reopen with the existing binding. Count each table before changes:
    43 tables / 272,369 rows plus one witness table and row. Apply
    `scripts/repair-schema-integrity.surql` **only there**, then run strict
@@ -98,7 +113,7 @@ smaller logical export than the scale fixture. The paired comparisons alone
 took 28,103 / 23,843 ms. The snapshot path moves export, trial import,
 identity and retirement **after** admission resumes; it does not skip them.
 
-## Legacy results (ms, rounded)
+## Historical 3.3.5 legacy results (ms, rounded)
 
 | Phase | First | Rotation |
 | --- | ---: | ---: |

@@ -1179,7 +1179,13 @@ const BACKLOG_FACT_SCHEMA: readonly { name: string; type: RegExp; statement: str
   { name: "facts.*.confidence", type: /\btype\s+float(?:\s+permissions\b|\s*;?\s*$)/i, statement: "DEFINE FIELD IF NOT EXISTS facts.*.confidence ON TABLE staleness_backlog TYPE float;" },
   { name: "facts.*.replacementMemoryId", type: /\btype\s+string(?:\s+permissions\b|\s*;?\s*$)/i, statement: "DEFINE FIELD IF NOT EXISTS facts.*.replacementMemoryId ON TABLE staleness_backlog TYPE string;" },
 ] as const;
-const BACKLOG_FACT_NAMES = new Set(BACKLOG_FACT_SCHEMA.map((field) => field.name));
+// SurrealDB 4 requires the object parent before its child fields. Older
+// catalogs lack migration metadata and retain their original four fields.
+const BACKLOG_FACT_SCHEMA_V4 = [
+  BACKLOG_FACT_SCHEMA[0],
+  { name: "facts.*", type: /\btype\s+object(?:\s+permissions\b|\s*;?\s*$)/i, statement: "DEFINE FIELD IF NOT EXISTS facts.* ON TABLE staleness_backlog TYPE object;" },
+  ...BACKLOG_FACT_SCHEMA.slice(1),
+];
 
 export class StalenessBacklogFactsSchemaError extends Error {
   readonly assessment: Exclude<BacklogFactsSchemaAssessment, { kind: "absent" } | { kind: "parent_only" } | { kind: "complete" }>;
@@ -1208,29 +1214,31 @@ function normalizeInfoFields(raw: unknown): Record<string, string> {
   return Object.fromEntries(entries);
 }
 
-function assessBacklogFactsSchema(raw: unknown): BacklogFactsSchemaAssessment {
+function assessBacklogFactsSchema(raw: unknown, schema: typeof BACKLOG_FACT_SCHEMA): BacklogFactsSchemaAssessment {
   const fields = normalizeInfoFields(raw);
   const names = Object.keys(fields).filter((name) => name === "facts" || name.startsWith("facts."));
   if (names.length === 0) return { kind: "absent" };
-  const extras = names.filter((name) => !BACKLOG_FACT_NAMES.has(name)).sort();
+  const extras = names.filter((name) => !schema.some(field => field.name === name)).sort();
   if (extras.length > 0) return { kind: "extra", fields: extras };
-  const incompatible = BACKLOG_FACT_SCHEMA.filter((field) => fields[field.name] !== undefined && !field.type.test(fields[field.name])).map((field) => field.name);
+  const incompatible = schema.filter((field) => fields[field.name] !== undefined && !field.type.test(fields[field.name])).map((field) => field.name);
   if (incompatible.length > 0) return { kind: "incompatible", fields: incompatible };
-  const present = BACKLOG_FACT_SCHEMA.filter((field) => fields[field.name] !== undefined).map((field) => field.name);
+  const present = schema.filter((field) => fields[field.name] !== undefined).map((field) => field.name);
   if (present.length === 1 && present[0] === "facts") return { kind: "parent_only" };
-  const missing = BACKLOG_FACT_SCHEMA.filter((field) => fields[field.name] === undefined).map((field) => field.name);
+  const missing = schema.filter((field) => fields[field.name] === undefined).map((field) => field.name);
   if (missing.length > 0) return { kind: "partial", missing };
   return { kind: "complete" };
 }
 
 async function ensureBacklogFactsSchema(db: SurrealClient): Promise<void> {
   const beforeRaw = await db.query("INFO FOR TABLE staleness_backlog;");
-  const before = assessBacklogFactsSchema(beforeRaw);
+  const info = infoObject(beforeRaw);
+  const schema = info && typeof info === "object" && Object.hasOwn(info, "migrations") ? BACKLOG_FACT_SCHEMA_V4 : BACKLOG_FACT_SCHEMA;
+  const before = assessBacklogFactsSchema(beforeRaw, schema);
   if (before.kind === "incompatible" || before.kind === "partial" || before.kind === "extra") throw new StalenessBacklogFactsSchemaError(before);
   if (before.kind === "complete") return;
-  const missing = before.kind === "absent" ? BACKLOG_FACT_SCHEMA : BACKLOG_FACT_SCHEMA.filter((field) => field.name !== "facts");
+  const missing = before.kind === "absent" ? schema : schema.filter((field) => field.name !== "facts");
   await db.query(missing.map((field) => field.statement).join("\n"));
-  const after = assessBacklogFactsSchema(await db.query("INFO FOR TABLE staleness_backlog;"));
+  const after = assessBacklogFactsSchema(await db.query("INFO FOR TABLE staleness_backlog;"), schema);
   if (after.kind !== "complete") {
     if (after.kind === "incompatible" || after.kind === "partial" || after.kind === "extra") throw new StalenessBacklogFactsSchemaError(after);
     throw new Error("staleness backlog facts schema was not completed");

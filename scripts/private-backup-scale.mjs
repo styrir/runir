@@ -86,8 +86,8 @@ export async function checkRestore({ cli, scope, binding, provider }, path, repo
   try {
     const restored = await privateEngine();
     try {
-      for (const [engine, store] of [[source, resolve(".runir-storage/rocks")], [restored, target]]) {
-        await engine.connect(`rocksdb://${store}`, { reconnect: false });
+      for (const [engine, store] of [[source, resolve(".runir-storage/kv")], [restored, target]]) {
+        await engine.connect(`surrealkv://${store}`, { reconnect: false });
         await engine.use(scope);
       }
       assert.deepEqual(await verifyRestoreIdentity(source, restored, 128, signal), report);

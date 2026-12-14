@@ -29,7 +29,7 @@ vi.mock("../storage/private-backup.js", { spy: true });
 vi.mock("../storage/private-backup-cli.js", async load => ({
   ...await load<typeof import("../storage/private-backup-cli.js")>(),
   stageExecutable: async () => "/synthetic/cli",
-  runCli: vi.fn(async () => "3.3.5 for macos on aarch64"),
+  runCli: vi.fn(async () => "4.1.0 for macos on aarch64"),
 }));
 vi.mock("../app/readiness.js", () => ({ runDeploymentPreflight: vi.fn(), setBootstrapReadinessReport: vi.fn() }));
 vi.mock("../app/routes/hooks/index.js", () => ({ registerHookRoutes: vi.fn() }));
@@ -49,9 +49,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   home = mkdtempSync(join(realpathSync(tmpdir()), "schedule-"));
   const root = join(home, ".runir-storage");
-  const store = join(root, "rocks");
+  const store = join(root, "kv");
   mkdirSync(store, { recursive: true, mode: 0o700 });
-  writeFileSync(join(store, "CURRENT"), "fixture");
+  mkdirSync(join(store, "manifest"));
+  writeFileSync(join(store, "manifest/0.manifest"), "fixture");
   const target = createHash("sha256").update(JSON.stringify([store, cfg.surrealdb.namespace, cfg.surrealdb.database])).digest("hex");
   writeFileSync(join(root, "binding.json"), JSON.stringify({ mode: "embedded", witness, target }), { mode: 0o600 });
   vi.stubGlobal("process", Object.create(process, Object.getOwnPropertyDescriptors({

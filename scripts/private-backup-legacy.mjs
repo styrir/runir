@@ -1,5 +1,6 @@
 // Opt-in only. Keep the fixture, SDK diagnostics and replay records inside the rehearsal.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, lstatSync, readFileSync, readdirSync, unlinkSync } from "node:fs";
 import { resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -15,20 +16,35 @@ export async function importLegacy(cwd, archive, initialize) {
   assert.ok(lstatSync(archive).isFile() && !process.stdin.isTTY);
   const signal = AbortSignal.timeout(900_000);
   const file = resolve(cwd, "fixture.sql");
+  // This fingerprinted 3.x export has two implicit parent fields. Insert only
+  // those definitions at the exact DDL boundaries and verify both byte streams.
+  const source = createHash("sha256");
+  const parents = [
+    [67566944, "DEFINE FIELD OVERWRITE payload ON memories TYPE option<object> PERMISSIONS FULL;\n"],
+    [936788013, "DEFINE FIELD OVERWRITE facts.* ON staleness_backlog TYPE object PERMISSIONS FULL;\n"],
+  ];
   let bytes = 0;
   await pipeline(createReadStream(archive), createGunzip(), async function* (chunks) {
     for await (const chunk of chunks) {
+      source.update(chunk);
+      const [offset, statement] = parents[0] ?? [];
+      if (offset <= bytes + chunk.length) {
+        yield chunk.subarray(0, offset - bytes);
+        yield Buffer.from(statement);
+        yield chunk.subarray(offset - bytes);
+        parents.shift();
+      } else yield chunk;
       bytes += chunk.length;
       assert.ok(bytes <= 978939623);
-      yield chunk;
     }
   }, createWriteStream(file, { flags: "wx", mode: 0o600 }), { signal });
-  assert.equal(await digest(file, signal), fingerprint);
+  assert.equal(source.digest("hex"), fingerprint);
+  assert.equal(await digest(file, signal), "cf6b3e852b58c71e8744e805ea056092312601088ee099917f0c9814c2e2f0ba");
   await initialize();
   requireSpace(cwd);
   const start = performance.now();
   await runCli({ cwd, cli: resolve(cwd, "surreal"), signal }, ["import",
-    "--endpoint", "rocksdb://" + resolve(cwd, ".runir-storage/rocks"), "--ns", "main", "--db", "main", "--log", "none", file]);
+    "--endpoint", "surrealkv://" + resolve(cwd, ".runir-storage/kv"), "--ns", "main", "--db", "main", "--log", "none", file]);
   unlinkSync(file);
   console.log(JSON.stringify({ importMs: performance.now() - start }));
 }

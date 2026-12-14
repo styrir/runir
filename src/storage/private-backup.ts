@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { copyFile, lstat, mkdir, mkdtemp, open, readdir, readFile, realpath, rename, rm, rmdir, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { hasKvStore } from "./service-storage.js";
 import { z } from "zod";
 import { digest, runCli, stageExecutable, type Invocation } from "./private-backup-cli.js";
 
@@ -81,13 +82,13 @@ async function withCli<T>(root: string, options: Options, operation: (cli: Invoc
   try {
     const cli = await stageExecutable(options.cli, cwd, signal);
     const invocation = { cli, cwd, signal };
-    if (await runCli(invocation, ["version"]) !== "3.3.5 for macos on aarch64") throw Error("backup_cli_version");
+    if (await runCli(invocation, ["version"]) !== "4.1.0 for macos on aarch64") throw Error("backup_cli_version");
     return await operation(invocation);
   } finally { await rm(cwd, { force: true, recursive: true }); }
 }
 
 function args(store: string, { namespace, database }: Identity) {
-  return ["--endpoint", `rocksdb://${store}`, "--ns", namespace, "--db", database, "--log", "none"];
+  return ["--endpoint", `surrealkv://${store}`, "--ns", namespace, "--db", database, "--log", "none"];
 }
 
 async function importNew(cli: Invocation, file: string, store: string, identity: Identity) {
@@ -98,7 +99,7 @@ async function importNew(cli: Invocation, file: string, store: string, identity:
   try {
     const endpoint = args(store, identity);
     await runCli(cli, ["import", ...endpoint, file]);
-    await regular(join(store, "CURRENT"), false);
+    if (!hasKvStore(store)) throw Error("bound_store_missing");
     const result = await runCli(cli, ["sql", ...endpoint, "--json", "--hide-welcome"]);
     if (result !== JSON.stringify([[identity.binding.witness]])) throw Error("restore_witness_mismatch");
   } catch (error) {
@@ -115,7 +116,7 @@ async function compareTrial(store: string, trial: string, identity: Identity, si
   const openStore = async (path: string) => {
     const engine = await privateEngine();
     try {
-      await engine.connect(`rocksdb://${path}`, { reconnect: false });
+      await engine.connect(`surrealkv://${path}`, { reconnect: false });
       await engine.use({ namespace: identity.namespace, database: identity.database });
       return engine;
     } catch {
@@ -131,7 +132,7 @@ async function compareTrial(store: string, trial: string, identity: Identity, si
   } finally { await source.close(); }
 }
 
-// Only closed local Rocks directories. Reject links and special files rather
+// Only closed local SurrealKV directories. Reject links and special files rather
 // than copying data outside the owner. Never hard-link mutable engine files.
 async function snapshot(source: string, target: string, signal: AbortSignal) {
   await mkdir(target, { mode: 0o700 });
@@ -151,7 +152,7 @@ async function snapshot(source: string, target: string, signal: AbortSignal) {
   }
 }
 
-/** Internal only. The maintenance owner supplies its closed Rocks path and
+/** Internal only. The maintenance owner supplies its closed SurrealKV path and
  * keeps the exclusive OS fence through settlement. No live-store discovery. */
 export async function backupClosedStore(store: string, options: Options & { retain: number; resumeAfterSnapshot?: () => Promise<void> }) {
   const began = performance.now();
@@ -160,7 +161,7 @@ export async function backupClosedStore(store: string, options: Options & { reta
   const root = dirname(store);
   await directory(root);
   await directory(store, false);
-  await regular(join(store, "CURRENT"), false);
+  if (!hasKvStore(store)) throw Error("bound_store_missing");
   const bound = binding.parse(await json(join(root, "binding.json")));
   if (bound.target !== sha(JSON.stringify([store, namespace, database]))) throw Error("backup_binding_mismatch");
   const identity = { namespace, database, binding: bound };
@@ -219,7 +220,7 @@ export async function backupClosedStore(store: string, options: Options & { reta
 }
 
 /** Supply an independently trusted binding, not one read from the archive.
- * Restores Rocks only; no service startup, rebinding or in-place cutover. */
+ * Restores SurrealKV only; no service startup, rebinding or in-place cutover. */
 export async function restoreBackup(path: string, destination: string, options: Options & Identity) {
   const identity = { namespace: options.namespace, database: options.database, binding: binding.parse(options.binding) };
   const parent = dirname(destination);

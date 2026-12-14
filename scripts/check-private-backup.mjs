@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import { stageExecutable } from "../src/storage/private-backup-cli.ts";
 
 const scope = { namespace: "main", database: "main" };
-const endpoint = store => ["--endpoint", `rocksdb://${store}`, "--ns", "main", "--db", "main", "--log", "none"];
+const endpoint = store => ["--endpoint", `surrealkv://${store}`, "--ns", "main", "--db", "main", "--log", "none"];
 const sql = (bin, path, statement) => JSON.parse(execFileSync(bin,
   ["sql", ...endpoint(path), "--json", "--hide-welcome"],
   { env: { HOME: process.cwd(), TMPDIR: process.cwd() }, input: `${statement}\n`, timeout: 30_000, killSignal: "SIGKILL" }));
@@ -21,7 +21,7 @@ async function corrupt(statement, operation, refusal) {
   let injected = false;
   children.spawn = (bin, args, options) => {
     if (args[0] === "sql") {
-      const target = args[2].slice("rocksdb://".length);
+      const target = args[2].slice("surrealkv://".length);
       assert.ok(target.startsWith(resolve(".runir-storage/backups/") + "/.offline-") || target === resolve("absent"));
       sql(bin, target, statement);
       injected = true;
@@ -113,7 +113,7 @@ async function exercise(action) {
     await restore("restored");
     assert.deepEqual(sql(cli, resolve("restored"), "SELECT * FROM probe;"), [[{ id: "probe:alpha", n: 123 }]]);
     const impostor = resolve("impostor");
-    writeFileSync(impostor, "#!/bin/sh\necho '3.3.5 for macos on aarch64'\n", { mode: 0o700 });
+    writeFileSync(impostor, "#!/bin/sh\necho '4.1.0 for macos on aarch64'\n", { mode: 0o700 });
     await assert.rejects(runPrivateBackup({ cli: impostor, retain: 1 }, 5000), /backup_cli_checksum/);
     const wrong = "UPDATE runir_binding:owner SET witness = 'foreign';";
     for (const [statement, refusal] of [[wrong, /restore_witness_mismatch/],
@@ -143,7 +143,9 @@ async function rehearse() {
   const run = (action, extra) => fork(resolve(cwd, "scripts/check-private-backup.mjs"), [action], {
     cwd, env: { ...env, ...extra }, execArgv: ["--import", "tsx/esm"],
     // Scale uses cooperative cancellation: don't orphan a CLI and delete its cwd.
-    ...(scale || legacy ? {} : { timeout: 180_000, killSignal: "SIGKILL" }),
+    // The fault suite imports seven stores. Its wall clock is separate from
+    // the 15 s admission deadline measured above.
+    ...(scale || legacy ? {} : { timeout: action === "backup" ? 600_000 : 180_000, killSignal: "SIGKILL" }),
     ...(legacy ? { stdio: [action === "legacy" ? 0 : "ignore", "ignore", "ignore", "ipc"] } : {}),
   });
   const pass = async (action, extra) => {
@@ -158,7 +160,7 @@ async function rehearse() {
     writeFileSync(resolve(cwd, "package.json"), '{"type":"module","private":true}');
     const cache = execFileSync("npm", ["config", "get", "cache"], { encoding: "utf8", stdio: "pipe" }).trim();
     execFileSync("npm", ["install", "--offline", "--cache", cache, "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact",
-      "surrealdb@2.2.2", "@surrealdb/node@3.2.0", "@surrealdb/node-native@3.3.5", "typescript@5.9.3", "tslib@2.8.1"], { cwd, env, timeout: 30_000, stdio: "pipe" });
+      "surrealdb@2.2.2", "@surrealdb/node@3.2.0", "@surrealdb/node-native@4.1.0", "typescript@5.9.3", "tslib@2.8.1"], { cwd, env, timeout: 30_000, stdio: "pipe" });
     const fresh = { RUNIR_STORAGE_MODE: "embedded", RUNIR_CONFIRM_FRESH: "1" };
     if (scale || legacy) {
       const file = "scripts/private-backup-scale.mjs";

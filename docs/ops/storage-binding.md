@@ -16,18 +16,26 @@ as described in [setup](../../README.md#setup).
 
 | Installation | Command and outcome |
 | --- | --- |
-| Confirmed new home, macOS arm64, native Node 26.13.1 | `npm run setup -- --fresh` installs the locked app, fetches the embedded SDK and engine through npm, verifies them and binds local RocksDB. No database daemon or backup utility is installed. |
+| Confirmed new home, macOS arm64, native Node 26.13.1 | `npm run setup -- --fresh` installs the locked app, fetches the embedded SDK and engine through npm, verifies them and binds local SurrealKV. No database daemon or backup utility is installed. |
 | Bound embedded home, same runtime | `npm run setup` reinstalls the packages and checks the existing witness. Use `npm start` for normal restarts. |
-| Existing external configuration or binding | Keep the exact URL, credentials, namespace, database and home. Root `npm ci` omits the embedded engine. Setup leaves external data alone, even with fresh confirmation and legacy settings. |
+| Existing external configuration or binding | Keep the exact URL, credentials, namespace, database and home. `npm run setup` installs the JS client without the embedded adapter or native engine. It leaves external data alone. |
 | Intel Mac, Linux, Windows, other Node versions or unsupported home | Embedded setup stops. Configure an external server explicitly on a supported service runtime or restore the original embedded runtime. |
 
 The canonical embedded home path allows ASCII letters, digits, dot, underscore,
 slash and hyphen. Leave `RUNIR_TEST_NS` and every external connection variable
 unset. Setup replaces dependencies using npm ci with lifecycle scripts disabled.
-It requires the dev loader and includes it even for production. The root lock
-resolves SDK 2.0.3. The separate [storage lock](../../src/package-lock.json)
-keeps SDK 2.2.2 and all typed values together under `src`. Use a clean checkout
-for external deployments so no local embedded dependencies shadow the root SDK.
+It requires the dev loader and includes it even for production. The root lock alone resolves the legacy SDK 2.0.3, which rejects 4.x servers.
+Use setup in **both** modes. Its [storage lock](../../src/package-lock.json)
+installs SDK 2.2.2 under `src` so all typed values use the same SDK. External
+setup omits optional packages. Embedded setup includes them, then checks
+the actual engine version and native binary before binding.
+
+[SurrealDB 4.x uses SurrealKV](https://surrealdb.com/docs/running/file-backed).
+The service uses `surrealkv://` and `~/.runir-storage/kv`. It refuses the
+legacy `rocks` directory, a RocksDB `CURRENT` file and the experimental
+in-place upgrade flag. Keep the 3.x engine with any 3.x store. Export under
+the original version and qualify an isolated logical import separately.
+Never point a 4.x process at the only copy.
 
 An empty configuration alone cannot establish a fresh installation. On
 `ambiguous_install`, recover the original home and settings first. For
@@ -39,7 +47,7 @@ different database after an error.
 Keep HTTP on loopback with bearer authentication. Terminate TLS at a trusted
 proxy before exposing it beyond loopback. For a remote external database use
 `https://` or `wss://` with verified certificates and dedicated credentials.
-Embedded clients use the service API. Only the service owner opens RocksDB.
+Embedded clients use the service API. Only the service owner opens SurrealKV.
 Run `npm run deploy:preflight` **while stopped** under that same home and
 configuration. It opens the selected database and can initialize schema.
 After startup verify `GET /ready`.
@@ -54,10 +62,18 @@ and [migration rehearsal](private-migration.md). Setup performs no live cutover.
 
 ## Third-party notices
 
-**SurrealDB 3.3.5 uses Business Source License 1.1.** The platform package
-contains the [license and parameters](https://github.com/surrealdb/surrealdb/blob/v3.3.5/LICENSE)
+On 14 December 2026 the release owner recorded legal review and approval
+for Rúnir’s intended embedded distribution, with license preservation and
+third-party notice verification before shipping. This applies to the source
+installer. It does not record approval for a separate binary bundle.
+
+**SurrealDB 4.1.0 uses Business Source License 1.1.** The platform package
+contains the license and parameters
 at `src/node_modules/@surrealdb/node-native-darwin-arm64/LICENSE`, despite
-the Apache identifier in the npm metadata. Startup verifies the license and
+the Apache identifier in the npm metadata. Comparing the pinned 3.3.5
+and 4.1.0 license files showed the same additional use grant. The 4.1.0
+package identifies SurrealDB 4.0, copyright 2026, with a change date of
+3 November 2030. Startup verifies the license and
 native binary SHA-256 values before loading. Preserve this file with the engine.
 
 The installer fetches locked upstream packages directly. This source distribution
@@ -66,7 +82,7 @@ All paths below are under `src/node_modules` unless linked.
 
 | Component | Notice files |
 | --- | --- |
-| SurrealDB loader and Darwin arm64 engine 3.3.5 | Platform BSL file above, including the additional use grant |
+| SurrealDB loader and Darwin arm64 engine 4.1.0 | Platform BSL file above, including the additional use grant |
 | JS adapter 3.2.0 and CBOR 2.0.0-alpha.4 | [Apache 2.0 text](../../LICENSE), omitted from those tarballs |
 | SDK 2.2.2, SQON 0.2.1, uuidv7 1.2.1 | `surrealdb/LICENSE`, `@surrealdb/sqon/LICENSE`, `uuidv7/LICENSE` |
 | TypeScript 5.9.3 and tslib 2.8.1 | `typescript/LICENSE.txt`, `typescript/ThirdPartyNoticeText.txt`, `tslib/LICENSE.txt`, `tslib/CopyrightNotice.txt` |
@@ -91,7 +107,7 @@ overwrite an existing identity. The next boot verifies the target and witness.
 
 `node scripts/check-private-owner.mjs` requires an ordinary external-only
 `npm ci`, cached private npm pins, Darwin arm64 and Node 26.13.1. It installs the separate
-private SDK 2.2.2, adapter 3.2.0 and native 3.3.5 (BSL 1.1; no redistribution)
+private SDK 2.2.2, adapter 3.2.0 and native 4.1.0 (BSL 1.1; no redistribution)
 in disposable storage. The rehearsal retains the private environment flags
 for compatibility. Normal installations use the setup path above.
 
@@ -99,7 +115,7 @@ The rehearsal passed on this target: a second process was refused while a
 transaction held an acknowledged uncommitted update. After SIGKILL, startup
 reacquired the Darwin lock despite the stale PID, ran shared preflight and
 migrations, observed both committed values and retrieved the committed BM25
-hit. A replaced witness and then missing RocksDB CURRENT each stopped startup.
+hit. A replaced witness and then a missing SurrealKV manifest each stopped startup.
 The PID is diagnostic only. Never remove the lock or open live files from an
 adapter or maintenance command.
 
@@ -136,7 +152,7 @@ source-spool drain and an authorized `/context` read paused during embedding. A 
 native reader opens the closed store and observes both writes. It also checks
 concurrent maintenance, timeout without close, failed close and callback,
 shutdown during handoff, blocked admission through provider verification, and
-fail-closed handling of a missing CURRENT, changed witness or failed preflight.
+fail-closed handling of a missing manifest, changed witness or failed preflight.
 All storage is disposable; the embedder probe is synthetic. This does not
 qualify an exporter, backup or restore.
 
@@ -149,17 +165,18 @@ same storage decision as startup.
 - On macOS arm64 with Node 26.13.1 and npm 11.20.0, run
   `node scripts/check-storage-install.mjs` with both npm locks cached.
   A disposable checkout and home passed unattended installation, the installed
-  TypeScript check, preflight,
-  HTTP authentication, write, shutdown and readback after restart with an
+  TypeScript check, preflight, HTTP authentication, write, shutdown and
+  readback after reinstalling a missing addon and restarting with an
   unchanged binding. The fixture used synthetic embeddings. A separate boot
   passed all 35 readiness checks. Conflicting settings, repeat fresh
   confirmation, ambiguous history, absent binary and absent license stopped.
 - The external setup probe installed no embedded packages and created no
-  binding. A separate external-only checkout using Node 24.14.0, SDK 2.0.3
-  and an isolated SurrealDB 3.1.4 memory server passed 35 checks and read
-  back a committed record after client reopen. Node 24.14.0 refused a new
+  binding. A separate external-only checkout using Node 24.14.0, SDK 2.2.2
+  and isolated SurrealDB 4.1.0 and legacy 3.1.4 memory servers passed all
+  35 checks on each and read back a committed record after client reopen. Node 24.14.0 refused a new
   embedded home before creating storage. The external-only check verifies
-  absence of the native SurrealDB loader and addon. Other dependencies can use native code. In particular npm warns
+  absence of the native SurrealDB loader and addon. Other dependencies
+  can use native code. In particular npm warns
   that the transitive better-sqlite3 12.9.0 engine range excludes Node 26.
   Setup skips lifecycle scripts and the tested service does not use SQLite.
 - The eight packaged license and notice files listed above were present.

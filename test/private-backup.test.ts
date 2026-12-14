@@ -32,22 +32,23 @@ const witness = randomUUID();
 const options = () => ({ cli, namespace: "probe", database: "probe", retain: 1,
   binding: { mode: "embedded" as const, witness,
     target: createHash("sha256").update(JSON.stringify([store, "probe", "probe"])).digest("hex") } });
-const fixture = (exporter: string, version = "3.3.5 for macos on aarch64") => writeFileSync(cli, `#!/bin/sh
+const fixture = (exporter: string, version = "4.1.0 for macos on aarch64") => writeFileSync(cli, `#!/bin/sh
 case "$1" in
  version) echo '${version}';;
  export) ${exporter};;
- import) /usr/bin/touch "\${3#rocksdb://}/CURRENT";;
+ import) /bin/mkdir "\${3#surrealkv://}/manifest" && /usr/bin/touch "\${3#surrealkv://}/manifest/0.manifest";;
  sql) read -r query; echo '[["${witness}"]]';;
  *) exit 1;;
 esac\n`, { mode: 0o700 });
 
 beforeEach(() => {
   root = mkdtempSync(join(realpathSync(tmpdir()), "offline-"));
-  store = join(root, "rocks");
+  store = join(root, "kv");
   backups = join(root, "backups");
   cli = join(root, "cli");
   mkdirSync(store);
-  writeFileSync(join(store, "CURRENT"), "fixture");
+  mkdirSync(join(store, "manifest"));
+  writeFileSync(join(store, "manifest/0.manifest"), "fixture");
   writeFileSync(join(root, "binding.json"), JSON.stringify(options().binding), { mode: 0o600 });
   fixture("printf original");
   vi.spyOn(runner, "stageExecutable").mockResolvedValue(cli);
@@ -70,7 +71,7 @@ it("reaps interrupted exporters and preserves the last verified generation", asy
     await expect(snapshot()).rejects.toThrow("unsafe_backup_file");
     rmSync(entry);
   }
-  // Same length as CURRENT, so only a digest comparison can detect this.
+  // Same length as the manifest, so only a digest comparison can detect this.
   vi.mocked(copyFile).mockImplementationOnce(async (_, to) => writeFileSync(to, "corrupt"));
   await expect(snapshot()).rejects.toThrow("snapshot_integrity_failed");
   vi.mocked(copyFile).mockRejectedValueOnce(Object.assign(Error("disk full"), { code: "ENOSPC" }));
@@ -79,7 +80,7 @@ it("reaps interrupted exporters and preserves the last verified generation", asy
   expect(readdirSync(backups).map(id => join(backups, id))).toEqual([path]);
   expect(readFileSync(join(path, "data.surql"), "utf8")).toBe("original");
 
-  fixture("exit 0", "3.3.50 for macos on aarch64");
+  fixture("exit 0", "4.1.00 for macos on aarch64");
   await expect(backupClosedStore(store, options())).rejects.toThrow("backup_cli_version");
   fixture("printf partial; kill -KILL $$");
   await expect(backupClosedStore(store, options())).rejects.toThrow("backup_cli_failed:export");
@@ -116,7 +117,7 @@ it("rotates only intact owned backups and refuses damaged or in-place restores",
   const target = join(root, "restored");
   await restoreBackup(first.path, target, options());
   await expect(restoreBackup(first.path, target, options())).rejects.toThrow(/EEXIST/);
-  expect(existsSync(join(target, "CURRENT"))).toBe(true);
+  expect(existsSync(join(target, "manifest/0.manifest"))).toBe(true);
   writeFileSync(data, "tampered"); // same length
   const absent = join(root, "absent");
   await expect(restoreBackup(first.path, absent, options())).rejects.toThrow("backup_integrity_failed");

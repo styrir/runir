@@ -16,11 +16,11 @@ async function contend() {
 // A real second native connection, not just a successful SDK close() result,
 // proves the offline consumer can open the path while the service lock is held.
 async function useClosedStore(store, sql) {
-  assert.equal(store, resolve(".runir-storage/rocks"));
+  assert.equal(store, resolve(".runir-storage/kv"));
   const { privateEngine } = await import("./src/storage/private-engine.mjs");
   const engine = await privateEngine();
   try {
-    await engine.connect(`rocksdb://${store}`, { reconnect: false });
+    await engine.connect(`surrealkv://${store}`, { reconnect: false });
     await engine.use({ namespace: "main", database: "main" });
     return await engine.query(sql);
   } finally { await engine.close(); }
@@ -163,8 +163,8 @@ async function maintenance(action, runtime, report) {
   provider.embedQuery = async () => Array(768).fill(0.1);
   if (action === "context") return exerciseContext(runtime, offline, createApp);
   if (action === "jobs") return exerciseJobs(db, offline, createApp);
-  if (action === "missing-current") {
-    const path = resolve(".runir-storage/rocks/CURRENT");
+  if (action === "missing-manifest") {
+    const path = resolve(".runir-storage/kv/manifest");
     try {
       await assert.rejects(offline(async () => renameSync(path, path + ".held"), 5000), /bound_store_missing/);
       await blocked();
@@ -325,7 +325,7 @@ async function rehearse() {
     writeFileSync(resolve(cwd, "package.json"), '{"type":"module","private":true}');
     const cache = execFileSync("npm", ["config", "get", "cache"], { encoding: "utf8" }).trim();
     execFileSync("npm", ["install", "--offline", "--cache", cache, "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact",
-      "surrealdb@2.2.2", "@surrealdb/node@3.2.0", "@surrealdb/node-native@3.3.5", "typescript@5.9.3", "tslib@2.8.1"], { cwd, env });
+      "surrealdb@2.2.2", "@surrealdb/node@3.2.0", "@surrealdb/node-native@4.1.0", "typescript@5.9.3", "tslib@2.8.1"], { cwd, env });
     const writer = run("write", { RUNIR_STORAGE_MODE: "embedded", RUNIR_CONFIRM_FRESH: "1" });
     const exited = once(writer, "exit");
     try {
@@ -338,10 +338,10 @@ async function rehearse() {
       if (!writer.killed) writer.kill("SIGKILL");
       await exited;
     }
-    for (const action of ["recover", "context", "jobs", "maintenance", "marker-full", "close-failure", "strict", "missing-current", "shutdown", "replace", "mismatch"]) {
+    for (const action of ["recover", "context", "jobs", "maintenance", "marker-full", "close-failure", "strict", "missing-manifest", "shutdown", "replace", "mismatch"]) {
       assert.deepEqual(await once(run(action), "exit"), [0, null], action);
     }
-    rmSync(resolve(cwd, ".runir-storage/rocks/CURRENT"));
+    rmSync(resolve(cwd, ".runir-storage/kv/manifest"), { recursive: true });
     assert.deepEqual(await once(run("missing"), "exit"), [0, null]);
     console.log("PASS: exclusive owner, SIGKILL rollback, shared migrations, BM25, request/context/job drain, offline contention, strict resume, shutdown and witness refusal");
   } finally { rmSync(cwd, { force: true, recursive: true }); }

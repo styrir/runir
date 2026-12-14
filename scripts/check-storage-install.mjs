@@ -59,10 +59,18 @@ try {
   }
   writeFileSync(join(cwd, ".env"), "SURREAL_URL=http://127.0.0.1:1\n");
   assert.match(setup("--fresh").toString(), /External storage selected/);
-  assert(!existsSync(binding) && !existsSync(join(cwd, "src/node_modules")) && !existsSync(join(cwd, "node_modules/@surrealdb/node")));
+  assert(!existsSync(binding));
+  assert.equal(JSON.parse(readFileSync(join(cwd, "src/node_modules/surrealdb/package.json"), "utf8")).version, "2.2.2");
+  for (const dir of ["src/node_modules", "node_modules"]) {
+    for (const pkg of ["node", "node-native", "node-native-darwin-arm64"]) assert(!existsSync(join(cwd, dir, "@surrealdb", pkg)));
+  }
   cpSync(".env.example", join(cwd, ".env"));
   refuse(["scripts/setup-storage.mjs"], /ambiguous_install/);
-  refuse(["scripts/setup-storage.mjs", "--fresh"], /Embedded download or installation failed/, { npm_execpath: join(cwd, "absent") });
+  refuse(["scripts/setup-storage.mjs", "--fresh"], /Use npm run setup/);
+  refuse(["scripts/setup-storage.mjs", "--fresh"], /Set RUNIR_API_KEY/, { RUNIR_API_KEY: "" });
+  refuse(["scripts/setup-storage.mjs", "--fresh"], /Set SURREAL_URL/, { RUNIR_STORAGE_MODE: "external" });
+  refuse(["scripts/setup-storage.mjs"], /Remove RUNIR_CONFIRM_FRESH/, { RUNIR_CONFIRM_FRESH: "1" });
+  refuse(["scripts/setup-storage.mjs", "--fresh"], /Storage download or installation failed/, { npm_execpath: join(cwd, "absent") });
   assert(!existsSync(binding));
   setup("--fresh");
   execFileSync("npm", ["run", "typecheck"], { cwd, env, timeout: 120000, stdio: "inherit" });
@@ -70,6 +78,7 @@ try {
   assert.equal(JSON.parse(original).mode, "embedded");
   const preflight = execFileSync("npm", ["run", "deploy:preflight"], { cwd, env, timeout: 60000, encoding: "utf8" });
   assert.match(preflight, /"ready": true/);
+  refuse(["index.ts"], /Remove SURREAL_EXPERIMENTAL_UPGRADE_FROM_3X/, { SURREAL_EXPERIMENTAL_UPGRADE_FROM_3X: "true" });
   const headers = { Authorization: "Bearer synthetic", "Content-Type": "application/json" };
   const text = "The archive index uses a blue binder in the north office.";
   const id = await serve(async request => {
@@ -87,11 +96,15 @@ try {
     refuse(["index.ts"], /embedded_pin_mismatch.*npm run setup/);
     renameSync(path + ".missing", path);
   }
+  renameSync(native, join(cwd, "withheld-addon"));
+  setup();
   await serve(async request => {
     const read = await request("/memory/get/" + id + "?userId=probe", { headers });
     assert.equal((await read.json()).memory, text);
   });
   assert.equal(readFileSync(binding, "utf8"), original);
+  mkdirSync(join(cwd, ".runir-storage/rocks"));
+  refuse(["index.ts"], /legacy_store/);
   console.log("External isolation, embedded install, refusals and authenticated restart passed.");
 } finally {
   rmSync(cwd, { recursive: true, force: true });

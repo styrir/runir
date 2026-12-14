@@ -2,8 +2,8 @@
 
 For the B3 restore rehearsal (vk-4458), supply two **already open**, trusted
 private SDK handles to `scripts/private-restore-identity.mjs`. The caller owns
-both lifetimes. Use distinct isolated RocksDB directories, the pinned private
-engine (SDK 2.2.2, adapter 3.2.0, native 3.3.5), unrestricted reads and the
+both lifetimes. Use distinct isolated SurrealKV directories, the pinned private
+engine (SDK 2.2.2, adapter 3.2.0, native 4.1.0), unrestricted reads and the
 intended namespace/database on each. Keep writers, migrations, jobs and schema
 changes stopped throughout. Verify the source is the intended offline fixture
 and the destination is the fresh restore before calling. The verifier checks
@@ -28,9 +28,12 @@ caller's abort reason, not an equivalence report. Await settlement before
 closing either handle: cancellation does not interrupt an SDK read.
 
 - Compares complete database and per-table `INFO` definitions as rendered by
-  3.3.5 (not hidden secrets or physical state), including empty tables. Refuses
+  4.1.0 (not hidden secrets or physical state), including empty tables. Refuses
   a database with no tables or identifiers requiring backtick/backslash escapes.
   Each declared index on both sides must report `ready` with zero pending.
+  Exclude only the table-local `migrations.generation` counter from the
+  catalog digest. Replaying equivalent DDL changes this counter. Compare
+  the migration entries and guarantees as well as field and index definitions.
   Background compaction and build counters need not match.
 - Counts each table independently, scans forward in exclusive record-key
   ranges of 1–512 rows (default 128), checks each page against the count and
@@ -44,7 +47,7 @@ closing either handle: cancellation does not interrupt an SDK read.
 Run `node scripts/check-private-restore.mjs` from the repository root on
 Darwin arm64 / Node 26.13.1 with the pinned packages in the npm cache (offline). This opt-in script installs the
 private dependencies only under temporary `.styrir/tmp` storage (BSL 1.1;
-no redistribution). It takes no input paths. The small synthetic RocksDB
+no redistribution). It takes no input paths. The small synthetic SurrealKV
 export/import and reopen passed with two tables, two indexes and four rows
 at page sizes one and two. It refused link-to-text, integer-to-float,
 one-nanosecond, vector, ID type, count, field, index and empty-table changes,

@@ -5,7 +5,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, realpathSync } fr
 import { mkdtemp, open, readFile, readdir, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { checkHandoff, lock, readBinding } from "../src/storage/service-storage.ts";
+import { checkHandoff, hasKvStore, lock, readBinding } from "../src/storage/service-storage.ts";
 import { directory, regular, snapshot, syncDirectory } from "../src/storage/private-backup.ts";
 import { digest } from "../src/storage/private-backup-cli.ts";
 import { privateEngine } from "../src/storage/private-engine.mjs";
@@ -21,7 +21,7 @@ const inspect = path => lstatSync(path, { throwIfNoEntry: false });
 const signal = new AbortController().signal;
 function requireState(ok) { if (!ok) throw Error("migration_refused"); }
 
-// RocksDB's fcntl lock conflicts with Darwin O_EXLOCK. Never open the
+// Check the SurrealKV lock using Darwin O_EXLOCK. Never open the
 // original through the engine, which would itself change the WAL and logs.
 function offline(path) {
   const file = join(path, "LOCK");
@@ -34,7 +34,7 @@ function offline(path) {
   return { check, release: () => closeSync(fd) };
 }
 
-// Any change, even opening Rocks for maintenance, ends automatic rollback.
+// Any change, even opening SurrealKV for maintenance, ends automatic rollback.
 async function seal(path, flush = false) {
   const entries = [];
   for (const name of (await readdir(path)).sort()) {
@@ -59,7 +59,7 @@ async function verify(frozen, next, witness) {
   const a = await privateEngine(), b = await privateEngine();
   try {
     for (const [engine, path] of [[a, frozen], [b, next]]) {
-      await engine.connect("rocksdb://" + path, { reconnect: false });
+      await engine.connect("surrealkv://" + path, { reconnect: false });
       await engine.use(scope);
       const [root, ns] = await engine.query("INFO FOR ROOT; INFO FOR NS;");
       requireState(Object.keys(root.namespaces).join() === "main" && Object.keys(ns.databases).join() === "main");
@@ -80,11 +80,11 @@ async function run(action, source, url, ...extra) {
     /^https?:\/\/(localhost|127\.0\.0\.1):\d{1,5}$/.test(url) && new URL(url).port);
   requireState(!Object.keys(process.env).some(k => k.startsWith("SURREAL_") || k === "RUNIR_STORAGE_MODE" || k === "RUNIR_TEST_NS"));
   const root = join(realpathSync(homedir()), ".runir-storage");
-  const file = join(root, "binding.json"), store = join(root, "rocks"), journal = join(root, "migration.json");
+  const file = join(root, "binding.json"), store = join(root, "kv"), journal = join(root, "migration.json");
   await directory(root);
   await directory(source);
   requireState(!source.startsWith(root + "/") && !root.startsWith(source + "/") && source !== root);
-  await regular(join(source, "CURRENT"), false);
+  requireState(hasKvStore(source) && !inspect(join(root, "rocks")));
   const owner = lock(root);
   let external, embedded, work;
   try {

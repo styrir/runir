@@ -5,7 +5,7 @@ internal one-shot operation. It runs `backupClosedStore` only inside the
 [embedded owner's offline handoff](storage-binding.md#private-offline-handoff).
 Only the opt-in private scheduler and isolated rehearsals invoke it, not a
 route or public command. The owner closes admission,
-drains work, checks the binding, closes Rocks and keeps its Darwin lock.
+drains work, checks the binding, closes SurrealKV and keeps its Darwin lock.
 While the store is closed it takes a private file copy, verifying each size
 and SHA-256 against the closed original. It rejects links and special files.
 This is not a hot filesystem copy or a guarantee of copy-on-write support.
@@ -19,10 +19,10 @@ publication. See [recovery qualification](private-recovery-qualification.md).
 
 Use **Darwin arm64 and exactly Node 26.13.1** (`unsupported_backup_cli` for an
 unsupported runtime or invalid CLI path). Supply a canonical absolute path
-to the B1 executable, positive `retain` including the new copy, and a positive
+to the [4.1.0 executable](https://download.surrealdb.com/v4.1.0/surreal-v4.1.0.darwin-arm64.tgz), positive `retain` including the new copy, and a positive
 drain deadline in milliseconds. The operation checks a private snapshot of
 the executable (`backup_cli_checksum` on SHA-256 mismatch), then verifies
-3.3.5. Nothing is bundled or fetched. The child gets a scratch home and temp
+4.1.0. Nothing is bundled or fetched. The child gets a scratch home and temp
 directory, not service credentials. Budget space for a full physical copy, dump, trial store,
 binary and retained generations. A trusted local owner and no other writers
 are required; checksums are not signatures.
@@ -35,9 +35,9 @@ Never race maintenance with a timer that reopens the store.
 | --- | --- |
 | Pin, binding, export, disk write, readback or trial import fails | Reject before publication. Keep the prior generation. Attempt strict reopen if not already resumed. |
 | Trial witness matches | Open frozen copy and trial separately with pinned private engines, without bootstrap. [Verify full logical identity](private-restore-identity.md) and close both before publication. Even a single missing or changed row rejects the candidate. |
-| Comparison succeeds | Rename the private generation under `backups/` next to Rocks, sync the directory, then retire only older intact generations for the same binding and scope. |
+| Comparison succeeds | Rename the private generation under `backups/` next to SurrealKV, sync the directory, then retire only older intact generations for the same binding and scope. |
 | Interruption or cleanup error | A complete generation may already be visible. Inspect private `.offline-*` scratch and damaged entries offline; neither counts toward retention. No automatic scavenging. |
-| Restore requested | `restoreBackup(generationPath, absentRocksPath, { cli, namespace, database, binding })` checks manifest and dump against an independently trusted binding, imports a verified copy under a private parent and checks its witness. It refuses existing destinations and removes a new one on witness failure. No comparison to a later source, binding rewrite or cutover. |
+| Restore requested | `restoreBackup(generationPath, absentKvPath, { cli, namespace, database, binding })` checks manifest and dump against an independently trusted binding, imports a verified copy under a private parent and checks its witness. It refuses existing destinations and removes a new one on witness failure. No comparison to a later source, binding rewrite or cutover. |
 
 ## Opt-in schedule (private rehearsals only)
 
@@ -45,7 +45,7 @@ Never race maintenance with a timer that reopens the store.
 [private embedded service](storage-binding.md#private-qualification-only), set
 all three environment variables before starting the process:
 
-- `RUNIR_PRIVATE_BACKUP_CLI`: normalized absolute path to the pinned 3.3.5
+- `RUNIR_PRIVATE_BACKUP_CLI`: normalized absolute path to the pinned 4.1.0
   executable above. The snapshot, checksum and version checks run at each backup.
 - `RUNIR_PRIVATE_BACKUP_INTERVAL_MS`: decimal milliseconds, `60000` through
   `2147483647` inclusive (for example `86400000` for a daily interval).
@@ -83,11 +83,11 @@ under `.runir-storage` **before** dispatching any offline work. It removes it
 only on callback settlement, including child close on error. If the owner dies,
 its lock can be available while a CLI is still running. Startup checks for the
 marker *after* taking the lock and refuses with `storage_handoff_interrupted`
-*before* opening Rocks, even after the child exits. No PID or age can clear it.
+*before* opening SurrealKV, even after the child exits. No PID or age can clear it.
 
 **Preserve the original store.** A killed owner may already have resumed
 admission while exporting the frozen copy or checking the trial. The original
-`rocks/` can contain acknowledged writes newer than even a complete generation.
+`kv/` can contain acknowledged writes newer than even a complete generation.
 Never replace it with a snapshot, trial or dump to clear an interruption.
 
 1. Disable automatic starts and scheduling. Establish exclusive offline
@@ -97,7 +97,7 @@ Never replace it with a snapshot, trial or dump to clear an interruption.
    too little. If exit is uncertain, keep starts disabled across a host reboot
    and recheck. Never signal a PID from `owner.lock` or remove the lock.
 2. Verify the original binding against its trusted copy, the store location
-   and `CURRENT`. Preserve all generations. Keep `backups/.offline-*` private
+   and the numbered files under `manifest/`. Preserve all generations. Keep `backups/.offline-*` private
    for inspection. Each directory may hold a full snapshot, pending dump
    and trial database. Keep them out of logs, shared folders and support
    bundles. Stop on unexpected entries, links, ownership or permissions.
@@ -117,7 +117,7 @@ Never replace it with a snapshot, trial or dump to clear an interruption.
 ## Disposable verification · 14 December 2026
 
 With root development dependencies installed, the above runtime and the
-private pins in the npm cache (SDK 2.2.2, adapter 3.2.0, native 3.3.5):
+private pins in the npm cache (SDK 2.2.2, adapter 3.2.0, native 4.1.0):
 
 ```sh
 node_modules/.bin/vitest run src/__tests__/private-backup-scheduler.test.ts src/__tests__/graceful-shutdown.test.ts test/private-backup.test.ts
@@ -125,7 +125,21 @@ node --import tsx/esm scripts/check-private-backup.mjs /absolute/path/to/surreal
 ```
 
 The script installs only in a disposable `.styrir/tmp` fixture using npm
-offline. The 78,457-byte synthetic dump compared 42 tables, 84 indexes and
+offline. Verify the [published archive checksum](https://download.surrealdb.com/v4.1.0/surreal-v4.1.0.darwin-arm64.txt)
+before extracting. The archive SHA-256 is `41c19319278cbf6931556e78339f9968809995d06d37758befa7a53a43cbbf29`.
+The extracted executable SHA-256 is `b0478f7812f8fc1aeab56fef38d519bdc85ff44303859c258715f241f1246b0a`.
+
+On 4.1.0 the small fixture matched 42 tables, 84 indexes and three rows.
+Admission resumed in 9.47 seconds. The first backup took 42.31 seconds
+including trial restore. The complete run rejected a changed CLI, witness,
+missing and changed rows, kept the last good copy, and refused restart during
+an interrupted export. Under concurrent load the original 180-second watchdog
+killed the multi-import fault suite. The rerun used a ten-minute watchdog
+for those seven imports and retained the 15-second admission limit.
+
+### Historical 3.x measurements
+
+The 78,457-byte synthetic dump compared 42 tables, 84 indexes and
 three rows. One run in milliseconds: drain/close 20, preparation including
 pin checks 4,207, export 968, readback 125, trial import and witness 1,477,
 identity 184, publication/rotation 10, cleanup 14, reopen/strict readiness

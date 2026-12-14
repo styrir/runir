@@ -80,7 +80,7 @@ async function check(cli) {
   const migrate = (action, expected) => run(action, {}, expected, source, external.SURREAL_URL);
   const serve = async (store, action) => {
     const child = spawn(join(home, "surreal"), ["start", "--user", "root", "--pass", "synthetic", "--bind", endpoint,
-      "--no-banner", "rocksdb://" + store], { env: { HOME: home, TMPDIR: home }, stdio: ["ignore", "pipe", "ignore"] });
+      "--no-banner", "surrealkv://" + store], { env: { HOME: home, TMPDIR: home }, stdio: ["ignore", "pipe", "ignore"] });
     const exit = once(child, "exit");
     try {
       let log = "";
@@ -105,7 +105,7 @@ async function check(cli) {
     const old = binding();
     migrate("corrupt", 1);
     assert.equal(binding(), old);
-    assert(!existsSync(join(root, "rocks")));
+    assert(!existsSync(join(root, "kv")));
     migrate("interrupt", "SIGKILL");
     assert.equal(binding(), old);
     run("upgrade", external, 1);
@@ -151,7 +151,7 @@ else if (action === "upgrade" || action === "read") {
   const rename = fs.rename;
   fs.rename = async (from, to) => {
     await rename(from, to);
-    if (action === "interrupt" && to.endsWith("/rocks")) process.kill(process.pid, "SIGKILL");
+    if (action === "interrupt" && to.endsWith("/kv")) process.kill(process.pid, "SIGKILL");
   };
   if (action === "corrupt") process.env.RUNIR_API_KEY = ""; // fail strict readiness before publication
   syncBuiltinESMExports();

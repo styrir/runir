@@ -45,6 +45,7 @@ export async function ensureBm25Index(db: SurrealClient): Promise<void> {
 
 export async function ensureMemoryEnrichmentSchema(db: SurrealClient): Promise<void> {
   await db.query(`
+    DEFINE FIELD IF NOT EXISTS payload ON TABLE memories TYPE option<object>;
     DEFINE FIELD IF NOT EXISTS payload.l0 ON TABLE memories TYPE option<string>;
     DEFINE FIELD IF NOT EXISTS payload.l1 ON TABLE memories TYPE option<string>;
     DEFINE FIELD IF NOT EXISTS payload.category ON TABLE memories TYPE option<string>;
