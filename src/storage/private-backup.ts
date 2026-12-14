@@ -233,3 +233,5 @@ export async function restoreBackup(path: string, destination: string, options: 
     await importNew(cli, file, destination, identity);
   });
 }
+
+export { directory, regular, snapshot, syncDirectory };

@@ -202,6 +202,12 @@ async function openEmbedded(config: Config, root: string, store: string, fresh: 
   const fence = lock(root);
   try {
     checkHandoff(root);
+    // A rollback may have completed while startup waited to acquire ownership.
+    if (!fresh) {
+      const current = readBinding(root);
+      if (current?.mode !== "embedded" || current.target !== identity.target || current.witness !== identity.witness ||
+          !inspect(join(store, "CURRENT"))?.isFile()) throw Error("bound_store_missing");
+    }
     await connect(engine, store, config);
     return new EmbeddedOwner({ ...config }, engine, root, store, identity, fence);
   } catch (error) {
@@ -221,6 +227,7 @@ export async function openServiceStorage(config: Config) {
   const store = join(root, "rocks");
   const file = join(root, "binding.json");
   const bound = readBinding(root);
+  if (bound?.mode === "external" && inspect(join(root, "migration.json"))) throw Error("storage_migration_interrupted");
   const local = inspect(store);
   const privateTest = env.RUNIR_PRIVATE_EMBEDDED === "1" && process.platform === "darwin" &&
     process.arch === "arm64" && process.version === "v26.13.1";
@@ -264,3 +271,5 @@ export async function openServiceStorage(config: Config) {
     throw error;
   }
 }
+
+export { checkHandoff, lock, readBinding };
