@@ -1,4 +1,8 @@
 {
+  "src/mcp/__tests__/server-stdio.test.ts > runir-mcp stdio > confines opt-in context credentials and returns only budgeted evidence across both protocols": {
+    "regression": "A configured client cannot obtain the budgeted evidence envelope, can send its context bearer through a redirect or proxy, or can expose the token or out-of-scope data in a tool result.",
+    "gap": "Store-only sessions cannot exercise a separately enabled recipient credential. HTTP route tests bypass tool discovery, argument forwarding, outbound transport and the stdio response boundary."
+  },
   "test/processing-lineage-query-native.test.ts > R2 native query lineage reads > keeps hybrid ranks private to the grant through candidate cuts and reclassification": {
     "regression": "A stronger foreign hit can displace an authorized result, a late activity reclassification can escape ID-only hydration, or a failed read can look empty.",
     "gap": "The context service cases inject finished pages. Existing native lineage cases deliberately retain protected rows and never test a grant, scoped ranking parity or a change between ranking and hydration."

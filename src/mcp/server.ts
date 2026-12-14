@@ -1,5 +1,5 @@
 /**
- * Minimal MCP stdio server for runir_store (newline-delimited JSON-RPC).
+ * Minimal MCP stdio server for runir_store and opt-in runir_context (newline-delimited JSON-RPC).
  * No SDK dependency — esbuild emits a self-contained artifact for Claude/Codex.
  * Verified against https://modelcontextprotocol.io/specification/2026-07-28/:
  * basic/versioning: one era per process; unsupported inline version => -32022.
@@ -8,6 +8,7 @@
  */
 
 import { createInterface } from "node:readline";
+import { callContext, contextTool, resolveContextConfig } from "./context.js";
 
 import {
   resolveStoreConfig,
@@ -17,7 +18,10 @@ import {
 
 type JsonRpcId = string | number;
 type Fields = Record<string, unknown>;
-type Session = { phase: "new" | "initializing" | "legacy" | "modern" };
+type Session = {
+  phase: "new" | "initializing" | "legacy" | "modern";
+  context: ReturnType<typeof resolveContextConfig>;
+};
 
 function object(value: unknown): value is Fields {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -169,8 +173,13 @@ async function dispatch(
     case "server/discover":
       return ok(id, { ...complete, supportedVersions: supported, capabilities: { tools: {} } });
     case "tools/list":
-      return ok(id, { ...complete, tools: [TOOL_DEF] });
+      return ok(id, { ...complete, tools: session.context ? [TOOL_DEF, contextTool] : [TOOL_DEF] });
     case "tools/call": {
+      if (session.context && params.name === contextTool.name) {
+        const { text, isError } = await callContext(session.context, object(params.arguments) ? params.arguments : {}, signal);
+        if (!signal.aborted) ok(id, { ...complete, content: [{ type: "text", text }], isError });
+        return;
+      }
       if (modern && params.name !== TOOL_DEF.name) return invalid();
       const result = await handleToolsCall(params, getConfig, signal);
       if (!signal.aborted) ok(id, { ...complete, ...result });
@@ -184,7 +193,7 @@ async function dispatch(
 export async function runStdioServer(
   getConfig: () => StoreConfig = () => resolveStoreConfig(),
 ): Promise<void> {
-  const session: Session = { phase: "new" };
+  const session: Session = { phase: "new", context: resolveContextConfig() };
   const pending = new Map<JsonRpcId, AbortController>();
   let chain: Promise<void> = Promise.resolve();
   const input = createInterface({ input: process.stdin, crlfDelay: Infinity });

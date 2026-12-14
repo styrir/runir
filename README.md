@@ -448,6 +448,24 @@ read. Failures contain only `ok:false` and `code`: 400 `context_invalid`,
 403 `context_denied`, 404 or 503 `context_unavailable` (including missing or
 incompatible embedding metadata). Never retry through unscoped search.
 
+**Claude Code and Codex MCP:** Give only the intended recipient's stdio process
+these three environment variables, then restart it:
+
+- `RUNIR_MCP_CONTEXT_ENABLED=1`
+- `RUNIR_CONTEXT_BASE=http://127.0.0.1:7700` (use the actual trusted service
+  port; only literal `127.0.0.1` or `[::1]` with an explicit port, no proxy)
+- `RUNIR_CONTEXT_TOKEN` from the recipient's secret store, separate from the
+  store API key. Keep it out of tool arguments, config committed to disk and logs.
+
+Do not share this process across recipients. The adapter trusts the listener on
+that port; use only on a trusted host. It ignores `RUNIR_BASE` for context.
+Both the 2024-11-05 handshake and 2026-07-28 per-request protocol list
+`runir_context` when configured. Pass exactly the three POST fields above
+(15–16384 tokens). The single text result is the service's complete JSON
+envelope, including sources and truncation, within that cl100k_base budget.
+To roll back, remove the adapter flag and token and restart the MCP process.
+Store and hooks need no change.
+
 ### Admin / internal endpoints
 
 Owner-ops surfaces, not beta client surfaces: `GET /admin/rejection-stats`, `GET /admin/retrieval-stats`, `POST /admin/enrich`, `POST /admin/backfill`. `GET /admin/export` is **out of beta scope** (see [beta scope §5](docs/zed-01-beta-scope.md)). `POST /hooks/maintenance` forces a consolidation/staleness run (`MAINTENANCE_SECRET` bearer; `400` without a capture API key). `POST /debug/ping` exists only when `RUNIR_DEBUG=1`.
