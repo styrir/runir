@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 
+// src/mcp/server.ts
+import { createInterface } from "node:readline";
+
 // src/mcp/store.ts
 import { readFileSync } from "node:fs";
 var STORE_OUTCOMES = [
@@ -79,13 +82,13 @@ function resolveStoreConfig(env = process.env) {
 }
 function readDotEnvValue(filePath, key) {
   try {
-    const prefix = `${key}=`;
+    const prefix2 = `${key}=`;
     for (const line of readFileSync(filePath, "utf8").split(/\r?\n/)) {
       const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith("#") || !trimmed.startsWith(prefix)) {
+      if (!trimmed || trimmed.startsWith("#") || !trimmed.startsWith(prefix2)) {
         continue;
       }
-      const raw = trimmed.slice(prefix.length).trim();
+      const raw = trimmed.slice(prefix2.length).trim();
       const unquoted = raw.match(/^(["'])(.*)\1$/)?.[2] ?? raw;
       return unquoted.trim() || void 0;
     }
@@ -135,7 +138,19 @@ async function storeMemory(text, cfg, fetchImpl = globalThis.fetch, signal) {
 }
 
 // src/mcp/server.ts
-var PROTOCOL_VERSION = "2024-11-05";
+function object(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function validId(value) {
+  return typeof value === "string" || Number.isSafeInteger(value);
+}
+var LEGACY = "2024-11-05";
+var MODERN = "2026-07-28";
+var supported = [MODERN, LEGACY];
+var legacyOffers = /* @__PURE__ */ new Set([LEGACY, "2025-03-26", "2025-06-18", "2025-11-25"]);
+var prefix = "io.modelcontextprotocol/";
+var handshake = ["protocolVersion", "capabilities", "clientInfo", "clientCapabilities"];
+var protocolField = (key) => key.startsWith(prefix) || handshake.includes(key);
 var SERVER_INFO = { name: "runir", version: "1.0.0" };
 var TOOL_DEF = {
   name: "runir_store",
@@ -159,15 +174,14 @@ function writeMessage(message) {
 function ok(id, result) {
   writeMessage({ jsonrpc: "2.0", id, result });
 }
-function fail(id, code, message) {
+function fail(id, code, message, data) {
   writeMessage({
     jsonrpc: "2.0",
     id,
-    error: { code, message }
+    error: { code, message, data }
   });
 }
-async function handleToolsCall(params, cfg) {
-  const record = params ?? {};
+async function handleToolsCall(record, getConfig, signal) {
   if (record.name !== "runir_store") {
     return {
       content: [
@@ -179,84 +193,128 @@ async function handleToolsCall(params, cfg) {
       isError: true
     };
   }
-  const args = record.arguments ?? {};
-  const text = args.text;
-  if (typeof text !== "string") {
+  const args = record.arguments;
+  if (!object(args) || typeof args.text !== "string" || Object.keys(args).length !== 1) {
     return {
-      content: [{ type: "text", text: "runir_store: 'text' must be a string" }],
+      content: [{ type: "text", text: "runir_store: expected only a string 'text'" }],
       isError: true
     };
   }
   try {
-    const result = await storeMemory(text, cfg);
+    const result = await storeMemory(args.text, getConfig(), void 0, signal);
     return { content: [{ type: "text", text: result.text }] };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { content: [{ type: "text", text: message }], isError: true };
   }
 }
-async function dispatch(msg, getConfig) {
-  if (msg.id === void 0) {
-    return;
+async function dispatch(msg, id, session, getConfig, signal) {
+  const { method, params = {} } = msg;
+  const invalid = () => fail(id, -32602, "Invalid params");
+  if (msg.jsonrpc !== "2.0" || typeof method !== "string" || "result" in msg || "error" in msg) {
+    return fail(id, -32600, "Invalid Request");
   }
-  const id = msg.id ?? null;
-  const method = msg.method ?? "";
-  try {
-    switch (method) {
-      case "initialize":
-        ok(id, {
-          protocolVersion: PROTOCOL_VERSION,
-          capabilities: { tools: { listChanged: false } },
-          serverInfo: SERVER_INFO
-        });
-        return;
-      case "ping":
-        ok(id, {});
-        return;
-      case "tools/list":
-        ok(id, { tools: [TOOL_DEF] });
-        return;
-      case "tools/call": {
-        const cfg = getConfig();
-        const result = await handleToolsCall(msg.params, cfg);
-        ok(id, result);
-        return;
-      }
-      default:
-        fail(id, -32601, `Method not found: ${method}`);
+  if (!object(params) || "_meta" in msg || Object.keys(msg).some(protocolField)) return invalid();
+  if (Object.keys(params).some((key) => key.startsWith(prefix)) || "clientCapabilities" in params) return invalid();
+  const { _meta = {}, protocolVersion } = params;
+  if (!object(_meta)) return invalid();
+  const modernFields = Object.keys(_meta).some(protocolField);
+  if (method === "initialize") {
+    if (session.phase !== "new" || modernFields || "capabilities" in params && !object(params.capabilities) || "clientInfo" in params && !object(params.clientInfo) || Object.keys(params).length && (typeof protocolVersion !== "string" || !legacyOffers.has(protocolVersion))) {
+      return invalid();
     }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    fail(id, -32e3, message);
+    session.phase = "initializing";
+    return ok(id, {
+      protocolVersion: LEGACY,
+      capabilities: { tools: { listChanged: false } },
+      serverInfo: SERVER_INFO
+    });
+  }
+  if (handshake.some((key) => key in params) || handshake.some((key) => key in _meta)) return invalid();
+  const modern = session.phase === "new" || session.phase === "modern";
+  if (modern) {
+    const requested = _meta[prefix + "protocolVersion"];
+    const info = _meta[prefix + "clientInfo"];
+    if (typeof requested !== "string" || !object(_meta[prefix + "clientCapabilities"])) return invalid();
+    if (info !== void 0 && (!object(info) || typeof info.name !== "string" || typeof info.version !== "string")) {
+      return invalid();
+    }
+    session.phase = "modern";
+    if (requested === LEGACY) return invalid();
+    if (requested !== MODERN) {
+      return fail(id, -32022, "Unsupported protocol version", { supported, requested });
+    }
+  } else {
+    if (modernFields || method === "server/discover") return invalid();
+    if (method === "ping") return ok(id, {});
+    if (session.phase !== "legacy") return invalid();
+  }
+  const complete = modern ? { resultType: "complete", _meta: { [prefix + "serverInfo"]: SERVER_INFO } } : {};
+  switch (method) {
+    case "server/discover":
+      return ok(id, { ...complete, supportedVersions: supported, capabilities: { tools: {} } });
+    case "tools/list":
+      return ok(id, { ...complete, tools: [TOOL_DEF] });
+    case "tools/call": {
+      if (modern && params.name !== TOOL_DEF.name) return invalid();
+      const result = await handleToolsCall(params, getConfig, signal);
+      if (!signal.aborted) ok(id, { ...complete, ...result });
+      return;
+    }
+    default:
+      fail(id, -32601, "Method not found");
   }
 }
 async function runStdioServer(getConfig = () => resolveStoreConfig()) {
-  let buffer = Buffer.alloc(0);
+  const session = { phase: "new" };
+  const pending = /* @__PURE__ */ new Map();
   let chain = Promise.resolve();
-  process.stdin.on("data", (chunk) => {
-    buffer = Buffer.concat([buffer, chunk]);
-    chain = chain.then(() => drain()).catch(() => {
-    });
-  });
-  process.stdin.on("end", () => {
-    process.exit(0);
-  });
-  async function drain() {
-    while (true) {
-      const nl = buffer.indexOf("\n");
-      if (nl === -1) return;
-      const line = buffer.subarray(0, nl).toString("utf8").trim();
-      buffer = buffer.subarray(nl + 1);
-      if (!line) continue;
-      let msg;
-      try {
-        msg = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      await dispatch(msg, getConfig);
+  const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  for await (const line of input) {
+    if (!line.trim()) continue;
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      fail(void 0, -32700, "Parse error");
+      continue;
     }
+    if (!object(msg)) {
+      fail(void 0, -32600, "Invalid Request");
+      continue;
+    }
+    const { id, method, params } = msg;
+    if (id === void 0) {
+      if (msg.jsonrpc !== "2.0") continue;
+      if (method === "notifications/cancelled" && object(params) && validId(params.requestId)) {
+        pending.get(params.requestId)?.abort();
+      } else if (method === "notifications/initialized") {
+        if (params !== void 0) {
+          if (!object(params) || Object.keys(params).some(protocolField)) continue;
+          const { _meta = {} } = params;
+          if (!object(_meta) || Object.keys(_meta).some(protocolField)) continue;
+        }
+        chain = chain.then(() => {
+          if (session.phase === "initializing") session.phase = "legacy";
+        });
+      }
+      continue;
+    }
+    if (!validId(id) || pending.has(id)) {
+      fail(validId(id) ? id : void 0, -32600, "Invalid Request");
+      continue;
+    }
+    const controller = new AbortController();
+    pending.set(id, controller);
+    chain = chain.then(async () => {
+      try {
+        if (!controller.signal.aborted) await dispatch(msg, id, session, getConfig, controller.signal);
+      } finally {
+        pending.delete(id);
+      }
+    });
   }
+  await chain;
 }
 
 // src/mcp/index.ts
