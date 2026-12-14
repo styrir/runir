@@ -42,13 +42,17 @@ closing either handle: cancellation does not interrupt an SDK read.
 ## Disposable verification
 
 Run `node scripts/check-private-restore.mjs` from the repository root on
-Darwin arm64 / Node 26.13.1 with npm access. This opt-in script installs the
+Darwin arm64 / Node 26.13.1 with the pinned packages in the npm cache (offline). This opt-in script installs the
 private dependencies only under temporary `.styrir/tmp` storage (BSL 1.1;
 no redistribution). It takes no input paths. The small synthetic RocksDB
 export/import and reopen passed with two tables, two indexes and four rows
 at page sizes one and two. It refused link-to-text, integer-to-float,
 one-nanosecond, vector, ID type, count, field, index and empty-table changes,
-plus injected pending-index, truncated-read and SDK-error cases. The fixture's
+plus injected pending-index, truncated-read and SDK-error cases.
+Each pair starts one page per handle, including the empty end probe.
+An injected rejection on either side waited for a delayed peer read before
+returning. Substituting a fail-fast Promise.all join failed the peer-settled
+assertion. Abort is cooperative between pairs, not native query interruption. The fixture's
 in-memory SQL export is **not** a large backup path. See the separate
 [streaming scale rehearsal](private-offline-backup.md#synthetic-scale)
 for synthetic restore and readiness. Private legacy data, replay and

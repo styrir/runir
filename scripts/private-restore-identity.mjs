@@ -86,9 +86,16 @@ async function compareRows(original, restored, table, limit, signal) {
     // empty tables and exact page multiples. A short page isn't EOF proof.
     const expected = Math.min(total - seen, limit);
     signal?.throwIfAborted();
-    const a = await page(original, table, after, limit, expected);
+    // Only one page per handle. A fail-fast rejection would let the owner
+    // close the peer while its native query is still in flight.
+    const [left, right] = await Promise.allSettled([
+      page(original, table, after, limit, expected),
+      page(restored, table, after, limit, expected),
+    ]);
     signal?.throwIfAborted();
-    const b = await page(restored, table, after, limit, expected);
+    if (left.status === "rejected") throw left.reason;
+    if (right.status === "rejected") throw right.reason;
+    const a = left.value, b = right.value;
     if (expected === 0) return total;
     for (let i = 0; i < expected; i++) {
       requireRead(Buffer.from(a[i][1]).equals(Buffer.from(b[i][1])), "id_mismatch");

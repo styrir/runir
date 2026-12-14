@@ -57,6 +57,28 @@ async function exercise() {
     await assert.rejects(compare(fault(() => { throw Error("sensitive fixture diagnostic"); })),
       e => e.message === "restore_identity:incomplete_read" && !e.cause && !e.stack.includes("sensitive"));
 
+    // Fail either side while its peer is outstanding. Sequential reads
+    // cannot start the second page; fail-fast joins return before setImmediate.
+    for (const failLeft of [true, false]) {
+      let started = 0, settled = false;
+      const side = (db, fail) => ({
+        isConnected: db.isConnected, version: () => db.version(),
+        async query(sql, vars) {
+          if (!sql.startsWith("SELECT VALUE")) return db.query(sql, vars);
+          started++;
+          if (fail) throw Error("page failure");
+          await new Promise(resolve => setImmediate(resolve));
+          const result = await db.query(sql, vars);
+          settled = true;
+          return result;
+        },
+      });
+      await assert.rejects(verifyRestoreIdentity(side(original, failLeft), side(restored, !failLeft), 2),
+        /restore_identity:incomplete_read/);
+      assert.equal(started, 2);
+      assert.equal(settled, true);
+    }
+
     const change = async (sql, refusal, undo) => {
       await restored.query(sql);
       await assert.rejects(compare(), { message: `restore_identity:${refusal}` });
@@ -95,7 +117,8 @@ async function rehearse() {
     cpSync("src/storage/private-engine.mjs", resolve(cwd, "src/storage/private-engine.mjs"));
     cpSync("scripts/private-restore-identity.mjs", resolve(cwd, "private-restore-identity.mjs"));
     cpSync(new URL(import.meta.url), resolve(cwd, "check.mjs"));
-    execFileSync("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact",
+    const cache = execFileSync("npm", ["config", "get", "cache"], { encoding: "utf8" }).trim();
+    execFileSync("npm", ["install", "--offline", "--cache", cache, "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact",
       "surrealdb@2.2.2", "@surrealdb/node@3.2.0", "@surrealdb/node-native@3.3.5", "typescript@5.9.3", "tslib@2.8.1"], { cwd, env });
     const child = fork(resolve(cwd, "check.mjs"), [], { cwd, env, execArgv: [], timeout: 60_000, killSignal: "SIGKILL" });
     assert.deepEqual(await once(child, "exit"), [0, null]);

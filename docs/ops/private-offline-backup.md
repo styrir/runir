@@ -123,12 +123,38 @@ replay or excerpts.
 
 ## Synthetic scale
 
-**Scheduling blocked.** Rotation took **62.388 s**, 2.388 s over the
-predeclared target. The scale command exited nonzero with
-`downtime_over_budget`. Investigate taking verification and retirement of
-the prior generation off the admission-critical path, preserving exclusive
-ownership and last-good recovery. Repeat the gate before scheduling; the
-faster initial backup alone is not sufficient.
+**Synthetic downtime gate passed twice after pairing reads.** Scheduling
+remains disabled pending private recovery qualification. The original
+sequential run below exited nonzero with `downtime_over_budget`.
+
+### Paired-page reruns · 14 December 2026
+
+Same host, pins, fixture, command and 60 s admission-to-readiness target.
+One page per independent handle runs concurrently; both must settle before
+another pair or engine close. No change to publication, verification of
+prior generations or retirement. Milliseconds rounded:
+
+| Measurement | Run 1 | Run 2 |
+| --- | ---: | ---: |
+| Initial downtime | 40,332 | 40,178 |
+| Rotation downtime | 42,185 | 41,638 |
+| Rotation identity (included) | 13,554 | 13,135 |
+| Rotation publication (included) | 1,684 | 1,628 |
+| Abort to ready | 456 | 875 |
+| Separate fresh restore | 21,600 | 36,868 |
+| Open and compare | 13,039 | 14,710 |
+| Strict readiness | 147 | 599 |
+
+Both 2,148,190,142-byte exports per run matched all 16,386 rows in 42
+tables with 84 ready indexes. Fresh comparisons matched too, with 35
+readiness checks passing. Both aborts stopped after two payload page
+reads, closed both engines before reopen and kept the verified rotation.
+Minimum free space was 64.23 and 62.49 GiB (rounded down); owner peak RSS
+was 9,344,400 and 6,659,904 KiB, excluding children. Allow for overlapping
+page memory. Publication and import times varied too, so do not attribute
+the whole downtime reduction to concurrency or treat this as a hard bound.
+
+### Original sequential baseline and reproduction
 
 Run from the root with the same runtime, cached pins and staged B1 CLI as
 above. The opt-in mode takes **no data or endpoint argument**:
