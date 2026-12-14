@@ -4,7 +4,7 @@
  * User-scope only (MCP has no reliable session id).
  */
 
-import { readFileSync } from "node:fs";
+import { resolveStoreApiKey } from "./store-key.js";
 
 export const STORE_OUTCOMES = [
   "create",
@@ -94,14 +94,10 @@ export function resolveStoreConfig(
     );
   }
 
-  let apiKey = env.RUNIR_API_KEY?.trim();
-  const envFile = env.RUNIR_ENV_FILE?.trim();
-  if (!apiKey && envFile) {
-    apiKey = readDotEnvValue(envFile, "RUNIR_API_KEY");
-  }
+  const apiKey = resolveStoreApiKey(env);
   if (!apiKey) {
     throw new Error(
-      envFile
+      env.RUNIR_ENV_FILE?.trim()
         ? "runir_store: RUNIR_API_KEY missing; checked process env and RUNIR_ENV_FILE"
         : "runir_store: RUNIR_API_KEY is required",
     );
@@ -118,25 +114,6 @@ export function resolveStoreConfig(
     Number.isFinite(timeoutRaw) && timeoutRaw > 0 ? timeoutRaw : 15_000;
 
   return { baseUrl, apiKey, userId, client, timeoutMs };
-}
-
-function readDotEnvValue(filePath: string, key: string): string | undefined {
-  try {
-    const prefix = `${key}=`;
-    for (const line of readFileSync(filePath, "utf8").split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith("#") || !trimmed.startsWith(prefix)) {
-        continue;
-      }
-      const raw = trimmed.slice(prefix.length).trim();
-      const unquoted = raw.match(/^(["'])(.*)\1$/)?.[2] ?? raw;
-      return unquoted.trim() || undefined;
-    }
-  } catch {
-    // Missing file is a normal miss when RUNIR_ENV_FILE is set incorrectly.
-    return undefined;
-  }
-  return undefined;
 }
 
 /** Build the exact HTTP body for user-scope MCP store (no session/tags/metadata). */

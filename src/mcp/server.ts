@@ -20,7 +20,7 @@ type JsonRpcId = string | number;
 type Fields = Record<string, unknown>;
 type Session = {
   phase: "new" | "initializing" | "legacy" | "modern";
-  context: ReturnType<typeof resolveContextConfig>;
+  readonly context: ReturnType<typeof resolveContextConfig>;
 };
 
 function object(value: unknown): value is Fields {
@@ -175,8 +175,9 @@ async function dispatch(
     case "tools/list":
       return ok(id, { ...complete, tools: session.context ? [TOOL_DEF, contextTool] : [TOOL_DEF] });
     case "tools/call": {
-      if (session.context && params.name === contextTool.name) {
-        const { text, isError } = await callContext(session.context, object(params.arguments) ? params.arguments : {}, signal);
+      const context = params.name === contextTool.name && session.context;
+      if (context) {
+        const { text, isError } = await callContext(context, object(params.arguments) ? params.arguments : {}, signal);
         if (!signal.aborted) ok(id, { ...complete, content: [{ type: "text", text }], isError });
         return;
       }
@@ -193,7 +194,11 @@ async function dispatch(
 export async function runStdioServer(
   getConfig: () => StoreConfig = () => resolveStoreConfig(),
 ): Promise<void> {
-  const session: Session = { phase: "new", context: resolveContextConfig() };
+  const session: Session = {
+    phase: "new",
+    // The explicit store key file can change between listing and calling.
+    get context() { return resolveContextConfig(); },
+  };
   const pending = new Map<JsonRpcId, AbortController>();
   let chain: Promise<void> = Promise.resolve();
   const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
