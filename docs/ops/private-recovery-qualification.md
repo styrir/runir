@@ -39,6 +39,31 @@ No download or network database is needed for those tests.
 
 ## Isolated legacy procedure
 
+Run from a clean checkout of the revision under test. Record `git rev-parse HEAD`
+alongside the aggregate output. Use the Darwin runtime, offline npm cache
+and checksummed executable above. The only other inputs are the gzip archive
+below and its existing source HMAC key. Supply the key as a single line from
+an approved secret reader over a private pipe. Do not export it, type it as
+an argument or write it to a file. With the pipe connected to stdin, run
+
+```sh
+node --import tsx/esm scripts/check-private-backup.mjs /absolute/path/to/surreal --legacy /absolute/path/to/offline.surql.gz
+```
+
+The command has no service endpoint or destination option. It bounds
+decompression, checks the staged SQL before initializing storage, and
+discards the child processes' diagnostic streams. Only the replay child
+receives the pipe. It sets the source key for annotation and clears it
+before invoking backup or restore. A failed gate exits nonzero. Discard
+partial results even if some counts were printed. After an abrupt process
+kill, treat the private scratch directory as sensitive and verify all
+children have exited before removing it.
+
+Each replay prints four triples of lexical hits, hybrid hits and verified
+excerpts in the query order below. The final matched count requires exact
+ordered equality and successful denied lookups. A 60 s overrun fails the
+run even if the remaining comparisons pass.
+
 1. Use only a verified offline copy of the [repair fixture](schema-integrity-qualification.md),
    uncompressed SHA-256 `fcca7c20bd9031bce5df56dc509b647f3d0243628724c92ebc57085d9d766ca6`.
    Require 55 GiB available before import. Create a unique private scratch
@@ -96,6 +121,9 @@ content. Both explicit strict preflights passed all 35 checks. Lexical counts
 All four comparisons matched in each category; no wrong-user excerpts.
 This is before/after recovery parity on the same engine, not a relevance
 study, end-to-end live replay or comparison against another engine version.
+Before cutover, qualify end-to-end live replay separately through the actual
+client, configured providers, service and rendered recall response. The
+offline check uses stored vectors and calls search and annotation directly.
 
 An earlier snapshot run overlapping synthetic load recorded 6,579 / 17,025 ms
 downtime and 261,687 / 152,021 ms total. Do not infer a maximum from these
@@ -104,3 +132,23 @@ only to the marker-creation failure path was exercised separately by the
 owner fault test and followed by the synthetic scale run above.
 All disposable stores were removed. The measurements do not authorize
 installation, live cutover or enabling unattended schedules.
+
+## Automated rehearsal at `6c39a23`
+
+The command above rejected a different gzip fixture before storage
+initialization. With the verified archive, import took 216,936 ms. Inventory
+and repair matched the procedure, including 49 unavailable primary links,
+121 unavailable evidence links, two orphan edges and one self-reference.
+Both 978,943,846-byte generations passed full identity. The first backup
+overlapped heavy host load. Initial and retain-one admission downtime was
+40,268 and 5,027 ms respectively, with totals of 209,529 and 109,346 ms.
+Only the second generation remained.
+
+Separate restore took 67,902 ms. Opening and comparing the unbootstrapped
+stores took another 18,270 ms. All three comparisons matched 44 tables,
+86 ready indexes and 272,357 rows. Both explicit strict preflights passed
+35 checks. Replay took 13,942 ms before backup and 7,406 ms after restore.
+All four ordered lexical and hybrid results and all nine authenticated
+excerpts matched, with zero excerpts across eight wrong-user attempts.
+The disposable home was removed. No live service or installed configuration
+changed. The separate end-to-end replay gate remains open.
