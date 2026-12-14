@@ -26,6 +26,10 @@ import { resolveCaptureApiKey } from "../shared/config.js";
 import { loadRankingProfiles } from "../recall/policy/ranking-profile.js";
 import { runDeploymentPreflight, setBootstrapReadinessReport } from "./readiness.js";
 import { performGracefulShutdown } from "./shutdown.js";
+import { startPrivateBackupScheduler } from "./maintenance.js";
+import { pendingHandoff } from "../storage/service-storage.js";
+
+let stopBackups: (() => void) | undefined;
 
 let stopConsolidation: (() => void) | undefined;
 let server: ReturnType<typeof serve> | undefined;
@@ -70,7 +74,10 @@ export async function bootstrap() {
   await startStorage();
   // Route registration can immediately schedule a source-spool drain. Bind the
   // real owner first; never let that drain use the deferred external client.
-  return db.work ? db.work.run(startService) : startService();
+  const ready = db.work ? await db.work.run(startService) : await startService();
+  // Register outside the startup AsyncLocalStorage context, even when a
+  // retained bootstrap task is still finishing in the background.
+  stopBackups = startPrivateBackupScheduler(ready);
 }
 
 async function startService() {
@@ -144,6 +151,7 @@ async function startService() {
     console.warn("runir-service: consolidation scheduler skipped — no capture API key");
     stopConsolidation = undefined;
   }
+  return bootstrapReadiness.ready;
 }
 
 export function registerShutdownHandlers() {
@@ -154,10 +162,9 @@ export function registerShutdownHandlers() {
     void performGracefulShutdown(signal, {
       server,
       stopConsolidation,
+      stopBackups,
       closeDb: () => db.close(),
-      // A force-exit during a handoff would release the OS fence underneath
-      // a still-running offline child.
-      waitForOwner: db.work?.accepting === false,
+      handoff: pendingHandoff(db),
       exit: (code) => process.exit(code),
       log: (msg) => console.log(msg),
     });

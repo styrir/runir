@@ -71,6 +71,14 @@
     "regression": "Malformed labels or sensitive request fields can escape into diagnostic snapshots or distort latency buckets.",
     "gap": "Debug logger and endpoint tests cannot observe the service-local context accumulator before serialization."
   },
+  "src/__tests__/private-backup-scheduler.test.ts > schedules outside startup admission and stops after failed strict reopen": {
+    "regression": "A private timer can inherit stale startup authority, run without opt-in, close over retained work, leak exporter errors, or keep firing against an unready store.",
+    "gap": "One-shot backup tests begin with a closed store and cannot observe service registration context, admission, timer retries or terminal reopen failure."
+  },
+  "src/__tests__/private-backup-scheduler.test.ts > cancels a scheduled export but holds the fence and exit until settlement": {
+    "regression": "A signal during export can leave the child running or force service exit and release the owner fence before the cancelled export settles.",
+    "gap": "Generic shutdown tests have no owner and the failed-reopen case has no active child when signalled. Only an in-flight timer spanning the exit deadline exercises both cancellation and continued ownership."
+  },
   "test/private-backup.test.ts > reaps interrupted exporters and preserves the last verified generation": {
     "regression": "A version mismatch, killed exporter, disk full or cancellation can replace the last usable generation with partial output or leave a child holding Rocks after handoff.",
     "gap": "The storage owner case only connects to an external server; it neither streams a child export nor observes a failure while a writer is active."

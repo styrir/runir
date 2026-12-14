@@ -465,6 +465,8 @@ Both the 2024-11-05 handshake and 2026-07-28 per-request protocol list
 JSON envelope, including sources and truncation. The adapter checks the shape
 and caps response bytes (128 per requested token); it does not recount tokens.
 It returns the envelope unchanged as a single text result.
+See the [installed client matrix and strict smoke](docs/ops/mcp-compatibility.md)
+for tested client versions and listing limitations.
 To roll back, remove the adapter flag and token and restart the MCP process.
 Store and hooks need no change.
 

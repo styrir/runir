@@ -1,4 +1,5 @@
-import { maintainEmbeddedStore } from "../storage/service-storage.js";
+import { isAbsolute, resolve } from "node:path";
+import { maintainEmbeddedStore, pendingHandoff } from "../storage/service-storage.js";
 import { runDeploymentPreflight, setBootstrapReadinessReport } from "./readiness.js";
 import { backupClosedStore } from "../storage/private-backup.js";
 import { cfg, db, provider } from "./runtime.js";
@@ -13,7 +14,7 @@ export function runOfflineMaintenance<T>(operation: (store: string) => Promise<T
   });
 }
 
-/** Private one-shot operation. Not registered with a timer, route or CLI. */
+/** Shared by the private schedule and isolated one-shot rehearsals. */
 export async function runPrivateBackup(options: { cli: string; retain: number; signal?: AbortSignal; timeoutMs?: number }, drainMs: number) {
   const start = performance.now();
   const result = await runOfflineMaintenance(async store => {
@@ -25,4 +26,48 @@ export async function runPrivateBackup(options: { cli: string; retain: number; s
   const ready = performance.now();
   return { ...result.backup, drainCloseMs: result.closed - start, offlineMs: result.finished - result.closed,
     reopenReadyMs: ready - result.finished, totalMs: ready - start };
+}
+
+/** Call after strict startup admission has returned. A tick must not own an
+ * admission itself: the handoff would then wait for its own completion. */
+export function startPrivateBackupScheduler(ready: boolean) {
+  const work = db.work;
+  if (!ready || !db.embedded || !work?.accepting) return;
+  const { RUNIR_PRIVATE_BACKUP_CLI: cli, RUNIR_PRIVATE_BACKUP_INTERVAL_MS: interval,
+    RUNIR_PRIVATE_BACKUP_RETAIN: copies } = process.env;
+  if (cli === undefined && interval === undefined && copies === undefined) return;
+  const period = Number(interval);
+  const retain = Number(copies);
+  // In particular, Node coerces overflowing delays to a one-millisecond timer.
+  if (!cli || !isAbsolute(cli) || resolve(cli) !== cli ||
+      !interval || !/^[1-9]\d*$/.test(interval) || period < 60_000 || period > 0x7fffffff ||
+      !copies || !/^[1-9]\d*$/.test(copies) || !Number.isSafeInteger(retain)) {
+    console.warn("runir-service: invalid private backup configuration; schedule disabled");
+    return;
+  }
+
+  let active: AbortController | undefined;
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    clearInterval(timer);
+    active?.abort();
+  };
+  const timer = setInterval(async () => {
+    if (stopped || active || pendingHandoff(db)) return;
+    if (!work.accepting) return stop();
+    active = new AbortController();
+    try {
+      await runPrivateBackup({ cli, retain, signal: active.signal }, 30_000);
+    } catch {
+      // Neither paths nor provider, filesystem or exporter diagnostics are safe.
+      if (!stopped) console.warn(work.accepting ? "runir-service: private backup failed" :
+        "runir-service: private backup failed; storage unavailable; schedule stopped");
+    } finally {
+      active = undefined;
+      if (!work.accepting) stop();
+    }
+  }, period);
+  timer.unref();
+  return stop;
 }

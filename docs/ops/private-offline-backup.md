@@ -3,7 +3,8 @@
 `runPrivateBackup({ cli, retain }, drainMs)` in `src/app/maintenance.ts` is an
 internal one-shot operation. It runs `backupClosedStore` only inside the
 [embedded owner's offline handoff](storage-binding.md#private-offline-handoff).
-No route, scheduler or public command invokes it. The owner closes admission,
+Only the opt-in private scheduler and isolated rehearsals invoke it, not a
+route or public command. The owner closes admission,
 drains work, checks the binding, closes Rocks and keeps its Darwin lock. On
 return it reopens the source and checks the witness and strict readiness
 before resuming. Failure to reopen takes precedence over the backup result.
@@ -30,6 +31,41 @@ Never race maintenance with a timer that reopens the store.
 | Interruption or cleanup error | A complete generation may already be visible. Inspect private `.offline-*` scratch and damaged entries offline; neither counts toward retention. No automatic scavenging. |
 | Restore requested | `restoreBackup(generationPath, absentRocksPath, { cli, namespace, database, binding })` checks manifest and dump against an independently trusted binding, imports a verified copy under a private parent and checks its witness. It refuses existing destinations and removes a new one on witness failure. No comparison to a later source, binding rewrite or cutover. |
 
+## Opt-in schedule (private rehearsals only)
+
+**Off by default.** Do not enable this on an installed service. In a disposable
+[private embedded service](storage-binding.md#private-qualification-only), set
+all three environment variables before starting the process:
+
+- `RUNIR_PRIVATE_BACKUP_CLI`: normalized absolute path to the pinned 3.3.5
+  executable above. The snapshot, checksum and version checks run at each backup.
+- `RUNIR_PRIVATE_BACKUP_INTERVAL_MS`: decimal milliseconds, `60000` through
+  `2147483647` inclusive (for example `86400000` for a daily interval).
+- `RUNIR_PRIVATE_BACKUP_RETAIN`: positive decimal safe integer, including the
+  new generation (for example `3`). Use digits without leading zeros.
+
+External owners ignore the settings. Missing all three creates no timer;
+partial or invalid syntax produces a fixed warning and disables scheduling.
+After strict startup readiness, the service registers one unref'd timer outside
+startup admission. The first attempt waits a full interval. Ticks during a
+handoff are skipped, not queued. There is no catch-up on restart.
+
+Budget **service downtime** for the whole handoff. The scheduler allows 30 s
+for drain. The one-hour cancellation request starts inside CLI preparation,
+not at admission closure. Neither bounds total downtime: outstanding I/O,
+native comparisons and strict readiness can take longer. On timeout or export
+failure the service reports a fixed warning without paths or raw errors and
+retries at the next tick only if admission has resumed. Failed reopen leaves
+`/ready` at 503 and stops the schedule. Investigate offline; do not switch modes.
+
+To roll back scheduling, stop the disposable service gracefully, remove all
+three settings and restart with the **same** home, mode and binding. SIGTERM
+or SIGINT stops the timer and requests cancellation of active backup work.
+The owner retains its fence through settlement. The normal five-second exit
+backstop waits until the active handoff ends; a previously failed reopen does
+not disable it. Allow time for settlement rather than forcing termination.
+Rollback does not remove any generation or restore data.
+
 ## Interrupted handoff
 
 The embedded owner exclusively creates the empty `offline-active` directory
@@ -54,7 +90,7 @@ With root development dependencies installed, the above runtime and the
 private pins in the npm cache (SDK 2.2.2, adapter 3.2.0, native 3.3.5):
 
 ```sh
-node_modules/.bin/vitest run test/private-backup.test.ts
+node_modules/.bin/vitest run src/__tests__/private-backup-scheduler.test.ts src/__tests__/graceful-shutdown.test.ts test/private-backup.test.ts
 node --import tsx/esm scripts/check-private-backup.mjs /absolute/path/to/surreal
 ```
 
@@ -73,6 +109,17 @@ Bypassing comparison made the ordinary rotation test publish instead of
 rejecting. A real pinned export blocked on a FIFO outlived SIGKILL of the
 owner. Restart was refused during export and after EOF; explicit marker
 recovery reopened the original fixture.
+
+The ordinary scheduler tests use a captured timer context, simulated native
+engine and controlled export settlement. Moving registration inside startup
+admission made the timer-context query fail with `storage_unavailable`.
+Removing the shutdown handoff wait forced exit before the exporter settled.
+A separate disposable smoke with the private pins, synthetic embeddings,
+loopback port 0 and a manually fired registered callback observed `/ready`
+200 → 503 → 200, one published generation despite a concurrent tick, and the
+original synthetic row after reopen (5,153 ms including probes on one run).
+This does not qualify production scheduling, large or private legacy stores,
+replay or excerpts.
 
 ## Synthetic scale
 

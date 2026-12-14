@@ -173,7 +173,12 @@ async function dispatch(
     case "server/discover":
       return ok(id, { ...complete, supportedVersions: supported, capabilities: { tools: {} } });
     case "tools/list":
-      return ok(id, { ...complete, tools: session.context ? [TOOL_DEF, contextTool] : [TOOL_DEF] });
+      return ok(id, {
+        ...complete,
+        // Modern listings require cache directives; available tools depend on local opt-in.
+        ...(modern && { ttlMs: 0, cacheScope: "private" }),
+        tools: session.context ? [TOOL_DEF, contextTool] : [TOOL_DEF],
+      });
     case "tools/call": {
       const context = params.name === contextTool.name && session.context;
       if (context) {

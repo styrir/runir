@@ -120,8 +120,10 @@ describe("buildIsolatedServiceEnv", () => {
         port: 7794,
         namespace: "test_ns",
         database: "test_db",
+        home: "/isolated/replay-home",
       });
 
+      expect(env.HOME).toBe("/isolated/replay-home");
       expect(env.RUNIR_API_KEY).toBeUndefined();
       expect(env.RUNIR_REQUIRE_API_KEY).toBeUndefined();
       expect(env.RUNIR_TEST_MODE).toBe("1");

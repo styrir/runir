@@ -41,7 +41,8 @@ adapter or maintenance command.
 ### Private offline handoff
 
 `src/app/maintenance.ts` exposes `runOfflineMaintenance(operation, drainMs)`
-only to trusted service code. No route, CLI, timer or backup policy invokes it.
+only to trusted service code. The [private backup scheduler](private-offline-backup.md#opt-in-schedule-private-rehearsals-only)
+is disabled by default. No route or public CLI invokes it.
 The embedded owner stops admitting work, reports `/ready` unavailable and
 waits up to `drainMs` for active requests, jobs and database statements. Work
 that outlives a request (including the losing side of a query timeout) must be
