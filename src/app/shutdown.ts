@@ -20,23 +20,32 @@ export interface ShutdownDeps {
   log?: (msg: string) => void;
   /** Force-exit if graceful close hasn't completed within this window. */
   timeoutMs?: number;
-  waitForOwner?: boolean;
+  stopBackups?: () => void;
+  handoff?: Promise<unknown>;
 }
 
 export async function performGracefulShutdown(signal: string, deps: ShutdownDeps): Promise<void> {
   deps.log?.(`runir-service: ${signal} received, shutting down`);
-  const forceExit = deps.waitForOwner ? undefined : setTimeout(() => {
+  try { deps.stopBackups?.(); } catch { /* best-effort */ }
+  try { deps.stopConsolidation?.(); } catch { /* best-effort */ }
+  try { deps.server?.close(); } catch { /* best-effort */ }
+
+  // Start owner close synchronously to keep admission closed. It holds the
+  // fence until the handoff settles, including child exit on cancellation.
+  const closing = (async () => {
+    try { await deps.closeDb(); } catch { /* best-effort */ }
+  })();
+  // Never force exit under an offline user. Restore the normal backstop once
+  // safe, including when a failed reopen has left admission closed.
+  if (deps.handoff) await deps.handoff.catch(() => {});
+  const forceExit = setTimeout(() => {
     deps.log?.("runir-service: shutdown timed out, forcing exit");
     deps.exit(1);
   }, deps.timeoutMs ?? 5000);
   // Don't let the backstop timer keep the event loop alive on its own.
   forceExit?.unref?.();
 
-  // Each step is best-effort: a failure in one must not block the others or
-  // prevent the process from exiting and releasing the port.
-  try { deps.stopConsolidation?.(); } catch { /* best-effort */ }
-  try { deps.server?.close(); } catch { /* best-effort */ }
-  try { await deps.closeDb(); } catch { /* best-effort */ }
+  await closing;
 
   clearTimeout(forceExit);
   deps.exit(0);

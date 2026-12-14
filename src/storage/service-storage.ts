@@ -147,6 +147,8 @@ class EmbeddedOwner extends SurrealClient {
     }
   }
 
+  get handoffInProgress() { return this.maintenance; }
+
   override close() {
     return this.closing ??= this.shutdown();
   }
@@ -158,6 +160,11 @@ class EmbeddedOwner extends SurrealClient {
     if (!this.engineClosed) await super.close();
     this.fence.release();
   }
+}
+
+/** Unavailable after a failed reopen is not an active offline handoff. */
+export function pendingHandoff(db: SurrealClient) {
+  return db instanceof EmbeddedOwner ? db.handoffInProgress : undefined;
 }
 
 export async function maintainEmbeddedStore<T>(db: SurrealClient, operation: Operation<T>, drainMs: number, verify: Verify) {
