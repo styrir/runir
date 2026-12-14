@@ -1,4 +1,8 @@
 {
+  "test/processing-lineage-query-native.test.ts > R2 native query lineage reads > keeps hybrid ranks private to the grant through candidate cuts and reclassification": {
+    "regression": "A stronger foreign hit can displace an authorized result, a late activity reclassification can escape ID-only hydration, or a failed read can look empty.",
+    "gap": "The context service cases inject finished pages. Existing native lineage cases deliberately retain protected rows and never test a grant, scoped ranking parity or a change between ranking and hydration."
+  },
   "src/__tests__/project-context.test.ts > binds ranked reads to each recipient and suppresses revoked context and truncation counts": {
     "regression": "A second recipient could read with the first client's grant, or a revoked read could disclose results or contribute a private truncation count.",
     "gap": "Authority tests do not pass through the service's reader request or the post-authorization diagnostics boundary."

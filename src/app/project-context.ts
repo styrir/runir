@@ -22,9 +22,9 @@ type Hit = Readonly<{
  * on failure. Preserve final retrieval scores and break ties before LIMIT.
  * Client/provider identify the recipient, not the writer of the fact.
  *
- * No default adapter: generic hybrid recall hydrates by ID alone, can expand
- * scope and can mask failures as empty. Do not wire it (or substitute a single
- * ranking leg) until a scoped hybrid implementation satisfies this contract.
+ * Inject createRankedProjectReader from recall/query/ranked-project-reader.
+ * Generic hybrid recall hydrates by ID alone, can expand scope and can mask
+ * failures as empty; it is not a suitable default.
  */
 export type RankedProjectReader = (request: Readonly<{
   scope: ContextScope;

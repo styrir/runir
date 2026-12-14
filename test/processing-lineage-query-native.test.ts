@@ -8,6 +8,11 @@ import { PROCESSING_LINEAGE_VERSION } from "../src/domain/memory/processing-line
 import { getSearchHitLineage } from "../src/domain/memory/search-hit-lineage.js";
 import { mapMemoryRowToSearchHit, SurrealClient } from "../src/storage/surreal/surreal-client.js";
 import { ensurePhase2Schema } from "../src/storage/surreal/phase2-store.js";
+import { createContextAuthority } from "../src/app/context-authority.js";
+import { createProjectContextService } from "../src/app/project-context.js";
+import { ensureEntityTables, linkEntityToMemory, upsertEntity } from "../src/entities/entity-store.js";
+import { createRankedProjectReader } from "../src/recall/query/ranked-project-reader.js";
+import { upsertMemory } from "../src/storage/surreal/memory-crud-store.js";
 import {
   bm25Search,
   nativeRrfSearch,
@@ -570,4 +575,94 @@ describe("R2 native query lineage reads", () => {
     );
     expect(getSearchHitLineage(mapMemoryRowToSearchHit(unselectedRows[0][0]))).toEqual({ state: "unavailable" });
   }, 60_000);
+
+  it("keeps hybrid ranks private to the grant through candidate cuts and reclassification", async () => {
+    const store = ownedDb();
+    await ensureEntityTables(store);
+    const project = "project:alpha";
+    const userId = "context-tenant";
+    const scope = { project, userId, principalRef: "p", client: "codex", provider: "openai" };
+    const task = "What is the Orion port 8123?";
+    const request = { task, scope, limit: 3, expandProjects: false, includeActivity: false, order: "score-desc,id-asc" } as const;
+    const auth = createContextAuthority();
+    const first = auth.bindSession({}, scope);
+    auth.grant(scope);
+    const other = { ...scope, client: "claude", provider: "anthropic" };
+    const second = auth.bindSession({}, other);
+    let beforeHydrate: (() => Promise<unknown>) | undefined;
+    const read = createRankedProjectReader({
+      async query<T>(sql: string, vars?: Record<string, unknown>) {
+        if (vars?.ids && beforeHydrate) {
+          const change = beforeHydrate;
+          beforeHydrate = undefined;
+          await change();
+        }
+        const result = await store.query<T>(sql, vars);
+        // Catch a widened read even if a later stage discards every intruder.
+        expect(JSON.stringify(result)).not.toMatch(/intruder|processing_lineage|private-marker/);
+        return result;
+      },
+    }, async () => VECTOR);
+    const { assemble } = createProjectContextService(auth.withContext, read);
+    const input = { project, task, token_budget: 500 };
+    expect(await assemble(first, input)).toEqual({ ok: true, value: { items: [], truncated: false } });
+    const now = new Date().toISOString();
+    const entity = await upsertEntity(store, {
+      userId, sourceProject: project, scope: "user", kind: "concept", nameNorm: "nebula", canonicalName: "Nebula",
+      aliases: ["Orion"], aliasesNorm: ["orion"], confidence: 1, firstSeenAt: now, lastSeenAt: now,
+    });
+    const link = (id: string) => linkEntityToMemory(store, entity, id, { sourceProject: project, scope: "user", confidence: 1 });
+    async function add(id: string, text: string, embedding: number[], age: number, key = project) {
+      await upsertMemory(store, id, text, userId, embedding, { client: "unrelated-writer", path: project, tags: ["private-marker"] });
+      await store.query(`UPDATE type::record('semiote', $id) SET project_key = $key, created_at = <datetime>$date`,
+        { id, key, date: new Date(Date.parse(now) - age * 1000).toISOString() });
+    }
+    await add("lex", "Orion port 8123", [], 300000);
+    await add("dual", "Orion Orion Orion", [0, 1, 0], 150);
+    await add("graph", "other constellation", [], 30);
+    await link("graph");
+    await add("time", "recently deployed", [], 1);
+    for (let i = 1; i <= 5; i++) await add(`vec${i}`, "vector only", [1, i, 0], 300000);
+    const baseline = await nativeRrfSearch(store, userId, VECTOR, task, 9);
+    expect(baseline.find(h => h.id === "graph")?.scoreStages?.entity?.rank).toBe(1);
+    expect(baseline.map(h => h.id).sort()).toEqual(["dual", "graph", "lex", "time", "vec1", "vec2", "vec3", "vec4", "vec5"]);
+    const expected = baseline.map(({ id, score, text }) => ({ id, score, text, userId, project,
+      scope: "user", active: true, sourceType: "semiote" }));
+    expect(await read({ ...request, limit: 9 })).toStrictEqual({ hits: expected, hasMore: false });
+    // Stronger than the entire candidate window in vector, graph and time.
+    for (let i = 0; i < 12; i++) {
+      const id = `intruder${i}`;
+      await add(id, "Orion port 8123", VECTOR, 0, `${project}/nested`);
+      await link(id);
+    }
+    const changes = ["user_id = 'foreign'", "payload.userId = 'foreign'", "scope = 'session'", "payload.scope = 'session'",
+      "active = false", "payload.active = false", "project_key = NONE", "payload.source = 'activity'",
+      "processing_lineage = $lineage", "processing_lineage = $invalid", "payload.processing_lineage = $lineage",
+      "provenance = { derivation: { projectKey: 'foreign' } }", "payload.provenance = { derivation: { projectKey: 'foreign' } }"];
+    for (const [index, change] of changes.entries()) {
+      const id = `intruderBad${index}`;
+      await add(id, "Orion port 8123", VECTOR, 0);
+      await store.query(`UPDATE type::record('semiote', $id) SET ${change}`, { id, lineage: VALID_LINEAGE, invalid: INVALID_LINEAGE });
+    }
+    expect(await read(request)).toStrictEqual({ hits: expected.slice(0, 3), hasMore: true });
+    expect(await assemble(second, input)).toEqual({ ok: false, code: "context_denied" });
+    auth.grant(other);
+    const items = expected.map(({ id, text }) => ({ text, source: { type: "semiote", id } }));
+    expect(await assemble(second, input)).toStrictEqual({ ok: true, value: { items, truncated: false } });
+    beforeHydrate = () => store.query("UPDATE type::record('semiote', $id) SET project_key = 'foreign'", { id: expected[0].id });
+    const refilled = await read({ ...request, limit: 8 });
+    expect(refilled.hasMore).toBe(false);
+    expect(refilled.hits.map(h => h.id).sort()).toEqual(expected.slice(1).map(h => h.id).sort());
+    beforeHydrate = () => store.query("UPDATE semiote SET processing_lineage = $lineage WHERE user_id = $userId AND project_key = $project",
+      { userId, project, lineage: VALID_LINEAGE });
+    expect(await assemble(first, input)).toStrictEqual({ ok: true, value: { items: [], truncated: false } });
+    for (const id of ["z", "y", "x", "w", "a", "b", "c", "d", "e", "f"]) await add(id, "tied", VECTOR, 300000);
+    const tied = await read({ ...request, limit: 1 });
+    expect([tied.hits.map(h => h.id), tied.hasMore]).toEqual([["a"], true]);
+    beforeHydrate = () => store.query("UPDATE semiote SET active = false WHERE id != semiote:z AND user_id = $userId", { userId });
+    const survivor = await read({ ...request, limit: 1 });
+    expect([survivor.hits.map(h => h.id), survivor.hasMore]).toEqual([["z"], false]);
+    beforeHydrate = () => store.query("THROW 'private-marker'");
+    expect(await assemble(first, input)).toStrictEqual({ ok: false, code: "context_unavailable" });
+  });
 });
