@@ -107,6 +107,10 @@ export function resolveStoreConfig(
     );
   }
 
+  if (apiKey === env.RUNIR_CONTEXT_TOKEN?.trim()) {
+    throw new Error("runir_store: configure a separate RUNIR_API_KEY");
+  }
+
   const baseUrl = (env.RUNIR_BASE ?? "http://127.0.0.1:7700").replace(/\/$/, "");
   const client = env.RUNIR_CLIENT?.trim() || "runir-mcp";
   const timeoutRaw = Number(env.RUNIR_STORE_TIMEOUT_MS ?? 15_000);

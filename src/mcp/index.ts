@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Rúnir MCP adapter entrypoint — stdio tools (v1: runir_store only).
+ * Rúnir MCP adapter entrypoint — stdio tools (runir_store and opt-in runir_context).
  * Built to plugins/runir-{claudecode,codex}/mcp/runir-mcp.mjs (byte-identical).
  */
 import { runStdioServer } from "./server.js";
