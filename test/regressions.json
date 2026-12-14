@@ -1,0 +1,22 @@
+{
+  "src/storage/__tests__/storage-mode.test.ts > resolveStorageMode > keeps legacy external configuration even when embedded is qualified": {
+    "regression": "An upgrade with legacy connection settings but no binding could switch to embedded and hide the external memories.",
+    "gap": "Configuration parsing fills in external defaults; it does not decide which store to open when genuine legacy settings coexist with a new mode request."
+  },
+  "src/storage/__tests__/storage-mode.test.ts > resolveStorageMode > reopens only the bound store and refuses to replace a missing one": {
+    "regression": "A restart could replace a missing bound store with an empty one or strand an existing embedded store when the fresh-install gate closes.",
+    "gap": "The legacy configuration case has no persisted selection and cannot distinguish a restart from a missing bound target."
+  },
+  "src/storage/__tests__/storage-mode.test.ts > resolveStorageMode > rejects conflicting evidence instead of letting one signal switch the store": {
+    "regression": "Disagreeing settings, store observations or installation history could silently redirect startup instead of reporting a storage conflict.",
+    "gap": "The restart case varies availability of the matching target, not contradictory evidence about which target owns the data."
+  },
+  "src/storage/__tests__/storage-mode.test.ts > resolveStorageMode > does not infer a fresh install or adopt an unbound store on upgrade": {
+    "regression": "Lost settings, a stray store or an inconclusive probe could be mistaken for permission to initialize or adopt a store.",
+    "gap": "Conflict checks need contradictory signals. Ambiguous upgrades can have no contradictory signals and still lack evidence of a safe choice."
+  },
+  "src/storage/__tests__/storage-mode.test.ts > resolveStorageMode > gates fresh embedded selection without falling back or overriding explicit external": {
+    "regression": "A fresh install could select an unqualified engine, quietly fall back to external, or ignore an explicit external selection after qualification.",
+    "gap": "Upgrade refusals do not exercise release qualification and explicit mode precedence on a confirmed clean install."
+  }
+}
