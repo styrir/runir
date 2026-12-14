@@ -1,0 +1,100 @@
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Writable } from "node:stream";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { backupClosedStore, restoreBackup } from "../src/storage/private-backup.js";
+import * as runner from "../src/storage/private-backup-cli.js";
+
+// A real child and filesystem, replacing just the platform-specific executable
+// and, for the two mid-stream failures, the destination device.
+const device = vi.hoisted(() => ({ stream: undefined as Writable | undefined }));
+vi.mock("node:fs", async load => {
+  const fs = await load<typeof import("node:fs")>();
+  return { ...fs, createWriteStream: (...args: Parameters<typeof fs.createWriteStream>) =>
+    device.stream ?? fs.createWriteStream(...args) };
+});
+
+let root: string, store: string, cli: string, backups: string;
+const witness = randomUUID();
+const options = () => ({ cli, namespace: "probe", database: "probe", retain: 1,
+  binding: { mode: "embedded" as const, witness,
+    target: createHash("sha256").update(JSON.stringify([store, "probe", "probe"])).digest("hex") } });
+const fixture = (exporter: string, version = "3.3.5 for macos on aarch64") => writeFileSync(cli, `#!/bin/sh
+case "$1" in
+ version) echo '${version}';;
+ export) ${exporter};;
+ import) /usr/bin/touch "\${3#rocksdb://}/CURRENT";;
+ sql) read -r query; echo '[["${witness}"]]';;
+ *) exit 1;;
+esac\n`, { mode: 0o700 });
+
+beforeEach(() => {
+  root = mkdtempSync(join(realpathSync(tmpdir()), "offline-"));
+  store = join(root, "rocks");
+  backups = join(root, "backups");
+  cli = join(root, "cli");
+  mkdirSync(store);
+  writeFileSync(join(store, "CURRENT"), "fixture");
+  writeFileSync(join(root, "binding.json"), JSON.stringify(options().binding), { mode: 0o600 });
+  fixture("printf original");
+  vi.spyOn(runner, "stageExecutable").mockResolvedValue(cli);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  device.stream = undefined;
+  rmSync(root, { recursive: true, force: true });
+});
+
+it("reaps interrupted exporters and preserves the last verified generation", async () => {
+  const { path } = await backupClosedStore(store, options());
+  fixture("exit 0", "3.3.50 for macos on aarch64");
+  await expect(backupClosedStore(store, options())).rejects.toThrow("backup_cli_version");
+  fixture("printf partial; kill -KILL $$");
+  await expect(backupClosedStore(store, options())).rejects.toThrow("backup_cli_failed:export");
+  fixture(`echo $$ > '${root}/pid'; exec /usr/bin/yes`);
+  for (const fault of ["full", "abort"]) {
+    const controller = new AbortController();
+    device.stream = new Writable({ write(_bytes, _encoding, done) {
+      if (fault === "full") return done(Object.assign(Error("disk full"), { code: "ENOSPC" }));
+      controller.abort();
+      done();
+    } });
+    await expect(backupClosedStore(store, { ...options(), signal: controller.signal })).rejects.toThrow(
+      fault === "full" ? /disk full/ : /abort/i);
+    const pid = Number(readFileSync(join(root, "pid"), "utf8"));
+    expect(() => process.kill(pid, 0)).toThrow(/ESRCH/);
+    expect(readdirSync(backups).map(id => join(backups, id))).toEqual([path]);
+    expect(readFileSync(join(path, "data.surql"), "utf8")).toBe("original");
+  }
+});
+
+it("rotates only intact owned backups and refuses damaged or in-place restores", async () => {
+  const first = await backupClosedStore(store, options());
+  const data = join(first.path, "data.surql");
+  expect(statSync(first.path).mode & 0o777).toBe(0o700);
+  expect(statSync(data).mode & 0o777).toBe(0o600);
+  const target = join(root, "restored");
+  await restoreBackup(first.path, target, options());
+  await expect(restoreBackup(first.path, target, options())).rejects.toThrow(/EEXIST/);
+  expect(existsSync(join(target, "CURRENT"))).toBe(true);
+  writeFileSync(data, "tampered"); // same length
+  const absent = join(root, "absent");
+  await expect(restoreBackup(first.path, absent, options())).rejects.toThrow("backup_integrity_failed");
+  expect(existsSync(absent)).toBe(false);
+  // A different installation's checksummed generation is not a rotation candidate.
+  const foreign = { ...options(), database: "other" };
+  foreign.binding.target = createHash("sha256").update(JSON.stringify([store, "probe", "other"])).digest("hex");
+  writeFileSync(join(root, "binding.json"), JSON.stringify(foreign.binding));
+  const other = await backupClosedStore(store, foreign);
+  writeFileSync(join(root, "binding.json"), JSON.stringify(options().binding));
+  const second = await backupClosedStore(store, options());
+  expect(readFileSync(data, "utf8")).toBe("tampered");
+  rmSync(data);
+  symlinkSync(join(second.path, "data.surql"), data);
+  await expect(restoreBackup(first.path, absent, options())).rejects.toThrow("unsafe_backup_file");
+  const third = await backupClosedStore(store, options());
+  expect(existsSync(second.path)).toBe(false);
+  expect(readdirSync(backups).sort().map(id => join(backups, id))).toEqual([first.path, other.path, third.path]);
+});
