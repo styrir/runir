@@ -58,7 +58,7 @@ function readBinding(root: string): Binding | null {
     if (!existing.isDirectory() || (existing.mode & 0o077) || existing.uid !== process.getuid?.() || !inspect(file)?.isFile()) throw Error();
     return binding.parse(JSON.parse(readFileSync(file, "utf8")));
   } catch {
-    throw new Error("ambiguous_install");
+    throw new Error("ambiguous_install: restore the original storage directory and binding before retrying");
   }
 }
 
@@ -217,32 +217,44 @@ async function openEmbedded(config: Config, root: string, store: string, fresh: 
   }
 }
 
-/** Service bootstrap only. A partial first installation requires recovery,
- * never another initialization. The external client still needs no addon. */
-export async function openServiceStorage(config: Config) {
+/** Inspect without opening either database. Setup and startup must agree. */
+export function planServiceStorage() {
   const env = process.env;
   const explicitMode = env.RUNIR_STORAGE_MODE ?? null;
   if (explicitMode !== null && explicitMode !== "external" && explicitMode !== "embedded") throw new Error("storage_conflict");
   const root = join(realpathSync(homedir()), ".runir-storage");
   const store = join(root, "rocks");
-  const file = join(root, "binding.json");
   const bound = readBinding(root);
   if (bound?.mode === "external" && inspect(join(root, "migration.json"))) throw Error("storage_migration_interrupted");
   const local = inspect(store);
-  const privateTest = env.RUNIR_PRIVATE_EMBEDDED === "1" && process.platform === "darwin" &&
-    process.arch === "arm64" && process.version === "v26.13.1";
+  const qualified = process.platform === "darwin" && process.arch === "arm64" && process.version === "v26.13.1"
+    && !env.RUNIR_TEST_NS && !/[^\w./-]/.test(store);
   const legacyExternalConfigured = ["URL", "NS", "DB", "USER", "PASS"].some(key => env[`SURREAL_${key}`] !== undefined);
   const decision = resolveStorageMode({
     explicitMode, binding: bound?.mode ?? null, legacyExternalConfigured,
     confirmedFreshInstall: env.RUNIR_CONFIRM_FRESH === "1",
-    freshEmbeddedQualified: privateTest && explicitMode === "embedded",
+    freshEmbeddedQualified: qualified,
     priorStore: local ? (bound?.mode === "external" ? "both" : "embedded") : bound?.mode === "external" ? "external" : "none",
   });
-  if (decision.status === "stop") throw new Error(decision.code);
+  if (decision.status === "stop") {
+    if (decision.code === "ambiguous_install") {
+      throw Error("ambiguous_install: restore existing settings or use npm run setup -- --fresh only for a new home");
+    }
+    if (decision.code === "embedded_not_qualified") throw Error("embedded_not_qualified: check Node 26.13.1, Apple silicon and home requirements in docs/ops/storage-binding.md");
+    throw Error(`${decision.code}: check the original storage home, binding and SURREAL_* settings`);
+  }
   const { mode } = decision;
-  const embedded = mode === "embedded";
-  if (embedded && (!privateTest || env.RUNIR_TEST_NS || /[^\w./-]/.test(store))) throw new Error("embedded_not_qualified");
+  if (mode === "embedded" && !qualified) throw Error("embedded_not_qualified: restore the qualified runtime and original home");
   if (local && (!local.isDirectory() || !inspect(join(store, "CURRENT"))?.isFile())) throw new Error("bound_store_missing");
+  return { mode, root, store, bound, source: decision.source };
+}
+
+/** Service bootstrap only. A partial first installation requires recovery,
+ * never another initialization. The external client still needs no addon. */
+export async function openServiceStorage(config: Config) {
+  const { mode, root, store, bound } = planServiceStorage();
+  const embedded = mode === "embedded";
+  const file = join(root, "binding.json");
   const target = createHash("sha256").update(JSON.stringify([embedded ? store : config.url, config.namespace, config.database])).digest("hex");
   if (bound && bound.target !== target) throw new Error("storage_conflict");
   // Atomic mkdir elects one initializer even across competing modes.

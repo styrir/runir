@@ -110,35 +110,42 @@ Beyond the real-time turn lifecycle, Rúnir runs asynchronous maintenance:
 
 ## Setup
 
-### Prerequisites
+### Install and configure
 
-- Node.js **≥ 22.12** (the npm scripts use `node --env-file-if-exists`)
-- SurrealDB running locally (or a reachable SurrealDB URL)
-- Ollama with `nomic-embed-text:v1.5` pulled
+For a **new service home on Apple silicon with Node.js 26.13.1**, setup installs
+embedded SurrealDB automatically. You need an embedding provider such as
+Ollama with `nomic-embed-text:v1.5` pulled. No separate database server is needed.
+Read the [platform limits and SurrealDB BSL 1.1 notice](docs/ops/storage-binding.md)
+before installing.
 
-### Install
-
-```bash
-git clone <repo>
-cd runir
-npm install
-```
-
-### Configure
+From a new checkout, copy `.env.example` to `.env`, set a private `RUNIR_API_KEY`
+and leave all `SURREAL_*` entries commented out. An agent can supply the key
+through the environment instead. Run once for a confirmed new installation:
 
 ```bash
-cp .env.example .env
+npm run setup -- --fresh
 ```
 
-That is the whole flow: `npm run dev` and `npm start` load `.env` themselves via Node's `--env-file-if-exists=.env`, so a fresh install works with no extra loader step. Fill in the values you need:
+**Existing installations** keep their service home and settings. Stop the
+service before replacing dependencies. Use `npm run setup` without `--fresh`
+to reinstall an existing embedded checkout. Never put fresh confirmation in
+a persistent environment.
+
+**External storage** remains available on Node.js ≥ 22.12. Configure the
+external connection variables below and use the ordinary root `npm ci`.
+This path needs a reachable SurrealDB server and skips the embedded packages.
+Setup also respects existing external settings. Other machines need explicit
+external configuration. No installation command migrates data.
+
+Both `npm run dev` and `npm start` read `.env` automatically.
 
 | Variable | Guidance |
 |---|---|
-| `SURREAL_URL` / `SURREAL_USER` / `SURREAL_PASS` / `SURREAL_NS` / `SURREAL_DB` | Required. SurrealDB connection. |
+| `SURREAL_URL` / `SURREAL_USER` / `SURREAL_PASS` / `SURREAL_NS` / `SURREAL_DB` | External only. Leave all five unset for embedded storage. |
 | `OPENROUTER_API_KEY` | Extraction-gateway bearer (**legacy variable name** — it authenticates to whichever OpenAI-compatible gateway `RUNIR_LLM_BASE_URL` points at; code default OpenRouter, operator deployments may point it elsewhere, e.g. Requesty). Required for `/hooks/capture`, `/memory/think`, and maintenance; recall works without it. |
 | `EXTRACT_MODEL` | Capture-only model override. Defaults to `vertex/gemini-3.1-flash-lite@us`. Prefer this over `RUNIR_EXTRACTOR_MODEL`, whose legacy shared fallback can also affect topic segmentation, entity extraction, continuity, and `/memory/think`. |
 | `RUNIR_THINK_MODEL` | Model for explicit `/memory/think` cited-answer synthesis. Defaults to `openai/gpt-5.6-luna`; this does not change capture extraction. |
-| `RUNIR_API_KEY` | Service auth bearer for all non-public routes. Without it the service is **fail-open outside production** and logs a loud startup WARNING (see auth posture below). |
+| `RUNIR_API_KEY` | Service auth bearer for all non-public routes. Required for embedded storage. Without it, the external service is **fail-open outside production** and logs a loud startup WARNING (see auth posture below). |
 | `RUNIR_USER_ID` | Default tenant when requests omit `userId`. Set it. |
 | `RUNIR_RECALL_RELEVANCE_FLOOR` | Set `0.55` (the calibrated value, shipped in `.env.example`). Code default `0` = gate off. |
 | `RUNIR_HOST` | Bind address. **Default is loopback (`127.0.0.1`)**. Set `0.0.0.0` to expose beyond loopback — set `RUNIR_API_KEY` first. |
@@ -152,7 +159,7 @@ That is the whole flow: `npm run dev` and `npm start` load `.env` themselves via
 
 - **Binding:** loopback-only by default; `RUNIR_HOST=0.0.0.0` restores all-interfaces binding.
 - **With `RUNIR_API_KEY` set:** every non-public route requires `Authorization: Bearer <RUNIR_API_KEY>`; wrong or missing bearer → `401 {"error":"unauthorized"}`.
-- **Without `RUNIR_API_KEY`:** outside production the service is **fail-open** (requests are served unauthenticated) and emits a loud startup `WARNING — auth is FAIL-OPEN`. With `NODE_ENV=production` or `RUNIR_REQUIRE_API_KEY=1` it is **fail-closed**: non-public routes return `503 {"error":"service auth is not configured"}`.
+- **Without `RUNIR_API_KEY`:** embedded startup refuses to serve. For external storage outside production the service is **fail-open** (requests are served unauthenticated) and emits a loud startup `WARNING — auth is FAIL-OPEN`. With `NODE_ENV=production` or `RUNIR_REQUIRE_API_KEY=1` it is **fail-closed**: non-public routes return `503 {"error":"service auth is not configured"}`.
 - **Public routes:** `GET /health`, `GET /ready` only.
 - **Two different keys:** `RUNIR_API_KEY` authenticates clients to the service; `OPENROUTER_API_KEY` authenticates the service to the extraction gateway. Missing the gateway key degrades capture/think (see the contract below) but never blocks recall.
 
@@ -224,9 +231,9 @@ The deterministic seed-and-verify workflow, ingestion/replay harnesses, recall-q
 
 ## Deployment
 
-The zed-01 beta install path is the npm scripts above: `cp .env.example .env`, fill values, `npm run dev` or `npm start`. There is no cloud deployment lane in beta scope.
+Follow the setup steps above. Keep one owner per embedded store. There is no cloud deployment lane in beta scope.
 
-- `npm run deploy:preflight` — optional pre-start sanity check: verifies `RUNIR_API_KEY`, DB connectivity, idempotent schema ensures, and the embedding provider, exiting non-zero on failure.
+- `npm run deploy:preflight` — run with the service stopped. Opens the configured store and verifies `RUNIR_API_KEY`, DB connectivity, idempotent schema ensures, and the embedding provider, exiting non-zero on failure.
 - **launchd (owner-ops):** the operator's own always-on local instance runs as a user LaunchAgent — that setup is documented in [docs/ops/local-launchd-service.md](docs/ops/local-launchd-service.md) and is not a beta deliverable.
 
 ## API contract

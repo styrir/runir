@@ -1,0 +1,16 @@
+{
+  "name": "runir-embedded-storage",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "26.13.1" },
+  "os": ["darwin"],
+  "cpu": ["arm64"],
+  "dependencies": {
+    "@surrealdb/node": "3.2.0",
+    "@surrealdb/node-native": "3.3.5",
+    "@surrealdb/node-native-darwin-arm64": "3.3.5",
+    "surrealdb": "2.2.2",
+    "tslib": "2.8.1",
+    "typescript": "5.9.3"
+  }
+}

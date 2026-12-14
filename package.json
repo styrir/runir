@@ -7,13 +7,14 @@
     "node": ">=22.12"
   },
   "scripts": {
+    "setup": "npm ci --include=dev --ignore-scripts --no-audit --no-fund && node --env-file-if-exists=.env --import tsx/esm scripts/setup-storage.mjs",
     "start": "node --env-file-if-exists=.env --import tsx/esm index.ts",
     "dev": "node --env-file-if-exists=.env --watch --import tsx/esm index.ts",
     "lint": "npm run lint:source && npm run test:guard",
     "lint:source": "eslint . --max-warnings=0",
     "test:guard": "node scripts/test-guard.mjs",
     "check": "npm run lint && npm run typecheck && npm run test:ci",
-    "deploy:preflight": "tsx scripts/deploy-preflight.ts",
+    "deploy:preflight": "node --env-file-if-exists=.env --import tsx/esm scripts/deploy-preflight.ts",
     "test": "vitest run",
     "test:ci": "npm run test:ci:fast",
     "test:ci:fast": "vitest run",

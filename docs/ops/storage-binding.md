@@ -8,10 +8,77 @@ modes. Restore the original home, exact URL, namespace and database on mismatch.
 A partial first boot, missing store, unknown identity or conflicting configuration
 requires recovery before startup; never empty the directory to bypass a refusal.
 
-Existing `SURREAL_*` connections use the external SDK, without an embedded
-addon. With neither a binding nor legacy settings startup stops unless a fresh
-installation is explicitly confirmed (`RUNIR_CONFIRM_FRESH=1` plus
-`RUNIR_STORAGE_MODE=external`, first boot only). First external startup needs
+## Install and maintain
+
+Run from the checkout root with the service stopped. Use a dedicated checkout
+and a persistent service account. Set `RUNIR_API_KEY` and configure embeddings
+as described in [setup](../../README.md#setup).
+
+| Installation | Command and outcome |
+| --- | --- |
+| Confirmed new home, macOS arm64, native Node 26.13.1 | `npm run setup -- --fresh` installs the locked app, fetches the embedded SDK and engine through npm, verifies them and binds local RocksDB. No database daemon or backup utility is installed. |
+| Bound embedded home, same runtime | `npm run setup` reinstalls the packages and checks the existing witness. Use `npm start` for normal restarts. |
+| Existing external configuration or binding | Keep the exact URL, credentials, namespace, database and home. Root `npm ci` omits the embedded engine. Setup leaves external data alone, even with fresh confirmation and legacy settings. |
+| Intel Mac, Linux, Windows, other Node versions or unsupported home | Embedded setup stops. Configure an external server explicitly on a supported service runtime or restore the original embedded runtime. |
+
+The canonical embedded home path allows ASCII letters, digits, dot, underscore,
+slash and hyphen. Leave `RUNIR_TEST_NS` and every external connection variable
+unset. Setup replaces dependencies using npm ci with lifecycle scripts disabled.
+It requires the dev loader and includes it even for production. The root lock
+resolves SDK 2.0.3. The separate [storage lock](../../src/package-lock.json)
+keeps SDK 2.2.2 and all typed values together under `src`. Use a clean checkout
+for external deployments so no local embedded dependencies shadow the root SDK.
+
+An empty configuration alone cannot establish a fresh installation. On
+`ambiguous_install`, recover the original home and settings first. For
+`embedded_pin_mismatch`, stop the service and reinstall with the original
+binding. A failed native download before initial binding can be retried with
+`--fresh` only after confirming the home is still new. Never fall back to a
+different database after an error.
+
+Keep HTTP on loopback with bearer authentication. Terminate TLS at a trusted
+proxy before exposing it beyond loopback. For a remote external database use
+`https://` or `wss://` with verified certificates and dedicated credentials.
+Embedded clients use the service API. Only the service owner opens RocksDB.
+Run `npm run deploy:preflight` **while stopped** under that same home and
+configuration. It opens the selected database and can initialize schema.
+After startup verify `GET /ready`.
+
+Before maintenance, stop writers, wait for graceful exit and protect an
+independent offline copy of the complete storage directory. Keep the matching
+runtime and lockfiles. The [backup scheduler](private-offline-backup.md) remains
+off. For rollback, restore a verified matching copy in isolation and compare
+records and readiness first. Reconcile any newer writes before switching.
+Never roll back by changing a mode variable. See the [recovery evidence](private-recovery-qualification.md)
+and [migration rehearsal](private-migration.md). Setup performs no live cutover.
+
+## Third-party notices
+
+**SurrealDB 3.3.5 uses Business Source License 1.1.** The platform package
+contains the [license and parameters](https://github.com/surrealdb/surrealdb/blob/v3.3.5/LICENSE)
+at `src/node_modules/@surrealdb/node-native-darwin-arm64/LICENSE`, despite
+the Apache identifier in the npm metadata. Startup verifies the license and
+native binary SHA-256 values before loading. Preserve this file with the engine.
+
+The installer fetches locked upstream packages directly. This source distribution
+includes no native binaries. Keep the following files with installed dependencies.
+All paths below are under `src/node_modules` unless linked.
+
+| Component | Notice files |
+| --- | --- |
+| SurrealDB loader and Darwin arm64 engine 3.3.5 | Platform BSL file above, including the additional use grant |
+| JS adapter 3.2.0 and CBOR 2.0.0-alpha.4 | [Apache 2.0 text](../../LICENSE), omitted from those tarballs |
+| SDK 2.2.2, SQON 0.2.1, uuidv7 1.2.1 | `surrealdb/LICENSE`, `@surrealdb/sqon/LICENSE`, `uuidv7/LICENSE` |
+| TypeScript 5.9.3 and tslib 2.8.1 | `typescript/LICENSE.txt`, `typescript/ThirdPartyNoticeText.txt`, `tslib/LICENSE.txt`, `tslib/CopyrightNotice.txt` |
+
+Before shipping a binary bundle, the release owner must separately verify
+notices for statically linked storage, compression and Rust dependencies.
+The upstream addon does not supply that inventory. Do not redistribute an
+installed dependency tree as a release archive.
+
+## Joining an external store
+
+First external startup needs
 schema rights to create `runir_binding:owner`. An existing witness table stops
 a second unbound home before local initialization. To join intentionally, stop
 the destination, independently verify the trusted source's external target and
@@ -25,10 +92,8 @@ overwrite an existing identity. The next boot verifies the target and witness.
 `node scripts/check-private-owner.mjs` requires an ordinary external-only
 `npm ci`, cached private npm pins, Darwin arm64 and Node 26.13.1. It installs the separate
 private SDK 2.2.2, adapter 3.2.0 and native 3.3.5 (BSL 1.1; no redistribution)
-in disposable storage, not the product lock. Only the private rehearsal sets
-`RUNIR_PRIVATE_EMBEDDED=1` and first-boot `RUNIR_STORAGE_MODE=embedded` with
-`RUNIR_CONFIRM_FRESH=1`. Keep all `SURREAL_*` and `RUNIR_TEST_NS` settings
-absent. No fresh default, deployment or migration is authorized.
+in disposable storage. The rehearsal retains the private environment flags
+for compatibility. Normal installations use the setup path above.
 
 The rehearsal passed on this target: a second process was refused while a
 transaction held an acknowledged uncommitted update. After SIGKILL, startup
@@ -74,3 +139,30 @@ shutdown during handoff, blocked admission through provider verification, and
 fail-closed handling of a missing CURRENT, changed witness or failed preflight.
 All storage is disposable; the embedder probe is synthetic. This does not
 qualify an exporter, backup or restore.
+
+## Installation qualification · 14 December 2026
+
+Previously, only private fixtures could load the engine. A standalone preflight
+could also use a deferred external client. Setup and preflight now use the
+same storage decision as startup.
+
+- On macOS arm64 with Node 26.13.1 and npm 11.20.0, run
+  `node scripts/check-storage-install.mjs` with both npm locks cached.
+  A disposable checkout and home passed unattended installation, preflight,
+  HTTP authentication, write, shutdown and readback after restart with an
+  unchanged binding. The fixture used synthetic embeddings. A separate boot
+  passed all 35 readiness checks. Conflicting settings, repeat fresh
+  confirmation, ambiguous history, absent binary and absent license stopped.
+- The external setup probe installed no embedded packages and created no
+  binding. A separate external-only checkout using Node 24.14.0, SDK 2.0.3
+  and an isolated SurrealDB 3.1.4 memory server passed 35 checks and read
+  back a committed record after client reopen. Node 24.14.0 refused a new
+  embedded home before creating storage. Only the embedded engine is optional
+  here. Other dependencies can use native code. In particular npm warns
+  that the transitive better-sqlite3 12.9.0 engine range excludes Node 26.
+  Setup skips lifecycle scripts and the tested service does not use SQLite.
+- The eight packaged license and notice files listed above were present.
+  Release review covers the supported matrix and the external-only path.
+  Keep binary redistribution separate from this source installer. The
+  [owner rehearsal](#private-qualification-only) passed independently.
+  No running installation, live migration or automatic backup was exercised.

@@ -1,7 +1,8 @@
-import { db, provider } from "../src/app/runtime.js";
+import { db, provider, startStorage } from "../src/app/runtime.js";
 import { runDeploymentPreflight } from "../src/app/readiness.js";
 
 async function main() {
+  await startStorage();
   const report = await runDeploymentPreflight({
     db,
     provider,
