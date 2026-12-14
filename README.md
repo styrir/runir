@@ -461,8 +461,10 @@ Do not share this process across recipients. The adapter trusts the listener on
 that port; use only on a trusted host. It ignores `RUNIR_BASE` for context.
 Both the 2024-11-05 handshake and 2026-07-28 per-request protocol list
 `runir_context` when configured. Pass exactly the three POST fields above
-(15–16384 tokens). The single text result is the service's complete JSON
-envelope, including sources and truncation, within that cl100k_base budget.
+(15–16384 tokens). The service counts cl100k_base tokens over the complete
+JSON envelope, including sources and truncation. The adapter checks the shape
+and caps response bytes (128 per requested token); it does not recount tokens.
+It returns the envelope unchanged as a single text result.
 To roll back, remove the adapter flag and token and restart the MCP process.
 Store and hooks need no change.
 
