@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -19,7 +20,7 @@ import {
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -295,6 +296,27 @@ const cases: ClientCase[] = [
   },
 ];
 
+/** Rebuild in isolation: the normal builder overwrites the very copies we need to check. */
+function checkFreshBundle(expectedHash: string): void {
+  const scratch = join(repoRoot, ".styrir/tmp");
+  mkdirSync(scratch, { recursive: true });
+  const build = mkdtempSync(join(scratch, "mcp-rebuild-"));
+  try {
+    const script = "scripts/build-runir-mcp.mjs";
+    cpSync(join(repoRoot, script), join(build, script));
+    cpSync(join(repoRoot, "src/mcp"), join(build, "src/mcp"), { recursive: true });
+    execFileSync(process.execPath, [script], {
+      cwd: build,
+      env: { HOME: build, PATH: process.env.PATH, npm_config_offline: "true" },
+    });
+    const fresh = sha256(join(build, "dist/mcp/runir-mcp.mjs"));
+    if (fresh !== expectedHash) fail(`stale package bundles: expected rebuild ${fresh}, got ${expectedHash}`);
+    console.log(`  PASS fresh build matches both packages: ${fresh}`);
+  } finally {
+    rmSync(build, { recursive: true, force: true });
+  }
+}
+
 async function main(): Promise<void> {
   const claudeMjs = join(repoRoot, "plugins/runir-claudecode/mcp/runir-mcp.mjs");
   const codexMjs = join(repoRoot, "plugins/runir-codex/mcp/runir-mcp.mjs");
@@ -306,6 +328,7 @@ async function main(): Promise<void> {
     fail("source package mjs files are not byte-identical");
   }
 
+  checkFreshBundle(sourceHash);
   const tmp = mkdtempSync(join(tmpdir(), "runir-mcp-installed-"));
   console.log(`staging under ${tmp}`);
 

@@ -1,8 +1,8 @@
 # Installed MCP compatibility
 
-**Qualification at `15d557b` (adapter `8d9ebaf`): blocked for modern reference listing.**
-The shipped Claude Code and Codex files and both clean rebuilds were identical:
-`bdf8b5ed3b2f7a0f7082a7b39fafba8149cc6f7e2e8580c004b974f683daa9da`
+**Qualification at `4d21827`: blocked for modern reference listing.**
+The shipped Claude Code and Codex files matched a clean rebuild:
+`23f819f8509a7385eb6d65ac15755f6a260e0c1118bd19c18ac58760296c8541`
 (Node 26.13.1, esbuild 0.28.1). The matrix covers stdio, not HTTP MCP.
 
 | Exercised boundary | Legacy `2024-11-05` | Stateless `2026-07-28` |
@@ -14,8 +14,9 @@ The shipped Claude Code and Codex files and both clean rebuilds were identical:
 | Independent JSON-RPC fixtures in `src/mcp/__tests__/server-stdio.test.ts` | Lifecycle, mixed-mode rejection and calls pass | Discovery, metadata, unsupported version and calls pass; not SDK result validation |
 
 A successful direct call does not mean a client can enumerate tools. The strict
-`--clients` run exited 1 on all four modern SDK listings. Do not qualify that
-revision from the wire fixtures alone. No Claude Code or Codex host session,
+`--clients` run exited 1 on all four modern SDK listings at both `8d9ebaf`
+(bundle SHA-256 `bdf8b5ed3b2f7a0f7082a7b39fafba8149cc6f7e2e8580c004b974f683daa9da`)
+and `4d21827`. Do not qualify those revisions from the wire fixtures alone. No Claude Code or Codex host session,
 marketplace installation, third-party Pi MCP extension or model was tested:
 the smoke resolves staged manifests and launches the actual package executables
 through the named clients. Pi's native `mcp list` also showed two tools enabled
@@ -51,20 +52,16 @@ The Pi memory extension is separate; it does not register `runir_context`.
 
 After `npm ci`, use a fresh ignored workspace. No user config, live service or
 real credentials are required. The optional pinned clients stay out of product
-dependencies. The first step rebuilds outside the tracked plugin directories.
+dependencies. Before staging, the installed smoke compares both packages with
+one another and with an offline scratch rebuild. A negative control combining
+`4d21827` sources with the identical but stale `8d9ebaf` pair failed before
+launch. Do not rebuild in place first: that would mask stale packages.
 
 ```bash
 set -eu
 mkdir -p .styrir/tmp
 scratch=$(mktemp -d "$PWD/.styrir/tmp/qualification.XXXXXX")
-mkdir -p "$scratch/home" "$scratch/scripts" "$scratch/src"
-isolated() { env -i HOME="$scratch/home" PATH="$PWD/node_modules/.bin:$PATH" "$@"; }
-cp -f scripts/build-runir-mcp.mjs "$scratch/scripts/"
-cp -R src/mcp "$scratch/src/"
-isolated npm_config_offline=true node "$scratch/scripts/build-runir-mcp.mjs"
-for plugin in runir-claudecode runir-codex; do
-  cmp "$scratch/plugins/$plugin/mcp/runir-mcp.mjs" "plugins/$plugin/mcp/runir-mcp.mjs"
-done
+isolated() { env -i HOME="$scratch" PATH="$PWD/node_modules/.bin:$PATH" "$@"; }
 isolated vitest run src/mcp/__tests__/server-stdio.test.ts src/__tests__/project-context.test.ts
 isolated npm run test:hooks:contract:local
 isolated npm run test:hooks:contract:codex:local
