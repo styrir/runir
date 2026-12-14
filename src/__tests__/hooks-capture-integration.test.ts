@@ -75,6 +75,7 @@ vi.mock("../shared/config.js", () => ({
 vi.mock("../storage/surreal/surreal-store.js", () => {
   class MockSurrealClient {
     query = vi.fn().mockResolvedValue([[]]);
+    queryTransaction = vi.fn().mockResolvedValue(undefined);
     close = vi.fn();
   }
   return {
@@ -654,9 +655,6 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
     vi.stubEnv("RUNIR_SOURCE_STORE", "on");
     vi.stubEnv("RUNIR_SOURCE_HMAC_KEY", "synthetic-key");
     const actual = await vi.importActual<typeof import("../capture/extraction/capture.js")>("../capture/extraction/capture.js");
-    (runtime.db.query as Mock).mockImplementation(async (sql: string) =>
-      String(sql).includes("SELECT user_id, scope, content_hmac FROM type::record('session_turn'")
-        ? [[{ user_id: "test-user", scope: "user", content_hmac: "verified" }]] : [[]]);
     const { compressMessagesWithIndices } = await import("../capture/continuity/session-compressor.js");
     const priorMax = cfg.extractMaxChars;
     (cfg as { extractMaxChars: number }).extractMaxChars = 115;
@@ -692,7 +690,10 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
       expect(newTurn).toBeDefined();
       expect((runtime.db.query as Mock).mock.calls.some(([sql, params]) =>
         String(sql).includes("source_turn_link_state") && params?.state === "pending" && params?.turnId === newTurn?.id)).toBe(true);
-      expect((runtime.db.query as Mock).mock.calls.some(([sql]) => String(sql).includes("source_turn_link_state = 'linked'"))).toBe(true);
+      expect(runtime.db.queryTransaction).toHaveBeenCalledWith(
+        expect.stringContaining("UPDATE semiote SET source_turn_link_state"),
+        expect.objectContaining({ turnId: newTurn?.id, userId: "test-user" }),
+      );
       const counts = sourceLinkMetricsSnapshot();
       expect(counts.factsWithValidSourceIndex - beforeCounts.factsWithValidSourceIndex).toBe(2);
       expect(counts.completedTurnDrops - beforeCounts.completedTurnDrops).toBe(1);
