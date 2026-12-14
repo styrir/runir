@@ -72,7 +72,7 @@ async function interrupt(run, path, signal, db) {
   return resumed - start;
 }
 
-async function checkRestore({ cli, scope, binding, provider }, path, report, signal) {
+export async function checkRestore({ cli, scope, binding, provider }, path, report, signal, replay) {
   const { restoreBackup } = await import("../src/storage/private-backup.ts");
   const { privateEngine } = await import("../src/storage/private-engine.mjs");
   const { SurrealClient } = await import("../src/storage/surreal/surreal-client.ts");
@@ -95,8 +95,10 @@ async function checkRestore({ cli, scope, binding, provider }, path, report, sig
       const db = new SurrealClient(cfg.surrealdb, { engine: restored });
       const result = await runDeploymentPreflight({ db, provider, strict: true });
       assert.ok(result.ready);
-      console.log({ restoreMs: imported - start, openCompareMs: verified - imported,
-        strictReadyMs: performance.now() - verified, checks: result.checks.length });
+      const metrics = { restoreMs: imported - start, openCompareMs: verified - imported,
+        strictReadyMs: performance.now() - verified, checks: result.checks.length };
+      if (replay) await replay(db);
+      return metrics;
     } finally { await restored.close(); }
   } finally { await source.close(); }
 }
@@ -148,7 +150,7 @@ export async function qualifyScale(context) {
     assert.ok(getBootstrapReadinessReport().ready);
     await check();
     await db.close();
-    await checkRestore(context, rotated.path, rotated.report, signal);
+    console.log(await checkRestore(context, rotated.path, rotated.report, signal));
     sample();
     signal.throwIfAborted();
     // Collect the recovery evidence even on an overrun, but fail the gate.
