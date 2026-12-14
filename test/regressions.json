@@ -1,4 +1,16 @@
 {
+  "src/__tests__/project-context.test.ts > binds ranked reads to each recipient and suppresses revoked context and truncation counts": {
+    "regression": "A second recipient could read with the first client's grant, or a revoked read could disclose results or contribute a private truncation count.",
+    "gap": "Authority tests do not pass through the service's reader request or the post-authorization diagnostics boundary."
+  },
+  "src/__tests__/project-context.test.ts > fits the serialized Unicode envelope at the exact boundary without reordering or refilling": {
+    "regression": "An escaped fact, its reference or the outer success wrapper can exceed the exact budget, or skipping an oversized item can promote a lower rank.",
+    "gap": "Hook budgets use an approximation and a different projection. They cannot detect a one-token overrun or a tie inversion in this envelope."
+  },
+  "src/__tests__/project-context.test.ts > distinguishes no matches from reader failures and rejects mixed or unapproved sources": {
+    "regression": "A mixed page could expose foreign facts, activity or unsafe references; masking a reader failure as a successful empty search could mislead callers.",
+    "gap": "A valid grant and well-formed ranked results do not exercise faulty reader output or rejection after authorization."
+  },
   "src/__tests__/hooks.test.ts > hook endpoints – userId resolution > keeps the legacy bearer valid for hooks, HTTP search and MCP store but not project context": {
     "regression": "A legacy API key that still authorizes a hook, HTTP search and MCP store can now also return project context with only copied labels.",
     "gap": "The middleware fixture uses stub routes and the MCP fixture uses a stub fetch. Neither replays the same accepted credential at the context boundary after real in-process dispatch."

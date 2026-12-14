@@ -51,6 +51,7 @@
     "jsonrepair": "^3.14.0",
     "mem0ai": "^3.0.1",
     "surrealdb": "^2.0.3",
+    "tiktoken": "1.0.22",
     "zod": "^4.3.6"
   },
   "devDependencies": {
