@@ -148,7 +148,8 @@ same storage decision as startup.
 
 - On macOS arm64 with Node 26.13.1 and npm 11.20.0, run
   `node scripts/check-storage-install.mjs` with both npm locks cached.
-  A disposable checkout and home passed unattended installation, preflight,
+  A disposable checkout and home passed unattended installation, the installed
+  TypeScript check, preflight,
   HTTP authentication, write, shutdown and readback after restart with an
   unchanged binding. The fixture used synthetic embeddings. A separate boot
   passed all 35 readiness checks. Conflicting settings, repeat fresh
@@ -157,12 +158,12 @@ same storage decision as startup.
   binding. A separate external-only checkout using Node 24.14.0, SDK 2.0.3
   and an isolated SurrealDB 3.1.4 memory server passed 35 checks and read
   back a committed record after client reopen. Node 24.14.0 refused a new
-  embedded home before creating storage. Only the embedded engine is optional
-  here. Other dependencies can use native code. In particular npm warns
+  embedded home before creating storage. The external-only check verifies
+  absence of the native SurrealDB loader and addon. Other dependencies can use native code. In particular npm warns
   that the transitive better-sqlite3 12.9.0 engine range excludes Node 26.
   Setup skips lifecycle scripts and the tested service does not use SQLite.
 - The eight packaged license and notice files listed above were present.
-  Release review covers the supported matrix and the external-only path.
+  The release owner still needs to confirm the matrix before shipping.
   Keep binary redistribution separate from this source installer. The
   [owner rehearsal](#private-qualification-only) passed independently.
   No running installation, live migration or automatic backup was exercised.

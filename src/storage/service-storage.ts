@@ -237,6 +237,9 @@ export function planServiceStorage() {
     priorStore: local ? (bound?.mode === "external" ? "both" : "embedded") : bound?.mode === "external" ? "external" : "none",
   });
   if (decision.status === "stop") {
+    if (bound && env.RUNIR_CONFIRM_FRESH === "1") {
+      throw Error("storage_conflict: this home is already bound. Rerun npm run setup without --fresh.");
+    }
     if (decision.code === "ambiguous_install") {
       throw Error("ambiguous_install: restore existing settings or use npm run setup -- --fresh only for a new home");
     }

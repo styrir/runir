@@ -22,6 +22,7 @@ function refuse(args, code, extra = {}) {
     timeout: 15000, encoding: "utf8" });
   assert.equal(result.status, 1);
   assert.match(result.stderr, code);
+  if (args[0] === "scripts/setup-storage.mjs") assert.doesNotMatch(result.stderr, /\n\s+at /);
 }
 
 async function serve(action) {
@@ -53,7 +54,7 @@ async function serve(action) {
 }
 
 try {
-  for (const file of ["package.json", "package-lock.json", "index.ts", "tsconfig.json", "src", "scripts/setup-storage.mjs", "scripts/deploy-preflight.ts"]) {
+  for (const file of ["package.json", "package-lock.json", "index.ts", "tsconfig.json", "src", "scripts", "cli", "test/trace-types.ts", "tools/review-studio"]) {
     cpSync(file, join(cwd, file), { recursive: true, filter: path => basename(path) !== "node_modules" });
   }
   writeFileSync(join(cwd, ".env"), "SURREAL_URL=http://127.0.0.1:1\n");
@@ -61,8 +62,10 @@ try {
   assert(!existsSync(binding) && !existsSync(join(cwd, "src/node_modules")) && !existsSync(join(cwd, "node_modules/@surrealdb/node")));
   cpSync(".env.example", join(cwd, ".env"));
   refuse(["scripts/setup-storage.mjs"], /ambiguous_install/);
+  refuse(["scripts/setup-storage.mjs", "--fresh"], /Embedded download or installation failed/, { npm_execpath: join(cwd, "absent") });
   assert(!existsSync(binding));
   setup("--fresh");
+  execFileSync("npm", ["run", "typecheck"], { cwd, env, timeout: 120000, stdio: "inherit" });
   const original = readFileSync(binding, "utf8");
   assert.equal(JSON.parse(original).mode, "embedded");
   const preflight = execFileSync("npm", ["run", "deploy:preflight"], { cwd, env, timeout: 60000, encoding: "utf8" });
@@ -77,7 +80,7 @@ try {
   });
   assert(id);
   refuse(["index.ts"], /storage_conflict/, { SURREAL_URL: "http://127.0.0.1:1" });
-  refuse(["scripts/setup-storage.mjs", "--fresh"], /storage_conflict/);
+  refuse(["scripts/setup-storage.mjs", "--fresh"], /storage_conflict.*without --fresh/);
   for (const file of ["surrealdb-node.darwin-arm64.node", "LICENSE"]) {
     const path = join(native, file);
     renameSync(path, path + ".missing");
