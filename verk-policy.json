@@ -26,8 +26,8 @@
       "paths": [".claude-plugin", ".env.example", ".githooks", ".github", ".gitignore", ".gitleaks.toml", ".gitleaksignore", "cli", "config", "docker-compose.test.yml", "docs/release/styrir-export-allowlist.txt", "docs/release/styrir-export-denylist.txt", "docs/release/styrir-product-overlay", "eslint-domain-imports.mjs", "eslint-primary-memory-table.mjs", "eslint.config.mjs", "fixtures", "index.ts", "package-lock.json", "package.json", "plugins", "schemas", "scripts", "src", "test", "tests", "tools", "tsconfig.json", "verk-policy.json", "vitest.config.ts"]
     },
     "docs": {
-      "run": "git -c core.whitespace=-blank-at-eol diff --check refs/remotes/origin/main...HEAD -- AGENTS.md CHANGELOG.md CLAUDE.md IDEAL_STATE.md README.md STRATEGY.md STYRIR_EXPORT.md docs/",
-      "paths": ["AGENTS.md", "CHANGELOG.md", "CLAUDE.md", "IDEAL_STATE.md", "README.md", "STRATEGY.md", "STYRIR_EXPORT.md", "docs/"]
+      "run": "git -c core.whitespace=-blank-at-eol diff --check refs/remotes/origin/main...HEAD -- AGENTS.md CHANGELOG.md CLAUDE.md IDEAL_STATE.md LICENSE README.md STRATEGY.md STYRIR_EXPORT.md docs/",
+      "paths": ["AGENTS.md", "CHANGELOG.md", "CLAUDE.md", "IDEAL_STATE.md", "LICENSE", "README.md", "STRATEGY.md", "STYRIR_EXPORT.md", "docs/"]
     }
   },
   "kinds": {
