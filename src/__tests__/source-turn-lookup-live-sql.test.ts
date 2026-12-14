@@ -71,11 +71,14 @@ it("reads primary and evidence-only links with tenant, session, team, project an
     turnKey: "entry1", role: "user", content: "Synthetic qualifier: only on Tuesday.",
     occurredAt: "2026-01-01T00:00:00Z", scope: "session", teamId: "T1", projectKey: "P1", path: "src/a.ts" }, "synthetic-key");
   await upsertSourceTurn(db, turn);
-  await db.query("UPDATE semiote:fact SET project_key = 'P2';");
-  await markFactSourceLink(db, "fact", "A", turn, "pending");
-  await reconcileSourceTurnLinks(db, { ...turn, projectKey: "P2" });
-  expect((await db.query("SELECT VALUE source_turn_link_state FROM semiote:fact;"))[0]).toEqual(["unavailable"]);
-  await db.query("UPDATE semiote:fact SET project_key = 'P1';");
+  for (const mismatch of [{ project_key: "P2" }, { session_id: "s2" }, { team_id: "T2" }, { scope: "user" }]) {
+    const fields = { project_key: "P1", session_id: "s1", team_id: "T1", scope: "session", ...mismatch };
+    await db.query("UPDATE semiote:fact MERGE $fields;", { fields });
+    await markFactSourceLink(db, "fact", "A", turn, "pending");
+    await reconcileSourceTurnLinks(db, { ...turn, projectKey: fields.project_key });
+    expect((await db.query("SELECT VALUE source_turn_link_state FROM semiote:fact;"))[0]).toEqual(["unavailable"]);
+  }
+  await db.query("UPDATE semiote:fact SET project_key = 'P1', session_id = 's1', team_id = 'T1', scope = 'session';");
   await markFactSourceLink(db, "fact", "A", turn, "pending");
   await reconcileSourceTurnLinks(db, turn);
   const query = { userId: "A", scope: "session" as const, sessionId: "s1", teamId: "T1", projectKey: "P1", path: "src/a.ts", factId: "fact", maxChunks: 2 };

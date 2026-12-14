@@ -143,7 +143,14 @@ describe("runSchemaMigrations", () => {
       await ensureSessionWatermarksTable(db);
       expect((await getLastWatermark(db, "shared", "a"))?.message_count).toBe(9);
       await Promise.all([10, 15, 11, 12].map(n => createWatermark(db, "shared", "a", n)));
-      await createWatermark(db, "shared", "b", 1);
+      // A new client can encounter the race before bootstrap has succeeded.
+      const cold = makeDb();
+      try {
+        await Promise.all([4, 9, 1, 7].map(n => createWatermark(cold, "shared", "b", n)));
+        expect((await getLastWatermark(db, "shared", "b"))?.message_count).toBe(9);
+      } finally {
+        await cold.close();
+      }
       const latest = await getLastWatermark(db, "shared", "a");
       expect(latest?.message_count).toBe(15);
       await createWatermark(db, "shared", "a", 3);
