@@ -5,7 +5,8 @@
  *
  * Stages each plugin under a temp root, reads that copy's `.mcp.json`, resolves
  * command/args/cwd the way the host would, and launches that derived invocation
- * against a stub HTTP store (NDJSON MCP traffic).
+ * against a stub HTTP store (NDJSON MCP traffic). With --clients, also run
+ * the reference SDK and Pi's MCP runtime against each installed copy.
  */
 import { createHash } from "node:crypto";
 import {
@@ -165,7 +166,7 @@ async function runDerivedMcp(opts: {
     const argv0 = opts.command === "node" ? process.execPath : opts.command;
     const child = spawn(argv0, opts.args, {
       env: {
-        ...process.env,
+        HOME: opts.cwd,
         ...opts.env,
         RUNIR_BASE: baseUrl,
         RUNIR_API_KEY: "installed-smoke-key",
@@ -235,15 +236,19 @@ async function runDerivedMcp(opts: {
     const msgs = parseNdjson(stdout) as Array<{
       id?: number;
       result?: {
+        protocolVersion?: string;
         tools?: Array<{ name: string }>;
         content?: Array<{ text: string }>;
         isError?: boolean;
       };
     }>;
+    if (msgs.find(m => m.id === 1)?.result?.protocolVersion !== "2024-11-05") {
+      fail("missing legacy counteroffer");
+    }
     const list = msgs.find((m) => m.id === 2);
     const names = list?.result?.tools?.map((t) => t.name) ?? [];
-    if (!names.includes("runir_store")) {
-      fail(`tools/list missing runir_store: ${JSON.stringify(names)}`);
+    if (names.length !== 1 || names[0] !== "runir_store") {
+      fail(`expected only runir_store by default: ${JSON.stringify(names)}`);
     }
     const call = msgs.find((m) => m.id === 3);
     if (call?.result?.isError) {
@@ -306,6 +311,9 @@ async function main(): Promise<void> {
 
   try {
     const digests: string[] = [];
+    const failures: string[] = [];
+    const qualify = process.argv.includes("--clients")
+      ? (await import("./runir-mcp-clients.js")).qualifyClients : undefined;
     for (const c of cases) {
       const stagedPluginRoot = join(tmp, c.stagedRel);
       cpSync(c.sourceDir, stagedPluginRoot, {
@@ -332,7 +340,14 @@ async function main(): Promise<void> {
         cwd: inv.cwd,
         env: inv.env,
       });
-      console.log(`  PASS ${c.name}: config-derived tools/list + tools/call`);
+      console.log(`  PASS ${c.name}: config-derived legacy wire fixture`);
+      if (qualify) {
+        try {
+          await qualify(c.name, inv, tmp);
+        } catch (error) {
+          failures.push(`${c.name}: ${String(error)}`);
+        }
+      }
     }
 
     if (new Set(digests).size !== 1) {
@@ -342,6 +357,7 @@ async function main(): Promise<void> {
       fail("staged digests do not match source package artifacts");
     }
 
+    if (failures.length) fail(failures.join("\n"));
     console.log("\nrunir-mcp-installed-smoke: OK");
     console.log(`sha256 ${sourceHash}`);
   } finally {
