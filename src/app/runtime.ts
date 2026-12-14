@@ -94,7 +94,12 @@ export const PORT = Number(process.env.PORT ?? "7700");
 // Loopback-only by default; RUNIR_HOST=0.0.0.0 restores all-interfaces binding.
 export const HOST = resolveBindHost();
 
-export const db = new SurrealClient(cfg.surrealdb);
+// Importing the runtime (including from maintenance scripts) never opens local files.
+export let db = new SurrealClient(cfg.surrealdb, "defer");
+export async function startStorage() {
+  const { openServiceStorage } = await import("../storage/service-storage.js");
+  db = runtime.db = await openServiceStorage(cfg.surrealdb);
+}
 export const bm25StatsCache = new Map<string, Bm25CorpusStats>();
 export const recentWrites = new Map<string, RecentWrite[]>();
 export const overlayTtlMs = Number(process.env.RUNIR_OVERLAY_TTL_MS ?? "120000");

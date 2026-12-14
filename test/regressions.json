@@ -15,6 +15,10 @@
     "regression": "A mixed page could expose foreign facts, activity or unsafe references; masking a reader failure as a successful empty search could mislead callers.",
     "gap": "A valid grant and well-formed ranked results do not exercise faulty reader output or rejection after authorization."
   },
+  "test/storage-owner.test.ts > binds legacy external startup and refuses lost identity without installing an addon": {
+    "regression": "A restart with changed configuration, deleted witness or lost binding can initialize or serve the wrong database.",
+    "gap": "The storage-mode decision tests supply normalized evidence; they cannot detect missing observation, persistence or verification against a real external database."
+  },
   "src/__tests__/hooks.test.ts > hook endpoints – userId resolution > keeps the legacy bearer valid for hooks, HTTP search and MCP store but not project context": {
     "regression": "A legacy API key that still authorizes a hook, HTTP search and MCP store can now also return project context with only copied labels.",
     "gap": "The middleware fixture uses stub routes and the MCP fixture uses a stub fetch. Neither replays the same accepted credential at the context boundary after real in-process dispatch."
