@@ -1,22 +1,28 @@
 # Installed MCP compatibility
 
-**Qualification at `4d21827`: blocked for modern reference listing.**
+**Qualification at `5a43d61`: both protocols passed with context enabled and after rollback.**
 The shipped Claude Code and Codex files matched a clean rebuild:
-`23f819f8509a7385eb6d65ac15755f6a260e0c1118bd19c18ac58760296c8541`
+`3378dbd375c3ebfed34ff2aca0fb5c44f8f125e1312a9da4b093cefdf92cdbb4`
 (Node 26.13.1, esbuild 0.28.1). The matrix covers stdio, not HTTP MCP.
 
 | Exercised boundary | Legacy `2024-11-05` | Stateless `2026-07-28` |
 | --- | --- | --- |
-| Staged Claude Code bundle (`CLAUDE_PLUGIN_ROOT`) | Store, context and rollback pass | Pi passes; reference list fails |
-| Staged Codex bundle (manifest → `.mcp.json`, relative cwd) | Store, context and rollback pass | Pi passes; reference list fails |
+| Staged Claude Code bundle (`CLAUDE_PLUGIN_ROOT`) | Store, context and rollback pass | Pi and reference client pass |
+| Staged Codex bundle (manifest → `.mcp.json`, relative cwd) | Store, context and rollback pass | Pi and reference client pass |
 | Pi 1.10.0 built-in MCP runtime, both copies | Auto negotiates legacy; list and calls pass | Explicit protocol; list and calls pass |
-| Official TypeScript `@modelcontextprotocol/client` 2.5.0, both copies | Offers `2025-11-25`, accepts counteroffer; list and calls pass | Pinned discovery and direct calls pass; `tools/list` rejected with and without context: missing `ttlMs` and `cacheScope` |
+| Official TypeScript `@modelcontextprotocol/client` 2.5.0, both copies | Offers `2025-11-25`, accepts counteroffer; list and calls pass | Pinned discovery, private immediately stale listings and calls pass |
 | Independent JSON-RPC fixtures in `src/mcp/__tests__/server-stdio.test.ts` | Lifecycle, mixed-mode rejection and calls pass | Discovery, metadata, unsupported version and calls pass; not SDK result validation |
 
 A successful direct call does not mean a client can enumerate tools. The strict
 `--clients` run exited 1 on all four modern SDK listings at both `8d9ebaf`
 (bundle SHA-256 `bdf8b5ed3b2f7a0f7082a7b39fafba8149cc6f7e2e8580c004b974f683daa9da`)
-and `4d21827`. Do not qualify those revisions from the wire fixtures alone. No Claude Code or Codex host session,
+and `4d21827`. The [listing fix](../release/2026-12-14-mcp-tools-list.md)
+sets `ttlMs: 0` and `cacheScope: private` for modern clients only. At `5a43d61`
+the strict run passed all eight combinations of package, protocol and opt-in
+state for each client. The SDK check also verifies both fields are absent on
+legacy responses.
+
+No Claude Code or Codex host session,
 marketplace installation, third-party Pi MCP extension or model was tested:
 the smoke resolves staged manifests and launches the actual package executables
 through the named clients. Pi's native `mcp list` also showed two tools enabled
