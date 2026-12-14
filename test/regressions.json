@@ -3,6 +3,14 @@
     "regression": "A stronger foreign hit can displace an authorized result, a late activity reclassification can escape ID-only hydration, or a failed read can look empty.",
     "gap": "The context service cases inject finished pages. Existing native lineage cases deliberately retain protected rows and never test a grant, scoped ranking parity or a change between ranking and hydration."
   },
+  "src/__tests__/project-context.test.ts > binds loopback HTTP reads to separate credentials and withholds results expiring during retrieval": {
+    "regression": "A bearer can borrow another grant, or an expired credential can receive evidence while a query is in flight. A stale DB binding or incompatible query embedder can also return the wrong corpus.",
+    "gap": "The service tests supply trusted session handles and finished pages. They bypass the HTTP peer, bearer lookup, real ranked reader and serialization boundary."
+  },
+  "src/__tests__/project-context.test.ts > disables context on ambiguous startup policy, nonlocal binding or rollback without weakening legacy auth": {
+    "regression": "A partially valid grant list or public bind can leave context enabled, or a context credential can pass legacy auth after disabling the feature.",
+    "gap": "The enabled reader case cannot detect a route registered with an invalid startup snapshot. Legacy hook tests do not install context credentials or exercise rollback."
+  },
   "src/__tests__/project-context.test.ts > binds ranked reads to each recipient and suppresses revoked context and truncation counts": {
     "regression": "A second recipient could read with the first client's grant, or a revoked read could disclose results or contribute a private truncation count.",
     "gap": "Authority tests do not pass through the service's reader request or the post-authorization diagnostics boundary."

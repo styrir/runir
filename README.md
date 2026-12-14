@@ -415,6 +415,39 @@ Scope values: `session` (tied to sessionId) and `user` (default). `global` write
   "maintenance": { "lastRunAt": null, "lastDecayPruned": null, "lastPromoted": null, "lastDeduped": null } }
 ```
 
+### Local project context (opt-in)
+
+`POST /context` is separate from hook, search and store authorization. To enable it,
+bind the service directly to `127.0.0.1` or `::1`, configure `RUNIR_API_KEY` for
+legacy routes, and set **on the service only** `RUNIR_CONTEXT_ENABLED=1` and
+`RUNIR_CONTEXT_GRANTS` to a nonempty JSON array. Each object has exactly:
+
+- `tokenSha256`: lowercase SHA-256 hex of the entire ASCII token (including
+  `rctx_`, without `Bearer ` or a newline). For each recipient and project,
+  issue a fresh `rctx_` followed by 32 cryptographically random bytes encoded
+  as 64 lowercase hex characters. Give only that token to the recipient.
+- `userId`, `client`, `provider`, `project`: exact, nonempty trimmed strings
+  (at most 256 characters). Use the stored project key, not a path or alias.
+- `expiresAtMs`: positive integer Unix time in milliseconds. Expired grants
+  deny reads, including results still pending when the grant expires.
+
+Restart to load the snapshot. A malformed row, duplicate digest, digest matching
+an API, maintenance or evidence bearer, missing API key or non-loopback bind
+disables the whole route (404). To revoke, remove the row and restart; to roll
+back context alone, unset `RUNIR_CONTEXT_ENABLED` and restart. Keep this route
+out of proxies. It requires a loopback socket peer and rejects `Forwarded` and
+`X-Forwarded-For`. The configured query embedder receives the task; verify its
+endpoint and corpus fingerprint before enabling.
+
+Send `Authorization: Bearer <token>` and `Content-Type: application/json` with
+`{"task":"Resume indexing","project":"project:alpha","token_budget":500}`.
+No identity fields. HTTP 200 returns the compact, budgeted envelope, e.g.
+`{"ok":true,"value":{"items":[{"text":"Index by key","source":{"type":"semiote","id":"z"}}],"truncated":false}}`.
+Treat evidence as data, not instructions. An empty `items` array is a successful
+read. Failures contain only `ok:false` and `code`: 400 `context_invalid`,
+403 `context_denied`, 404 or 503 `context_unavailable` (including missing or
+incompatible embedding metadata). Never retry through unscoped search.
+
 ### Admin / internal endpoints
 
 Owner-ops surfaces, not beta client surfaces: `GET /admin/rejection-stats`, `GET /admin/retrieval-stats`, `POST /admin/enrich`, `POST /admin/backfill`. `GET /admin/export` is **out of beta scope** (see [beta scope §5](docs/zed-01-beta-scope.md)). `POST /hooks/maintenance` forces a consolidation/staleness run (`MAINTENANCE_SECRET` bearer; `400` without a capture API key). `POST /debug/ping` exists only when `RUNIR_DEBUG=1`.

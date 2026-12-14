@@ -15,6 +15,7 @@ import {
 } from "../storage/surreal/surreal-store.js";
 import { ensureSynthesisSchema } from "../storage/surreal/migrations/synthesis-schema.js";
 import { registerAdminRoutes } from "./routes/admin/index.js";
+import { registerContextRoute } from "./routes/context.js";
 import { registerDebugRoutes } from "./routes/debug.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerHookRoutes } from "./routes/hooks/index.js";
@@ -31,6 +32,7 @@ let server: ReturnType<typeof serve> | undefined;
 
 export function createApp() {
   const app = new Hono();
+  registerContextRoute(app);
   app.use("*", logger());
   app.use("*", createApiAuthMiddleware());
   app.use("*", async (c, next) => {
