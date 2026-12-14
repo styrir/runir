@@ -1,8 +1,13 @@
 /**
  * Minimal MCP stdio server for runir_store (newline-delimited JSON-RPC).
  * No SDK dependency — esbuild emits a self-contained artifact for Claude/Codex.
- * Transport: MCP 2024-11-05 stdio (one JSON object per line).
+ * Verified against https://modelcontextprotocol.io/specification/2026-07-28/:
+ * basic/versioning: one era per process; unsupported inline version => -32022.
+ * basic/index + server/discover: complete result, serverInfo, supportedVersions and capabilities.
+ * changelog (SEP-2575): per-request metadata replaces initialize; ping removed.
  */
+
+import { createInterface } from "node:readline";
 
 import {
   resolveStoreConfig,
@@ -10,23 +15,31 @@ import {
   type StoreConfig,
 } from "./store.js";
 
-type JsonRpcId = string | number | null;
+type JsonRpcId = string | number;
+type Fields = Record<string, unknown>;
+type Session = { phase: "new" | "initializing" | "legacy" | "modern" };
 
-type JsonRpcRequest = {
-  jsonrpc?: string;
-  id?: JsonRpcId;
-  method?: string;
-  params?: unknown;
-};
+function object(value: unknown): value is Fields {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function validId(value: unknown): value is JsonRpcId {
+  return typeof value === "string" || Number.isSafeInteger(value);
+}
 
 type JsonRpcResponse = {
   jsonrpc: "2.0";
-  id: JsonRpcId;
+  id?: JsonRpcId;
   result?: unknown;
   error?: { code: number; message: string; data?: unknown };
 };
 
-const PROTOCOL_VERSION = "2024-11-05";
+const LEGACY = "2024-11-05";
+const MODERN = "2026-07-28";
+const supported = [MODERN, LEGACY];
+const prefix = "io.modelcontextprotocol/";
+const handshake = ["protocolVersion", "capabilities", "clientInfo", "clientCapabilities"];
+const protocolField = (key: string) => key.startsWith(prefix) || handshake.includes(key);
 const SERVER_INFO = { name: "runir", version: "1.0.0" };
 
 const TOOL_DEF = {
@@ -47,10 +60,7 @@ const TOOL_DEF = {
   },
 };
 
-/**
- * MCP 2024-11-05 stdio transport: newline-delimited JSON-RPC (one message per line).
- * @see https://modelcontextprotocol.io/specification/2024-11-05/basic/transports
- */
+/** Both stdio revisions use one JSON-RPC message per line. */
 function writeMessage(message: unknown): void {
   process.stdout.write(`${JSON.stringify(message)}\n`);
 }
@@ -59,22 +69,19 @@ function ok(id: JsonRpcId, result: unknown): void {
   writeMessage({ jsonrpc: "2.0", id, result } satisfies JsonRpcResponse);
 }
 
-function fail(id: JsonRpcId, code: number, message: string): void {
+function fail(id: JsonRpcId | undefined, code: number, message: string, data?: unknown): void {
   writeMessage({
     jsonrpc: "2.0",
     id,
-    error: { code, message },
+    error: { code, message, data },
   } satisfies JsonRpcResponse);
 }
 
 async function handleToolsCall(
-  params: unknown,
-  cfg: StoreConfig,
+  record: Fields,
+  getConfig: () => StoreConfig,
+  signal: AbortSignal,
 ): Promise<{ content: Array<{ type: "text"; text: string }>; isError?: boolean }> {
-  const record = (params ?? {}) as {
-    name?: string;
-    arguments?: Record<string, unknown>;
-  };
   if (record.name !== "runir_store") {
     return {
       content: [
@@ -86,16 +93,15 @@ async function handleToolsCall(
       isError: true,
     };
   }
-  const args = record.arguments ?? {};
-  const text = args.text;
-  if (typeof text !== "string") {
+  const args = record.arguments;
+  if (!object(args) || typeof args.text !== "string" || Object.keys(args).length !== 1) {
     return {
-      content: [{ type: "text", text: "runir_store: 'text' must be a string" }],
+      content: [{ type: "text", text: "runir_store: expected only a string 'text'" }],
       isError: true,
     };
   }
   try {
-    const result = await storeMemory(text, cfg);
+    const result = await storeMemory(args.text, getConfig(), undefined, signal);
     return { content: [{ type: "text", text: result.text }] };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -104,79 +110,131 @@ async function handleToolsCall(
 }
 
 async function dispatch(
-  msg: JsonRpcRequest,
+  msg: Fields,
+  id: JsonRpcId,
+  session: Session,
   getConfig: () => StoreConfig,
+  signal: AbortSignal,
 ): Promise<void> {
-  // Notifications (no id) — acknowledge silently except for known methods.
-  if (msg.id === undefined) {
-    return;
+  const { method, params = {} } = msg;
+  const invalid = () => fail(id, -32602, "Invalid params");
+  if (msg.jsonrpc !== "2.0" || typeof method !== "string" || "result" in msg || "error" in msg) {
+    return fail(id, -32600, "Invalid Request");
   }
-  const id = msg.id ?? null;
-  const method = msg.method ?? "";
+  if (!object(params) || "_meta" in msg || Object.keys(msg).some(protocolField)) return invalid();
+  if (Object.keys(params).some(key => key.startsWith(prefix)) || "clientCapabilities" in params) return invalid();
+  const { _meta = {}, protocolVersion } = params;
+  if (!object(_meta)) return invalid();
 
-  try {
-    switch (method) {
-      case "initialize":
-        ok(id, {
-          protocolVersion: PROTOCOL_VERSION,
-          capabilities: { tools: { listChanged: false } },
-          serverInfo: SERVER_INFO,
-        });
-        return;
-      case "ping":
-        ok(id, {});
-        return;
-      case "tools/list":
-        ok(id, { tools: [TOOL_DEF] });
-        return;
-      case "tools/call": {
-        // Resolve config at call time so env changes are visible in tests.
-        const cfg = getConfig();
-        const result = await handleToolsCall(msg.params, cfg);
-        ok(id, result);
-        return;
-      }
-      default:
-        fail(id, -32601, `Method not found: ${method}`);
+  const modernFields = Object.keys(_meta).some(protocolField);
+  if (method === "initialize") {
+    // 2024-11-05/basic/lifecycle: counteroffer our revision, even for an unknown offer.
+    // Installed clients also send the empty-params handshake.
+    if (session.phase !== "new" || modernFields ||
+        ("capabilities" in params && !object(params.capabilities)) ||
+        ("clientInfo" in params && !object(params.clientInfo)) ||
+        (Object.keys(params).length && (typeof protocolVersion !== "string" || !protocolVersion.trim()))) {
+      return invalid();
     }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    fail(id, -32000, message);
+    session.phase = "initializing";
+    return ok(id, {
+      protocolVersion: LEGACY,
+      capabilities: { tools: { listChanged: false } },
+      serverInfo: SERVER_INFO,
+    });
+  }
+
+  if (handshake.some(key => key in params) || handshake.some(key => key in _meta)) return invalid();
+  const modern = session.phase === "new" || session.phase === "modern";
+  if (modern) {
+    const requested = _meta[prefix + "protocolVersion"];
+    const info = _meta[prefix + "clientInfo"];
+    if (typeof requested !== "string" || !object(_meta[prefix + "clientCapabilities"])) return invalid();
+    if (info !== undefined && (!object(info) || typeof info.name !== "string" || typeof info.version !== "string")) {
+      return invalid();
+    }
+    session.phase = "modern";
+    if (requested === LEGACY) return invalid(); // Requires the handshake, not inline metadata.
+    if (requested !== MODERN) {
+      return fail(id, -32022, "Unsupported protocol version", { supported, requested });
+    }
+  } else {
+    if (modernFields || method === "server/discover") return invalid();
+    if (method === "ping") return ok(id, {});
+    if (session.phase !== "legacy") return invalid();
+  }
+
+  const complete = modern ? { resultType: "complete", _meta: { [prefix + "serverInfo"]: SERVER_INFO } } : {};
+  switch (method) {
+    case "server/discover":
+      return ok(id, { ...complete, supportedVersions: supported, capabilities: { tools: {} } });
+    case "tools/list":
+      return ok(id, { ...complete, tools: [TOOL_DEF] });
+    case "tools/call": {
+      if (modern && params.name !== TOOL_DEF.name) return invalid();
+      const result = await handleToolsCall(params, getConfig, signal);
+      if (!signal.aborted) ok(id, { ...complete, ...result });
+      return;
+    }
+    default:
+      fail(id, -32601, "Method not found");
   }
 }
 
-/**
- * Read newline-delimited JSON-RPC from stdin and dispatch (MCP 2024-11-05 stdio).
- */
 export async function runStdioServer(
   getConfig: () => StoreConfig = () => resolveStoreConfig(),
 ): Promise<void> {
-  let buffer = Buffer.alloc(0);
+  const session: Session = { phase: "new" };
+  const pending = new Map<JsonRpcId, AbortController>();
   let chain: Promise<void> = Promise.resolve();
+  const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
 
-  process.stdin.on("data", (chunk: Buffer) => {
-    buffer = Buffer.concat([buffer, chunk]);
-    chain = chain.then(() => drain()).catch(() => {});
-  });
-
-  process.stdin.on("end", () => {
-    process.exit(0);
-  });
-
-  async function drain(): Promise<void> {
-    while (true) {
-      const nl = buffer.indexOf("\n");
-      if (nl === -1) return;
-      const line = buffer.subarray(0, nl).toString("utf8").trim();
-      buffer = buffer.subarray(nl + 1);
-      if (!line) continue;
-      let msg: JsonRpcRequest;
-      try {
-        msg = JSON.parse(line) as JsonRpcRequest;
-      } catch {
-        continue;
-      }
-      await dispatch(msg, getConfig);
+  // Preserve wire order for stores, but don't queue cancellations behind a fetch.
+  for await (const line of input) {
+    if (!line.trim()) continue;
+    let msg: unknown;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      fail(undefined, -32700, "Parse error");
+      continue;
     }
+    if (!object(msg)) {
+      fail(undefined, -32600, "Invalid Request");
+      continue;
+    }
+    const { id, method, params } = msg;
+    if (id === undefined) {
+      if (msg.jsonrpc !== "2.0") continue;
+      if (method === "notifications/cancelled" && object(params) && validId(params.requestId)) {
+        pending.get(params.requestId)?.abort();
+      } else if (method === "notifications/initialized") {
+        if (params !== undefined) {
+          if (!object(params) || Object.keys(params).some(protocolField)) continue;
+          const { _meta = {} } = params;
+          if (!object(_meta) || Object.keys(_meta).some(protocolField)) continue;
+        }
+        chain = chain.then(() => {
+          if (session.phase === "initializing") session.phase = "legacy";
+        });
+      }
+      continue;
+    }
+    if (!validId(id) || pending.has(id)) {
+      fail(validId(id) ? id : undefined, -32600, "Invalid Request");
+      continue;
+    }
+    const controller = new AbortController();
+    pending.set(id, controller);
+    chain = chain.then(async () => {
+      try {
+        if (!controller.signal.aborted) await dispatch(msg, id, session, getConfig, controller.signal);
+      } catch {
+        if (!controller.signal.aborted) fail(id, -32603, "Internal error");
+      } finally {
+        pending.delete(id);
+      }
+    });
   }
+  await chain;
 }

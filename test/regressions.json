@@ -59,6 +59,10 @@
     "regression": "A fresh install could select an unqualified engine, quietly fall back to external, or ignore an explicit external selection after qualification.",
     "gap": "Upgrade refusals do not exercise release qualification and explicit mode precedence on a confirmed clean install."
   },
+  "src/mcp/__tests__/server-stdio.test.ts > runir-mcp stdio > negotiates discovery and enforces stateless metadata before each store": {
+    "regression": "A modern host gets method-not-found on discovery, and missing or malformed per-request metadata can still trigger a durable write.",
+    "gap": "The installed handshake selects legacy semantics for that process. Only a separate modern wire exchange can demonstrate inline calls, version retry and rejection of metadata reuse without a handshake."
+  },
   "src/app/__tests__/context-diagnostics.test.ts > aggregates context events without admitting caller content or dynamic labels": {
     "regression": "Malformed labels or sensitive request fields can escape into diagnostic snapshots or distort latency buckets.",
     "gap": "Debug logger and endpoint tests cannot observe the service-local context accumulator before serialization."
