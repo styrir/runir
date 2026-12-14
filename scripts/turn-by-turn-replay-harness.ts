@@ -2115,14 +2115,16 @@ function buildIsolatedServiceEnv(input: {
   port: number;
   namespace: string;
   database: string;
+  home: string;
 }): NodeJS.ProcessEnv {
   const allowed: NodeJS.ProcessEnv = {};
-  for (const key of ["PATH", "HOME", "TMPDIR", "SURREAL_URL", "SURREAL_USER", "SURREAL_PASS", "NODE_ENV", "RUNIR_SOURCE_HMAC_KEY", "RUNIR_SOURCE_SPOOL_DIR", "VAULT_EXPORT_PATH", "VAULT_TEST_EXPORT_PATH"]) {
+  for (const key of ["PATH", "TMPDIR", "SURREAL_URL", "SURREAL_USER", "SURREAL_PASS", "NODE_ENV", "RUNIR_SOURCE_HMAC_KEY", "RUNIR_SOURCE_SPOOL_DIR", "VAULT_EXPORT_PATH", "VAULT_TEST_EXPORT_PATH"]) {
     if (process.env[key] !== undefined) allowed[key] = process.env[key];
   }
   assertLocalSurrealUrl(allowed.SURREAL_URL ?? "http://127.0.0.1:8000");
   return {
     ...allowed,
+    HOME: input.home,
     PORT: String(input.port),
     SURREAL_NS: input.namespace,
     SURREAL_DB: input.database,
@@ -2134,7 +2136,7 @@ function buildIsolatedServiceEnv(input: {
   };
 }
 
-async function startIsolatedService(plan: ReplayPlan, scenario: ReplayScenario): Promise<RunningService> {
+async function startIsolatedService(plan: ReplayPlan, scenario: ReplayScenario, home: string): Promise<RunningService> {
   const logs: string[] = [];
   const port = await findFreePort(plan.port);
   const namespace = `${plan.namespace}_${sanitizeKey(scenario.id).replace(/-/g, "_")}_${randomBytes(6).toString("hex")}`;
@@ -2142,7 +2144,7 @@ async function startIsolatedService(plan: ReplayPlan, scenario: ReplayScenario):
   if (!/^runir_replay_[a-z0-9_]+$/.test(namespace) || !/^runir_replay_[a-z0-9-]+$/.test(database)) throw new Error("Unsafe replay DB name");
   const child = spawn(process.execPath, ["--import", "tsx/esm", "index.ts"], {
     cwd: process.cwd(),
-    env: buildIsolatedServiceEnv({ plan, scenario, port, namespace, database }),
+    env: buildIsolatedServiceEnv({ plan, scenario, port, namespace, database, home }),
     stdio: ["ignore", "pipe", "pipe"],
   });
 
@@ -2162,21 +2164,24 @@ async function startIsolatedService(plan: ReplayPlan, scenario: ReplayScenario):
     await waitForHealth(url, SERVICE_START_TIMEOUT_MS);
     await waitForDbReady(url, SERVICE_START_TIMEOUT_MS);
   } catch (error) {
-    child.kill("SIGTERM");
+    await stopIsolatedService(child);
     throw new Error(`Failed to start isolated replay service: ${String(error)}\n${logs.join("\n")}`);
   }
 
   return { child, url, logs, namespace, database };
 }
 
-async function stopIsolatedService(service: RunningService): Promise<void> {
-  service.child.kill("SIGTERM");
-  await Promise.race([
-    new Promise<void>((resolve) => service.child.once("exit", () => resolve())),
-    delay(5_000).then(() => {
-      if (!service.child.killed) service.child.kill("SIGKILL");
-    }),
-  ]);
+async function stopIsolatedService(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  // A sent SIGTERM does not imply exit. Reap before removing the private home.
+  const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+  const timer = setTimeout(() => child.kill("SIGKILL"), 5_000);
+  try {
+    child.kill("SIGTERM");
+    await exited;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function connectScenarioDb(namespace: string, database: string): Promise<SurrealClient> {
@@ -2873,8 +2878,8 @@ function buildDryRunScenarioArtifact(plan: ReplayPlan, scenario: ReplayScenario)
   });
 }
 
-async function executeLiveScenario(plan: ReplayPlan, scenario: ReplayScenario): Promise<ReplayScenarioArtifact> {
-  const service = await startIsolatedService(plan, scenario);
+async function executeLiveScenario(plan: ReplayPlan, scenario: ReplayScenario, home: string): Promise<ReplayScenarioArtifact> {
+  const service = await startIsolatedService(plan, scenario, home);
   let db: SurrealClient | undefined;
 
   try {
@@ -3025,7 +3030,7 @@ async function executeLiveScenario(plan: ReplayPlan, scenario: ReplayScenario): 
       dbEvolution: evolution,
     });
   } finally {
-    await stopIsolatedService(service);
+    await stopIsolatedService(service.child);
     if (db) {
       let removed = false;
       for (let attempt = 0; attempt < 20; attempt++) {
@@ -3737,6 +3742,13 @@ function compareReplayModes(byMode: Map<string, ReplayScenarioArtifact[]>): Reco
 
 export async function runTurnByTurnReplayHarness(options?: CliOptions): Promise<ReplayHarnessReport> {
   const dirs = options?.dryRun ? [] : prepareReplayEnvironment();
+  // Each scenario/mode opens a different database. Register its HOME for
+  // cleanup before launch, without bypassing the service's target binding.
+  function allocateHome() {
+    const home = fs.mkdtempSync(path.join(tmpdir(), "runir-replay-home-"));
+    dirs.push(home);
+    return home;
+  }
   const plan = buildDefaultReplayPlan(DEFAULT_REPLAY_ANCHOR_ISO, {
     outputRoot: options?.outputRoot,
     readOnly: options?.readOnly,
@@ -3759,7 +3771,7 @@ export async function runTurnByTurnReplayHarness(options?: CliOptions): Promise<
     for (const scenario of plan.scenarios) {
       const artifact = options?.dryRun
         ? buildDryRunScenarioArtifact(plan, scenario)
-        : await executeLiveScenario(plan, scenario);
+        : await executeLiveScenario(plan, scenario, allocateHome());
       artifact.sourceRecallMode = mode;
       modeArtifacts.push(artifact);
       artifacts.push(artifact);
