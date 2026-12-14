@@ -21,6 +21,29 @@ original fingerprint and verifies the transformed SQL against SHA-256
 before initializing storage. No source file or record is rewritten.
 The byte offsets apply only to this fixture.
 
+### Isolated results on 14 December 2026
+
+The 4.1.0 rehearsal used the code staged for `242b2ac`, synthetic embeddings
+and the verified offline archive. Import took 132.90 seconds. After repair
+and initialization, both trial restores and a separate restore matched 44
+tables, 86 ready indexes and 272,357 rows. Both explicit strict readiness
+checks passed all 35 probes. Each dump was 978,939,382 bytes.
+
+| Stage | Admission closed | Total time |
+| --- | ---: | ---: |
+| Initial backup and verification | 46.88 s | 433.73 s |
+| Retain-one rotation and verification | 35.02 s | 360.99 s |
+
+Both closures were below the 60-second threshold. Other local tests ran
+concurrently. These are individual observations. The separate restore took
+169.87 seconds, followed by 18.90 seconds to open and compare the two stores.
+Before backup and after restore, the four ordered lexical results
+with scores, four ordered hybrid ID lists and nine verified excerpts matched. Eight wrong-user probes returned
+zero excerpts. The disposable home was removed.
+
+This compares 4.1.0 before and after recovery. It does not establish ranking
+equivalence between 3.x and 4.x or qualify a live cutover.
+
 ## Historical 3.3.5 environment and controls
 
 Darwin arm64, Node 26.13.1, private SDK 2.2.2, adapter 3.2.0, native engine and
