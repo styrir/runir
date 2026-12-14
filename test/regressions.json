@@ -18,5 +18,9 @@
   "src/storage/__tests__/storage-mode.test.ts > resolveStorageMode > gates fresh embedded selection without falling back or overriding explicit external": {
     "regression": "A fresh install could select an unqualified engine, quietly fall back to external, or ignore an explicit external selection after qualification.",
     "gap": "Upgrade refusals do not exercise release qualification and explicit mode precedence on a confirmed clean install."
+  },
+  "src/app/__tests__/context-diagnostics.test.ts > aggregates context events without admitting caller content or dynamic labels": {
+    "regression": "Malformed labels or sensitive request fields can escape into diagnostic snapshots or distort latency buckets.",
+    "gap": "Debug logger and endpoint tests cannot observe the service-local context accumulator before serialization."
   }
 }
