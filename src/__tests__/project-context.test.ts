@@ -1,6 +1,15 @@
+import { createHash } from "node:crypto";
 import { get_encoding } from "tiktoken";
 import { expect, it, vi } from "vitest";
 import { createContextAuthority } from "../app/context-authority.js";
+import { createApp } from "../app/server.js";
+import { runtime } from "../app/runtime.js";
+
+// No sockets, storage clients or model calls: keep the actual route, service and reader.
+vi.mock("../app/runtime.js", () => ({
+  get HOST() { return process.env.RUNIR_HOST; },
+  runtime: { db: {}, provider: { fingerprint: () => "fixture", dimensions: 2, embedQuery: vi.fn() } },
+}));
 import { createProjectContextService, type RankedProjectReader } from "../app/project-context.js";
 
 const project = "project:alpha";
@@ -99,4 +108,106 @@ it("distinguishes no matches from reader failures and rejects mixed or unapprove
     expect(await assemble(session, request), JSON.stringify(fields)).toStrictEqual(unavailable);
   }
   expect(snapshot().outcomes).toMatchObject({ empty: 1, unavailable: violations.length + 1 });
+});
+
+const token = (char: string) => `rctx_${char.repeat(64)}`;
+const digest = (key: string) => createHash("sha256").update(key).digest("hex");
+const expiresAtMs = 2_000_000_000_000;
+const grants = [
+  { tokenSha256: digest(token("a")), userId: "u", client: "codex", provider: "openai", project, expiresAtMs },
+  { tokenSha256: digest(token("b")), userId: "v", client: "claude", provider: "anthropic", project: "beta", expiresAtMs },
+  { tokenSha256: digest(token("e")), userId: "u", client: "codex", provider: "openai", project: "beta", expiresAtMs },
+];
+const local = { incoming: { socket: { remoteAddress: "127.0.0.1" } } };
+function post(app: ReturnType<typeof createApp>, key = token("a"), input: unknown = request, peer: unknown = local) {
+  return app.request("/context", { method: "POST", body: JSON.stringify(input),
+    headers: { authorization: `Bearer ${key}`, "content-type": "application/json" } }, peer);
+}
+function configure() {
+  vi.stubEnv("RUNIR_API_KEY", token("c"));
+  vi.stubEnv("RUNIR_HOST", "127.0.0.1");
+  vi.stubEnv("RUNIR_CONTEXT_ENABLED", "1");
+  vi.stubEnv("RUNIR_CONTEXT_GRANTS", JSON.stringify(grants));
+  return vi.spyOn(Date, "now").mockReturnValue(expiresAtMs - 1);
+}
+
+it("binds loopback HTTP reads to separate credentials and withholds results expiring during retrieval", async () => {
+  const clock = configure();
+  const logs = (["log", "warn", "error"] as const).map(name => vi.spyOn(console, name).mockImplementation(() => {}));
+  const original = runtime.db;
+  try {
+    const app = createApp();
+    const query = vi.fn(async (sql: string, vars: Record<string, string>) => {
+      if (sql.includes("embedding_metadata")) return [[{ fingerprint: "fixture" }]];
+      if (sql.includes("vector::similarity")) return [[{ id: vars.userId, similarity: 1, terms: [] }]];
+      if (sql.includes("FROM $ids")) return [[{ id: vars.userId, text: vars.project }]];
+      return [[]];
+    });
+    runtime.db = { query } as typeof runtime.db; // Installed after app construction.
+    const embed = vi.mocked(runtime.provider.embedQuery).mockResolvedValue([1, 0]);
+    for (const response of [await post(app, token("c")), await post(app, token("d")),
+      await post(app, token("b")), await post(app, token("e")), await post(app, token("a"), request, {}),
+      await post(app, token("a"), request, { incoming: { socket: { remoteAddress: "192.0.2.1" } } })]) {
+      expect(response.status).toBe(403);
+      expect(await response.json()).toStrictEqual(denied);
+    }
+    expect((await post(app, token("a"), { ...request, provider: "anthropic" })).status).toBe(400);
+    expect(query).not.toHaveBeenCalled();
+    for (const [i, { userId, project }] of grants.entries()) {
+      const response = await post(app, token("abe"[i]), { ...request, project });
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(JSON.stringify(success([{ text: project, source: { type: "semiote", id: userId } }])));
+    }
+    expect(embed).toHaveBeenCalledWith(request.task);
+    query.mockRejectedValueOnce(Error(token("a")));
+    expect(await (await post(app)).json()).toStrictEqual(unavailable);
+    embed.mockClear();
+    runtime.db = { query: vi.fn().mockResolvedValue([[{ fingerprint: "other" }]]) } as typeof runtime.db;
+    expect(await (await post(app)).json()).toStrictEqual(unavailable);
+    expect(embed).not.toHaveBeenCalled();
+    runtime.db = { query } as typeof runtime.db;
+    embed.mockImplementationOnce(async () => { clock.mockReturnValue(expiresAtMs); return [1, 0]; });
+    expect(await (await post(app)).json()).toStrictEqual(denied);
+    query.mockClear();
+    expect(await (await post(app)).json()).toStrictEqual(denied);
+    expect(query).not.toHaveBeenCalled();
+    expect(logs.flatMap(log => log.mock.calls)).toEqual([]);
+  } finally {
+    runtime.db = original;
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  }
+});
+
+it("disables context on ambiguous startup policy, nonlocal binding or rollback without weakening legacy auth", async () => {
+  configure();
+  try {
+    vi.stubEnv("RUNIR_CONTEXT_ENABLED", undefined);
+    expect((await post(createApp())).status).toBe(404);
+    vi.stubEnv("RUNIR_CONTEXT_ENABLED", "1");
+    for (const config of ["{", "[]", JSON.stringify([...grants, { ...grants[1], tokenSha256: grants[0].tokenSha256 }]),
+      ...[{ expiresAtMs: null }, { provider: "" }, { tokenSha256: digest(token("c")) }, { wildcard: true }]
+        .map(fields => JSON.stringify([grants[0], { ...grants[1], ...fields }]))]) {
+      vi.stubEnv("RUNIR_CONTEXT_GRANTS", config);
+      expect((await post(createApp())).status).toBe(404);
+    }
+    vi.stubEnv("RUNIR_CONTEXT_GRANTS", JSON.stringify(grants));
+    vi.stubEnv("RUNIR_HOST", "0.0.0.0");
+    expect((await post(createApp())).status).toBe(404);
+    vi.stubEnv("RUNIR_HOST", "127.0.0.1");
+    vi.stubEnv("RUNIR_API_KEY", undefined);
+    expect((await post(createApp())).status).toBe(404);
+    vi.stubEnv("RUNIR_API_KEY", token("c"));
+    for (const enabled of ["1", "0"]) {
+      vi.stubEnv("RUNIR_CONTEXT_ENABLED", enabled);
+      const app = createApp();
+      expect((await post(app, token("c"))).status).toBe(enabled === "1" ? 403 : 404);
+      for (const path of ["/hooks/recall", "/memory/store"]) {
+        expect((await app.request(path, { method: "POST", headers: { authorization: `Bearer ${token("a")}` } })).status).toBe(401);
+      }
+    }
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  }
 });
