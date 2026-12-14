@@ -1,35 +1,149 @@
-// Opt-in B1 pin only. No download, service startup or installed store access.
+// Opt-in Darwin rehearsal. Only the staged B1 binary and cached private pins.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import children, { execFileSync, fork, spawn } from "node:child_process";
+import { once } from "node:events";
+import { closeSync, cpSync, createReadStream, existsSync, mkdirSync, mkdtempSync, openSync,
+  readFileSync, readdirSync, realpathSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join, resolve } from "node:path";
-import { backupClosedStore, restoreBackup } from "../src/storage/private-backup.ts";
 import { stageExecutable } from "../src/storage/private-backup-cli.ts";
 
-mkdirSync(".styrir/tmp", { recursive: true });
-const root = mkdtempSync(join(realpathSync(".styrir/tmp"), "backup-"));
-try {
-  const cli = resolve(process.argv[2]);
-  const bin = await stageExecutable(cli, root, AbortSignal.timeout(30_000));
-  const store = join(root, "rocks");
-  const restored = join(root, "restored");
-  const options = { cli, namespace: "probe", database: "probe", retain: 1 };
-  const binding = { mode: "embedded", witness: randomUUID(),
-    target: createHash("sha256").update(JSON.stringify([store, "probe", "probe"])).digest("hex") };
-  writeFileSync(join(root, "binding.json"), JSON.stringify(binding), { mode: 0o600 });
-  const sql = (path, statement) => JSON.parse(execFileSync(bin,
-    ["sql", "--endpoint", `rocksdb://${path}`, "--ns", "probe", "--db", "probe", "--json", "--hide-welcome", "--log", "none"],
-    { cwd: root, env: { HOME: root, TMPDIR: root }, input: `${statement}\n`, timeout: 30_000, killSignal: "SIGKILL" }));
-  sql(store, `CREATE ONLY runir_binding:owner SET witness = '${binding.witness}'; CREATE ONLY probe:alpha SET n = 123;`);
-  const impostor = join(root, "impostor");
-  writeFileSync(impostor, "#!/bin/sh\necho '3.3.5 for macos on aarch64'\n", { mode: 0o700 });
-  await assert.rejects(backupClosedStore(store, { ...options, cli: impostor }), /backup_cli_checksum/);
-  const { path, ...metrics } = await backupClosedStore(store, options);
-  await restoreBackup(path, restored, { ...options, binding });
-  assert.deepEqual(sql(restored, "SELECT * FROM probe;"), [[{ id: "probe:alpha", n: 123 }]]);
-  sql(store, "UPDATE runir_binding:owner SET witness = 'foreign';");
-  await assert.rejects(backupClosedStore(store, options), /restore_witness_mismatch/);
-  await restoreBackup(path, join(root, "after-failure"), { ...options, binding });
-  console.log("PASS: pinned CLI, offline restore, trusted witness, last-good recovery", metrics);
-} finally { rmSync(root, { force: true, recursive: true }); }
+const scope = { namespace: "main", database: "main" };
+const endpoint = store => ["--endpoint", `rocksdb://${store}`, "--ns", "main", "--db", "main", "--log", "none"];
+const sql = (bin, path, statement) => JSON.parse(execFileSync(bin,
+  ["sql", ...endpoint(path), "--json", "--hide-welcome"],
+  { env: { HOME: process.cwd(), TMPDIR: process.cwd() }, input: `${statement}\n`, timeout: 30_000, killSignal: "SIGKILL" }));
+
+// Change a real import just before the separate CLI reads its witness.
+// This never mutates the bound source or the checksummed archive.
+async function corrupt(statement, operation, refusal) {
+  const original = children.spawn;
+  let injected = false;
+  children.spawn = (bin, args, options) => {
+    if (args[0] === "sql") {
+      const target = args[2].slice("rocksdb://".length);
+      assert.ok(target.startsWith(resolve(".runir-storage/backups/") + "/.offline-") || target === resolve("absent"));
+      sql(bin, target, statement);
+      injected = true;
+    }
+    return original(bin, args, options);
+  };
+  syncBuiltinESMExports();
+  try { await assert.rejects(operation(), refusal); assert.ok(injected); }
+  finally { children.spawn = original; syncBuiltinESMExports(); }
+}
+
+async function exercise(action) {
+  assert.equal(process.env.RUNIR_PRIVATE_EMBEDDED, "1");
+  assert.match(process.cwd(), /\/\.styrir\/tmp\/backup-[\w-]+$/);
+  assert.equal(process.cwd(), process.env.HOME);
+  assert.equal(process.cwd(), resolve(import.meta.dirname, ".."));
+  const { startStorage, runtime } = await import("../src/app/runtime.ts");
+  const { runOfflineMaintenance, runPrivateBackup } = await import("../src/app/maintenance.ts");
+  const { restoreBackup } = await import("../src/storage/private-backup.ts");
+  const cli = resolve("surreal");
+  if (action === "refuse") return assert.rejects(startStorage(), /storage_handoff_interrupted/);
+  await startStorage();
+  const { db, provider } = runtime;
+  provider.embedQuery = async () => Array(provider.dimensions).fill(0.1);
+  const check = async () => assert.deepEqual(await db.query("SELECT VALUE n FROM probe:alpha;"), [[123]]);
+  try {
+    if (action === "recover") return await check();
+    if (action === "interrupt") {
+      // A blocking FIFO, not a timer: the export cannot finish while the
+      // supervisor holds back the reader. It outlives the killed owner.
+      await db.query("CREATE padding:large SET value = $padding;", { padding: "x".repeat(4194304) });
+      return await runOfflineMaintenance(async store => {
+        const fd = openSync("export.fifo", "w");
+        const exporter = spawn(cli, ["export", ...endpoint(store), "-"], { stdio: ["ignore", fd, "ignore"] });
+        closeSync(fd);
+        await once(exporter, "exit");
+        assert.fail("exporter returned before owner kill");
+      }, 5000);
+    }
+    const backup = () => runPrivateBackup({ cli, retain: 1 }, 5000);
+    const binding = JSON.parse(readFileSync(".runir-storage/binding.json", "utf8"));
+    const { runDeploymentPreflight, getBootstrapReadinessReport } = await import("../src/app/readiness.ts");
+    assert.ok((await runDeploymentPreflight({ db, provider, strict: true })).ready);
+    await db.query("CREATE ONLY probe:alpha SET n = 123;");
+    const { path, ...metrics } = await backup();
+    assert.equal(metrics.report.equivalent, true);
+    assert.ok(metrics.report.rows >= 2 && metrics.report.indexes > 0);
+    assert.equal(getBootstrapReadinessReport().ready, true);
+    await check();
+    console.log("PASS: exclusive backup through strict readiness (15 s small-fixture budget)", metrics);
+    const restore = target => restoreBackup(path, resolve(target), { cli, ...scope, binding });
+    await restore("restored");
+    assert.deepEqual(sql(cli, resolve("restored"), "SELECT * FROM probe;"), [[{ id: "probe:alpha", n: 123 }]]);
+    const impostor = resolve("impostor");
+    writeFileSync(impostor, "#!/bin/sh\necho '3.3.5 for macos on aarch64'\n", { mode: 0o700 });
+    await assert.rejects(runPrivateBackup({ cli: impostor, retain: 1 }, 5000), /backup_cli_checksum/);
+    const wrong = "UPDATE runir_binding:owner SET witness = 'foreign';";
+    for (const [statement, refusal] of [[wrong, /restore_witness_mismatch/],
+      ["DELETE probe:alpha;", /restore_identity:count_mismatch/],
+      ["UPDATE probe:alpha SET n = 456;", /restore_identity:row_mismatch/]]) {
+      await corrupt(statement, backup, refusal);
+      await check();
+      assert.deepEqual(readdirSync(".runir-storage/backups").map(id => resolve(".runir-storage/backups", id)), [path]);
+    }
+    await corrupt(wrong, () => restore("absent"), /restore_witness_mismatch/);
+    assert.ok(!existsSync("absent"));
+    await restore("after-failure");
+    assert.deepEqual(sql(cli, resolve("after-failure"), "SELECT VALUE n FROM probe:alpha;"), [[123]]);
+    console.log("PASS: pin, witness, missing and changed rows, no publication, last-good recovery");
+  } finally { await db.close(); }
+}
+
+async function rehearse() {
+  assert.equal(`${process.platform}-${process.arch}-${process.version}`, "darwin-arm64-v26.13.1");
+  mkdirSync(".styrir/tmp", { recursive: true });
+  const cwd = mkdtempSync(join(realpathSync(".styrir/tmp"), "backup-"));
+  const env = { HOME: cwd, TMPDIR: cwd, PATH: process.env.PATH, RUNIR_PRIVATE_EMBEDDED: "1", RUNIR_API_KEY: "synthetic" };
+  const run = (action, extra) => fork(resolve(cwd, "scripts/check-private-backup.mjs"), [action], {
+    cwd, env: { ...env, ...extra }, execArgv: ["--import", "tsx/esm"], timeout: 180_000, killSignal: "SIGKILL",
+  });
+  const pass = async (action, extra) => assert.deepEqual(await once(run(action, extra), "exit"), [0, null], action);
+  try {
+    await stageExecutable(resolve(process.argv[2]), cwd, AbortSignal.timeout(30_000));
+    cpSync("src", resolve(cwd, "src"), { recursive: true });
+    for (const file of ["scripts/check-private-backup.mjs", "scripts/private-restore-identity.mjs"]) cpSync(file, resolve(cwd, file));
+    writeFileSync(resolve(cwd, "package.json"), '{"type":"module","private":true}');
+    const cache = execFileSync("npm", ["config", "get", "cache"], { encoding: "utf8" }).trim();
+    execFileSync("npm", ["install", "--offline", "--cache", cache, "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact",
+      "surrealdb@2.2.2", "@surrealdb/node@3.2.0", "@surrealdb/node-native@3.3.5", "typescript@5.9.3", "tslib@2.8.1"], { cwd, env, timeout: 30_000 });
+    await pass("backup", { RUNIR_STORAGE_MODE: "embedded", RUNIR_CONFIRM_FRESH: "1" });
+    const fifo = resolve(cwd, "export.fifo");
+    execFileSync("mkfifo", [fifo]);
+    // Hold a temporary write end so even an early owner failure cannot
+    // leave the reader blocked in open(2). Drop it on first exporter bytes.
+    let guard = openSync(fifo, "r+");
+    const reader = createReadStream(fifo, { fd: openSync(fifo, "r"), highWaterMark: 4096 });
+    const owner = run("interrupt");
+    const exited = once(owner, "exit");
+    try {
+      await Promise.race([once(reader, "readable"), exited.then(() => assert.fail("owner exited before export"))]);
+      assert.ok(reader.readableLength > 0);
+      closeSync(guard);
+      guard = undefined;
+      assert.ok(owner.kill("SIGKILL"));
+      assert.deepEqual(await exited, [null, "SIGKILL"]);
+      await pass("refuse");
+      let bytes = 0;
+      for await (const chunk of reader) bytes += chunk.length;
+      assert.ok(bytes > 4194304);
+    } finally {
+      if (guard !== undefined) closeSync(guard);
+      if (owner.exitCode === null && owner.signalCode === null) owner.kill("SIGKILL");
+      await exited;
+      reader.destroy();
+    }
+    await pass("refuse");
+    // Disposable simulation only. The exporter has closed its only write end.
+    rmdirSync(resolve(cwd, ".runir-storage/offline-active"));
+    await pass("recover");
+    console.log("PASS: restart refused during surviving export and after EOF; explicit fixture recovery");
+  } finally { rmSync(cwd, { force: true, recursive: true }); }
+}
+
+if (process.send) await exercise(process.argv[2]);
+else await rehearse();

@@ -107,9 +107,34 @@ async function importNew(cli: Invocation, file: string, store: string, identity:
   }
 }
 
+// No bootstrap or migrations on either side of the comparison. Settle
+// both native closes before deleting trial files or reopening the service.
+async function compareTrial(store: string, trial: string, identity: Identity) {
+  const { verifyRestoreIdentity } = await import("../../scripts/private-restore-identity.mjs");
+  const { privateEngine } = await import("./private-engine.mjs");
+  const openStore = async (path: string) => {
+    const engine = await privateEngine();
+    try {
+      await engine.connect(`rocksdb://${path}`, { reconnect: false });
+      await engine.use({ namespace: identity.namespace, database: identity.database });
+      return engine;
+    } catch {
+      await engine.close();
+      throw Error("backup_identity_open_failed");
+    }
+  };
+  const source = await openStore(store);
+  try {
+    const restored = await openStore(trial);
+    try { return await verifyRestoreIdentity(source, restored); }
+    finally { await restored.close(); }
+  } finally { await source.close(); }
+}
+
 /** Internal only. The maintenance owner supplies its closed Rocks path and
  * keeps the exclusive OS fence through settlement. No live-store discovery. */
 export async function backupClosedStore(store: string, options: Options & { retain: number }) {
+  const began = performance.now();
   const { namespace, database, retain } = options;
   if (!Number.isSafeInteger(retain) || retain < 1) throw Error("invalid_backup_retention");
   const root = dirname(store);
@@ -123,7 +148,7 @@ export async function backupClosedStore(store: string, options: Options & { reta
   await mkdir(backups, { mode: 0o700 }).catch(error => { if (error.code !== "EEXIST") throw error; });
   await directory(backups);
   await syncDirectory(root);
-  return withCli(backups, options, async cli => {
+  const result = await withCli(backups, options, async cli => {
     const prior = (await readdir(backups)).filter(id => artifact.test(id)).sort().reverse();
     const generation = prior.length ? Number(artifact.exec(prior[0])![1]) + 1 : 1;
     const staging = join(cli.cwd, "pending");
@@ -135,8 +160,12 @@ export async function backupClosedStore(store: string, options: Options & { reta
     await writeFile(metadata(staging), JSON.stringify(m), { mode: 0o600, flag: "wx", flush: true });
     await verify(staging, identity, cli.signal, name(m));
     const verified = performance.now();
-    await importNew(cli, dump(staging), join(cli.cwd, "trial"), identity);
+    const trial = join(cli.cwd, "trial");
+    await importNew(cli, dump(staging), trial, identity);
     const imported = performance.now();
+    cli.signal.throwIfAborted();
+    const report = await compareTrial(store, trial, identity);
+    const compared = performance.now();
     await syncDirectory(staging);
     const path = join(backups, name(m));
     cli.signal.throwIfAborted();
@@ -154,8 +183,12 @@ export async function backupClosedStore(store: string, options: Options & { reta
       await unlink(metadata(old));
       await rmdir(old);
     }
-    return { path, bytes: m.bytes, exportMs: exported - start, verificationMs: verified - exported, trialImportMs: imported - verified };
+    const published = performance.now();
+    return { published, backup: { path, bytes: m.bytes, report, preparationMs: start - began, exportMs: exported - start,
+      verificationMs: verified - exported, trialImportMs: imported - verified, identityMs: compared - imported,
+      publicationMs: published - compared } };
   });
+  return { ...result.backup, cleanupMs: performance.now() - result.published };
 }
 
 /** Supply an independently trusted binding, not one read from the archive.
