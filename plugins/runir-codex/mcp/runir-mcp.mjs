@@ -74,10 +74,10 @@ async function callContext(config, args, signal) {
       chunks.push(chunk);
     }
     const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
-    if (evidence(text, config.token)) return { text };
+    return evidence(text, config.token) ? { text } : { isError: true, text: unavailable };
   } catch {
+    return { isError: true, text: unavailable };
   }
-  return { isError: true, text: unavailable };
 }
 
 // src/mcp/store.ts

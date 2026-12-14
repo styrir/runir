@@ -77,9 +77,9 @@ export async function callContext(config: Config, args: Record<string, unknown>,
       chunks.push(chunk);
     }
     const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
-    if (evidence(text, config.token)) return { text };
+    return evidence(text, config.token) ? { text } : { isError: true, text: unavailable };
   } catch {
     // Never echo socket errors, credentials, request data or failure bodies.
+    return { isError: true, text: unavailable };
   }
-  return { isError: true, text: unavailable };
 }
