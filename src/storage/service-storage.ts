@@ -74,7 +74,7 @@ async function connect(engine: Surreal, store: string, config: Config) {
 }
 
 type Verify = (candidate: SurrealClient) => Promise<void>;
-type Operation<T> = (store: string) => Promise<T>;
+type Operation<T> = (store: string, resumeAfterSnapshot: () => Promise<void>) => Promise<T>;
 
 /** The service, scheduler and routes retain one guarded client. Only the native
  * session changes. The OS lock belongs to this owner, not to that session. */
@@ -97,9 +97,10 @@ class EmbeddedOwner extends SurrealClient {
     return this.work.statement(() => super.queryTransaction(body, vars));
   }
 
-  private checkStore() {
+  private checkStore(markerInode?: number) {
     this.fence.check();
-    checkHandoff(this.root);
+    if (markerInode === undefined) checkHandoff(this.root);
+    else if (inspect(handoff(this.root))?.ino !== markerInode) throw Error("storage_handoff_interrupted");
     const bound = readBinding(this.root);
     if (bound?.mode !== "embedded" || bound.target !== this.identity.target || bound.witness !== this.identity.witness ||
         !inspect(this.store)?.isDirectory() || !inspect(join(this.store, "CURRENT"))?.isFile()) throw Error("bound_store_missing");
@@ -124,27 +125,49 @@ class EmbeddedOwner extends SurrealClient {
     await checkWitness(new SurrealClient(this.pinned, { engine: this.surreal }), this.identity.witness);
     await super.close();
     this.engineClosed = true;
-    try {
-      // Exclusive creation before dispatch; only normal settlement (including
-      // reaping failed children) permits this owner to clear the marker.
-      const marker = handoff(this.root);
-      mkdirSync(marker, { mode: 0o700 });
-      try { return await operation(this.store); }
-      finally { rmdirSync(marker); }
-    } finally {
-      // Do not call startup: no fresh install, external fallback or second lock.
-      const { privateEngine } = await import("./private-engine.mjs");
-      const engine = await privateEngine();
-      this.checkStore();
-      this.surreal = engine;
-      this.engineClosed = false;
-      await connect(engine, this.store, this.pinned);
-      const candidate = new SurrealClient(this.pinned, { engine });
-      await checkWitness(candidate, this.identity.witness);
-      await verify(candidate);
-      this.checkStore();
-      this.work.accepting = !this.closing;
+    const marker = handoff(this.root);
+    try { mkdirSync(marker, { mode: 0o700 }); }
+    catch (error) {
+      // No callback was dispatched. Only resume after proving absence; a
+      // competing marker or an ambiguous filesystem error must fail closed.
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST" && !inspect(marker)) {
+        await this.reopen(undefined, verify);
+      }
+      throw error;
     }
+    // Only the trusted snapshot path may yield the store early. Keep the
+    // maintenance promise (and OS fence) through publication and cleanup.
+    let resumed: Promise<void> | undefined;
+    const markerInode = lstatSync(marker).ino;
+    const resume = () => resumed ??= this.reopen(markerInode, verify);
+    try { return await operation(this.store, resume); }
+    finally {
+      try { await resume(); }
+      finally {
+        try {
+          if (lstatSync(marker).ino !== markerInode) throw Error("storage_handoff_interrupted");
+          rmdirSync(marker);
+        } catch (error) {
+          this.work.accepting = false;
+          throw error;
+        }
+      }
+    }
+  }
+
+  private async reopen(markerInode: number | undefined, verify: Verify) {
+    // Do not call startup: no fresh install, external fallback or second lock.
+    const { privateEngine } = await import("./private-engine.mjs");
+    const engine = await privateEngine();
+    this.checkStore(markerInode);
+    this.surreal = engine;
+    this.engineClosed = false;
+    await connect(engine, this.store, this.pinned);
+    const candidate = new SurrealClient(this.pinned, { engine });
+    await checkWitness(candidate, this.identity.witness);
+    await verify(candidate);
+    this.checkStore(markerInode);
+    this.work.accepting = !this.closing;
   }
 
   get handoffInProgress() { return this.maintenance; }

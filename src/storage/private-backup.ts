@@ -131,9 +131,29 @@ async function compareTrial(store: string, trial: string, identity: Identity, si
   } finally { await source.close(); }
 }
 
+// Only closed local Rocks directories. Reject links and special files rather
+// than copying data outside the owner. Never hard-link mutable engine files.
+async function snapshot(source: string, target: string, signal: AbortSignal) {
+  await mkdir(target, { mode: 0o700 });
+  for (const entry of await readdir(source)) {
+    signal.throwIfAborted();
+    const from = join(source, entry), to = join(target, entry);
+    if ((await lstat(from)).isDirectory()) {
+      await directory(from, false);
+      await snapshot(from, to, signal);
+      continue;
+    }
+    const size = await regular(from, false);
+    await copyFile(from, to, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
+    if (await regular(to, false) !== size || await digest(from, signal) !== await digest(to, signal)) {
+      throw Error("snapshot_integrity_failed");
+    }
+  }
+}
+
 /** Internal only. The maintenance owner supplies its closed Rocks path and
  * keeps the exclusive OS fence through settlement. No live-store discovery. */
-export async function backupClosedStore(store: string, options: Options & { retain: number }) {
+export async function backupClosedStore(store: string, options: Options & { retain: number; resumeAfterSnapshot?: () => Promise<void> }) {
   const began = performance.now();
   const { namespace, database, retain } = options;
   if (!Number.isSafeInteger(retain) || retain < 1) throw Error("invalid_backup_retention");
@@ -149,12 +169,19 @@ export async function backupClosedStore(store: string, options: Options & { reta
   await directory(backups);
   await syncDirectory(root);
   const result = await withCli(backups, options, async cli => {
+    let source = store;
+    if (options.resumeAfterSnapshot) {
+      source = join(cli.cwd, "snapshot");
+      await snapshot(store, source, cli.signal);
+      await options.resumeAfterSnapshot();
+      cli.signal.throwIfAborted();
+    }
     const prior = (await readdir(backups)).filter(id => artifact.test(id)).sort().reverse();
     const generation = prior.length ? Number(artifact.exec(prior[0])![1]) + 1 : 1;
     const staging = join(cli.cwd, "pending");
     await mkdir(staging, { mode: 0o700 });
     const start = performance.now();
-    const sha256 = await runCli(cli, ["export", ...args(store, identity), "-"], dump(staging));
+    const sha256 = await runCli(cli, ["export", ...args(source, identity), "-"], dump(staging));
     const exported = performance.now();
     const m = manifest.parse({ format: 1, generation, ...identity, sha256, bytes: await regular(dump(staging)) });
     await writeFile(metadata(staging), JSON.stringify(m), { mode: 0o600, flag: "wx", flush: true });
@@ -164,7 +191,7 @@ export async function backupClosedStore(store: string, options: Options & { reta
     await importNew(cli, dump(staging), trial, identity);
     const imported = performance.now();
     cli.signal.throwIfAborted();
-    const report = await compareTrial(store, trial, identity, cli.signal);
+    const report = await compareTrial(source, trial, identity, cli.signal);
     const compared = performance.now();
     await syncDirectory(staging);
     const path = join(backups, name(m));

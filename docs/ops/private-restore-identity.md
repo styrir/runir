@@ -55,5 +55,5 @@ returning. Substituting a fail-fast Promise.all join failed the peer-settled
 assertion. Abort is cooperative between pairs, not native query interruption. The fixture's
 in-memory SQL export is **not** a large backup path. See the separate
 [streaming scale rehearsal](private-offline-backup.md#synthetic-scale)
-for synthetic restore and readiness. Private legacy data, replay and
-excerpts remain unqualified.
+for synthetic restore and readiness, and [private recovery qualification](private-recovery-qualification.md)
+for the isolated legacy replay and excerpt checks.

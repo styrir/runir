@@ -23,7 +23,7 @@ overwrite an existing identity. The next boot verifies the target and witness.
 ## Private qualification only
 
 `node scripts/check-private-owner.mjs` requires an ordinary external-only
-`npm ci`, npm access, Darwin arm64 and Node 26.13.1. It installs the separate
+`npm ci`, cached private npm pins, Darwin arm64 and Node 26.13.1. It installs the separate
 private SDK 2.2.2, adapter 3.2.0 and native 3.3.5 (BSL 1.1; no redistribution)
 in disposable storage, not the product lock. Only the private rehearsal sets
 `RUNIR_PRIVATE_EMBEDDED=1` and first-boot `RUNIR_STORAGE_MODE=embedded` with
@@ -59,6 +59,11 @@ embedder) before resuming. Failure here takes precedence over the callback
 result and leaves admission closed until operator recovery. No fallback or
 fresh initialization is attempted. Normal shutdown waits for an active
 handoff; forced process death is not a graceful shutdown.
+
+The private backup path alone can request this same strict reopen early,
+after copying and checking the closed store. It exports and compares only
+that frozen copy. The marker and exclusive maintenance slot remain until
+the backup settles. Generic offline callbacks receive no resume capability.
 
 The same private rehearsal checks the drain with a held request and background
 write, independent query and transaction, scheduler catch-up and tick,

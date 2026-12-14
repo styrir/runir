@@ -5,9 +5,17 @@ internal one-shot operation. It runs `backupClosedStore` only inside the
 [embedded owner's offline handoff](storage-binding.md#private-offline-handoff).
 Only the opt-in private scheduler and isolated rehearsals invoke it, not a
 route or public command. The owner closes admission,
-drains work, checks the binding, closes Rocks and keeps its Darwin lock. On
-return it reopens the source and checks the witness and strict readiness
-before resuming. Failure to reopen takes precedence over the backup result.
+drains work, checks the binding, closes Rocks and keeps its Darwin lock.
+While the store is closed it takes a private file copy, verifying each size
+and SHA-256 against the closed original. It rejects links and special files.
+This is not a hot filesystem copy or a guarantee of copy-on-write support.
+
+The owner reopens the original, checks the witness and runs strict readiness
+**before** exporting the copy. Later writes belong to a future generation.
+Failure to reopen takes precedence over the backup result. The backup keeps
+the lock, interruption marker and maintenance slot through cleanup, even
+while the service accepts normal queries. Do not equate readiness with
+publication. See [recovery qualification](private-recovery-qualification.md).
 
 Use **Darwin arm64 and exactly Node 26.13.1** (`unsupported_backup_cli` for an
 unsupported runtime or invalid CLI path). Supply a canonical absolute path
@@ -15,7 +23,7 @@ to the B1 executable, positive `retain` including the new copy, and a positive
 drain deadline in milliseconds. The operation checks a private snapshot of
 the executable (`backup_cli_checksum` on SHA-256 mismatch), then verifies
 3.3.5. Nothing is bundled or fetched. The child gets a scratch home and temp
-directory, not service credentials. Budget space for the dump, trial store,
+directory, not service credentials. Budget space for a full physical copy, dump, trial store,
 binary and retained generations. A trusted local owner and no other writers
 are required; checksums are not signatures.
 
@@ -25,8 +33,8 @@ Never race maintenance with a timer that reopens the store.
 
 | Condition | Result and recovery |
 | --- | --- |
-| Pin, binding, export, disk write, readback or trial import fails | Reject before publication. Owner keeps the prior generation and attempts strict reopen. |
-| Trial witness matches | Open source and trial separately with pinned private engines, without bootstrap. [Verify full logical identity](private-restore-identity.md) and close both before publication. Even a single missing or changed row rejects the candidate. |
+| Pin, binding, export, disk write, readback or trial import fails | Reject before publication. Keep the prior generation. Attempt strict reopen if not already resumed. |
+| Trial witness matches | Open frozen copy and trial separately with pinned private engines, without bootstrap. [Verify full logical identity](private-restore-identity.md) and close both before publication. Even a single missing or changed row rejects the candidate. |
 | Comparison succeeds | Rename the private generation under `backups/` next to Rocks, sync the directory, then retire only older intact generations for the same binding and scope. |
 | Interruption or cleanup error | A complete generation may already be visible. Inspect private `.offline-*` scratch and damaged entries offline; neither counts toward retention. No automatic scavenging. |
 | Restore requested | `restoreBackup(generationPath, absentRocksPath, { cli, namespace, database, binding })` checks manifest and dump against an independently trusted binding, imports a verified copy under a private parent and checks its witness. It refuses existing destinations and removes a new one on witness failure. No comparison to a later source, binding rewrite or cutover. |
@@ -50,10 +58,12 @@ After strict startup readiness, the service registers one unref'd timer outside
 startup admission. The first attempt waits a full interval. Ticks during a
 handoff are skipped, not queued. There is no catch-up on restart.
 
-Budget **service downtime** for the whole handoff. The scheduler allows 30 s
+Measure **service downtime** from admission closure through strict readiness
+(`downtimeMs`), not through publication and cleanup (`totalMs`). Verification
+still competes for resources after reopen. The scheduler allows 30 s
 for drain. The one-hour cancellation request starts inside CLI preparation,
 not at admission closure. Neither bounds total downtime: outstanding I/O,
-native comparisons and strict readiness can take longer. On timeout or export
+snapshot checks and strict readiness can take longer. On timeout or export
 failure the service reports a fixed warning without paths or raw errors and
 retries at the next tick only if admission has resumed. Failed reopen leaves
 `/ready` at 503 and stops the schedule. Investigate offline; do not switch modes.
@@ -123,8 +133,10 @@ replay or excerpts.
 
 ## Synthetic scale
 
-**Synthetic downtime gate passed twice after pairing reads.** Scheduling
-remains disabled pending private recovery qualification. The original
+**Historical full-pause measurements.** The current command tests snapshot
+downtime separately from total duration and verifies that the owner can
+read during cancellation. See the [current results](private-recovery-qualification.md).
+Scheduling remains disabled by default. The original
 sequential run below exited nonzero with `downtime_over_budget`.
 
 ### Paired-page reruns · 14 December 2026

@@ -70,7 +70,34 @@ async function exercise(action) {
       return await qualifyScale({ db, provider, cli, binding, scope });
     }
     await db.query("CREATE ONLY probe:alpha SET n = 123;");
-    const { path, ...metrics } = await backup();
+    // Inject a write as export starts. It must succeed before settlement
+    // but belong only to the next generation, never to this archive.
+    const original = children.spawn;
+    let live;
+    children.spawn = (bin, args, options) => {
+      if (args[0] === "export") {
+        assert.match(args[2], /\/\.offline-[\w-]+\/snapshot$/);
+        assert.ok(db.work.accepting);
+        assert.ok(existsSync(".runir-storage/offline-active"));
+        live = Promise.all([
+          db.query("CREATE ONLY probe:later SET n = 456;"),
+          assert.rejects(backup(), /storage_unavailable/),
+        ]);
+        live.catch(() => {});
+      }
+      return original(bin, args, options);
+    };
+    syncBuiltinESMExports();
+    const result = await backup().finally(() => {
+      children.spawn = original;
+      syncBuiltinESMExports();
+    });
+    assert.ok(live);
+    await live;
+    assert.deepEqual(await db.query("SELECT VALUE n FROM probe:later;"), [[456]]);
+    assert.ok(!existsSync(".runir-storage/offline-active"));
+    const { path, ...metrics } = result;
+    assert.ok(metrics.downtimeMs < metrics.totalMs && metrics.downtimeMs < 15_000);
     assert.equal(metrics.report.equivalent, true);
     assert.ok(metrics.report.rows >= 2 && metrics.report.indexes > 0);
     assert.equal(getBootstrapReadinessReport().ready, true);

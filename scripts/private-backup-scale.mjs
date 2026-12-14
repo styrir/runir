@@ -19,46 +19,57 @@ export function requireSpace(root) {
 
 // Cancel a real handoff after its first pair of payload pages. Keep
 // the SDK interception in this isolated process, out of the service API.
-async function interrupt(run, path, signal) {
+async function interrupt(run, path, signal, db) {
   const { Surreal } = await import("surrealdb");
-  const { query, close, connect } = Surreal.prototype;
+  const { query, close } = Surreal.prototype;
   const readers = new Set();
   const closed = new Set();
   const cancel = new AbortController();
-  let requested, pages = 0, closedAtReopen;
+  let requested, pages = 0;
   Surreal.prototype.close = async function (...args) {
     const result = await close.apply(this, args);
     if (readers.has(this)) closed.add(this);
     return result;
-  };
-  Surreal.prototype.connect = function (...args) {
-    if (requested) closedAtReopen ??= closed.size;
-    return connect.apply(this, args);
   };
   Surreal.prototype.query = function (sql, vars) {
     const pending = query.call(this, sql, vars);
     if (vars?.table !== "scale_payload" || !vars.limit) return pending;
     readers.add(this);
     if (++pages !== 2) return pending;
-    return Promise.resolve(pending).then(result => {
+    return Promise.resolve(pending).then(async result => {
+      assert.ok(db.work.accepting);
+      assert.deepEqual(await db.query("SELECT count() AS n FROM scale_payload GROUP ALL;"), [[{ n: rows }]]);
       requested = performance.now();
       cancel.abort();
       return result;
     });
   };
+  // Observe the actual admission transition, not the later abort or settlement.
+  let accepting = db.work.accepting, resumed;
+  Object.defineProperty(db.work, "accepting", {
+    configurable: true, get: () => accepting,
+    set(value) {
+      if (!accepting && value) resumed ??= performance.now();
+      accepting = value;
+    },
+  });
   const start = performance.now();
   try {
     await assert.rejects(run(AbortSignal.any([signal, cancel.signal])), { name: "AbortError" });
-  } finally { Object.assign(Surreal.prototype, { query, close, connect }); }
+  } finally {
+    Object.assign(Surreal.prototype, { query, close });
+    Object.defineProperty(db.work, "accepting", { value: accepting, writable: true, configurable: true, enumerable: true });
+  }
   const ready = performance.now();
   signal.throwIfAborted();
-  assert.ok(requested);
-  console.log({ abortedTotalMs: ready - start, abortToReadyMs: ready - requested, pages, closedAtReopen });
+  assert.ok(resumed > start && requested >= resumed);
+  console.log({ downtimeMs: resumed - start, abortedTotalMs: ready - start, abortToSettlementMs: ready - requested, pages, handlesClosed: closed.size });
   assert.equal(pages, 2);
-  assert.equal(closedAtReopen, 2);
+  assert.equal(closed.size, 2);
   const root = ".runir-storage/backups";
   assert.deepEqual(readdirSync(root).map(id => resolve(root, id)), [path]);
-  return ready - start;
+  assert.ok(db.work.accepting);
+  return resumed - start;
 }
 
 async function checkRestore({ cli, scope, binding, provider }, path, report, signal) {
@@ -121,11 +132,10 @@ export async function qualifyScale(context) {
     await check();
     console.log({ generatedMs: performance.now() - start });
     const run = signal => runPrivateBackup({ cli, retain: 1, signal }, 5000);
-    // Time both an empty backup directory and actual retirement of a large
-    // generation: retention reads the old dump again while admission is shut.
+    // Report full verification time separately from admission downtime.
     async function publish(phase) {
       const { path, ...metrics } = await run(signal);
-      console.log({ phase, ...metrics, withinTarget: metrics.totalMs <= targetMs });
+      console.log({ phase, ...metrics, withinTarget: metrics.downtimeMs <= targetMs });
       assert.ok(metrics.bytes > 2 * GiB && metrics.report.equivalent && metrics.report.rows >= rows);
       assert.ok(getBootstrapReadinessReport().ready);
       await check();
@@ -134,7 +144,7 @@ export async function qualifyScale(context) {
     const first = await publish("initial");
     const rotated = await publish("rotation");
     assert.notEqual(rotated.path, first.path);
-    const interruptedMs = await interrupt(run, rotated.path, signal);
+    const interruptedMs = await interrupt(run, rotated.path, signal, db);
     assert.ok(getBootstrapReadinessReport().ready);
     await check();
     await db.close();
@@ -142,7 +152,7 @@ export async function qualifyScale(context) {
     sample();
     signal.throwIfAborted();
     // Collect the recovery evidence even on an overrun, but fail the gate.
-    assert.ok(Math.max(first.totalMs, rotated.totalMs, interruptedMs) <= targetMs, "downtime_over_budget");
+    assert.ok(Math.max(first.downtimeMs, rotated.downtimeMs, interruptedMs) <= targetMs, "downtime_over_budget");
   } finally {
     clearInterval(monitor);
     console.log({ minFreeGiB, ownerMaxRssKiB: process.resourceUsage().maxRSS });

@@ -1,10 +1,11 @@
-// Opt-in only. Node 26.13.1 on Darwin arm64. Downloads BSL 1.1 native code
+// Opt-in only. Node 26.13.1 on Darwin arm64. Uses cached BSL 1.1 native code
 // for this private rehearsal; the product manifest and lock stay external-only.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync, fork } from "node:child_process";
 import { once } from "node:events";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import fs, { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 async function contend() {
@@ -170,6 +171,17 @@ async function maintenance(action, runtime, report) {
     } finally { renameSync(path + ".held", path); }
     return;
   }
+  if (action === "marker-full") {
+    const mkdir = fs.mkdirSync;
+    fs.mkdirSync = (path, options) => {
+      if (path === resolve(".runir-storage/offline-active")) throw Object.assign(Error("marker full"), { code: "ENOSPC" });
+      return mkdir(path, options);
+    };
+    syncBuiltinESMExports();
+    try { await assert.rejects(offline(assert.fail, 5000), /marker full/); }
+    finally { fs.mkdirSync = mkdir; syncBuiltinESMExports(); }
+    return ready();
+  }
   if (action === "close-failure") {
     const engine = db.surreal;
     const close = engine.close.bind(engine);
@@ -311,7 +323,8 @@ async function rehearse() {
     cpSync("src", resolve(cwd, "src"), { recursive: true });
     cpSync(new URL(import.meta.url), resolve(cwd, "probe.mjs"));
     writeFileSync(resolve(cwd, "package.json"), '{"type":"module","private":true}');
-    execFileSync("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact",
+    const cache = execFileSync("npm", ["config", "get", "cache"], { encoding: "utf8" }).trim();
+    execFileSync("npm", ["install", "--offline", "--cache", cache, "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact",
       "surrealdb@2.2.2", "@surrealdb/node@3.2.0", "@surrealdb/node-native@3.3.5", "typescript@5.9.3", "tslib@2.8.1"], { cwd, env });
     const writer = run("write", { RUNIR_STORAGE_MODE: "embedded", RUNIR_CONFIRM_FRESH: "1" });
     const exited = once(writer, "exit");
@@ -325,7 +338,7 @@ async function rehearse() {
       if (!writer.killed) writer.kill("SIGKILL");
       await exited;
     }
-    for (const action of ["recover", "context", "jobs", "maintenance", "close-failure", "strict", "missing-current", "shutdown", "replace", "mismatch"]) {
+    for (const action of ["recover", "context", "jobs", "maintenance", "marker-full", "close-failure", "strict", "missing-current", "shutdown", "replace", "mismatch"]) {
       assert.deepEqual(await once(run(action), "exit"), [0, null], action);
     }
     rmSync(resolve(cwd, ".runir-storage/rocks/CURRENT"));
