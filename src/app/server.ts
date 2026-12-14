@@ -35,6 +35,15 @@ export function createApp() {
   registerContextRoute(app);
   app.use("*", logger());
   app.use("*", createApiAuthMiddleware());
+  app.use("*", async (c, next) => {
+    const work = db.work;
+    if (!work || c.req.path === "/health") return next();
+    if (!work.accepting) {
+      if (c.req.path === "/ready") return next();
+      return c.json({ error: "storage_unavailable" }, 503);
+    }
+    return work.run(next);
+  });
 
   registerHealthRoutes(app);
   registerMemoryRoutes(app);
@@ -46,8 +55,6 @@ export function createApp() {
 }
 
 export async function bootstrap() {
-  const app = createApp();
-
   // Load per-tenant ranking profiles once at startup (Rúnir-mmg2). With
   // RUNIR_RANKING_PROFILES unset the cache is empty → every tenant runs clean.
   // When the var IS set, a missing/unreadable/schema-invalid file THROWS here so
@@ -61,6 +68,13 @@ export async function bootstrap() {
   }
 
   await startStorage();
+  // Route registration can immediately schedule a source-spool drain. Bind the
+  // real owner first; never let that drain use the deferred external client.
+  return db.work ? db.work.run(startService) : startService();
+}
+
+async function startService() {
+  const app = createApp();
   const bootstrapReadiness = await runDeploymentPreflight({
     db,
     provider,
@@ -141,6 +155,9 @@ export function registerShutdownHandlers() {
       server,
       stopConsolidation,
       closeDb: () => db.close(),
+      // A force-exit during a handoff would release the OS fence underneath
+      // a still-running offline child.
+      waitForOwner: db.work?.accepting === false,
       exit: (code) => process.exit(code),
       log: (msg) => console.log(msg),
     });

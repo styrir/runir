@@ -1,4 +1,6 @@
 import type { Hono } from "hono";
+import { setImmediate as nextTurn } from "node:timers/promises";
+import { retainWork } from "../../../storage/service-work.js";
 import { RecordId } from "surrealdb";
 import { redactFact, redactFactText, redactSourceTurn, redactSourceTurnWithProof } from "../../../shared/source-redaction.js";
 import { resolveLlmBaseUrl, resolveLlmTimeoutMs } from "../../../shared/config.js";
@@ -177,10 +179,12 @@ export function startSourceDrainForTesting(): void {
 }
 function scheduleSourceDrain(): void {
   if (sourceDrainStoppedForTesting && process.env.RUNIR_TEST_MODE === "1") return;
-  if (sourceDrainInFlight) return;
+  const work = runtime.db.work;
+  if (sourceDrainInFlight || work?.accepting === false) return;
   sourceDrainInFlight = true;
-  setImmediate(() => {
-    void sourceTurnSpool.drain(async (turn) => {
+  const drain = async () => {
+    await nextTurn();
+    await sourceTurnSpool.drain(async (turn) => {
       const configured = sourceKeyFingerprint(process.env.RUNIR_SOURCE_HMAC_KEY ?? "");
       if (turn.keyFingerprint !== configured) {
         const error = new SourceKeyMismatchError(configured, turn.keyFingerprint);
@@ -194,8 +198,9 @@ function scheduleSourceDrain(): void {
         if (error instanceof SourceKeyMismatchError) recordSourceKeyRefusal(error, "source-drain");
         throw error;
       }
-    }).catch(() => undefined).finally(() => { sourceDrainInFlight = false; });
-  });
+    });
+  };
+  void (work ? work.run(drain) : drain()).catch(() => undefined).finally(() => { sourceDrainInFlight = false; });
 }
 
 function optionalTrimmedString(value: unknown): string | undefined {
@@ -379,11 +384,11 @@ function fireUsefulnessAccrual(args: {
         statusUsedCount: patch.statusUsedCount,
       }),
   };
-  void accrueUsefulnessFromCapture(deps, {
+  void retainWork(accrueUsefulnessFromCapture(deps, {
     userId: args.userId,
     sessionId: args.sessionId,
     messages: args.messages,
-  }).catch(() => console.warn("runir-capture: usefulness auto-accrual wiring failed"));
+  })).catch(() => console.warn("runir-capture: usefulness auto-accrual wiring failed"));
 }
 
 type EntityFactRecordPair = { text: string; confidence: number; replacementMemoryId: string };
@@ -937,7 +942,7 @@ export function registerHookRoutes(app: Hono) {
     const results = await Promise.all(
       scopes.map(async (scope: "session" | "user" | "global") => ({
         scope,
-        ...(await runConsolidationForScope(
+        ...(await retainWork(runConsolidationForScope(
           runtime.db,
           uid,
           scope,
@@ -945,7 +950,7 @@ export function registerHookRoutes(app: Hono) {
           bm25StatsCache,
           apiKey,
           console.warn,
-        )),
+        ))),
       })),
     );
     return c.json({ ok: true, userId: uid, table: "semiote", results });
@@ -1659,7 +1664,7 @@ export function registerHookRoutes(app: Hono) {
               await markFactSourceLink(runtime.db, result.memoryId, uid, source.turn,
                 source.available ? "pending" : "unavailable", result.outcome === "skip");
               countSourceLink(source.available ? "linksPending" : "linksUnavailable");
-              if (source.available) void reconcileSourceTurnLinks(runtime.db, source.turn).catch(() => undefined);
+              if (source.available) void retainWork(reconcileSourceTurnLinks(runtime.db, source.turn)).catch(() => undefined);
             } else if (sourceIndex !== undefined && result.outcome !== "skip") {
               await markFactSourceLink(runtime.db, result.memoryId, uid, undefined, "unavailable");
               countSourceLink("linksUnavailable");
@@ -1725,7 +1730,7 @@ export function registerHookRoutes(app: Hono) {
           sessionId: body.sessionId,
         });
         if (warmedProjectState) {
-          upsertProjectState(runtime.db, warmedProjectState)
+          retainWork(upsertProjectState(runtime.db, warmedProjectState))
             .catch(() => console.warn("runir-service: capture warming upsertProjectState failed"));
         }
       }
@@ -1750,7 +1755,7 @@ export function registerHookRoutes(app: Hono) {
       if (isCaptureDebug) {
         captureEntityLinks = await linkExtractedEntitiesToFacts(entityLinkArgs);
       } else {
-        void linkExtractedEntitiesToFacts(entityLinkArgs).catch(() =>
+        void retainWork(linkExtractedEntitiesToFacts(entityLinkArgs)).catch(() =>
           console.warn("runir-service: capture entity linking failed (background)"),
         );
       }

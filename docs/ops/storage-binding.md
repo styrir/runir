@@ -36,4 +36,35 @@ reacquired the Darwin lock despite the stale PID, ran shared preflight and
 migrations, observed both committed values and retrieved the committed BM25
 hit. A replaced witness and then missing RocksDB CURRENT each stopped startup.
 The PID is diagnostic only. Never remove the lock or open live files from an
-adapter or maintenance command. Offline backup handoff is not provided here.
+adapter or maintenance command.
+
+### Private offline handoff
+
+`src/app/maintenance.ts` exposes `runOfflineMaintenance(operation, drainMs)`
+only to trusted service code. No route, CLI, timer or backup policy invokes it.
+The embedded owner stops admitting work, reports `/ready` unavailable and
+waits up to `drainMs` for active requests, jobs and database statements. Work
+that outlives a request (including the losing side of a query timeout) must be
+registered with `retainWork`; independent timer callbacks need fresh admission.
+A drain timeout leaves the session open and restores admission. A failed close
+stops the handoff and leaves the service unavailable.
+
+The callback receives the absolute path of the **closed** store. It must not
+replace the store or binding and must await all offline users, including child
+exit on failure. The owner's Darwin lock stays held across the entire handoff.
+After callback success or failure, the service opens the pinned location, checks
+the original witness and runs strict deployment preflight (including the
+embedder) before resuming. Failure here takes precedence over the callback
+result and leaves admission closed until operator recovery. No fallback or
+fresh initialization is attempted. Normal shutdown waits for an active
+handoff; forced process death is not a graceful shutdown.
+
+The same private rehearsal checks the drain with a held request and background
+write, independent query and transaction, scheduler catch-up and tick,
+source-spool drain and an authorized `/context` read paused during embedding. A competing service process is refused while a separate
+native reader opens the closed store and observes both writes. It also checks
+concurrent maintenance, timeout without close, failed close and callback,
+shutdown during handoff, blocked admission through provider verification, and
+fail-closed handling of a missing CURRENT, changed witness or failed preflight.
+All storage is disposable; the embedder probe is synthetic. This does not
+qualify an exporter, backup or restore.

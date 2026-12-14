@@ -22,13 +22,14 @@ export function registerHealthRoutes(app: Hono) {
     let dbReady = false;
     let dbError: string | undefined;
     try {
+      if (db.work?.accepting === false) throw Error("storage_unavailable");
       await probeDatabaseReady(db);
       dbReady = true;
     } catch (error) {
       dbError = error instanceof Error ? error.message : String(error);
     }
 
-    const ready = bootstrap.ready && dbReady;
+    const ready = bootstrap.ready && dbReady && db.work?.accepting !== false;
     return c.json({
       status: ready ? "ready" : "not_ready",
       userId: cfg.userId,
