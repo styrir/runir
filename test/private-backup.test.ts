@@ -5,7 +5,16 @@ import { join } from "node:path";
 import { Writable } from "node:stream";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { backupClosedStore, restoreBackup } from "../src/storage/private-backup.js";
+import { verifyRestoreIdentity } from "../scripts/private-restore-identity.mjs";
 import * as runner from "../src/storage/private-backup-cli.js";
+
+// The native handles and typed comparisons run in check-private-backup.mjs.
+vi.mock("../src/storage/private-engine.mjs", () => ({
+  privateEngine: async () => ({ connect: async () => {}, use: async () => {}, close: async () => {} }),
+}));
+vi.mock("../scripts/private-restore-identity.mjs", () => ({
+  verifyRestoreIdentity: vi.fn(async () => ({ equivalent: true, tables: 2, indexes: 0, rows: 2 })),
+}));
 
 // A real child and filesystem, replacing just the platform-specific executable
 // and, for the two mid-stream failures, the destination device.
@@ -73,6 +82,14 @@ it("reaps interrupted exporters and preserves the last verified generation", asy
 it("rotates only intact owned backups and refuses damaged or in-place restores", async () => {
   const first = await backupClosedStore(store, options());
   const data = join(first.path, "data.surql");
+  // The fake CLI still returns the right witness. Neither a missing row
+  // nor a same-count edit may publish or rotate away the only good copy.
+  for (const reason of ["count_mismatch", "row_mismatch"]) {
+    vi.mocked(verifyRestoreIdentity).mockRejectedValueOnce(Error(`restore_identity:${reason}`));
+    await expect(backupClosedStore(store, options())).rejects.toThrow(`restore_identity:${reason}`);
+    expect(readdirSync(backups).map(id => join(backups, id))).toEqual([first.path]);
+    expect(readFileSync(data, "utf8")).toBe("original");
+  }
   expect(statSync(first.path).mode & 0o777).toBe(0o700);
   expect(statSync(data).mode & 0o777).toBe(0o600);
   const target = join(root, "restored");

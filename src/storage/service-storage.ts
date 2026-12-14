@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -11,6 +11,13 @@ import type { Surreal } from "surrealdb";
 type Config = ConstructorParameters<typeof SurrealClient>[0];
 const binding = z.strictObject({ mode: z.enum(["external", "embedded"]), target: z.string(), witness: z.uuid() });
 const inspect = (path: string) => lstatSync(path, { throwIfNoEntry: false });
+
+// A killed service drops its Darwin lock even if an offline child is still
+// alive. Check under that lock, before any Rocks open. No PID-based recovery.
+const handoff = (root: string) => join(root, "offline-active");
+function checkHandoff(root: string) {
+  if (inspect(handoff(root))) throw Error("storage_handoff_interrupted");
+}
 
 // Only qualified on Darwin. O_EXLOCK belongs to the open file description, not
 // the diagnostic PID: SIGKILL releases it, and we never unlink a stale lock.
@@ -92,6 +99,7 @@ class EmbeddedOwner extends SurrealClient {
 
   private checkStore() {
     this.fence.check();
+    checkHandoff(this.root);
     const bound = readBinding(this.root);
     if (bound?.mode !== "embedded" || bound.target !== this.identity.target || bound.witness !== this.identity.witness ||
         !inspect(this.store)?.isDirectory() || !inspect(join(this.store, "CURRENT"))?.isFile()) throw Error("bound_store_missing");
@@ -117,7 +125,12 @@ class EmbeddedOwner extends SurrealClient {
     await super.close();
     this.engineClosed = true;
     try {
-      return await operation(this.store);
+      // Exclusive creation before dispatch; only normal settlement (including
+      // reaping failed children) permits this owner to clear the marker.
+      const marker = handoff(this.root);
+      mkdirSync(marker, { mode: 0o700 });
+      try { return await operation(this.store); }
+      finally { rmdirSync(marker); }
     } finally {
       // Do not call startup: no fresh install, external fallback or second lock.
       const { privateEngine } = await import("./private-engine.mjs");
@@ -158,6 +171,7 @@ async function openEmbedded(config: Config, root: string, store: string, fresh: 
   if (fresh) mkdirSync(root, { mode: 0o700 });
   const fence = lock(root);
   try {
+    checkHandoff(root);
     await connect(engine, store, config);
     return new EmbeddedOwner({ ...config }, engine, root, store, identity, fence);
   } catch (error) {

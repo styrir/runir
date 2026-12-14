@@ -265,7 +265,7 @@ describe("runir-mcp stdio", () => {
       { id: "probe", result: { ...complete, supportedVersions: supported, capabilities: { tools: {} } } },
       { id: 2, error: expect.anything() }, invalid(3), invalid(4), invalid(5), invalid(6),
       { id: 7, result: { ...complete, isError: true } }, { id: 8, error: { code: -32601 } },
-      { id: 9, result: { ...complete, tools: [{ name: "runir_store" }] } },
+      { id: 9, result: { ...complete, ttlMs: 0, cacheScope: "private", tools: [{ name: "runir_store" }] } },
       { id: 10, result: { ...complete, content } },
       { id: 12, error: { code: -32022, data: { supported, requested: "2099-01-01" } } },
     ]);
