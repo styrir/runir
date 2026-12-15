@@ -16,7 +16,7 @@ The shipped Claude Code and Codex files matched a clean rebuild:
 A successful direct call does not mean a client can enumerate tools. The strict
 `--clients` run exited 1 on all four modern SDK listings at both `8d9ebaf`
 (bundle SHA-256 `bdf8b5ed3b2f7a0f7082a7b39fafba8149cc6f7e2e8580c004b974f683daa9da`)
-and `4d21827`. The [listing fix](../release/2026-12-14-mcp-tools-list.md)
+and `4d21827`. The listing fix
 sets `ttlMs: 0` and `cacheScope: private` for modern clients only. At `5a43d61`
 the strict run passed all eight combinations of package, protocol and opt-in
 state for each client. The SDK check also verifies both fields are absent on

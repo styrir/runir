@@ -100,7 +100,7 @@ platform defaults.
 for logs, 7 for cache, and 1 for temporary entries. `--apply` deletes only the
 exact validated plan; symlink-containing or changed candidates are retained.
 
-`check` verifies shared ignore rules, release/export denies, the tracked
+`check` verifies shared ignore rules, the tracked
 artifact boundary, and the absence of an unconsumed `.styrir.toml`.
 
 Show all root and retention options:

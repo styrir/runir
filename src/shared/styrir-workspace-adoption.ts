@@ -8,16 +8,9 @@ export const STYRIR_REQUIRED_IGNORE_RULES: readonly string[] = [
   "/docs/analysis/",
 ];
 
-export const STYRIR_REQUIRED_EXPORT_DENY_RULES: readonly string[] = [
-  "prefix:.styrir",
-  "prefix:docs/analysis",
-];
-
 export type AdoptionCheckId =
   | "ignore_styrir"
   | "ignore_docs_analysis"
-  | "export_deny_styrir"
-  | "export_deny_docs_analysis"
   | "tracked_artifacts"
   | "styrir_toml_absent";
 
@@ -77,9 +70,6 @@ export async function checkStyrirAdoption(
 ): Promise<AdoptionReport> {
   const repository = await resolveRepositoryIdentity(startPath);
   const ignoreLines = await textLines(join(repository.root, ".gitignore"));
-  const exportLines = await textLines(
-    join(repository.root, "docs", "release", "styrir-export-denylist.txt"),
-  );
   const hasTrackedArtifacts = await trackedArtifacts(repository.root);
   const hasUnconsumedConfig = await exists(join(repository.root, ".styrir.toml"));
   const checks: AdoptionCheck[] = [
@@ -87,14 +77,6 @@ export async function checkStyrirAdoption(
     check(
       "ignore_docs_analysis",
       ignoreLines.has(STYRIR_REQUIRED_IGNORE_RULES[1] ?? ""),
-    ),
-    check(
-      "export_deny_styrir",
-      exportLines.has(STYRIR_REQUIRED_EXPORT_DENY_RULES[0] ?? ""),
-    ),
-    check(
-      "export_deny_docs_analysis",
-      exportLines.has(STYRIR_REQUIRED_EXPORT_DENY_RULES[1] ?? ""),
     ),
     check("tracked_artifacts", !hasTrackedArtifacts),
     check("styrir_toml_absent", !hasUnconsumedConfig),

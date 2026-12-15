@@ -215,12 +215,7 @@ describe("workspace CLI", () => {
     const repo = await gitRepo();
     mkdirSync(path.join(repo, ".styrir"));
     mkdirSync(path.join(repo, "docs/analysis"), { recursive: true });
-    mkdirSync(path.join(repo, "docs/release"), { recursive: true });
     writeFileSync(path.join(repo, ".gitignore"), "/.styrir/\n/docs/analysis/\n");
-    writeFileSync(
-      path.join(repo, "docs/release/styrir-export-denylist.txt"),
-      "prefix:.styrir\nprefix:docs/analysis\n",
-    );
     const result = await run(process.execPath, ["--import", "tsx/esm", "cli/index.ts", "workspace", "check", "--repo", repo, "--json"], { RUNIR_API_KEY: "credential-canary-environment" });
     expect(result.status).toBe(0);
     expect(`${result.stdout}\n${result.stderr}`).not.toContain("credential-canary");
@@ -239,8 +234,6 @@ describe("workspace CLI", () => {
     for (const token of [
       "ignore_styrir",
       "ignore_docs_analysis",
-      "export_deny_styrir",
-      "export_deny_docs_analysis",
       "styrir_toml_absent",
     ]) expect(text).toContain(token);
   });

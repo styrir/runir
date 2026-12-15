@@ -130,7 +130,6 @@ export {
 
 export {
   checkStyrirAdoption,
-  STYRIR_REQUIRED_EXPORT_DENY_RULES,
   STYRIR_REQUIRED_IGNORE_RULES,
   type AdoptionCheck,
   type AdoptionCheckId,

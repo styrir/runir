@@ -54,18 +54,12 @@ After startup verify `GET /ready`.
 
 Before maintenance, stop writers, wait for graceful exit and protect an
 independent offline copy of the complete storage directory. Keep the matching
-runtime and lockfiles. The [backup scheduler](private-offline-backup.md) remains
-off. For rollback, restore a verified matching copy in isolation and compare
-records and readiness first. Reconcile any newer writes before switching.
-Never roll back by changing a mode variable. See the [recovery evidence](private-recovery-qualification.md)
-and [migration rehearsal](private-migration.md). Setup performs no live cutover.
+runtime and lockfiles. Automatic backup scheduling is off. For rollback,
+restore a verified matching copy in isolation and compare records and
+readiness first. Reconcile any newer writes before switching.
+Never roll back by changing a mode variable. Setup performs no live cutover.
 
 ## Third-party notices
-
-On 14 December 2026 the release owner recorded legal review and approval
-for Rúnir’s intended embedded distribution, with license preservation and
-third-party notice verification before shipping. This applies to the source
-installer. It does not record approval for a separate binary bundle.
 
 **SurrealDB 4.1.0 uses Business Source License 1.1.** The platform package
 contains the license and parameters
@@ -102,91 +96,3 @@ witness against the intended database, then create the destination's **absent**
 private directory and transfer only the verified `binding.json` with exclusive
 creation and owner-only permissions. Configure credentials separately. Never
 overwrite an existing identity. The next boot verifies the target and witness.
-
-## Private qualification only
-
-`node scripts/check-private-owner.mjs` requires an ordinary external-only
-`npm ci`, cached private npm pins, Darwin arm64 and Node 26.13.1. It installs the separate
-private SDK 2.2.2, adapter 3.2.0 and native 4.1.0 (BSL 1.1; no redistribution)
-in disposable storage. The rehearsal retains the private environment flags
-for compatibility. Normal installations use the setup path above.
-
-The rehearsal passed on this target: a second process was refused while a
-transaction held an acknowledged uncommitted update. After SIGKILL, startup
-reacquired the Darwin lock despite the stale PID, ran shared preflight and
-migrations, observed both committed values and retrieved the committed BM25
-hit. A replaced witness and then a missing SurrealKV manifest each stopped startup.
-The PID is diagnostic only. Never remove the lock or open live files from an
-adapter or maintenance command.
-
-### Private offline handoff
-
-`src/app/maintenance.ts` exposes `runOfflineMaintenance(operation, drainMs)`
-only to trusted service code. The [private backup scheduler](private-offline-backup.md#opt-in-schedule-private-rehearsals-only)
-is disabled by default. No route or public CLI invokes it.
-The embedded owner stops admitting work, reports `/ready` unavailable and
-waits up to `drainMs` for active requests, jobs and database statements. Work
-that outlives a request (including the losing side of a query timeout) must be
-registered with `retainWork`; independent timer callbacks need fresh admission.
-A drain timeout leaves the session open and restores admission. A failed close
-stops the handoff and leaves the service unavailable.
-
-The callback receives the absolute path of the **closed** store. It must not
-replace the store or binding and must await all offline users, including child
-exit on failure. The owner's Darwin lock stays held across the entire handoff.
-After callback success or failure, the service opens the pinned location, checks
-the original witness and runs strict deployment preflight (including the
-embedder) before resuming. Failure here takes precedence over the callback
-result and leaves admission closed until operator recovery. No fallback or
-fresh initialization is attempted. Normal shutdown waits for an active
-handoff; forced process death is not a graceful shutdown.
-
-The private backup path alone can request this same strict reopen early,
-after copying and checking the closed store. It exports and compares only
-that frozen copy. The marker and exclusive maintenance slot remain until
-the backup settles. Generic offline callbacks receive no resume capability.
-
-The same private rehearsal checks the drain with a held request and background
-write, independent query and transaction, scheduler catch-up and tick,
-source-spool drain and an authorized `/context` read paused during embedding. A competing service process is refused while a separate
-native reader opens the closed store and observes both writes. It also checks
-concurrent maintenance, timeout without close, failed close and callback,
-shutdown during handoff, blocked admission through provider verification, and
-fail-closed handling of a missing manifest, changed witness or failed preflight.
-All storage is disposable; the embedder probe is synthetic. This does not
-qualify an exporter, backup or restore.
-
-## Installation qualification · 14 December 2026
-
-On 14 December 2026 the Rúnir release owner approved the
-[installation matrix](#install-and-maintain) for the SurrealDB 4.1.0 source
-installer. Only confirmed fresh homes on Apple silicon Macs running native
-Node 26.13.1 default to embedded 4.1.0. External mode supports 4.1.0 without
-requiring the native SurrealDB addon. Existing installations keep their
-storage mode. This approval excludes live upgrades and binary redistribution.
-
-Previously, only private fixtures could load the engine. A standalone preflight
-could also use a deferred external client. Setup and preflight now use the
-same storage decision as startup.
-
-- On macOS arm64 with Node 26.13.1 and npm 11.20.0, run
-  `node scripts/check-storage-install.mjs` with both npm locks cached.
-  A disposable checkout and home passed unattended installation, the installed
-  TypeScript check, preflight, HTTP authentication, write, shutdown and
-  readback after reinstalling a missing addon and restarting with an
-  unchanged binding. The fixture used synthetic embeddings. A separate boot
-  passed all 35 readiness checks. Conflicting settings, repeat fresh
-  confirmation, ambiguous history, absent binary and absent license stopped.
-- The external setup probe installed no embedded packages and created no
-  binding. A separate external-only checkout using Node 24.14.0, SDK 2.2.2
-  and isolated SurrealDB 4.1.0 and legacy 3.1.4 memory servers passed all
-  35 checks on each and read back a committed record after client reopen. Node 24.14.0 refused a new
-  embedded home before creating storage. The external-only check verifies
-  absence of the native SurrealDB loader and addon. Other dependencies
-  can use native code. In particular npm warns
-  that the transitive better-sqlite3 12.9.0 engine range excludes Node 26.
-  Setup skips lifecycle scripts and the tested service does not use SQLite.
-- The eight packaged license and notice files listed above were present.
-  Keep binary redistribution separate from this source installer. The
-  [owner rehearsal](#private-qualification-only) passed independently.
-  No running installation, live migration or automatic backup was exercised.
