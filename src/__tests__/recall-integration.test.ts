@@ -8,11 +8,11 @@
  *
  * 1. recall-quality-audit — fires the 5 standard queries, asserts count > 0,
  *    bullets returned, continuitySource shape. Writes a dated JSON baseline
- *    to docs/testing/recall-quality-baseline-YYYY-MM-DD.json.
+ *    to .styrir/analysis/testing/recall-quality-baseline-YYYY-MM-DD.json.
  *
  * 2. session-opener-probe — fires the session_opener prompt, asserts
  *    prependContext is non-null and non-empty, writes a dated markdown
- *    artifact to docs/testing/runir-recall-quality-sample-YYYY-MM-DD.md.
+ *    artifact to .styrir/analysis/testing/runir-recall-quality-sample-YYYY-MM-DD.md.
  *
  * SKIP: Tests skip automatically if the service is not reachable.
  *       No credentials required. Defaults to https://runir.styrir.com.
@@ -38,7 +38,7 @@ const RUN_LIVE_RECALL_TESTS = process.env.RUNIR_LIVE_TESTS === "1";
 // Do not pass userId in requests; let the server resolve it from its own config.
 const USER_ID     = process.env.RUNIR_TEST_USER_ID ?? undefined;
 const RUNIR_PATH  = "/Users/sam/Code/runir";
-const OUTPUT_DIR  = "docs/testing";
+const OUTPUT_DIR  = ".styrir/analysis/testing";
 const TODAY       = new Date().toISOString().split("T")[0];
 
 const STANDARD_QUERIES = [
@@ -150,7 +150,7 @@ describe.skipIf(!RUN_LIVE_RECALL_TESTS)(`recall-quality-audit [${SERVICE_URL}]`,
     }, 15000);
   }
 
-  it("writes dated JSON baseline to docs/testing/", async () => {
+  it("writes dated JSON baseline to .styrir/analysis/testing/", async () => {
     if (!reachable) return;
 
     const artifact = {

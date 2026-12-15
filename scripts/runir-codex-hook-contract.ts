@@ -199,7 +199,7 @@ function resolveMarkdownPath(repoRoot: string, stem: string): string | null {
   if (!hasFlag("--markdown")) return null;
 
   const timestamp = new Date().toISOString().replace(/:/g, "-").replace(/\.\d{3}Z$/, "Z");
-  return path.join(repoRoot, "docs/testing", `${stem}-${timestamp}.md`);
+  return path.join(repoRoot, ".styrir/analysis/testing", `${stem}-${timestamp}.md`);
 }
 
 function renderJson(value: unknown): string {
