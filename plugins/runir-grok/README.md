@@ -24,7 +24,7 @@ Native Grok lifecycle adapter for Rúnir (thin HTTP client).
 | `scripts/restart_validation/` | Versioned restart-validation kit (hash-only public surface, 0600 redact, preflight G1–G6, provenance sidecar) |
 | `tests/` | Unit/integration + isolated-`GROK_HOME` canaries |
 
-### Restart-validation kit (Rúnir-pzt.3)
+### Restart-validation kit
 
 After a self-test setup under `$GROK_HOME/state/runir/restart-validation/<testId>/`:
 
@@ -288,6 +288,6 @@ ACP multi-turn wrapper (deferred), embeddings (`[memory.embedding]` unset),
 restoring PreToolUse deny / Stop additionalContext memory buses, host chrome /
 Pi ExtensionAPI footer parity, OpenMemory views, edits to external `ask.sh`,
 `systemPromptOverride` for per-turn memory, **workspace `MEMORY.md` writes**,
-product-name hardcodes, Leit/Dolt schema changes. UPS host `additionalContext`
-channel request is tracked separately (Rúnir-12v). Headless T1/T2 proof is
-Rúnir-4e8.
+product-name hardcodes, and schema changes in other products. A host
+`additionalContext` channel for UserPromptSubmit and headless T1/T2 proof are
+not yet done.

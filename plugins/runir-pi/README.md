@@ -5,7 +5,7 @@ Rúnir thin client for Pi — lives in the product `plugins/` tree with Claude C
 ## Install
 
 ```bash
-pi install ~/Code/runir/plugins/runir-pi
+pi install <path-to-checkout>/plugins/runir-pi
 ```
 
 Then reload Pi:
@@ -36,7 +36,7 @@ RUNIR_USER_ID=<your-user-id>   (required; the extension is inactive without it)
 `RUNIR_API_KEY` is required by the local service for hook endpoints. The extension reads it from the Pi process environment first, then from:
 
 ```text
-~/Code/runir/.env
+<path-to-checkout>/.env
 ```
 
 Override the file path with `RUNIR_ENV_FILE` if needed.

@@ -311,7 +311,7 @@ found that Luna preserved the exact bead, path, and URL and cited the correct
 evidence, but the fixture modeled those three separately checkable facts as one
 compound gold claim.
 
-`Rúnir-41z` corrects the fixture by splitting those facts into three gold
+A later correction fixes the fixture by splitting those facts into three gold
 claims. A zero-network re-score of the unchanged paid responses produces 5/5
 strict passes, while regression coverage confirms that a merged shotgun claim
 still fails. The original raw result and its 4/5 verdict remain immutable.
@@ -598,7 +598,7 @@ Findings:
 - `judge-v2` is mostly harmful through wrong **duplicate skips**. Capture appends a verbatim
   `Source:` excerpt to each fact (`src/capture/extraction/capture.ts`), and facts from the
   same turn share it, so the judge reads distinct sibling facts as duplicates.
-- `judge-v3` (Rúnir-szl, production) judges the fact text without the trailing `Source:` and
+- `judge-v3` (production) judges the fact text without the trailing `Source:` and
   `Exact source list:` blocks; stored l2 keeps them for retrieval. When the fact texts match
   (ignoring case, spacing, and trailing punctuation) and only the blocks differ, the judge
   cannot tell the facts apart, so both are kept without a model call. No benchmark pair hits
