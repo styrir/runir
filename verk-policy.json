@@ -28,11 +28,15 @@
     "docs": {
       "run": "git -c core.whitespace=-blank-at-eol diff --check refs/remotes/origin/main...HEAD -- AGENTS.md CHANGELOG.md CLAUDE.md IDEAL_STATE.md LICENSE README.md STRATEGY.md STYRIR_EXPORT.md docs/ && npm run test -- src/__tests__/repository-artifact-boundary.test.ts",
       "paths": ["AGENTS.md", "CHANGELOG.md", "CLAUDE.md", "IDEAL_STATE.md", "LICENSE", "README.md", "STRATEGY.md", "STYRIR_EXPORT.md", "docs/"]
+    },
+    "mac": {
+      "run": "cd apps/mac && swift build --disable-sandbox && swift test --disable-sandbox",
+      "paths": ["apps/mac"]
     }
   },
   "kinds": {
     "code": {
-      "checks": ["docs", "lint", "test", "typecheck"],
+      "checks": ["docs", "lint", "mac", "test", "typecheck"],
       "review": "agent"
     },
     "research": {
