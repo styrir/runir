@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 
 // ---------------------------------------------------------------------------
 // Mock all side-effect modules BEFORE importing the app
@@ -653,7 +653,12 @@ describe("POST /hooks/recall — isStale exclusion filter (MIM-69)", () => {
 // ── MIM-69 Task 11: postProcessRecallResults wired into /hooks/recall ───────
 
 describe("POST /hooks/recall — postProcessRecallResults pipeline (MIM-69)", () => {
+  afterEach(() => vi.unstubAllEnvs());
   beforeEach(() => {
+    // RUNIR_DEBUG=1 post-processes a second, comparison-only view first, which
+    // would consume a mockReturnValueOnce; keep cases independent of the
+    // caller's shell. Debug cases set the flag themselves.
+    vi.stubEnv("RUNIR_DEBUG", "");
     vi.clearAllMocks();
     (resolvePathRecallFilter as Mock).mockReturnValue({ whereClause: "", vars: {} });
     (applyPathScorePenalty as Mock).mockImplementation((hits: any[], _path: any) => hits);
