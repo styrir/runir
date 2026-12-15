@@ -92,7 +92,7 @@ Beyond the real-time turn lifecycle, Rúnir runs asynchronous maintenance:
 
 **Entity graph** — Entities (people, technologies, projects) are extracted from stored memories and linked to their supporting memories. Query via `POST /memory/graph`.
 
-**Enrichment + synthesis** — Owner-ops surfaces (`/admin/enrich`, `/admin/backfill`); not part of the automatic pipeline.
+**Enrichment + synthesis** — Operator surfaces (`/admin/enrich`, `/admin/backfill`); not part of the automatic pipeline.
 
 ## Stack
 
