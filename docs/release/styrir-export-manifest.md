@@ -11,7 +11,7 @@ This is the **forge-side** playbook for graduating Rúnir into a clean Styrir br
 
 | Repo | Role |
 |---|---|
-| **This forge** (`AlphaComposite/runir` or successor) | Archive / laboratory: full history, beads, pipeline, harness, probes |
+| **This forge** (a private archive repository) | Archive / laboratory: full history, beads, pipeline, harness, probes |
 | **Styrir product repo** (TBD remote) | Living product: allowlisted files only; all post-cut development |
 
 **Do not hand-delete folders in the forge.** Export an allowlisted tree into a staging directory, verify, then `git init`.

@@ -7,7 +7,7 @@ document installs no endpoint, activates no flag and selects no wire schema.
 
 ## Authority and scope
 
-The operator-approved Styrir [Minni decision](../../styrir-os/agent-guidance/minni-activity-recall-decision.md)
+The operator-approved Styrir Minni decision (kept outside this repository)
 is the authority: **Exact interaction §3** assigns summaries and embeddings to
 Rúnir; **Access and persistence delta · Processing** requires local processing
 and denies cloud summarization; **Agent access** binds consumer delivery to
