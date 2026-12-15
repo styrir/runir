@@ -13,6 +13,7 @@ const ALLOWED_DOCUMENTS: readonly RegExp[] = [
   /(?:^|\/)SKILL\.md$/u,
   /^docs\/(?:ops|agent-guidance|assets)\//u,
   /^docs\/model-benchmark-guide\.md$/u,
+  /^\.env\.example$/u,
   /(?:^|\/)fixtures\//u,
   /^scripts\/judge-benchmark\/labeler-protocol\.md$/u,
 ];
@@ -31,7 +32,7 @@ function trackedDocuments(): string[] {
   return execFileSync("git", ["-C", ROOT, "ls-files", "-z"], { encoding: "utf8" })
     .split("\0")
     .filter((path) => path && existsSync(join(ROOT, path)))
-    .filter((path) => DOCUMENT_EXTENSIONS.test(path) || path.startsWith("docs/"));
+    .filter((path) => DOCUMENT_EXTENSIONS.test(path) || path === ".env.example" || path.startsWith("docs/"));
 }
 
 describe("repository-generated artifact boundary", () => {
