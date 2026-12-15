@@ -328,7 +328,7 @@ describe("POST /hooks/recall path-scoped recall (MIM-71)", () => {
 
   it("/hooks/recall with body.path: calls resolvePathRecallFilter (not resolveAttributionFilter for path)", async () => {
     const mockResults = [
-      { id: "m1", text: "path-matched memory", score: 0.9, path: "/Users/sam/Code/runir" },
+      { id: "m1", text: "path-matched memory", score: 0.9, path: "/Users/example/projects/runir" },
       { id: "m2", text: "null-path legacy memory", score: 0.8 },
     ];
     (runHybridQueryWithEvidenceTable as Mock).mockResolvedValue(mockResults);
@@ -339,24 +339,24 @@ describe("POST /hooks/recall path-scoped recall (MIM-71)", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         prompt: "test recall query",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
       }),
     });
 
     expect(res.status).toBe(200);
 
     // resolvePathRecallFilter should be called with the provided path
-    expect(resolvePathRecallFilter).toHaveBeenCalledWith("/Users/sam/Code/runir");
+    expect(resolvePathRecallFilter).toHaveBeenCalledWith("/Users/example/projects/runir");
 
     // applyPathScorePenalty should be called with results and path
     expect(applyPathScorePenalty).toHaveBeenCalledWith(
       expect.any(Array),
-      "/Users/sam/Code/runir",
+      "/Users/example/projects/runir",
     );
   });
 
   it("/hooks/recall with body.path: null-path hits scored at 0.70x, path-matched unchanged", async () => {
-    const pathMatchedHit = { id: "m1", text: "path-matched memory", score: 0.9, path: "/Users/sam/Code/runir" };
+    const pathMatchedHit = { id: "m1", text: "path-matched memory", score: 0.9, path: "/Users/example/projects/runir" };
     const nullPathHit = { id: "m2", text: "null-path legacy memory", score: 0.8 };
     const mockResults = [pathMatchedHit, nullPathHit];
 
@@ -377,7 +377,7 @@ describe("POST /hooks/recall path-scoped recall (MIM-71)", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         prompt: "test recall query",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
       }),
     });
 
@@ -387,7 +387,7 @@ describe("POST /hooks/recall path-scoped recall (MIM-71)", () => {
     const penaltyCallArgs = (applyPathScorePenalty as Mock).mock.calls[0];
     const passedHits = penaltyCallArgs[0];
     const passedPath = penaltyCallArgs[1];
-    expect(passedPath).toBe("/Users/sam/Code/runir");
+    expect(passedPath).toBe("/Users/example/projects/runir");
 
     // The null path hit in the results should have been passed through penalty
     const nullHit = passedHits.find((h: any) => h.id === "m2");
@@ -577,7 +577,7 @@ describe("POST /hooks/capture — hasPath metadata (MIM-69)", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         messages: [{ role: "user", content: "test message" }, { role: "assistant", content: "test reply" }],
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
       }),
     });
 

@@ -54,7 +54,7 @@ Ouroboros integration is handled by the upstream `npm:pi-ouroboros` package, not
 ## Verification
 
 ```bash
-npx --yes esbuild extensions/runir-memory.ts --bundle --platform=node --format=esm --outfile=/tmp/pi-tools-runir-memory.mjs --external:@earendil-works/pi-coding-agent --external:@earendil-works/pi-tui
+npx --yes esbuild extensions/runir-memory.ts --bundle --platform=node --format=esm --outfile=/tmp/runir-memory.mjs --external:@earendil-works/pi-coding-agent --external:@earendil-works/pi-tui
 test/run.sh   # OM-4/5/6 regression harnesses (stub server; no Pi, no Runir needed)
 node -e "JSON.parse(require('fs').readFileSync('package.json','utf8'))"
 pi list
@@ -63,4 +63,4 @@ python3 -m json.tool ~/.config/mcp/mcp.json
 curl http://127.0.0.1:7700/health
 ```
 
-`test/om*-harness.mjs` drive the bundled extension with fake Pi runtimes against a controllable stub Runir server (49 cases across staging/injection, band latching, and the recall bridge). `test/om*-live-smoke.mjs` hit the REAL service on `:7700` as tenant sam — run individually, not in CI-style loops.
+`test/om*-harness.mjs` drive the bundled extension with fake Pi runtimes against a controllable stub Runir server (49 cases across staging/injection, band latching, and the recall bridge). `test/om*-live-smoke.mjs` hit a REAL service (`RUNIR_BASE`, default `:7700`) and require `RUNIR_USER_ID` and `RUNIR_ENV_FILE` — run individually, not in CI-style loops.

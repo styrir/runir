@@ -873,7 +873,7 @@ def test_live_proof_serialization_is_hash_only_no_plaintext():
     secret_resume = "RUNIR-E2E-PLAINTEXT-RESUME-PROMPT-TOKEN-do-not-emit"
     session_id = "11111111-2222-4333-8444-555555555555"
     trace_id = "trace-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
-    memory_ids = ["d954cd50-0000-4000-8000-000000000001"]
+    memory_ids = ["bbbbbbbb-0000-4000-8000-000000000001"]
 
     bad_proof = {
         "kind": "runir-grok-headless-live-proof",

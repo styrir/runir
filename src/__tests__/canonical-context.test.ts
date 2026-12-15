@@ -15,7 +15,7 @@ describe("canonical-context", () => {
     const identity = resolveCanonicalContextIdentity({
       userId: "user-1",
       sessionId: "sess-1",
-      path: "/Users/sam/Code/runir",
+      path: "/Users/example/projects/runir",
       projectId: "Runir-Core",
       agentId: "agent-1",
       taskId: "Rúnir-c8n1",
@@ -31,12 +31,12 @@ describe("canonical-context", () => {
   it("derives a stable path-backed projectKey without using the raw path as identity", () => {
     const identity = resolveCanonicalContextIdentity({
       userId: "user-1",
-      path: "/Users/sam/Code/runir/",
+      path: "/Users/example/projects/runir/",
     });
 
     expect(identity.contextScopeKind).toBe("project");
     expect(identity.projectKey).toMatch(/^path:[a-f0-9]{24}$/);
-    expect(identity.projectKey).not.toContain("/Users/sam/Code/runir");
+    expect(identity.projectKey).not.toContain("/Users/example/projects/runir");
     expect(identity.derivation.projectKey.source).toBe("path");
     expect(identity.derivation.projectKey.marker).toBe("path-fallback");
     expect(identity.derivation.projectKey.warning).toBe("path_fallback_used");
@@ -45,9 +45,9 @@ describe("canonical-context", () => {
   it("derives a stable git-backed projectKey across different local paths", () => {
     const a = resolveCanonicalContextIdentity({
       userId: "user-1",
-      path: "/Users/sam/Code/runir",
+      path: "/Users/example/projects/runir",
       gitRemoteUrl: "git@github.com:OpenAI/Runir.git",
-      gitRepoRoot: "/Users/sam/Code/runir",
+      gitRepoRoot: "/Users/example/projects/runir",
     });
     const b = resolveCanonicalContextIdentity({
       userId: "user-1",
@@ -67,12 +67,12 @@ describe("canonical-context", () => {
   it("builds a project_state ref from canonical projectKey while preserving legacy path", () => {
     const identity = resolveCanonicalContextIdentity({
       userId: "user-1",
-      path: "/Users/sam/Code/runir",
+      path: "/Users/example/projects/runir",
     });
     const ref = buildProjectStateRef(identity);
 
     expect(ref.projectKey).toBe(identity.projectKey);
-    expect(ref.legacyPath).toBe("/Users/sam/Code/runir");
+    expect(ref.legacyPath).toBe("/Users/example/projects/runir");
     expect(ref.recordId).toMatch(/^project_state_[a-f0-9]{24}$/);
   });
 
@@ -120,9 +120,9 @@ describe("canonical-context", () => {
   describe("fingerprintWorkspacePath (Rúnir-78sy.3)", () => {
     it("equals fp24(normalizePath(path)) and is trailing-slash / backslash invariant", () => {
       // Mirrors runir_session.workspace_fingerprint = fingerprint(normalizePath(cwd)).
-      const a = fingerprintWorkspacePath("/Users/sam/Code/runir");
-      const b = fingerprintWorkspacePath("/Users/sam/Code/runir/");
-      const c = fingerprintWorkspacePath("\\Users\\sam\\Code\\runir");
+      const a = fingerprintWorkspacePath("/Users/example/projects/runir");
+      const b = fingerprintWorkspacePath("/Users/example/projects/runir/");
+      const c = fingerprintWorkspacePath("\\Users\\example\\projects\\runir");
       expect(a).toBe(b);
       expect(a).toBe(c);
       expect(a).toHaveLength(24);
@@ -131,10 +131,10 @@ describe("canonical-context", () => {
 
   describe("exported fingerprint + normalizeGitRemoteUrl (Rúnir-78sy.3)", () => {
     it("normalizeGitRemoteUrl strips scheme/user@/.git and produces stable git: fingerprints", () => {
-      const scp = normalizeGitRemoteUrl("git@github.com:AlphaComposite/runir.git");
-      const https = normalizeGitRemoteUrl("https://github.com/AlphaComposite/runir.git");
-      expect(scp).toBe("github.com/alphacomposite/runir");
-      expect(https).toBe("github.com/alphacomposite/runir");
+      const scp = normalizeGitRemoteUrl("git@github.com:Example-Org/runir.git");
+      const https = normalizeGitRemoteUrl("https://github.com/Example-Org/runir.git");
+      expect(scp).toBe("github.com/example-org/runir");
+      expect(https).toBe("github.com/example-org/runir");
       expect(fingerprint(scp)).toBe(fingerprint(https));
       expect(fingerprint(scp)).toHaveLength(24);
     });

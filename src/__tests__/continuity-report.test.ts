@@ -130,8 +130,8 @@ describe("path-safety + redaction helpers", () => {
   });
 
   it("elidePaths reduces a user path to its basename, incl. paths with spaces (parent never leaks)", () => {
-    expect(elidePaths("see /Users/sam/Code/runir/secret.ts here")).toBe("see secret.ts here");
-    const withSpaces = elidePaths("open /Users/sam/Private Project/secret.txt");
+    expect(elidePaths("see /Users/example/projects/runir/secret.ts here")).toBe("see secret.ts here");
+    const withSpaces = elidePaths("open /Users/example/Private Project/secret.txt");
     expect(withSpaces).not.toContain("Private Project");
     expect(withSpaces).toContain("secret.txt");
   });
@@ -170,7 +170,7 @@ describe("path-safety + redaction helpers", () => {
       "/etc/runir/private.conf",
       "/opt/Private Project/secret.txt",
       "path:/srv/Private Project/secret.txt",
-      "C:\\Users\\sam\\secret.txt",
+      "C:\\Users\\example\\secret.txt",
       "\\\\server\\share\\secret.txt",
       "~/.ssh/id_rsa",
       ".env",
@@ -219,7 +219,7 @@ describe("path-safety + redaction helpers", () => {
     expect(out).not.toContain("/etc/runir/");
     expect(out).not.toContain("/opt/Private Project/");
     expect(out).not.toContain("/srv/Private Project/");
-    expect(out).not.toContain("C:\\Users\\sam\\");
+    expect(out).not.toContain("C:\\Users\\example\\");
     expect(out).not.toContain("\\\\server\\share\\");
     expect(out).not.toContain("~/.ssh/");
     expect(out).not.toContain(".env");
@@ -314,7 +314,7 @@ describe("runContinuityReport — redaction-before-disk (all fields)", () => {
         evidence: [
           { sourceType: "session_turn", sourceId: "v", label: "verbatim", excerpt: "VERBATIM_SECRET_TEXT", sensitivity: "verbatim_session" },
           { sourceType: "semiote", sourceId: "u", label: "nosens", excerpt: "UNMARKED_SENSITIVE_TEXT" },
-          { sourceType: "doc_artifact", sourceId: "p", label: "path", excerpt: "at /Users/sam/private/notes.md now", sensitivity: "private_path" },
+          { sourceType: "doc_artifact", sourceId: "p", label: "path", excerpt: "at /Users/example/private/notes.md now", sensitivity: "private_path" },
         ],
       }),
     ]);
@@ -324,7 +324,7 @@ describe("runContinuityReport — redaction-before-disk (all fields)", () => {
       const visible = format === "md" ? doc.replaceAll("\\", "") : doc;
       expect(visible).not.toContain("VERBATIM_SECRET_TEXT");
       expect(visible).not.toContain("UNMARKED_SENSITIVE_TEXT"); // fail-closed
-      expect(visible).not.toContain("/Users/sam/private/");
+      expect(visible).not.toContain("/Users/example/private/");
       expect(visible).toContain("notes.md"); // private_path elided to basename, not omitted
     }
   });

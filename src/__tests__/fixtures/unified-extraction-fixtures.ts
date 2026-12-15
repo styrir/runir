@@ -97,14 +97,14 @@ export const unifiedExtractionFixtures: UnifiedExtractionFixture[] = [
     messages: [
       {
         role: "user",
-        content: "For Leit, the non-negotiables are:\n1. No hidden ownership\n2. No implicit coupling across projects\n3. Namespaces must be durable and enforceable\n4. Avoid central bottlenecks unless justified",
+        content: "For Lantern, the ground rules are:\n1. No unpaid overtime\n2. No releases on Fridays\n3. Backups must be tested every month\n4. Avoid new vendors unless approved",
       },
     ],
     expected: {
       facts: 1,
       categories: ["preferences", "patterns"],
-      requiredContains: ["Leit", "No hidden ownership", "Namespaces must be durable"],
-      requiredTags: ["project:leit", "list", "constraints"],
+      requiredContains: ["Lantern", "No releases on Fridays", "Backups must be tested"],
+      requiredTags: ["project:lantern", "list", "constraints"],
       sourceTurnIndex: 0,
     },
   },
@@ -260,14 +260,14 @@ export const unifiedExtractionFixtures: UnifiedExtractionFixture[] = [
     messages: [
       {
         role: "user",
-        content: "This is related to https://github.com/AlphaComposite/runir and the extractor prompt lives in src/domain/memory/prompts.ts.",
+        content: "This is related to https://github.com/Example-Org/runir and the extractor prompt lives in src/domain/memory/prompts.ts.",
       },
     ],
     expected: {
       facts: 1,
       categories: ["entities"],
-      requiredContains: ["https://github.com/AlphaComposite/runir", "src/domain/memory/prompts.ts"],
-      requiredTags: ["repo:alphacomposite/runir", "technical", "source_path", "speaker:user"],
+      requiredContains: ["https://github.com/Example-Org/runir", "src/domain/memory/prompts.ts"],
+      requiredTags: ["repo:example-org/runir", "technical", "source_path", "speaker:user"],
       sourceTurnIndex: 0,
     },
   },

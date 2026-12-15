@@ -280,7 +280,7 @@ export function subjectsChanged(candidateTags?: string[], incomingTags?: string[
 /** True when candidate and incoming texts share a distinctive token OTHER than
  *  the named distinguishing value — i.e. they are about the same subject, not
  *  just two facts that happen to name the same tech. Blocks the cross-entity
- *  supersede (e.g. a Speki migration superseding an Atlas fact). */
+ *  supersede (e.g. a Calypso migration superseding an Atlas fact). */
 function sharesContextToken(candidateText: string, incomingText: string, exclude: string): boolean {
   const inc = contentTokens(incomingText);
   for (const tok of contentTokens(candidateText)) {
@@ -481,7 +481,7 @@ export function mergeKeepBothReason(
   ) {
     // Shared-subject precondition: at least one subject value appears on both sides.
     // This prevents keep-both on two genuinely unrelated facts that happen to both
-    // carry a quarter (e.g. "Q1 Bifrost report" vs "Q2 Speki report" with no overlap).
+    // carry a quarter (e.g. "Q1 Bifrost report" vs "Q2 Calypso report" with no overlap).
     const a = subjectValues(candidate.tags);
     const b = subjectValues(incomingTags);
     const hasSharedSubject = a.size > 0 && b.size > 0 && [...a].some((v) => b.has(v));

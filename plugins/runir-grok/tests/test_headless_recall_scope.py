@@ -17,7 +17,7 @@ import json
 import pytest
 
 # Frozen headless canary memory id from restart validation (public id only).
-FROZEN_CANARY_MEMORY_ID = "d954cd50-dd34-43ec-90cc-aaa65db0b261"
+FROZEN_CANARY_MEMORY_ID = "bbbbbbbb-0000-4000-8000-000000000002"
 FROZEN_ADAPTER_CWD = "/tmp/ws-headless-footprint"
 
 

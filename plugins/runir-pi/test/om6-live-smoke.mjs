@@ -1,7 +1,14 @@
-// OM-6 live smoke: runir_recall tool against prod :7700 with a real semiote id.
-process.env.RUNIR_BASE = "http://127.0.0.1:7700";
-process.env.RUNIR_ENV_FILE = "/Users/sam/Code/runir/.env";
-process.env.RUNIR_USER_ID = "sam";
+// OM-6 live smoke: runir_recall tool against a live service with a real semiote id.
+// Required: RUNIR_USER_ID, RUNIR_ENV_FILE (the .env holding RUNIR_API_KEY) and
+// RUNIR_SMOKE_MEMORY_ID (a memory id that user owns).
+// Optional: RUNIR_BASE (default http://127.0.0.1:7700), RUNIR_SMOKE_CWD (default: current directory).
+for (const name of ["RUNIR_USER_ID", "RUNIR_ENV_FILE", "RUNIR_SMOKE_MEMORY_ID"]) {
+  if (!process.env[name]) {
+    console.error(`${name} is required`);
+    process.exit(2);
+  }
+}
+process.env.RUNIR_BASE ||= "http://127.0.0.1:7700";
 delete process.env.RUNIR_API_KEY;
 
 const { default: runirMemory } = await import("./runir-memory-bundle.mjs?om6live=1");
@@ -16,14 +23,14 @@ runirMemory({
 });
 
 const ctx = {
-  cwd: "/Users/sam/Code/runir",
+  cwd: process.env.RUNIR_SMOKE_CWD ?? process.cwd(),
   mode: "print",
   sessionManager: { getSessionFile: () => "/x/om6-live.jsonl", getBranch: () => [] },
   ui: { setStatus: () => {}, theme: undefined },
   getContextUsage: () => undefined,
 };
 
-const REAL_ID = "08c6180e-5c26-435a-a51b-94b28de9279d"; // from /memory/search, tenant sam
+const REAL_ID = process.env.RUNIR_SMOKE_MEMORY_ID;
 const t0 = Date.now();
 const result = await tools
   .get("runir_recall")

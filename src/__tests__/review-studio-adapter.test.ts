@@ -109,7 +109,7 @@ function manifest(
     promptTemplateHash: HASH_B,
     scoringContractVersion: SCORING_CONTRACT_VERSION,
     promptHash: "c".repeat(64),
-    fixturePath: "/Users/sam/private/fixtures/corpus.json",
+    fixturePath: "/Users/example/private/fixtures/corpus.json",
     rowCount: rows.length,
     producerExtension: { retained: true },
     apiKey: "do-not-expose",

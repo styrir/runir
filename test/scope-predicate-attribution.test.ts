@@ -16,9 +16,9 @@ describe("resolveAttributionFilter", () => {
   });
 
   it("returns path clause and var when only path is provided", () => {
-    const result = resolveAttributionFilter("/Users/sam/Code/runir", undefined);
+    const result = resolveAttributionFilter("/Users/example/projects/runir", undefined);
     expect(result.whereClause).toBe("AND payload.path = $attrPath");
-    expect(result.vars).toEqual({ attrPath: "/Users/sam/Code/runir" });
+    expect(result.vars).toEqual({ attrPath: "/Users/example/projects/runir" });
   });
 
   it("returns client clause and var when only client is provided", () => {
@@ -34,12 +34,12 @@ describe("resolveAttributionFilter", () => {
   });
 
   it("returns both clauses joined and both vars when both path and client are provided", () => {
-    const result = resolveAttributionFilter("/Users/sam/Code/runir", "claude-code");
+    const result = resolveAttributionFilter("/Users/example/projects/runir", "claude-code");
     expect(result.whereClause).toBe(
       "AND payload.path = $attrPath AND payload.client = $attrClient",
     );
     expect(result.vars).toEqual({
-      attrPath: "/Users/sam/Code/runir",
+      attrPath: "/Users/example/projects/runir",
       attrClient: "claude-code",
     });
   });

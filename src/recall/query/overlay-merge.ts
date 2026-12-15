@@ -18,9 +18,6 @@
  *      has an explicit discriminator design. Under
  *      merge-update collisions (the merge-update overlay put in `arbitrateWrite`),
  *      the overlay row's text + score replaces the durable hit's.
- *
- * Canonical anchor: `~/Documents/Obsidian Vault/1. Projects/Styrir/Runir/
- * Rúnir architectural improvement plan.md` §Priority 1 step 3.
  */
 
 import type { MemoryRecordTable, SearchHit } from "../../domain/memory/types.js";

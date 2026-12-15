@@ -6,7 +6,7 @@ import type { ProjectStateRecord, SearchHit } from "../domain/memory/types.js";
 
 describe("postProcessRecallResults — session_opener gating", () => {
   it("prefers status continuity over setup noise for session_opener", () => {
-    const requestedPath = "/Users/sam/Code/runir";
+    const requestedPath = "/Users/example/projects/runir";
     const hits: SearchHit[] = [
       {
         id: "noise-1",
@@ -51,7 +51,7 @@ describe("postProcessRecallResults — session_opener gating", () => {
 
 describe("session opener payload builder", () => {
   it("prefers concrete continuity hits over verbose project_state summaries and suppresses env noise", () => {
-    const requestedPath = "/Users/sam/Code/runir";
+    const requestedPath = "/Users/example/projects/runir";
     const payload = buildSessionOpenerPayload({
       projectState: {
         id: "ps-verbose",
@@ -113,7 +113,7 @@ describe("session opener payload builder", () => {
   });
 
   it("builds structured sections and keeps env notes supplemental", () => {
-    const requestedPath = "/Users/sam/Code/runir";
+    const requestedPath = "/Users/example/projects/runir";
     const projectState: ProjectStateRecord = {
       id: "ps-1",
       userId: "owner",
@@ -180,7 +180,7 @@ describe("session opener payload builder", () => {
   });
 
   it("keeps demoted env notes in env via supplemental hits", () => {
-    const requestedPath = "/Users/sam/Code/runir";
+    const requestedPath = "/Users/example/projects/runir";
     const payload = buildSessionOpenerPayload({
       projectState: null,
       hits: [{
@@ -213,7 +213,7 @@ describe("session opener payload builder", () => {
   });
 
   it("renders inferred next steps for blocked rollout memories", () => {
-    const requestedPath = "/Users/sam/Code/runir";
+    const requestedPath = "/Users/example/projects/runir";
     const payload = buildSessionOpenerPayload({
       projectState: null,
       hits: [{
@@ -239,7 +239,7 @@ describe("session opener payload builder", () => {
   });
 
   it("renders typed continuity directives distinctly while preserving legacy blockers and next steps", () => {
-    const requestedPath = "/Users/sam/Code/runir";
+    const requestedPath = "/Users/example/projects/runir";
     const projectState: ProjectStateRecord = {
       id: "ps-directives",
       userId: "owner",
@@ -309,7 +309,7 @@ describe("session opener payload builder", () => {
         l0: "Continuity-First Recall",
         updatedAt: "2026-04-01T12:00:00.000Z",
       }],
-      requestedPath: "/Users/sam/Code/runir",
+      requestedPath: "/Users/example/projects/runir",
     });
 
     expect(payload).not.toBeNull();

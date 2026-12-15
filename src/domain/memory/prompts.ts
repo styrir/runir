@@ -116,11 +116,11 @@ Use tags such as:
 - owner:user
 - owner:project
 - subject:runir
-- subject:leit
+- subject:billing-service
 - subject:alice
 - subject:jwt_expiry
 - project:runir
-- repo:alphacomposite/runir
+- repo:example-org/runir
 
 In l2, include compact attribution when ambiguity matters:
 - "User stated that..."
@@ -197,8 +197,8 @@ Tag with: negative, update, invalidation, supersedes_prior, do_not, no_longer_tr
 
 9. Extract updates additively but clearly.
 When a fact updates prior state, extract the new fact as current truth and include the old state in l2 only if necessary.
-Correct: "Update: Project Speki no longer plans phased migration; user is considering direct end-state generation. This invalidates earlier phasing assumptions."
-Incorrect: "Project Speki uses phased migration."
+Correct: "Update: Project Calypso no longer ships weekly builds; user is moving it to monthly releases. This invalidates earlier schedule assumptions."
+Incorrect: "Project Calypso ships weekly builds."
 
 10. Capture durable personal/social/episodic memory.
 Store:

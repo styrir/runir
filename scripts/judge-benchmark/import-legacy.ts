@@ -1,27 +1,32 @@
 #!/usr/bin/env npx tsx
 /**
  * Import the preserved Q4 and July-5 supersession adjudications into text-free
- * labels files plus gitignored text snapshots.
+ * labels files plus text snapshots, both in the gitignored workspace.
  *
  * Texts are read with the bake-off's read-only Surreal queries. Q4 incoming
  * text comes from the archive labeler view (`incoming_text_full`) and is stored
  * under the synthetic ref id `q4-incoming:<shadow_row_id>`.
+ *
+ * Required: BAKEOFF_U5_DIR and BAKEOFF_0705_DIR, the two adjudication archives.
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createSurrealTextClient, serializeSnapshot } from "../../src/testing/judge-benchmark/dataset.js";
 import { buildHeldoutDataset, buildQ4Dataset, type HeldoutFinal, type HeldoutPacket, type Q4ArchiveRow } from "../../src/testing/judge-benchmark/legacy.js";
+import { labelsPathFor, textsPathFor } from "../../src/testing/judge-benchmark/paths.js";
 import { validateLabels } from "../../src/testing/judge-benchmark/schema.js";
 import type { SnapshotLine } from "../../src/testing/judge-benchmark/types.js";
 
 const ROOT = process.cwd();
-const U5_DIR =
-  process.env.BAKEOFF_U5_DIR ??
-  join(process.env.HOME ?? "", "Code/runir-archive/.pipeline/pn1l-q4-readjudication-architect-handoff-2026-07-07/build/u5");
-const HELD_DIR =
-  process.env.BAKEOFF_0705_DIR ??
-  join(process.env.HOME ?? "", "Code/runir-archive/.pipeline/shadow-adjudication-2026-07-05");
+const U5_DIR = requiredDir("BAKEOFF_U5_DIR", "Q4 adjudication packets and labels");
+const HELD_DIR = requiredDir("BAKEOFF_0705_DIR", "July-5 adjudication packets and labels");
+
+function requiredDir(name: string, holds: string): string {
+  const dir = process.env[name];
+  if (!dir) throw new Error(`${name} is required: the directory holding the ${holds}`);
+  return dir;
+}
 
 function jsonl(path: string): unknown[] {
   return readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as unknown);
@@ -38,10 +43,10 @@ function scan(path: string): void {
   }
 }
 
-function writeDataset(dataset: unknown, snapshot: readonly SnapshotLine[], labelsName: string): void {
+function writeDataset(dataset: unknown, snapshot: readonly SnapshotLine[]): void {
   const validated = validateLabels(dataset);
-  const labelsPath = join(ROOT, "fixtures/judge-benchmark", labelsName);
-  const textsPath = join(ROOT, ".styrir/analysis/judge-benchmark/texts", `${validated.datasetId}.jsonl`);
+  const labelsPath = join(ROOT, labelsPathFor(validated.datasetId));
+  const textsPath = join(ROOT, textsPathFor(validated.datasetId));
   mkdirSync(dirname(labelsPath), { recursive: true });
   mkdirSync(dirname(textsPath), { recursive: true });
   writeFileSync(labelsPath, `${JSON.stringify(validated, null, 2)}\n`, "utf8");
@@ -87,7 +92,7 @@ async function main(): Promise<void> {
     }, null, 2));
     process.exitCode = 1;
   } else {
-    writeDataset(q4.dataset, q4.snapshot, "supersession-q4-insample.labels.json");
+    writeDataset(q4.dataset, q4.snapshot);
     console.log(JSON.stringify({
       dataset: "supersession-q4-insample",
       ...q4.counts,
@@ -114,7 +119,7 @@ async function main(): Promise<void> {
   const heldIds = [...new Set(packets.flatMap((packet) => [packet.applied?.result?.id, packet.would?.matched_candidate?.id]).filter((id): id is string => Boolean(id)))];
   const heldTexts = await textsFor(client, "prod:main/main:semiote", heldIds);
   const held = buildHeldoutDataset({ packets, finals: finalMap, evidence, textById: heldTexts });
-  writeDataset(held.dataset, held.snapshot, "supersession-0705-heldout.labels.json");
+  writeDataset(held.dataset, held.snapshot);
   console.log(JSON.stringify({ dataset: "supersession-0705-heldout", ...held.counts, gitleaks: "clean" }, null, 2));
 }
 

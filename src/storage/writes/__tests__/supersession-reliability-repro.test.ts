@@ -183,13 +183,13 @@ describe("Rúnir-w077 F2 — tagged corrections supersede; ambiguous/untagged st
     // names a shared tech must not supersede the co-valid fact. They share only
     // "surrealdb" (the named value) — no other context token → blocked.
     const r = await arb(
-      "Update: Speki migrated off SurrealDB to Postgres.",
+      "Update: Calypso migrated off SurrealDB to Postgres.",
       makeCandidate({
         similarity: 0.9,
         l2: "Atlas uses SurrealDB for audit logs.",
         tags: ["project:atlas", "datastore:surrealdb"],
       }),
-      ["project:speki", "datastore:postgres", "update"],
+      ["project:calypso", "datastore:postgres", "update"],
     );
     expect(r.outcome).not.toBe("supersede");
     expect(supersedeMemory).not.toHaveBeenCalled();
@@ -197,16 +197,16 @@ describe("Rúnir-w077 F2 — tagged corrections supersede; ambiguous/untagged st
 
   it("cross-entity sharing subsystem nouns (audit/logs) + conflicting project tags: NO supersede", async () => {
     // Codex round-2 case: even when the two facts share "audit"/"logs" AND the
-    // named tech, the disjoint subject tags (project:atlas vs project:speki)
+    // named tech, the disjoint subject tags (project:atlas vs project:calypso)
     // prove different entities → the conflicting-subject guard blocks it.
     const r = await arb(
-      "Update: Speki migrated audit logs off SurrealDB to Postgres.",
+      "Update: Calypso migrated audit logs off SurrealDB to Postgres.",
       makeCandidate({
         similarity: 0.9,
         l2: "Atlas uses SurrealDB for audit logs.",
         tags: ["project:atlas", "datastore:surrealdb"],
       }),
-      ["project:speki", "datastore:postgres", "update"],
+      ["project:calypso", "datastore:postgres", "update"],
     );
     expect(r.outcome).not.toBe("supersede");
     expect(supersedeMemory).not.toHaveBeenCalled();
@@ -333,13 +333,13 @@ describe("Rúnir-pn1l Layer 0 — cued tag-free supersession (RUNIR_SUPERSEDE_CU
 
   it("GUARD: cued CROSS-ENTITY (Speki migration names Atlas tech) → conflicting-subject blocks it", async () => {
     const r = await arb(
-      "Speki migrated off SurrealDB to Postgres.",
+      "Calypso migrated off SurrealDB to Postgres.",
       makeCandidate({
         similarity: 0.9,
         l2: "Atlas uses SurrealDB for audit logs.",
         tags: ["project:atlas", "datastore:surrealdb"],
       }),
-      ["project:speki", "datastore:postgres"], // cue present, disjoint subject
+      ["project:calypso", "datastore:postgres"], // cue present, disjoint subject
     );
     expect(r.outcome).not.toBe("supersede");
     expect(supersedeMemory).not.toHaveBeenCalled();

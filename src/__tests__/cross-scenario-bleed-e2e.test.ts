@@ -1,9 +1,8 @@
 /**
  * cross-scenario-bleed-e2e.test.ts — Rúnir-yod0.10.10
  *
- * Canonical anchor:
- *   ~/Documents/Obsidian Vault/.../Rúnir architectural improvement plan.md
- *   §Priority 0 (bleed-rate-zero) + §Priority 5 (trace-first)
+ * Guards two rules: no cross-scenario bleed (§Priority 0) and trace-first evidence
+ * (§Priority 5).
  *
  * This is the §Priority 0 + §Priority 5 upgrade of the 10.6 shim test
  * (harness/__tests__/cross-scenario-bleed.test.ts). It exercises the REAL
