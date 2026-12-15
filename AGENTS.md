@@ -28,6 +28,8 @@ Keep this always-loaded file short. Do not add large procedural, reference, or
 command blocks to `AGENTS.md`. Put detailed topic guidance in
 `docs/agent-guidance/<topic>.md`, then add only a short conditional link here.
 
+- When deciding what belongs in Rúnir or weighing product trade-offs, use
+  the [vision](STRATEGY.md#vision).
 - When defining success or evaluating a change, use the [ideal state](IDEAL_STATE.md)
   to identify the user outcome and a scenario that tests it. Verify current
   behavior separately against the implementation and test results.

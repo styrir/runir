@@ -8,7 +8,7 @@ const ROOT = join(import.meta.dirname, "../..");
 
 const DOCUMENT_EXTENSIONS = /\.(?:md|mdx|txt|html|rst)$/u;
 const ALLOWED_DOCUMENTS: readonly RegExp[] = [
-  /^(?:README|CHANGELOG|AGENTS|CLAUDE|IDEAL_STATE)\.md$/u,
+  /^(?:README|CHANGELOG|AGENTS|CLAUDE|IDEAL_STATE|STRATEGY)\.md$/u,
   /(?:^|\/)(?:AGENTS|README)\.md$/u,
   /(?:^|\/)SKILL\.md$/u,
   /^docs\/(?:ops|agent-guidance|assets)\//u,
