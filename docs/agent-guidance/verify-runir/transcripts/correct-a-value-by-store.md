@@ -1,7 +1,9 @@
 # Final run: correct a value with an explicit save
 
 Run on 16 December 2026 by following [SKILL.md](../SKILL.md). Revision driven, service and
-helper: `4c79436`. Later commits in this change edit only documentation. Recipe:
+helper: `4c79436`. One later commit narrows which response field carries the matched id
+for other routes; the store route's responses below were driven again on it and are the
+same apart from ids. Recipe:
 [Correct a value with an explicit save](../features/correct-a-value-by-store.md), driven
 unchanged. The same recipe on the starting revision is in the
 [baseline run](correct-a-value-by-store-baseline.md).
@@ -126,8 +128,12 @@ All three of that recipe's expectations are met, as before.
 
 ## Cleanup
 
-Each instance was stopped with `down`, and `cleanup` removed `src/node_modules` after the
-last one. No service process was left running.
+Each instance was stopped with `down`. `up` first reported Doctor not ok because `lsof`
+was not on the shell's path; with it added, Doctor passed before any call was driven.
+`cleanup` at first refused: four run folders from earlier in the day recorded a temporary
+directory this shell no longer used. Those instances were already down, so their folders
+were moved out of `.styrir/runs`, and `cleanup` then removed `src/node_modules`. No
+service process was left running.
 
 ## Not verified here
 
