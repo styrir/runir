@@ -87,7 +87,7 @@ in [`inputs/`](inputs/).
 
 For ranking, excerpt or supersession changes, also run the existing turn-by-turn replay
 harness. The [source excerpt recipe](features/source-excerpts.md) shows how. The harness
-cannot replace the paused-work journey. It uses character-count embeddings, stays in one
+cannot replace the paused-work journey. It uses word-count embeddings, stays in one
 session and retires its corrected fact by editing the database.
 
 ## Evidence
