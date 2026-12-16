@@ -36,7 +36,8 @@ that serves port 7700.
 
 `up` prints `run directory: <path>`, waits for `GET /ready` and runs Doctor. Ready means
 the schema exists, the embedder answered and the database responded. It takes a few
-seconds. A failed launch removes itself and leaves `service.log` in the run directory.
+seconds on an idle machine and gives up after three minutes. A failed launch removes
+itself and leaves `service.log` in the run directory.
 
 The service environment is built from nothing. It inherits no API key, `SURREAL_*`
 value or `.env` file. These settings differ from the code defaults:

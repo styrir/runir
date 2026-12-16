@@ -110,7 +110,7 @@ async function up() {
   writeJson(join(dir, "manifest.json"), { id, pid: child.pid, port, home, node: process.version, ...revision(), settings, startedAt: new Date().toISOString() });
   console.log(`run directory: ${dir}`);
   const running = () => child.exitCode === null && child.signalCode === null;
-  for (let i = 0; i < 300 && running(); i++) {
+  for (const deadline = Date.now() + 180_000; Date.now() < deadline && running();) {
     const ready = await fetch(`http://127.0.0.1:${port}/ready`, { signal: AbortSignal.timeout(2000) }).catch(() => undefined);
     if (ready?.ok) return doctor(load(dir));
     await delay(200);
