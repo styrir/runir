@@ -117,7 +117,7 @@ POST /hooks/recall -> 200
 
 ## A correction in different words
 
-Driven once on an earlier fresh instance with the helper's changes uncommitted on top of
+**This part is not a run of the baseline revision.** Driven once on an earlier fresh instance with the helper's changes uncommitted on top of
 `b4c39ac`. The helper's changes do not touch the service. The second body was typed in
 and is not in `inputs/`.
 

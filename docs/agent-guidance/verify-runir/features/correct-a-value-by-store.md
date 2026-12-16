@@ -62,7 +62,8 @@ sentences through `POST /hooks/capture` and passes.
   to client 4.1 this morning and no longer runs 3.2." returned `create` with `kept both`.
   That input is not in `inputs/`, and the recipe does not use it.
 - A skipped save says why in `reason` and names the fact it matched in `id` and
-  `matchedId`. Saving "Northwind runs client 3.2." twice returns `skip` the second time.
+  `matchedId`. Saving "Northwind runs client 3.2." twice returns `skip` the second time,
+  and so does saving a skipped wording again.
 - The guard reads only numbers, versions, dates, codes and paths. A changed value written
   as an ordinary word, such as a different city, is outside it and can still be skipped
   or merged when the two sentences are similar enough. The response then says which and
