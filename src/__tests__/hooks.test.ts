@@ -1564,7 +1564,7 @@ describe("/hooks/capture continuity enrichment", () => {
     (getProjectState as any).mockResolvedValue({
       id: "ps-1",
       userId: "agent-hermes",
-      path: "/Users/sam/Code/runir",
+      path: "/Users/example/projects/runir",
       currentFocus: "Old focus",
       activeTicketIds: ["MIM-100"],
       latestProgress: "Completed prior task",
@@ -1583,7 +1583,7 @@ describe("/hooks/capture continuity enrichment", () => {
       body: JSON.stringify({
         messages: [{ role: "user", content: "Working on MIM-101 capture warming fix", timestamp: "2026-04-12T10:00:00Z" }],
         userId: "agent-hermes",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
       }),
     });
     expect(res.status).toBe(200);
@@ -1603,7 +1603,7 @@ describe("/hooks/capture continuity enrichment", () => {
     (getProjectState as any).mockResolvedValue({
       id: "ps-2",
       userId: "agent-hermes",
-      path: "/Users/sam/Code/runir",
+      path: "/Users/example/projects/runir",
       currentFocus: "Newer focus",
       activeTicketIds: [],
       latestProgress: "Newer progress",
@@ -1622,7 +1622,7 @@ describe("/hooks/capture continuity enrichment", () => {
       body: JSON.stringify({
         messages: [{ role: "user", content: "Working on stale capture data", timestamp: "2026-04-12T10:00:00Z" }],
         userId: "agent-hermes",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
       }),
     });
     expect(res.status).toBe(200);
@@ -1648,7 +1648,7 @@ describe("/hooks/capture continuity enrichment", () => {
           { role: "assistant", content: "newer answer", timestamp: "2026-04-12T12:00:05Z" },
         ],
         userId: "agent-hermes",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
       }),
     });
     expect(res.status).toBe(200);
@@ -1830,8 +1830,8 @@ describe("/hooks/recall continuity-before-embedder", () => {
       usedPathFallback: false,
     });
     (listContinuityMemoryHits as any).mockResolvedValue([
-      { id: "m-noise", text: "scripts/ folder is not in tsconfig.json includes. Use npx tsx for script runs.", score: 0.98, path: "/Users/sam/Code/runir", tags: [] },
-      { id: "m-cont-1", text: "Working on state lane", score: 0.9, memoryRole: "current_status", path: "/Users/sam/Code/runir", tags: [] },
+      { id: "m-noise", text: "scripts/ folder is not in tsconfig.json includes. Use npx tsx for script runs.", score: 0.98, path: "/Users/example/projects/runir", tags: [] },
+      { id: "m-cont-1", text: "Working on state lane", score: 0.9, memoryRole: "current_status", path: "/Users/example/projects/runir", tags: [] },
     ]);
 
     const app = getApp();
@@ -1841,7 +1841,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
       body: JSON.stringify({
         prompt: "let's continue where we left off on the state lane work",
         userId: "agent-hermes",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
       }),
     });
     expect(res.status).toBe(200);
@@ -1876,7 +1876,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
         id: "ps-1",
         userId: "agent-hermes",
         projectKey: "project:runir",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         currentFocus: "Session opener overlay",
         latestProgress: "Project snapshot available",
         updatedAt: "2026-04-01T12:00:00.000Z",
@@ -1896,7 +1896,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
           text: "Current status: working on the unrelated docs site.",
           score: 0.99,
           memoryRole: "current_status",
-          path: "/Users/sam/Code/other",
+          path: "/Users/example/projects/other",
           tags: [],
         },
       ]);
@@ -1907,7 +1907,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
           l2: "Current status: implementing opener overlay across runir sessions.",
           l0: "Runir opener overlay",
           memoryRole: "current_status",
-          path: "/Users/sam/Code/runir",
+          path: "/Users/example/projects/runir",
           tags: [],
           provenance: { derivation: { projectKey: "project:runir" } },
         },
@@ -1919,7 +1919,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
           l2: "Current status: redesigning the unrelated docs site.",
           l0: "Other project",
           memoryRole: "current_status",
-          path: "/Users/sam/Code/other",
+          path: "/Users/example/projects/other",
           tags: [],
           provenance: { derivation: { projectKey: "project:other" } },
         },
@@ -1934,7 +1934,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
       body: JSON.stringify({
         prompt: "let's continue opener work",
         userId: "agent-hermes",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
       }),
     });
 
@@ -1954,7 +1954,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
         id: "ps-1",
         userId: "agent-hermes",
         projectKey: "project:runir",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         currentFocus: "Cross-session opener continuity",
         latestProgress: "Session A persisted opener state",
         updatedAt: "2026-04-01T12:00:00.000Z",
@@ -1976,7 +1976,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
           l0: "Cross-session continuity",
           memoryRole: "current_status",
           sessionId: "session-a",
-          path: "/Users/sam/Code/runir",
+          path: "/Users/example/projects/runir",
           tags: [],
           provenance: { derivation: { projectKey: "project:runir" } },
         },
@@ -1992,7 +1992,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
       body: JSON.stringify({
         prompt: "continue opener work",
         userId: "agent-hermes",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         sessionId: "session-b",
       }),
     });
@@ -2013,7 +2013,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
       projectState: {
         id: "ps-1",
         userId: "agent-hermes",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         currentFocus: "Identity-source debug",
         latestProgress: "Path fallback identity in effect",
         updatedAt: "2026-04-01T12:00:00.000Z",
@@ -2034,7 +2034,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
       body: JSON.stringify({
         prompt: "continue where we left off",
         userId: "agent-hermes",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         hexisDebug: true,
       }),
     });
@@ -2133,7 +2133,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
         ],
         userId: "agent-hermes",
         sessionId: "s-reactivate",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         terminationReason: "resume",
         hexisDebug: true,
       }),
@@ -2150,7 +2150,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
         messages: [{ role: "user", content: "resume work" }],
         userId: "agent-hermes",
         sessionId: "s-reactivate",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         captureDebug: true,
       }),
     });
@@ -2168,7 +2168,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
       projectState: {
         id: "ps-1",
         userId: "agent-hermes",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         currentFocus: "Resume the previous workstream",
         latestProgress: "The session-end lane now stores terminationReason and closes runir_session rows.",
         updatedAt: "2026-04-01T12:00:00.000Z",
@@ -2199,7 +2199,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
         ],
         userId: "agent-hermes",
         sessionId: "s-reactivate-recall",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         terminationReason: "resume",
         hexisDebug: true,
       }),
@@ -2216,7 +2216,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
         prompt: "continue where we left off",
         userId: "agent-hermes",
         sessionId: "s-reactivate-recall",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         hexisDebug: true,
       }),
     });
@@ -2234,7 +2234,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
       projectState: {
         id: "ps-1",
         userId: "agent-hermes",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         currentFocus: "Resume the previous workstream via opener",
         latestProgress: "The opener path should reactivate runir_session rows after session-end closure.",
         updatedAt: "2026-04-01T12:00:00.000Z",
@@ -2265,7 +2265,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
         ],
         userId: "agent-hermes",
         sessionId: "s-reactivate-opener",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         terminationReason: "resume",
         hexisDebug: true,
       }),
@@ -2283,7 +2283,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
         sessionKind: "opener",
         userId: "agent-hermes",
         sessionId: "s-reactivate-opener",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         hexisDebug: true,
       }),
     });
@@ -2301,7 +2301,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
       projectState: {
         id: "ps-1",
         userId: "agent-hermes",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         currentFocus: "Resume the previous workstream via opener",
         latestProgress: "The legacy reason fallback should also permit reactivation on opener.",
         updatedAt: "2026-04-01T12:00:00.000Z",
@@ -2332,7 +2332,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
         ],
         userId: "agent-hermes",
         sessionId: "s-reactivate-opener-legacy",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         reason: "prompt_input_exit",
         hexisDebug: true,
       }),
@@ -2350,7 +2350,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
         sessionKind: "opener",
         userId: "agent-hermes",
         sessionId: "s-reactivate-opener-legacy",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         hexisDebug: true,
       }),
     });
@@ -2368,7 +2368,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
       projectState: {
         id: "ps-1",
         userId: "agent-hermes",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         currentFocus: "Resume the previous workstream via opener",
         latestProgress: "The actual SessionEnd hook forwards prompt_input_exit as terminationReason.",
         updatedAt: "2026-04-01T12:00:00.000Z",
@@ -2399,7 +2399,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
         ],
         userId: "agent-hermes",
         sessionId: "s-reactivate-opener-prompt-input-exit",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         terminationReason: "prompt_input_exit",
         hexisDebug: true,
       }),
@@ -2417,7 +2417,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
         sessionKind: "opener",
         userId: "agent-hermes",
         sessionId: "s-reactivate-opener-prompt-input-exit",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         hexisDebug: true,
       }),
     });
@@ -2432,8 +2432,8 @@ describe("/hooks/recall continuity-before-embedder", () => {
     (analyzeIntent as any).mockReturnValue({ categories: ["events"], depth: "l1", confidence: 0.8, label: "session_opener" });
     (getProjectStateForRecall as any).mockResolvedValue({ projectState: null, usedPathFallback: false });
     (listContinuityMemoryHits as any).mockResolvedValue([
-      { id: "m1", text: "Rendered memory", score: 0.9, memoryRole: "current_status", path: "/Users/sam/Code/runir", tags: [] },
-      { id: "m2", text: "Not shown memory", score: 0.8, memoryRole: "recent_work", path: "/Users/sam/Code/runir", tags: [] },
+      { id: "m1", text: "Rendered memory", score: 0.9, memoryRole: "current_status", path: "/Users/example/projects/runir", tags: [] },
+      { id: "m2", text: "Not shown memory", score: 0.8, memoryRole: "recent_work", path: "/Users/example/projects/runir", tags: [] },
     ]);
     const recallSelection = await import("../recall/selection/recall-selection.js");
     (recallSelection.postProcessRecallResults as any).mockReturnValueOnce({
@@ -2453,7 +2453,7 @@ describe("/hooks/recall continuity-before-embedder", () => {
       body: JSON.stringify({
         prompt: "continue working on it",
         userId: "agent-hermes",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
       }),
     });
 
@@ -2987,7 +2987,7 @@ describe("POST /hooks/enroll", () => {
         userId: ENROLL_USER,
         projectKey: PROJECT_KEY,
         source: "leit",
-        repoRemote: "https://github.com/AlphaComposite/leit.git",
+        repoRemote: "https://github.com/example-org/tracker-app.git",
       }),
     });
     const json = await res.json();
@@ -3007,7 +3007,7 @@ describe("POST /hooks/enroll", () => {
         userId: ENROLL_USER,
         projectKey: PROJECT_KEY,
         source: "leit",
-        repoRootFingerprint: "/Users/sam/Code/leit",
+        repoRootFingerprint: "/Users/example/projects/tracker-app",
       }),
     });
     const json = await res.json();
@@ -3026,8 +3026,8 @@ describe("POST /hooks/enroll", () => {
       body: JSON.stringify({
         userId: ENROLL_USER,
         projectKey: PROJECT_KEY,
-        projectId: "project:leit",
-        repoRemote: "github.com/alphacomposite/leit",
+        projectId: "project:tracker-app",
+        repoRemote: "github.com/example-org/tracker-app",
         repoRootFingerprint: "aaaaaaaaaaaaaaaaaaaaaaaa",
         source: "leit",
       }),
@@ -3037,8 +3037,8 @@ describe("POST /hooks/enroll", () => {
     expect(json.userId).toBe(ENROLL_USER);
     expect(json.workspaceId).toBe("-");
     expect(json.projectKey).toBe(PROJECT_KEY);
-    expect(json.projectId).toBe("project:leit");
-    expect(json.repoRemote).toBe("github.com/alphacomposite/leit");
+    expect(json.projectId).toBe("project:tracker-app");
+    expect(json.repoRemote).toBe("github.com/example-org/tracker-app");
     expect(json.repoRootFingerprint).toBe("aaaaaaaaaaaaaaaaaaaaaaaa");
     expect(json.source).toBe("leit");
     expect(typeof json.enrolledAt).toBe("string");
@@ -3057,9 +3057,9 @@ describe("POST /hooks/enroll", () => {
         userId: ENROLL_USER,
         workspaceId: "ws",
         projectKey: PROJECT_KEY,
-        projectId: "project:leit",
-        defaultNamespaceId: "ns:leit",
-        repoRemote: "github.com/alphacomposite/leit",
+        projectId: "project:tracker-app",
+        defaultNamespaceId: "ns:tracker-app",
+        repoRemote: "github.com/example-org/tracker-app",
         repoRootFingerprint: "aaaaaaaaaaaaaaaaaaaaaaaa",
         source: "leit",
       }),
@@ -3078,9 +3078,9 @@ describe("POST /hooks/enroll", () => {
     });
     const json = await second.json();
     expect(second.status).toBe(200);
-    expect(json.projectId).toBe("project:leit");
-    expect(json.defaultNamespaceId).toBe("ns:leit");
-    expect(json.repoRemote).toBe("github.com/alphacomposite/leit");
+    expect(json.projectId).toBe("project:tracker-app");
+    expect(json.defaultNamespaceId).toBe("ns:tracker-app");
+    expect(json.repoRemote).toBe("github.com/example-org/tracker-app");
     expect(json.repoRootFingerprint).toBe("aaaaaaaaaaaaaaaaaaaaaaaa");
     expect(json.enrolledAt).toBe(firstJson.enrolledAt);
     delete process.env.RUNIR_EVIDENCE_SECRET;

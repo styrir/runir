@@ -21,10 +21,6 @@
  *   - `(memory_committed - memory_indexed) / memory_committed` > 5% over a
  *     60-second window → page platform on-call (async-index-failure
  *     phantom-commit; see ADR 0009 §Phantom-prevention rules).
- *
- * Canonical anchor: `~/Documents/Obsidian Vault/1. Projects/Styrir/Runir/
- * Rúnir architectural improvement plan.md` §Priority 1 "fix read-your-writes"
- * — observability lane.
  */
 
 export interface CounterEmitter {

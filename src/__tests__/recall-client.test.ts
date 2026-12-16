@@ -7,7 +7,7 @@ describe("fetchRecall", () => {
       expect(String(input)).toBe("http://localhost:7700/hooks/recall");
       expect(init?.method).toBe("POST");
       expect(init?.headers).toEqual({ "Content-Type": "application/json" });
-      expect(init?.body).toBe(JSON.stringify({ prompt: "continue", path: "/Users/sam/Code/runir" }));
+      expect(init?.body).toBe(JSON.stringify({ prompt: "continue", path: "/Users/example/projects/runir" }));
       return new Response(JSON.stringify({
         prependContext: "ctx",
         count: 1,
@@ -16,7 +16,7 @@ describe("fetchRecall", () => {
 
     const result = await fetchRecall("http://localhost:7700", {
       prompt: "continue",
-      path: "/Users/sam/Code/runir",
+      path: "/Users/example/projects/runir",
     }, { fetchImpl });
 
     expect(result).toEqual({ prependContext: "ctx", count: 1 });

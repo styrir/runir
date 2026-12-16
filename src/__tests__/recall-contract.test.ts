@@ -17,7 +17,7 @@ describe("recall-contract", () => {
         scope: {
           project: "runir",
           area: "src/session-opener.ts",
-          path: "/Users/sam/Code/runir",
+          path: "/Users/example/projects/runir",
         },
         status: "active",
         focus: ["Implement the Zod schema layer"],
@@ -34,7 +34,7 @@ describe("recall-contract", () => {
             title: "Project State / Current Status",
             summary: "Current work is session opener contract hardening.",
             updatedAt: "2026-04-02T11:49:24.882Z",
-            path: "/Users/sam/Code/runir",
+            path: "/Users/example/projects/runir",
           },
           handoff: [],
           active: [],
@@ -48,7 +48,7 @@ describe("recall-contract", () => {
     if (!("sessionOpener" in parsed) || !parsed.sessionOpener) {
       throw new Error("expected success variant with sessionOpener");
     }
-    expect(parsed.sessionOpener.scope.path).toBe("/Users/sam/Code/runir");
+    expect(parsed.sessionOpener.scope.path).toBe("/Users/example/projects/runir");
     expect(parsed.sessionOpener.warnings).toEqual(["path_fallback_used"]);
     expect(parsed.retrievalTraceId).toBe("trace-1");
   });

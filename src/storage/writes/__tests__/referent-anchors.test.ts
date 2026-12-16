@@ -15,23 +15,23 @@ describe("extractReferentAnchors", () => {
       { kind: "tracker_id", value: "abc-123", grade: "conflict-only" });
   });
   it("extracts labeled ids (the bidwfprbl class) but NOT container ids", () => {
-    expect(extractReferentAnchors("Pending Codex architectural review (ID: bidwfprbl)"))
+    expect(extractReferentAnchors("Harbour survey waiting on sign-off (ID: bidwfprbl)"))
       .toContainEqual({ kind: "labeled_id", value: "bidwfprbl", grade: "proof" });
-    expect(extractReferentAnchors("review bj8gfw9po completed"))
-      .toContainEqual({ kind: "labeled_id", value: "bj8gfw9po", grade: "proof" });
-    expect(extractReferentAnchors("session 65e562a1 resumed; job b1uxruce6 done")).toEqual([]);
+    expect(extractReferentAnchors("review reef6depth completed"))
+      .toContainEqual({ kind: "labeled_id", value: "reef6depth", grade: "proof" });
+    expect(extractReferentAnchors("session 10ab20cd resumed; job demo1job2 done")).toEqual([]);
     for (const s of ["review findings posted", "review comments addressed",
                      "review artifact saved", "review feedback pending"]) {
       expect(extractReferentAnchors(s).filter(a => a.grade === "proof")).toEqual([]);
     }
   });
   it("digit rule splits the task/review label family: proof vs conflict-only", () => {
-    expect(extractReferentAnchors("Task bly4ezhko: verify step running"))
-      .toContainEqual({ kind: "labeled_id", value: "bly4ezhko", grade: "proof" });
-    expect(extractReferentAnchors("task (bj8gfw9po) completed"))
-      .toContainEqual({ kind: "labeled_id", value: "bj8gfw9po", grade: "proof" });
-    expect(extractReferentAnchors("Task bidwfprbl (verify step)"))
-      .toContainEqual({ kind: "labeled_id", value: "bidwfprbl", grade: "conflict-only" });
+    expect(extractReferentAnchors("Task kiln4run07: second firing underway"))
+      .toContainEqual({ kind: "labeled_id", value: "kiln4run07", grade: "proof" });
+    expect(extractReferentAnchors("task (reef6depth) completed"))
+      .toContainEqual({ kind: "labeled_id", value: "reef6depth", grade: "proof" });
+    expect(extractReferentAnchors("Task seedling (second tray)"))
+      .toContainEqual({ kind: "labeled_id", value: "seedling", grade: "conflict-only" });
   });
   it("extracts issue refs namespace-preserved; GH#8 !== PR#8; bare #123 ignored", () => {
     expect(extractReferentAnchors("per GH#8 verdict")).toContainEqual({ kind: "issue_ref", value: "gh:8", grade: "proof" });
@@ -39,7 +39,7 @@ describe("extractReferentAnchors", () => {
     expect(extractReferentAnchors("see #123 for details")).toEqual([]);
   });
   it("does NOT extract commit SHAs, UUID fragments, hyphenated prose, headers, versions", () => {
-    for (const s of ["fixed in 7c3167b", "target cdc548c6-8c47-4b3b-bf3c-54df680a2a48",
+    for (const s of ["fixed in 1a2b3c4", "target 12345678-1234-4123-8123-123456789abc",
                      "keep-both would mint duplicates", "re-scoped the flip path",
                      "## Summary of write-arbitrator", "Opus 4.8 and Sonnet 5"]) {
       expect(extractReferentAnchors(s)).toEqual([]);
@@ -49,49 +49,49 @@ describe("extractReferentAnchors", () => {
 
 describe("extractReferentAnchors — real corpus shapes (U1 derivation fixtures)", () => {
   it("extracts dotted-tail tracker ids from raw corpus spellings (conflict-only)", () => {
-    expect(extractReferentAnchors("The 'Rúnir-mp09' task identified a gap"))
-      .toContainEqual({ kind: "tracker_id", value: "rúnir-mp09", grade: "conflict-only" });
-    expect(extractReferentAnchors("the 'Rúnir-noem1.4.5' task involves renaming"))
-      .toContainEqual({ kind: "tracker_id", value: "rúnir-noem1.4.5", grade: "conflict-only" });
-    expect(extractReferentAnchors("The Rúnir-tfxt.6 task will be closed"))
-      .toContainEqual({ kind: "tracker_id", value: "rúnir-tfxt.6", grade: "conflict-only" });
+    expect(extractReferentAnchors("The 'Orchard-mp09' task found a missing gate"))
+      .toContainEqual({ kind: "tracker_id", value: "orchard-mp09", grade: "conflict-only" });
+    expect(extractReferentAnchors("the 'Orchard-row1.4.5' task covers pruning"))
+      .toContainEqual({ kind: "tracker_id", value: "orchard-row1.4.5", grade: "conflict-only" });
+    expect(extractReferentAnchors("The Orchard-hd2t.6 task can be archived"))
+      .toContainEqual({ kind: "tracker_id", value: "orchard-hd2t.6", grade: "conflict-only" });
   });
   it("extracts long digit-bearing labeled ids as proof (task (a81942b2422888335))", () => {
-    expect(extractReferentAnchors("efficiency' task (a81942b2422888335) concluded"))
+    expect(extractReferentAnchors("watering' task (a81942b2422888335) concluded"))
       .toContainEqual({ kind: "labeled_id", value: "a81942b2422888335", grade: "proof" });
   });
   it("does not treat a path fragment ending in a bare labeled id as file_line (tasks/bidwfprbl.output)", () => {
-    const a = extractReferentAnchors("tasks/bidwfprbl.output. Task bgljlcinf, 'Launch");
+    const a = extractReferentAnchors("tasks/bidwfprbl.output. Task mooringline, 'Morning");
     expect(a.some(x => x.kind === "file_line")).toBe(false);
-    expect(a).toContainEqual({ kind: "labeled_id", value: "bgljlcinf", grade: "conflict-only" });
+    expect(a).toContainEqual({ kind: "labeled_id", value: "mooringline", grade: "conflict-only" });
   });
   it("digit-bearing labeled id yields a single proof hit, no duplicate (WEAK_LABELED_ID_RE does not co-fire: it is pure-letter only)", () => {
-    // "Task bly4ezhko" is digit-bearing -> only LABELED_ID_RE matches (proof).
+    // "Task kiln4run07" is digit-bearing -> only LABELED_ID_RE matches (proof).
     // Corrected rationale (u2-report.md LOW-1): this is NOT a genuine dedupe
     // collision, since WEAK_LABELED_ID_RE requires a pure-letter slug and
-    // never fires on a digit-bearing value like "bly4ezhko" in the first
+    // never fires on a digit-bearing value like "kiln4run07" in the first
     // place. The dedupe-prefer-proof path in extractReferentAnchors's `add()`
     // is exercised by the pure-letter weak/strong overlap covered elsewhere
-    // (e.g. "Task bidwfprbl" is weak/conflict-only-only, "Task bly4ezhko" is
+    // (e.g. "Task seedling" is weak/conflict-only-only, "Task kiln4run07" is
     // strong/proof-only) — there is no single raw value in this corpus that
     // both regexes match simultaneously. Kept as a single-hit regression
     // guard; no new collision test added (cheaper honest option per brief).
-    const a = extractReferentAnchors("Task bly4ezhko (hygiene-batch brief)");
-    const hits = a.filter(x => x.kind === "labeled_id" && x.value === "bly4ezhko");
+    const a = extractReferentAnchors("Task kiln4run07 (spring firing)");
+    const hits = a.filter(x => x.kind === "labeled_id" && x.value === "kiln4run07");
     expect(hits).toHaveLength(1);
     expect(hits[0].grade).toBe("proof");
   });
   it("real ID: forms from the corpus (quoted labels, trailing punctuation)", () => {
-    expect(extractReferentAnchors("'hygiene-batch brief' (ID: bwpmtncuj) complete"))
-      .toContainEqual({ kind: "labeled_id", value: "bwpmtncuj", grade: "proof" });
-    expect(extractReferentAnchors("architecture review (ID: baa4v9pcp) before p"))
-      .toContainEqual({ kind: "labeled_id", value: "baa4v9pcp", grade: "proof" });
+    expect(extractReferentAnchors("'spring planting list' (ID: quarterdeck) complete"))
+      .toContainEqual({ kind: "labeled_id", value: "quarterdeck", grade: "proof" });
+    expect(extractReferentAnchors("harbour map review (ID: tide5chart) before p"))
+      .toContainEqual({ kind: "labeled_id", value: "tide5chart", grade: "proof" });
   });
   it("real continuity-report.ts:N line refs from the corpus", () => {
-    expect(extractReferentAnchors("src/lifecycle/archive/continuity-report.ts:45"))
-      .toContainEqual({ kind: "file_line", value: "src/lifecycle/archive/continuity-report.ts:45", grade: "proof" });
-    expect(extractReferentAnchors("surreal-store.ts:1736-1743"))
-      .toContainEqual({ kind: "file_line", value: "surreal-store.ts:1736-1743", grade: "proof" });
+    expect(extractReferentAnchors("src/harbour/reports/continuity-report.ts:45"))
+      .toContainEqual({ kind: "file_line", value: "src/harbour/reports/continuity-report.ts:45", grade: "proof" });
+    expect(extractReferentAnchors("timetable.ts:210-218"))
+      .toContainEqual({ kind: "file_line", value: "timetable.ts:210-218", grade: "proof" });
   });
 });
 
@@ -176,8 +176,8 @@ describe("anchorRelation — partial-overlap same-kind disagreement (Rúnir-pn1l
 
   it("labeled_id: partial overlap + disagreeing extra id -> conflict (Task bly4ezhko shared, second task differs)", () => {
     expect(anchorRelation(
-      extractReferentAnchors("Task bly4ezhko and Task bumib4tnx both passed"),
-      extractReferentAnchors("Task bly4ezhko and Task cx7dqfwjs both passed"),
+      extractReferentAnchors("Task bly4ezhko and Task glaze8set2 both passed"),
+      extractReferentAnchors("Task bly4ezhko and Task fern7mist2 both passed"),
     )).toBe("conflict");
   });
 

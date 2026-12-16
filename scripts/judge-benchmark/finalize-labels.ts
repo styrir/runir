@@ -1,18 +1,20 @@
 #!/usr/bin/env npx tsx
 /**
- * Judge benchmark — finalize adjudicated gold into committed, text-free labels files (Rúnir-lso.3).
+ * Judge benchmark — finalize adjudicated gold into text-free labels files (Rúnir-lso.3).
  *
  * Inputs (gitignored, local): mining/<ds>.pairs.json + reconcile/<ds>.adjudicated.jsonl.
- * Output: fixtures/judge-benchmark/<ds>.labels.json, validated by the suite schema.
+ * Output: .styrir/analysis/judge-benchmark/labels/<ds>.labels.json (gitignored: labels name
+ * stored memories by id and hash), validated by the suite schema.
  *
- * Splits (brief §2, frozen; seeded; committed BEFORE any candidate runs on these datasets):
+ * Splits (brief §2, frozen; seeded; written BEFORE any candidate runs on these datasets):
  *   supersession-fresh-v1   probability + challenge parts, each split 50/50 calibration/test,
  *                           stratified by stratum.
  *   supersession-shadow-v1  descriptive update-recall set → split "heldout" (never calibrated on,
  *                           never gated).
  */
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { labelsPathFor } from "../../src/testing/judge-benchmark/paths.js";
 import { validateLabels } from "../../src/testing/judge-benchmark/schema.js";
 import { JUDGE_BENCHMARK_SCHEMA_VERSION, JUDGE_TASK_ID, type JudgePair } from "../../src/testing/judge-benchmark/types.js";
 import { rng, shuffle } from "./shared.js";
@@ -73,7 +75,8 @@ function finalize(datasetId: string, origin: string): void {
   });
   const file = { schemaVersion: JUDGE_BENCHMARK_SCHEMA_VERSION, taskId: JUDGE_TASK_ID, datasetId, legacyBinaryGold: false, pairs: out };
   validateLabels(file);
-  const path = join("fixtures/judge-benchmark", `${datasetId}.labels.json`);
+  const path = labelsPathFor(datasetId);
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify(file, null, 2) + "\n", "utf8");
   const tally = out.reduce<Record<string, number>>((m, p) => ((m[`${p.population}/${p.split}/${p.gold.label}`] = (m[`${p.population}/${p.split}/${p.gold.label}`] ?? 0) + 1), m), {});
   console.log(JSON.stringify({ path, pairs: out.length, tally }, null, 2));

@@ -15,7 +15,7 @@
  *    artifact to .styrir/analysis/testing/runir-recall-quality-sample-YYYY-MM-DD.md.
  *
  * SKIP: Tests skip automatically if the service is not reachable.
- *       No credentials required. Defaults to https://runir.styrir.com.
+ *       No credentials required. Defaults to http://localhost:7700.
  *       Override with RUNIR_SERVICE_URL env var.
  *
  * PASS CRITERIA:
@@ -32,12 +32,12 @@ import * as path from "path";
 // Config
 // ---------------------------------------------------------------------------
 
-const SERVICE_URL = process.env.RUNIR_SERVICE_URL ?? "https://runir.styrir.com";
+const SERVICE_URL = process.env.RUNIR_SERVICE_URL ?? "http://localhost:7700";
 const RUN_LIVE_RECALL_TESTS = process.env.RUNIR_LIVE_TESTS === "1";
 // Production service uses "owner" as the default userId — resolved via RUNIR_USER_ID on the server.
 // Do not pass userId in requests; let the server resolve it from its own config.
 const USER_ID     = process.env.RUNIR_TEST_USER_ID ?? undefined;
-const RUNIR_PATH  = "/Users/sam/Code/runir";
+const RUNIR_PATH  = process.env.RUNIR_TEST_PROJECT_PATH ?? process.cwd();
 const OUTPUT_DIR  = ".styrir/analysis/testing";
 const TODAY       = new Date().toISOString().split("T")[0];
 

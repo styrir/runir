@@ -181,14 +181,14 @@ describe("A-1 quarantine (atomicFactIdentity authority)", () => {
   });
 
   it("A-1(iii) preservation: anchor-shared-proven F1 with identity flag OFF still supersedes", async () => {
-    // Shared proof-grade labeled_id (Task bly4ezhko) + F1-nominating same statement key.
+    // Shared proof-grade labeled_id (Task kiln4run07) + F1-nominating same statement key.
     const candidate = makeCandidate({
       id: "anchor-cand",
-      l2: "build gate: Task bly4ezhko step H3 passed",
+      l2: "build gate: Task kiln4run07 first firing passed",
       similarity: 0.9,
     });
     const r = await arb({
-      text: "build gate: Task bly4ezhko final gate passed with zero failures",
+      text: "build gate: Task kiln4run07 last firing passed with no cracks",
       candidates: [candidate],
     });
     // wouldSupersedeTexts needs same statement key + value change — "build gate" key,
@@ -197,12 +197,12 @@ describe("A-1 quarantine (atomicFactIdentity authority)", () => {
     // Use opposing-state form to force F1 nomination:
     const cand2 = makeCandidate({
       id: "anchor-cand-2",
-      l2: "feature toggle: Task bly4ezhko is enabled",
+      l2: "feature toggle: Task kiln4run07 is enabled",
       similarity: 0.9,
     });
     (supersedeMemory as Mock).mockClear();
     const r2 = await arb({
-      text: "feature toggle: Task bly4ezhko is disabled",
+      text: "feature toggle: Task kiln4run07 is disabled",
       candidates: [cand2],
     });
     expect(r2.outcome).toBe("supersede");
@@ -365,12 +365,12 @@ describe("A-2 unconditional guard unit for key:atomicFactIdentity F1", () => {
     // unit must NOT apply; temporal flag is OFF so durability is not gated either.
     const candidate = makeCandidate({
       id: "anchor-transient",
-      l2: "feature toggle: Task bly4ezhko is enabled",
+      l2: "feature toggle: Task kiln4run07 is enabled",
       similarity: 0.9,
       tier: "durable",
     });
     const r = await arb({
-      text: "feature toggle: Task bly4ezhko is disabled for now",
+      text: "feature toggle: Task kiln4run07 is disabled for now",
       candidates: [candidate],
       metadata: { tier: "working" },
     });

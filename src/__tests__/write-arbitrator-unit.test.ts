@@ -654,8 +654,8 @@ describe("write-arbitrator unit tests (MIM-57)", () => {
 
     it("leftmost split picks the actual subject boundary for multi-delimiter texts", () => {
       expect(deriveStatementKey("feature X is enabled")).toBe("feature x");
-      expect(deriveStatementKey("project speki uses postgres since the team moved to denver"))
-        .toBe("project speki");
+      expect(deriveStatementKey("project calypso uses postgres since the team moved to denver"))
+        .toBe("project calypso");
     });
   });
 

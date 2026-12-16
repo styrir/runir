@@ -49,8 +49,10 @@ function evaluateTextAssertions(text: string | null | undefined, options: { requ
 }
 
 const DEFAULT_OUTPUT_ROOT = path.join(".styrir", "analysis", "replay-harness");
-const DEFAULT_PROJECT_PATH = "/Users/sam/Code/runir";
-const DEFAULT_ALT_PATH = "/Users/sam/Code/adjacent-repo";
+// Scope labels for the synthetic sessions; nothing is read from these paths. Override with
+// --project-path= / --alt-path= or RUNIR_REPLAY_PROJECT_PATH / RUNIR_REPLAY_ALT_PATH.
+const DEFAULT_PROJECT_PATH = process.env.RUNIR_REPLAY_PROJECT_PATH || "/workspace/runir";
+const DEFAULT_ALT_PATH = process.env.RUNIR_REPLAY_ALT_PATH || "/workspace/other-project";
 const DEFAULT_PORT = 7794;
 const DEFAULT_NAMESPACE = "runir_replay";
 const DEFAULT_DATABASE = "runir_replay";
@@ -509,6 +511,8 @@ type CliOptions = {
   dryRun: boolean;
   readOnly: boolean;
   outputRoot?: string;
+  projectPath?: string;
+  altPath?: string;
   sourceRecall?: "off" | "shadow" | "on" | "both" | "all";
 };
 
@@ -1079,12 +1083,12 @@ function assembleScenarioArtifact(params: {
   };
 }
 
-function buildDefaultReplayPlan(anchorIso = DEFAULT_REPLAY_ANCHOR_ISO, options?: { outputRoot?: string; readOnly?: boolean }): ReplayPlan {
+function buildDefaultReplayPlan(anchorIso = DEFAULT_REPLAY_ANCHOR_ISO, options?: { outputRoot?: string; readOnly?: boolean; projectPath?: string; altPath?: string }): ReplayPlan {
   const outputRoot = options?.outputRoot ?? path.join(DEFAULT_OUTPUT_ROOT, isoNow().replace(/[:.]/g, "-"));
   const userId = "owner";
   const sessionId = "replay-dogfood-html";
-  const projectPath = DEFAULT_PROJECT_PATH;
-  const altPath = DEFAULT_ALT_PATH;
+  const projectPath = options?.projectPath ?? DEFAULT_PROJECT_PATH;
+  const altPath = options?.altPath ?? DEFAULT_ALT_PATH;
   const lineageRootId = "replay-stale-lineage";
 
   const seedTracks: ReplaySeedTrack[] = [
@@ -2550,6 +2554,7 @@ async function executeWriteAction(
 
 function buildSyntheticRecallResponse(
   turn: ReplayTurn,
+  projectPath: string,
   traceId: string,
   traceIntentLabel: string,
   traceRetrievalPath: string,
@@ -2620,7 +2625,7 @@ function buildSyntheticRecallResponse(
     sessionOpener: {
       intent: "continue_previous_work",
       confidence: "medium",
-      scope: { project: "runir", path: DEFAULT_PROJECT_PATH },
+      scope: { project: "runir", path: projectPath },
       status: "active",
       focus: required.slice(0, 2),
       state: [turn.title],
@@ -2784,6 +2789,7 @@ function buildDryRunScenarioArtifact(plan: ReplayPlan, scenario: ReplayScenario)
     };
     const recallResponse = buildSyntheticRecallResponse(
       turn,
+      scenario.path,
       `dry-run-trace-${turnIndex + 1}`,
       dryRunIntent.label,
       dryRunController.policy.retrievalPath,
@@ -3752,6 +3758,8 @@ export async function runTurnByTurnReplayHarness(options?: CliOptions): Promise<
   const plan = buildDefaultReplayPlan(DEFAULT_REPLAY_ANCHOR_ISO, {
     outputRoot: options?.outputRoot,
     readOnly: options?.readOnly,
+    projectPath: options?.projectPath,
+    altPath: options?.altPath,
   });
   ensureDirectory(plan.outputRoot);
 
@@ -3836,6 +3844,8 @@ function parseArgs(argv: string[]): CliOptions {
     if (arg === "--dry-run") options.dryRun = true;
     else if (arg === "--read-only") options.readOnly = true;
     else if (arg.startsWith("--output-root=")) options.outputRoot = arg.slice("--output-root=".length);
+    else if (arg.startsWith("--project-path=")) options.projectPath = arg.slice("--project-path=".length);
+    else if (arg.startsWith("--alt-path=")) options.altPath = arg.slice("--alt-path=".length);
     else if (arg.startsWith("--source-recall=")) {
       const mode = arg.slice("--source-recall=".length);
       if (!["off", "shadow", "on", "both", "all"].includes(mode)) throw new Error(`Invalid source recall mode: ${mode}`);

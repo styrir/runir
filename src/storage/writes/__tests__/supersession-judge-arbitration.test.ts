@@ -230,8 +230,8 @@ describe("Rúnir-pn1l Layer 2 — judge gate ON", () => {
   it("does NOT escalate when the extractor named disjoint subjects (conflicting-subjects)", async () => {
     const judge = makeHandle(verdict({ verdict: "supersede", confidence: 0.99 }));
     const candidate = makeCandidate({
-      l2: "The Speki datastore is SurrealDB",
-      tags: ["project:speki", "datastore:surrealdb"],
+      l2: "The Calypso datastore is SurrealDB",
+      tags: ["project:calypso", "datastore:surrealdb"],
     });
     const result = await arb({
       text: "We migrated the Atlas datastore off SurrealDB to Postgres",

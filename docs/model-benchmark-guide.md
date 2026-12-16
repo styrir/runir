@@ -449,15 +449,14 @@ as gateway billing.
 ## Judge benchmark
 
 The judge benchmark scores supersession pairs. A candidate sees OLD and NEW and
-returns retire, duplicate, keep, or error. The committed labels file is
-text-free. Memory text stays in a gitignored snapshot that the loader checks
-against the committed sha256. A mismatch or a missing text is a case error.
-The CI `pii-scan` job runs Presidio (`scripts/pii-audit/presidio_scan.py`) over
-`fixtures/judge-benchmark/`; add any new corpus derived from real memories or
-transcripts to that job in the same change.
+returns retire, duplicate, keep, or error. The labels file is
+text-free, but it names stored memories by id and hash, so it stays in the ignored
+workspace with the text snapshot. The loader checks the text against the labels' sha256. A mismatch or a missing text is a case error.
+Never commit a corpus derived from real memories or transcripts. The CI `pii-scan` job
+runs Presidio (`scripts/pii-audit/presidio_scan.py`) over the invented referent-identity rows.
 
 ```text
-fixtures/judge-benchmark/<datasetId>.labels.json
+.styrir/analysis/judge-benchmark/labels/<datasetId>.labels.json
 .styrir/analysis/judge-benchmark/texts/<datasetId>.jsonl
 .styrir/analysis/judge-benchmark/cassettes/<candidateId>.jsonl
 .styrir/analysis/raw/judge-benchmark-<runId>.jsonl

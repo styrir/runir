@@ -1,7 +1,13 @@
-// OM-5 live smoke: band flow against prod :7700 via the real extension code.
-process.env.RUNIR_BASE = "http://127.0.0.1:7700";
-process.env.RUNIR_ENV_FILE = "/Users/sam/Code/runir/.env";
-process.env.RUNIR_USER_ID = "sam";
+// OM-5 live smoke: band flow against a live service via the real extension code.
+// Required: RUNIR_USER_ID and RUNIR_ENV_FILE (the .env holding RUNIR_API_KEY).
+// Optional: RUNIR_BASE (default http://127.0.0.1:7700), RUNIR_SMOKE_CWD (default: current directory).
+for (const name of ["RUNIR_USER_ID", "RUNIR_ENV_FILE"]) {
+  if (!process.env[name]) {
+    console.error(`${name} is required`);
+    process.exit(2);
+  }
+}
+process.env.RUNIR_BASE ||= "http://127.0.0.1:7700";
 delete process.env.RUNIR_API_KEY;
 
 const { default: runirMemory } = await import("./runir-memory-bundle.mjs?om5live=1");
@@ -18,7 +24,7 @@ runirMemory({
 
 const compactCalls = [];
 const ctx = {
-  cwd: "/Users/sam/Code/runir",
+  cwd: process.env.RUNIR_SMOKE_CWD ?? process.cwd(),
   mode: "print",
   usage: undefined,
   sessionManager: {

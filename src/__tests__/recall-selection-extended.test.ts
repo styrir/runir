@@ -558,7 +558,7 @@ describe("collapseContradictions (MIM-69)", () => {
   it("writeWithArbitration + arbitrateWrite → only newer one survives", () => {
     const hits: SearchHit[] = [
       { id: "old", text: "All memory writes are processed through writeWithArbitration() for dedup.", score: 0.85, createdAt: "2026-03-10" },
-      { id: "new", text: "The core write arbitration function is named arbitrateWrite.", score: 0.87, path: "/Users/sam/Code/runir", createdAt: "2026-03-29" },
+      { id: "new", text: "The core write arbitration function is named arbitrateWrite.", score: 0.87, path: "/Users/example/projects/runir", createdAt: "2026-03-29" },
     ];
     const result = collapseContradictions(hits, RUNIR_KNOWN_RENAMES);
     expect(result).toHaveLength(1);
@@ -568,8 +568,8 @@ describe("collapseContradictions (MIM-69)", () => {
   it("does not drop unrelated memories that only share the renamed symbol", () => {
     const hits: SearchHit[] = [
       { id: "legacy", text: "Earlier revisions called the helper writeWithArbitration().", score: 0.82, createdAt: "2026-03-10" },
-      { id: "arch-1", text: "arbitrateWrite checks the recent-write cache before any SurrealDB lookup.", score: 0.95, path: "/Users/sam/Code/runir", createdAt: "2026-03-29" },
-      { id: "arch-2", text: "arbitrateWrite merges similar memories inside the 72 hour window.", score: 0.91, path: "/Users/sam/Code/runir", createdAt: "2026-03-28" },
+      { id: "arch-1", text: "arbitrateWrite checks the recent-write cache before any SurrealDB lookup.", score: 0.95, path: "/Users/example/projects/runir", createdAt: "2026-03-29" },
+      { id: "arch-2", text: "arbitrateWrite merges similar memories inside the 72 hour window.", score: 0.91, path: "/Users/example/projects/runir", createdAt: "2026-03-28" },
     ];
     const result = collapseContradictions(hits, RUNIR_KNOWN_RENAMES);
     expect(result.map((hit) => hit.id)).toEqual(["arch-1", "arch-2"]);
@@ -588,7 +588,7 @@ describe("collapseContradictions (MIM-69)", () => {
 // ── MIM-69 Task 12: Quality-aware access tracking exclusions ────────────────
 
 describe("postProcessRecallResults accessTrackedIds exclusions (MIM-69)", () => {
-  const P = "/Users/sam/Code/runir";
+  const P = "/Users/example/projects/runir";
   const schemaIntent = makeIntent("schema", "full");
 
   it("null-path fallback hit in selected but NOT in accessTrackedIds", () => {
@@ -627,7 +627,7 @@ describe("postProcessRecallResults accessTrackedIds exclusions (MIM-69)", () => 
 // ── MIM-69 Task 13: Regression fixtures from quality sample ─────────────────
 
 describe("Quality sample regression (MIM-69 Task 13)", () => {
-  const P = "/Users/sam/Code/runir";
+  const P = "/Users/example/projects/runir";
 
   it("stale schema hits rank below fresh schema hits for 'schema' intent", () => {
     const hits: SearchHit[] = [STALE_SCHEMA_HIT, FRESH_SCHEMA_HIT];
@@ -660,7 +660,7 @@ describe("Quality sample regression (MIM-69 Task 13)", () => {
       id: "cross-path",
       text: "memory from another project",
       score: 0.99,
-      path: "/Users/sam/Code/other-project",
+      path: "/Users/example/projects/other-project",
       createdAt: "2026-03-30T00:00:00Z",
     };
     const hits: SearchHit[] = [
@@ -891,7 +891,7 @@ describe("applyRecencyPenaltyForStatus (MIM-71 Phase 4)", () => {
   });
 
   it("integrates correctly in postProcessRecallResults pipeline", () => {
-    const P = "/Users/sam/Code/runir";
+    const P = "/Users/example/projects/runir";
     const hits: SearchHit[] = [
       { id: "old-status", text: "Project status from early March.", score: 0.9, path: P, createdAt: "2026-03-10T00:00:00Z" },
       { id: "fresh-status", text: "Currently deploying recall quality fixes.", score: 0.7, path: P, createdAt: "2026-03-30T00:00:00Z" },

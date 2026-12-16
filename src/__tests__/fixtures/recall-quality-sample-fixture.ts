@@ -17,7 +17,7 @@ export const FRESH_SCHEMA_HIT: SearchHit = {
   text: "The memories table uses payload.l2 for full narrative text, payload.l0 for abstract, payload.l1 for summary, payload.category for classification, and payload.tier for lifecycle.",
   score: 0.82,
   category: "entities",
-  path: "/Users/sam/Code/runir",
+  path: "/Users/example/projects/runir",
   createdAt: "2026-03-29T00:00:00Z",
 };
 
@@ -34,7 +34,7 @@ export const CONTRADICTION_PAIR = {
     text: "The core write arbitration function in runir is named arbitrateWrite, which handles dedup, merge, and supersede decisions.",
     score: 0.87,
     category: "cases" as const,
-    path: "/Users/sam/Code/runir",
+    path: "/Users/example/projects/runir",
     createdAt: "2026-03-29T00:00:00Z",
   } satisfies SearchHit,
 };
@@ -68,7 +68,7 @@ export const SESSION_HANDOFF_HIT: SearchHit = {
   text: "Session handoff: currently working on current_status/session_opener topical precision for Runir. Next step is implementing deterministic filtering and reranking for active project-state memories.",
   score: 0.78,
   category: "events",
-  path: "/Users/sam/Code/runir",
+  path: "/Users/example/projects/runir",
   createdAt: "2026-03-31T22:00:00Z",
 };
 
@@ -77,7 +77,7 @@ export const ACTIVE_RECENT_WORK_HIT: SearchHit = {
   text: "Working on MIM-71 follow-up now: implementing stricter current_status selection rules and testing them against live recall artifacts.",
   score: 0.76,
   category: "events",
-  path: "/Users/sam/Code/runir",
+  path: "/Users/example/projects/runir",
   createdAt: "2026-03-31T21:00:00Z",
 };
 
@@ -86,7 +86,7 @@ export const DEPLOY_OPS_HIT: SearchHit = {
   text: "The Runir service was successfully deployed to DigitalOcean and is managed by PM2 on port 7700.",
   score: 0.91,
   category: "events",
-  path: "/Users/sam/Code/runir",
+  path: "/Users/example/projects/runir",
   createdAt: "2026-03-31T23:00:00Z",
 };
 
@@ -95,7 +95,7 @@ export const SCOUT_BRIEF_HIT: SearchHit = {
   text: "Scout task initialization: prepare the Builder Brief for current_status recall follow-up work in Runir.",
   score: 0.89,
   category: "events",
-  path: "/Users/sam/Code/runir",
+  path: "/Users/example/projects/runir",
   createdAt: "2026-03-31T23:30:00Z",
 };
 
@@ -104,7 +104,7 @@ export const ADMIN_PROCESS_HIT: SearchHit = {
   text: "Administrative workflow note: run bd prime, update issue status, and push git changes before ending the session.",
   score: 0.87,
   category: "patterns",
-  path: "/Users/sam/Code/runir",
+  path: "/Users/example/projects/runir",
   createdAt: "2026-03-31T23:20:00Z",
 };
 
@@ -113,6 +113,6 @@ export const ARCHITECTURE_REFERENCE_HIT: SearchHit = {
   text: "Architecture note: postProcessRecallResults applies stale demotion, contradiction collapse, and path-aware selection before formatting recall injection.",
   score: 0.74,
   category: "cases",
-  path: "/Users/sam/Code/runir",
+  path: "/Users/example/projects/runir",
   createdAt: "2026-03-30T10:00:00Z",
 };

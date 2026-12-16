@@ -22,9 +22,6 @@
  * Lazy expiry runs on `get` and `snapshot` — entries past `expiresAtMs`
  * are dropped before the call returns. Lazy expiry is orthogonal to LRU
  * and not part of the cap-enforcement precedence.
- *
- * Canonical anchor: `~/Documents/Obsidian Vault/1. Projects/Styrir/Runir/
- * Rúnir architectural improvement plan.md` §Priority 1 "fix read-your-writes".
  */
 
 import type { OverlayLockKey } from "../writes/overlay-supersession.js";

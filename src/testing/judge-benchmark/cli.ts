@@ -42,7 +42,7 @@ Commands:
   hydrate    Rebuild the text snapshot from SurrealDB by exact id
 
 Options:
-  --dataset <id>                 fixtures/judge-benchmark/<id>.labels.json
+  --dataset <id>                 .styrir/analysis/judge-benchmark/labels/<id>.labels.json
   --candidate <id>               judge-v2 | judge-v3 | jev-noul-v1 | jev-choice-v1 | jev-noul-v2 | jev-noul-v3
   --probe order-swap             Re-ask gold-supersede pairs with OLD and NEW swapped
   --split <split>                calibration | test | insample | heldout. Omit to exclude test rows.

@@ -131,7 +131,7 @@ jobs:
         run: |
           pip install presidio-analyzer==2.2.364
           python -m spacy download en_core_web_sm
-      # Corpora derived from real memories or transcripts must be listed here.
-      # The older synthetic fixtures (model-/think-benchmark) are not scanned.
-      - name: Scan labeled corpora
-        run: python scripts/pii-audit/presidio_scan.py fixtures/judge-benchmark
+      # Corpora derived from real memories or transcripts must never be committed.
+      # The memory-shaped test rows are invented; this keeps them free of personal data.
+      - name: Scan memory-shaped fixtures
+        run: python scripts/pii-audit/presidio_scan.py src/storage/writes/__tests__/fixtures/referent-identity

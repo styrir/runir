@@ -9,7 +9,7 @@ import {
 
 describe("buildDefaultScenarios", () => {
   it("returns multiple continuity-focused sessions covering active, blocked, noise, and handoff cases", () => {
-    const scenarios = buildDefaultScenarios("/Users/sam/Code/runir");
+    const scenarios = buildDefaultScenarios("/Users/example/projects/runir");
 
     expect(scenarios.map((scenario) => scenario.name)).toEqual([
       "active_work",
@@ -56,7 +56,7 @@ describe("buildSimulationArtifacts", () => {
           sessionOpener: {
             intent: "continue_previous_work",
             confidence: "high",
-            scope: { project: "runir", area: "index.ts", path: "/Users/sam/Code/runir" },
+            scope: { project: "runir", area: "index.ts", path: "/Users/example/projects/runir" },
             status: "active",
             focus: ["working on the session opener harness"],
             state: ["local simulation is wired"],
@@ -81,7 +81,7 @@ describe("buildSimulationArtifacts", () => {
       outputStem: ".styrir/analysis/testing/local-session-recall-sim-2026-04-02",
       serviceUrl: "http://localhost:7722",
       userId: "sim-user",
-      projectPath: "/Users/sam/Code/runir",
+      projectPath: "/Users/example/projects/runir",
       ingestions,
       probes,
     });

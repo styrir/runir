@@ -16,11 +16,11 @@ const makeHit = (id: string, score: number, path?: string): SearchHit => ({
 
 describe("resolvePathRecallFilter", () => {
   it("with path: WHERE clause includes strict match AND NONE", () => {
-    const result = resolvePathRecallFilter("/Users/sam/Code/runir");
+    const result = resolvePathRecallFilter("/Users/example/projects/runir");
     expect(result.whereClause).toBe(
       "AND (payload.path = $recallPath OR payload.path = NONE)",
     );
-    expect(result.vars).toEqual({ recallPath: "/Users/sam/Code/runir" });
+    expect(result.vars).toEqual({ recallPath: "/Users/example/projects/runir" });
   });
 
   it("without path: returns empty filter", () => {
@@ -39,21 +39,21 @@ describe("resolvePathRecallFilter", () => {
 describe("applyPathScorePenalty", () => {
   it("null-path hits get score × PATH_NULL_PENALTY (0.70)", () => {
     const hits: SearchHit[] = [
-      makeHit("a", 0.9, "/Users/sam/Code/runir"),
+      makeHit("a", 0.9, "/Users/example/projects/runir"),
       makeHit("b", 0.8), // no path → should be penalized
     ];
-    const result = applyPathScorePenalty(hits, "/Users/sam/Code/runir");
+    const result = applyPathScorePenalty(hits, "/Users/example/projects/runir");
     expect(result[0].score).toBeCloseTo(0.9); // unchanged
     expect(result[1].score).toBeCloseTo(0.8 * PATH_NULL_PENALTY);
   });
 
   it("path-matched hits remain unchanged", () => {
     const hits: SearchHit[] = [
-      makeHit("a", 0.95, "/Users/sam/Code/runir"),
+      makeHit("a", 0.95, "/Users/example/projects/runir"),
     ];
-    const result = applyPathScorePenalty(hits, "/Users/sam/Code/runir");
+    const result = applyPathScorePenalty(hits, "/Users/example/projects/runir");
     expect(result[0].score).toBeCloseTo(0.95);
-    expect(result[0].path).toBe("/Users/sam/Code/runir");
+    expect(result[0].path).toBe("/Users/example/projects/runir");
   });
 
   it("no requestedPath → no penalty on any hit", () => {
@@ -91,7 +91,7 @@ describe("applyPathScorePenalty", () => {
 // ── MIM-69 Task 7: selectPathScopedTopK ─────────────────────────────────────
 
 describe("selectPathScopedTopK (MIM-69)", () => {
-  const P = "/Users/sam/Code/runir";
+  const P = "/Users/example/projects/runir";
 
   it("5 exact-path hits → 0 null-path hits selected", () => {
     const hits = [
