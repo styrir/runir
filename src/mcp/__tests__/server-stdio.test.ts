@@ -164,6 +164,19 @@ describe("runir-mcp stdio", () => {
         scope: "user",
       },
     });
+    // The optional id of the memory this save replaces reaches the service; other
+    // types and extra arguments are refused before any request.
+    const replacing = (id: number, extra: object) => rpc(id, "tools/call", { ...store, arguments: { ...store.arguments, ...extra } });
+    const named = await exchange([
+      rpc(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "host", version: "1" } }),
+      initialized, replacing(2, { replaces: "mem-0" }), replacing(3, { replaces: 7 }), replacing(4, { tags: "x" }),
+    ]);
+    expect(named.replies).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 2, result: { content } }),
+      expect.objectContaining({ id: 3, result: expect.objectContaining({ isError: true }) }),
+      expect.objectContaining({ id: 4, result: expect.objectContaining({ isError: true }) }),
+    ]));
+    expect(named.requests.map((request: any) => request.body.replaces)).toEqual(["mem-0"]);
   });
 
   it("confines opt-in context credentials and returns only budgeted evidence across both protocols", async () => {

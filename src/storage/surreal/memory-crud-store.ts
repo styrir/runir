@@ -3027,6 +3027,8 @@ export async function getMemoryLineage(
     supersededBy: r.superseded_by ?? r.payload?.supersededById,
     supersedes: r.supersedes ?? r.payload?.supersedesId,
     lineageRootId: r.lineage_root_id ?? r.payload?.lineageRootId,
+    scope: r.payload?.scope,
+    sessionId: r.payload?.sessionId,
   }));
 }
 

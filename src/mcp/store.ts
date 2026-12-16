@@ -38,16 +38,28 @@ export function httpBodySnippet(body: string, max = 200): string {
   return `${trimmed.slice(0, max)}…`;
 }
 
-export function formatStoreOutcome(outcome: StoreOutcome, id: string): string {
+/** `detail` is the service's own account of the save: why, and which facts it touched. */
+export function formatStoreOutcome(
+  outcome: StoreOutcome,
+  id: string,
+  detail: { reason?: unknown; matchedId?: unknown; replacedId?: unknown } = {},
+): string {
+  const named = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
   switch (outcome) {
-    case "create":
-      return `Remembered (new): ${id}`;
+    case "create": {
+      const [reason, matched] = [named(detail.reason), named(detail.matchedId)];
+      return reason?.startsWith("kept both") && matched
+        ? `Remembered (new): ${id}\nKept beside similar memory ${matched}; both stay active. Reason: ${reason}\nTo retire that one, save again with replaces: "${matched}".`
+        : `Remembered (new): ${id}`;
+    }
     case "skip":
       return `Already remembered — no new record: ${id}`;
     case "merge-update":
       return `Updated existing memory: ${id}`;
     case "supersede":
-      return `Superseded prior version: ${id}`;
+      return named(detail.replacedId)
+        ? `Replaced memory ${named(detail.replacedId)} with: ${id}`
+        : `Superseded prior version: ${id}`;
   }
 }
 
@@ -76,7 +88,7 @@ export function parseStoreResponse(data: unknown): StoreResult {
   return {
     id: trimmedId,
     outcome: typed,
-    text: formatStoreOutcome(typed, trimmedId),
+    text: formatStoreOutcome(typed, trimmedId, record),
   };
 }
 
@@ -120,6 +132,7 @@ export function resolveStoreConfig(
 export function buildStoreBody(
   text: string,
   cfg: StoreConfig,
+  replaces?: string,
 ): Record<string, string> {
   if (typeof text !== "string" || !text.trim()) {
     throw new Error("runir_store: 'text' must be a non-empty string");
@@ -129,6 +142,7 @@ export function buildStoreBody(
     userId: cfg.userId,
     client: cfg.client,
     scope: "user",
+    ...(replaces === undefined ? {} : { replaces }),
   };
 }
 
@@ -152,8 +166,9 @@ export async function storeMemory(
   cfg: StoreConfig,
   fetchImpl: FetchLike = globalThis.fetch as FetchLike,
   signal?: AbortSignal,
+  replaces?: string,
 ): Promise<StoreResult> {
-  const body = buildStoreBody(text, cfg);
+  const body = buildStoreBody(text, cfg, replaces);
   const timeout = AbortSignal.timeout(cfg.timeoutMs);
   const combined = signal ? AbortSignal.any([timeout, signal]) : timeout;
   const response = await fetchImpl(`${cfg.baseUrl}/memory/store`, {

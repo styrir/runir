@@ -9,7 +9,8 @@ import { TraceCollector } from "../../../recall/selection/retrieval-trace.js";
 import { runHybridQueryWithEvidenceTable, runHybridQueryWithEvidenceTableAndEntityTrace, vectorSearch, type RunHybridQueryWithEvidenceTableInput, type HybridQueryTuningOptions } from "../../../recall/query/memory-query.js";
 import { resolveRankingProfile } from "../../../recall/policy/ranking-profile.js";
 import { resolveAttrField, resolveScopeFilter, resolveWriteScope } from "../../../recall/query/scope-predicate.js";
-import { PRIMARY_MEMORY_TABLE, type RawExtractedFact } from "../../../domain/memory/types.js";
+import { PRIMARY_MEMORY_TABLE, type RawExtractedFact, type SimilarCandidate } from "../../../domain/memory/types.js";
+import { normalizeText } from "../../../storage/writes/text-normalize.js";
 import { redactFact, RedactionAssertionError } from "../../../shared/source-redaction.js";
 import { recordPipelineDrop } from "../../../obs/counters.js";
 import {
@@ -38,6 +39,39 @@ import {
   runtime,
   writeWithArbitration,
 } from "../../runtime.js";
+
+type NamedReplace =
+  | { refused: string; status: 400 | 404 | 409 }
+  | { unchanged: string; reason: string }
+  | { candidate: SimilarCandidate };
+
+/**
+ * Resolves the one fact an explicit save names as replaced. The name is the authority to
+ * retire it, so it must be an active fact of this user in this scope; anything else is
+ * refused before a write. Another user's fact reads as missing. A repeat of a replace
+ * that already happened, or a save equal to the named fact, changes nothing.
+ */
+async function resolveNamedReplace(
+  named: unknown, userId: string, scope: string, sessionId: string | undefined, text: string,
+): Promise<NamedReplace> {
+  const id = typeof named === "string" ? named.replace(/^semiote:/, "") : "";
+  if (!/^[A-Za-z0-9._-]{1,128}$/.test(id)) return { refused: "replaces must be the id of one stored fact", status: 400 };
+  const chain = await getMemoryLineage(runtime.db, id, userId, PRIMARY_MEMORY_TABLE);
+  const fact = chain.find((entry) => entry.id === id);
+  if (!fact) return { refused: `no fact ${id} for this user`, status: 404 };
+  if (fact.scope !== scope || (scope === "session" && fact.sessionId !== sessionId)) {
+    return { refused: `fact ${id} is in a different scope`, status: 409 };
+  }
+  const same = (other: string) => normalizeText(other) === normalizeText(text);
+  if (!fact.active) {
+    const successor = chain.find((entry) => entry.active && entry.id === String(fact.supersededBy ?? "").replace(/^semiote:/, ""));
+    return successor && same(successor.text)
+      ? { unchanged: successor.id, reason: `this save already replaced fact ${id}` }
+      : { refused: `fact ${id} is already retired`, status: 409 };
+  }
+  if (same(fact.text)) return { unchanged: id, reason: "the named fact already says this" };
+  return { candidate: { id, l2: fact.text, similarity: 0, createdAt: fact.createdAt, scope: fact.scope, sessionId: fact.sessionId, lineageRootId: fact.lineageRootId } };
+}
 
 const CLIENT_SOURCE_FIELDS = new Set(["raw_source_text", "l0", "l1", "rawSpan", "rawSpans", "span", "spans"]);
 
@@ -160,6 +194,16 @@ export function registerMemoryRoutes(app: Hono) {
     const { scope, sessionId: resolvedSessionId } = resolvedWriteScope;
 
     try {
+      const replace = body.replaces === undefined ? undefined : await resolveNamedReplace(
+        body.replaces, uid, scope, resolvedSessionId,
+        normalizeExtractedFact(redactFact({ l2: body.text, confidence: 0.7 })).l2,
+      );
+      if (replace && "refused" in replace) {
+        return c.json({ success: false, error: `replace refused: ${replace.refused}` }, replace.status);
+      }
+      if (replace && "unchanged" in replace) {
+        return c.json({ success: true, id: replace.unchanged, outcome: "skip", reason: replace.reason, matchedId: replace.unchanged });
+      }
       const contextIdentity = resolveCanonicalContextIdentity({
         userId: uid,
         sessionId,
@@ -248,6 +292,7 @@ export function registerMemoryRoutes(app: Hono) {
         hexisFit: hexisScore.fit,
         rankingExplanation: hexisScore.explanation,
         semioteProvenance: storeOrigin.provenance,
+        replaces: replace?.candidate,
       });
       return c.json({
         success: true,
@@ -257,6 +302,8 @@ export function registerMemoryRoutes(app: Hono) {
         // which stored fact it matched.
         reason: result.reason,
         matchedId: result.matchedMemoryId,
+        // The fact this save retired because the caller named it.
+        replacedId: replace?.candidate.id,
       });
     } catch (err) {
       if (err instanceof RedactionAssertionError) {

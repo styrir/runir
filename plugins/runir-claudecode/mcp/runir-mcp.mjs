@@ -119,16 +119,21 @@ function httpBodySnippet(body, max = 200) {
   if (trimmed.length <= max) return trimmed;
   return `${trimmed.slice(0, max)}\u2026`;
 }
-function formatStoreOutcome(outcome, id) {
+function formatStoreOutcome(outcome, id, detail = {}) {
+  const named = (value) => typeof value === "string" && value.trim() ? value.trim() : void 0;
   switch (outcome) {
-    case "create":
-      return `Remembered (new): ${id}`;
+    case "create": {
+      const [reason, matched] = [named(detail.reason), named(detail.matchedId)];
+      return reason?.startsWith("kept both") && matched ? `Remembered (new): ${id}
+Kept beside similar memory ${matched}; both stay active. Reason: ${reason}
+To retire that one, save again with replaces: "${matched}".` : `Remembered (new): ${id}`;
+    }
     case "skip":
       return `Already remembered \u2014 no new record: ${id}`;
     case "merge-update":
       return `Updated existing memory: ${id}`;
     case "supersede":
-      return `Superseded prior version: ${id}`;
+      return named(detail.replacedId) ? `Replaced memory ${named(detail.replacedId)} with: ${id}` : `Superseded prior version: ${id}`;
   }
 }
 function parseStoreResponse(data) {
@@ -156,7 +161,7 @@ function parseStoreResponse(data) {
   return {
     id: trimmedId,
     outcome: typed,
-    text: formatStoreOutcome(typed, trimmedId)
+    text: formatStoreOutcome(typed, trimmedId, record)
   };
 }
 function resolveStoreConfig(env = process.env) {
@@ -181,7 +186,7 @@ function resolveStoreConfig(env = process.env) {
   const timeoutMs = Number.isFinite(timeoutRaw) && timeoutRaw > 0 ? timeoutRaw : 15e3;
   return { baseUrl, apiKey, userId, client, timeoutMs };
 }
-function buildStoreBody(text, cfg) {
+function buildStoreBody(text, cfg, replaces) {
   if (typeof text !== "string" || !text.trim()) {
     throw new Error("runir_store: 'text' must be a non-empty string");
   }
@@ -190,11 +195,12 @@ function buildStoreBody(text, cfg) {
     // raw text (emptiness checked via trim)
     userId: cfg.userId,
     client: cfg.client,
-    scope: "user"
+    scope: "user",
+    ...replaces === void 0 ? {} : { replaces }
   };
 }
-async function storeMemory(text, cfg, fetchImpl = globalThis.fetch, signal) {
-  const body = buildStoreBody(text, cfg);
+async function storeMemory(text, cfg, fetchImpl = globalThis.fetch, signal, replaces) {
+  const body = buildStoreBody(text, cfg, replaces);
   const timeout = AbortSignal.timeout(cfg.timeoutMs);
   const combined = signal ? AbortSignal.any([timeout, signal]) : timeout;
   const response = await fetchImpl(`${cfg.baseUrl}/memory/store`, {
@@ -244,6 +250,10 @@ var TOOL_DEF = {
       text: {
         type: "string",
         description: "The memory text to store (raw fact, as the user stated it)"
+      },
+      replaces: {
+        type: "string",
+        description: "Optional id of the one stored memory this save replaces. That memory is retired and kept in history. Use only when the user says the old memory no longer holds."
       }
     },
     required: ["text"],
@@ -277,14 +287,15 @@ async function handleToolsCall(record, getConfig, signal) {
     };
   }
   const args = record.arguments;
-  if (!object(args) || typeof args.text !== "string" || Object.keys(args).length !== 1) {
+  const replaces = object(args) && "replaces" in args ? args.replaces : void 0;
+  if (!object(args) || typeof args.text !== "string" || Object.keys(args).length !== ("replaces" in args ? 2 : 1) || "replaces" in args && typeof replaces !== "string") {
     return {
-      content: [{ type: "text", text: "runir_store: expected only a string 'text'" }],
+      content: [{ type: "text", text: "runir_store: expected a string 'text' and, optionally, a string 'replaces'" }],
       isError: true
     };
   }
   try {
-    const result = await storeMemory(args.text, getConfig(), void 0, signal);
+    const result = await storeMemory(args.text, getConfig(), void 0, signal, replaces);
     return { content: [{ type: "text", text: result.text }] };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

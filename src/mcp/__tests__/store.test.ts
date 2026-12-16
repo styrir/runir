@@ -21,6 +21,19 @@ describe("runir mcp store", () => {
     expect(formatStoreOutcome("supersede", "d")).toBe(
       "Superseded prior version: d",
     );
+    // A save kept beside a similar fact says why and names that fact; a replace names
+    // the fact it retired.
+    const keptBoth = parseStoreResponse({
+      success: true, id: "a", outcome: "create", matchedId: "m",
+      reason: "kept both (value-preservation guard: incoming carries a value the matched memory lacks; cosine 0.981)",
+    }).text;
+    expect(keptBoth).toContain("Remembered (new): a\nKept beside similar memory m; both stay active.");
+    expect(keptBoth).toContain("value-preservation guard");
+    expect(keptBoth).toContain('replaces: "m"');
+    expect(formatStoreOutcome("create", "a", { reason: "no recent duplicate or merge candidate found" }))
+      .toBe("Remembered (new): a");
+    expect(parseStoreResponse({ success: true, id: "d", outcome: "supersede", replacedId: "old" }).text)
+      .toBe("Replaced memory old with: d");
   });
 
   it("requires success===true and non-empty id including skip", () => {
@@ -128,6 +141,8 @@ describe("runir mcp store", () => {
       client: "claude",
       scope: "user",
     });
+    await storeMemory("I like light mode", { baseUrl: "http://127.0.0.1:7700", apiKey: "secret", userId: "owner", client: "claude", timeoutMs: 5000 }, fetchImpl, undefined, "mem-0");
+    expect(JSON.parse(seen!.init.body).replaces).toBe("mem-0");
   });
 
   it("storeMemory surfaces non-2xx with snippet", async () => {
