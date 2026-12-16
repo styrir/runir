@@ -2,7 +2,8 @@
 
 An agent saves a value with the explicit save tool, then saves a corrected value later.
 Recall should return the new value, and the old one should remain in the memory's
-history. **Today the correction is lost.** See [Gotchas](#gotchas).
+history. **Today both values are kept and the old one is not retired.** See
+[Gotchas](#gotchas).
 
 ## Sub-features
 
@@ -43,16 +44,27 @@ sentences through `POST /hooks/capture` and passes.
 
 ## Gotchas
 
-- **The correcting save is dropped and reported as a success.** It answers 200 with
-  `"success": true`, outcome `skip` and no `id`. Recall and the list still return only
-  "Northwind runs client 3.2.", and the service log has no failure line. All three
-  expectations fail. See the [recorded run](../transcripts/correct-a-value-by-store.md).
+- **The correcting save is kept beside the old value, which is not retired.** It answers
+  200 with a new `id`, outcome `create`, a `reason` starting `kept both` and the old
+  fact's id in `matchedId`. Recall returns both "Northwind runs client 3.2." and
+  "Northwind runs client 4.1." with nothing to mark the current one, and lineage does not
+  link them. The expectations of `supersede`, a recall without 3.2 and an inactive 3.2 are
+  not met. See the [final run](../transcripts/correct-a-value-by-store.md). Before this,
+  the save was dropped and reported as a success: see the
+  [baseline run](../transcripts/correct-a-value-by-store-baseline.md).
 - The route takes bare text. It cannot carry the tags or the subject, predicate and value
-  that let the capture route recognize a correction, so the service compares the two
-  sentences by similarity alone. Sentences that differ only in the value count as
-  duplicates. The response does not say why a save was skipped.
-- A correction in different words is not retired either. "Correction: Northwind upgraded
-  to client 4.1 this morning and no longer runs 3.2." returned `merge-update` with the
-  first fact's `id`. Recall then returned one fact holding both sentences. That input is
-  not in `inputs/`, and the recipe does not use it.
+  that let the capture route recognize a correction, and clients may not supply them.
+  Similar wording alone never retires a fact, so the service keeps both. A save that
+  carries a number, version, date, code or path the similar fact lacks is never skipped
+  or folded into it. Whether an explicit save should be able to retire a fact, and on
+  what proof, is an open product decision.
+- A correction in different words is kept the same way. "Correction: Northwind upgraded
+  to client 4.1 this morning and no longer runs 3.2." returned `create` with `kept both`.
+  That input is not in `inputs/`, and the recipe does not use it.
+- A skipped save says why in `reason` and names the fact it matched in `id` and
+  `matchedId`. Saving "Northwind runs client 3.2." twice returns `skip` the second time.
+- The guard reads only numbers, versions, dates, codes and paths. A changed value written
+  as an ordinary word, such as a different city, is outside it and can still be skipped
+  or merged when the two sentences are similar enough. The response then says which and
+  names the fact. Not driven here.
 - The explicit save tool itself is not driven here, only the route it calls.
