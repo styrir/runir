@@ -672,6 +672,7 @@ export function resolveDecision(
   // nothing is retired either: the write falls through and both facts are kept.
   let valueKept = false;
   let valueKeptMatchedId: string | undefined;
+  let valueKeptBand: "recent-near-dup-skip" | "store-near-dup-skip" | undefined;
 
   // 3. Recent in-memory near-duplicate → skip.
   for (const candidate of recentCandidates) {
@@ -694,6 +695,7 @@ export function resolveDecision(
       if (config.preserveIncomingValues && incomingAddsValue(candidate.text, text)) {
         valueKept = true;
         valueKeptMatchedId ??= candidate.memoryId;
+        valueKeptBand ??= "recent-near-dup-skip";
         continue;
       }
       // Rúnir-pn1l.10 Guard 2: if the incoming adds substantial new content (>= 3 novel
@@ -741,6 +743,7 @@ export function resolveDecision(
       if (config.preserveIncomingValues && incomingAddsValue(candidate.l2, text)) {
         valueKept = true;
         valueKeptMatchedId ??= candidate.id;
+        valueKeptBand ??= "store-near-dup-skip";
         continue;
       }
       // Rúnir-pn1l.10 Guard 2: same additive-content check for the store near-dup band.
@@ -950,7 +953,7 @@ export function resolveDecision(
       outcome: "create",
       matchedMemoryId: valueKeptMatchedId,
       reason: "kept both (value-preservation guard: incoming carries a value the near-duplicate lacks)",
-      band: "store-near-dup-skip",
+      band: valueKeptBand ?? "store-near-dup-skip",
     };
   }
 
@@ -1900,7 +1903,9 @@ export async function arbitrateWrite(
     );
     const skipResult: ArbitrationResult = {
       outcome: "skip",
-      memoryId: matchedMemoryId,
+      // Unchanged for capture, which links sources by this id: set only when a stored
+      // candidate matched. A recent-cache match is named in matchedMemoryId alone.
+      memoryId: decision.candidate?.id,
       matchedMemoryId,
       reason: decision.reason,
     };
