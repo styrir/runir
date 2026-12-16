@@ -17,9 +17,27 @@ const ALLOWED_DOCUMENTS: readonly RegExp[] = [
   /(?:^|\/)fixtures\//u,
   /^scripts\/judge-benchmark\/labeler-protocol\.md$/u,
 ];
+// Old tracker ids in every form found in the history of tracked documents:
+// digit-bearing slugs (`Rúnir-pn1l`, `Rúnir-41z`, `Rúnir-5hug`), letter-only
+// slugs of three or four letters (`Rúnir-szl`, `Rúnir-gpaf`), each with an
+// optional dotted numeric suffix (`Rúnir-tfxt.5`, `Rúnir-78sy.9`). Letter-only
+// slugs of five or more letters are ordinary words (`Rúnir-owned`); `git` is
+// the one ordinary three-letter word seen.
+const TRACKER_ID =
+  /\bR[uú]nir-(?:(?=[a-z0-9]*\d)[a-z0-9]{2,5}|(?!git\b)[a-z]{3,4})(?:\.\d+)*\b/u;
+const TRACKER_ID_FORMS = [
+  "Rúnir-pn1l", "Rúnir-41z", "Rúnir-5hug", "Rúnir-12v", "Rúnir-pn1l.13.4",
+  "Rúnir-78sy.9", "Rúnir-tfxt.5", "Rúnir-tfxt", "Rúnir-szl", "Rúnir-pzt.3",
+  "Rúnir-gpaf.1", "Rúnir-imaf.5", "Rúnir-atg", "Runir-eiw", "(Rúnir-szl, production)",
+];
+const NOT_TRACKER_IDS = [
+  "Rúnir-owned", "Rúnir-exported", "Rúnir-git", "Rúnir-based", "Runir-Launch",
+  "Runir-CSRF", "Rúnir-shaped", "Rúnir’s ideal state", "Rúnir memory",
+];
+
 const INTERNAL_MARKERS: readonly RegExp[] = [
   /\bvk-\d+\b/u,
-  /\bRúnir-[a-z0-9]*\d[a-z0-9]*(?:\.\d+)*/u,
+  TRACKER_ID,
   /\bMIM-\d+\b/u,
   /\/Users\/[a-z]/u,
   /~\/Code\//u,
@@ -45,6 +63,8 @@ describe("repository-generated artifact boundary", () => {
       { id: "tracked_artifacts", status: "pass" },
       { id: "styrir_toml_absent", status: "pass" },
     ]);
+    for (const id of TRACKER_ID_FORMS) expect(TRACKER_ID.test(id), id).toBe(true);
+    for (const word of NOT_TRACKER_IDS) expect(TRACKER_ID.test(word), word).toBe(false);
     // Tracked documents are limited to what helps a user or an outside
     // contributor; internal notes and tracker ids stay in `.styrir/`.
     const stray = trackedDocuments().filter(
