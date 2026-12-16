@@ -1,34 +1,37 @@
 # Final run: replace a named fact with an explicit save
 
 Run on 16 December 2026 by following [SKILL.md](../SKILL.md). Revision driven, service and
-helper: `7dad3f2`. Later commits in this change edit only documentation. Recipe:
+helper: `e225bd6`. Later commits in this change edit only documentation. Recipe:
 [Correct a value with an explicit save](../features/correct-a-value-by-store.md), the
 named-replace and kept-both journeys. The
 [baseline run](correct-a-value-by-store-replace-baseline.md) drove the same saves at
 `90103b4`, where `replaces` was ignored.
 
-**Result: the three replace expectations are met. The recall marking is not built.**
+**Result: the three replace expectations are met.** A kept-both pair is still shown
+unmarked at recall until a caller names the old fact. Marking such a pair is separate
+follow-up work and not part of this change.
 
-| Expectation | Baseline at `90103b4` | Final at `7dad3f2` |
+| Expectation | Baseline at `90103b4` | Final at `e225bd6` |
 | --- | --- | --- |
 | `store-replace` | **Not met.** Kept both; lineage unlinked | **Met.** `supersede`, `replacedId`; recall returns only 4.1; lineage links both |
 | `store-replace-refuse` | Not driven | **Met.** 400, 404, 404, 409, 409, each with a reason; nothing written |
 | `store-replace-kept` | **Not met.** Both values stay active | **Met.** The stored 4.1 fact becomes the replacement; one copy |
-| Kept-both pair linked and marked at recall | Not marked | **Not built.** Both lines come back with no date or note |
+| Kept-both pair linked and marked at recall | Not marked | **Not part of this change.** Both lines still come back with no date or note. Marking is separate follow-up work |
 
 This is recall context from the service. No agent read it or answered. Ids are cut to
 eight characters and fields that do not bear on the result are left out. Every instance
-had Doctor `"ok": true` at `7dad3f2` with nothing uncommitted, and no service log has a
-line containing `failed`.
+had Doctor `"ok": true` with nothing uncommitted, and no service log has a line
+containing `failed`. The two journeys below were driven at `e225bd6`. They were first
+driven at `7dad3f2`, two commits earlier, with the same outcomes.
 
 ## Named replace
 
-A fresh instance, pid 58943. Each `replace…` and `refuse…` body is the recipe's body with
+A fresh instance, pid 6224. Each `replace…` and `refuse…` body is the recipe's body with
 the one change shown.
 
 ```console
 $ scripts/verify-runir.mjs call "$RUN" store-3 POST /memory/store $IN/store-version-3.json
-{ "success": true, "id": "3952f3ec", "outcome": "create" }
+{ "success": true, "id": "5424d89f", "outcome": "create" }
 
 $ … refuse-malformed POST /memory/store -          "replaces": "not an id!"
 POST /memory/store -> 400
@@ -36,88 +39,89 @@ POST /memory/store -> 400
 $ … refuse-missing POST /memory/store -            "replaces": "00000000-0000-4000-8000-000000000000"
 POST /memory/store -> 404
 { "success": false, "error": "replace refused: no fact 00000000… for this user" }
-$ … refuse-other-user POST /memory/store -         "userId": "other-user", "replaces": "3952f3ec"
+$ … refuse-other-user POST /memory/store -         "userId": "other-user", "replaces": "5424d89f"
 POST /memory/store -> 404
-{ "success": false, "error": "replace refused: no fact 3952f3ec for this user" }
-$ … refuse-other-scope POST /memory/store -        "scope": "session", "sessionId": "s-1", "replaces": "3952f3ec"
+{ "success": false, "error": "replace refused: no fact 5424d89f for this user" }
+$ … refuse-other-scope POST /memory/store -        "scope": "session", "sessionId": "s-1", "replaces": "5424d89f"
 POST /memory/store -> 409
-{ "success": false, "error": "replace refused: fact 3952f3ec is in a different scope" }
+{ "success": false, "error": "replace refused: fact 5424d89f is in a different scope" }
 $ … list-before POST /memory/list $IN/store-list.json
-  "memories": [ { "id": "3952f3ec", "memory": "Northwind runs client 3.2." } ]
+  "memories": [ { "id": "5424d89f", "memory": "Northwind runs client 3.2." } ]
 
-$ … replace POST /memory/store -                   "replaces": "3952f3ec"
+$ … replace POST /memory/store -                   "replaces": "5424d89f"
 POST /memory/store -> 200
-{ "success": true, "id": "1e3ca5b0", "outcome": "supersede",
+{ "success": true, "id": "af18ac76", "outcome": "supersede",
   "reason": "replaced the fact the caller named; it is retired and kept in lineage",
-  "matchedId": "3952f3ec", "replacedId": "3952f3ec" }
+  "matchedId": "5424d89f", "replacedId": "5424d89f" }
 $ … replace-again POST /memory/store -             the same body
 POST /memory/store -> 200
-{ "success": true, "id": "1e3ca5b0", "outcome": "skip",
-  "reason": "this save already replaced fact 3952f3ec", "matchedId": "1e3ca5b0" }
-$ … refuse-retired POST /memory/store -            "text": "Northwind runs client 5.0.", "replaces": "3952f3ec"
+{ "success": true, "id": "af18ac76", "outcome": "skip",
+  "reason": "this save already replaced fact 5424d89f", "matchedId": "af18ac76" }
+$ … refuse-retired POST /memory/store -            "text": "Northwind runs client 5.0.", "replaces": "5424d89f"
 POST /memory/store -> 409
-{ "success": false, "error": "replace refused: fact 3952f3ec is already retired" }
+{ "success": false, "error": "replace refused: fact 5424d89f is already retired" }
 
 $ … version-question POST /hooks/recall $IN/client-version-question.json
   "count": 1
-  "selected": [ { "id": "1e3ca5b0", "content": "Northwind runs client 4.1." } ]
-$ … lineage GET "/memory/lineage/1e3ca5b0…?userId=verify-owner"
+  "selected": [ { "id": "af18ac76", "content": "Northwind runs client 4.1." } ]
+$ … lineage GET "/memory/lineage/af18ac76…?userId=verify-owner"
   "chainLength": 2
-  "lineage": [ { "id": "3952f3ec", "text": "Northwind runs client 3.2.", "active": false,
-                 "inactiveReason": "superseded", "supersededBy": "1e3ca5b0" },
-               { "id": "1e3ca5b0", "text": "Northwind runs client 4.1.", "active": true,
-                 "supersedes": "3952f3ec" } ]
+  "lineage": [ { "id": "5424d89f", "text": "Northwind runs client 3.2.", "active": false,
+                 "inactiveReason": "superseded", "supersededBy": "af18ac76" },
+               { "id": "af18ac76", "text": "Northwind runs client 4.1.", "active": true,
+                 "supersedes": "5424d89f" } ]
 $ … list POST /memory/list $IN/store-list.json
-  "memories": [ { "id": "1e3ca5b0", "memory": "Northwind runs client 4.1." } ]
+  "memories": [ { "id": "af18ac76", "memory": "Northwind runs client 4.1." } ]
 $ … store-3-after POST /memory/store $IN/store-version-3.json
-{ "success": true, "id": "4f03f54c", "outcome": "create",
-  "reason": "kept both (value-preservation guard: …; cosine 0.981)", "matchedId": "1e3ca5b0" }
+{ "success": true, "id": "12e3a0bc", "outcome": "create",
+  "reason": "kept both (value-preservation guard: …; cosine 0.981)", "matchedId": "af18ac76" }
 ```
 
 `prependContext` lists only "- Northwind runs client 4.1.".
 
 ## Kept both, then resolved
 
-A second fresh instance, pid 60608.
+A second fresh instance, pid 10111.
 
 ```console
 $ … store-3 POST /memory/store $IN/store-version-3.json
-{ "success": true, "id": "a52b97fa", "outcome": "create" }
+{ "success": true, "id": "5ba0c29d", "outcome": "create" }
 $ … store-4 POST /memory/store $IN/store-version-4.json
-{ "success": true, "id": "547e3b74", "outcome": "create",
+{ "success": true, "id": "79002945", "outcome": "create",
   "reason": "kept both (value-preservation guard: incoming carries a value the matched memory lacks; cosine 0.981)",
-  "matchedId": "a52b97fa" }
+  "matchedId": "5ba0c29d" }
 $ … version-question POST /hooks/recall $IN/client-version-question.json
   "count": 2
   "selected": [ { "rank": 1, "content": "Northwind runs client 3.2." },
                 { "rank": 2, "content": "Northwind runs client 4.1." } ]
-$ … lineage-kept GET "/memory/lineage/547e3b74…?userId=verify-owner"
+$ … lineage-kept GET "/memory/lineage/79002945…?userId=verify-owner"
   "chainLength": 1
 
-$ … resolve POST /memory/store -                   "text": "Northwind runs client 4.1.", "replaces": "a52b97fa"
+$ … resolve POST /memory/store -                   "text": "Northwind runs client 4.1.", "replaces": "5ba0c29d"
 POST /memory/store -> 200
-{ "success": true, "id": "547e3b74", "outcome": "supersede",
+{ "success": true, "id": "79002945", "outcome": "supersede",
   "reason": "retired the fact the caller named in favour of a stored fact that already says this",
-  "matchedId": "a52b97fa", "replacedId": "a52b97fa" }
+  "matchedId": "5ba0c29d", "replacedId": "5ba0c29d" }
 $ … version-question-after POST /hooks/recall $IN/client-version-question.json
   "count": 1
-  "selected": [ { "id": "547e3b74", "content": "Northwind runs client 4.1." } ]
-$ … lineage GET "/memory/lineage/547e3b74…?userId=verify-owner"
+  "selected": [ { "id": "79002945", "content": "Northwind runs client 4.1." } ]
+$ … lineage GET "/memory/lineage/79002945…?userId=verify-owner"
   "chainLength": 2
-  "lineage": [ { "id": "a52b97fa", "text": "Northwind runs client 3.2.", "active": false,
-                 "inactiveReason": "superseded", "supersededBy": "547e3b74" },
-               { "id": "547e3b74", "text": "Northwind runs client 4.1.", "active": true,
-                 "supersedes": "a52b97fa" } ]
+  "lineage": [ { "id": "5ba0c29d", "text": "Northwind runs client 3.2.", "active": false,
+                 "inactiveReason": "superseded", "supersededBy": "79002945" },
+               { "id": "79002945", "text": "Northwind runs client 4.1.", "active": true,
+                 "supersedes": "5ba0c29d" } ]
 $ … list POST /memory/list $IN/store-list.json
-  "memories": [ { "id": "547e3b74", "memory": "Northwind runs client 4.1." } ]
+  "memories": [ { "id": "79002945", "memory": "Northwind runs client 4.1." } ]
 ```
 
 Before the resolving save, `prependContext` lists "- Northwind runs client 3.2." and then
 "- Northwind runs client 4.1.", unmarked, as on the baseline. After it, only the 4.1 line.
 
-## Unchanged journeys on the same revision
+## Unchanged journeys
 
-Four more fresh instances, each stopped with `down`.
+Four more fresh instances at `7dad3f2`, each stopped with `down`. They were not driven
+again at `e225bd6`, whose code change is confined to saves that name a fact.
 
 - **A save naming no fact.** The kept-both saves above answer as on the baseline. A
   repeated save of 3.2 returned `skip`, `matched recent in-memory duplicate` and the
@@ -134,7 +138,8 @@ Four more fresh instances, each stopped with `down`.
 ## Turn-by-turn replay
 
 Run as the [source excerpt recipe](../features/source-excerpts.md) describes, against a
-throwaway in-memory database on port 18777. **It gave no result.** At `7dad3f2` the
+throwaway in-memory database on port 18777. **It gave no result, and it is not required
+for this change.** At `7dad3f2` the
 harness stopped with `Replay source links did not become linked: turn-26-capture` in
 `--source-recall=all`, `off` and `on`. A separate checkout of `90103b4` stopped at the
 same step with the same message, so the failure predates this change. No report was
@@ -147,4 +152,9 @@ alter what recall returns for facts that are not replaced by name.
   by the adapter tests and the Pi stub harness, not by a running agent.
 - The retired fact's source through a route. Its row is not edited by the replace, and
   lineage returns its text and reason; no route returns the source of a retired fact.
-- A fact written by a protected producer, and a replace racing another write.
+- A fact written by a protected producer. Naming one answers 409 with a reason; that is
+  covered by the route test, because this service has no route that writes such a fact.
+- Two replaces racing for the same fact. The retire step compares the whole stored row
+  before it writes, so the loser changes nothing, but it answers 500, not a refusal.
+- Another user's fact with two real stores of facts in one test. The 404 above is the
+  only run with two users.

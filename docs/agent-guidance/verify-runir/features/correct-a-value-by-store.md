@@ -94,12 +94,16 @@ sentences through `POST /hooks/capture`, where the old value is retired, and pas
   or folded into it. Only a caller naming the old fact in `replaces` retires it. See the
   [named-replace run](../transcripts/correct-a-value-by-store-replace.md) and its
   [baseline](../transcripts/correct-a-value-by-store-replace-baseline.md).
-- **Not built: a kept-both pair is not linked or marked at recall.** Until a caller
-  resolves it, recall shows both values with no date and no note, even when only one of
-  the two is retrieved.
+- **A kept-both pair is still shown unmarked at recall.** The two facts are not linked.
+  Until a caller names the old one, recall shows both values with no date and no note,
+  even when only one of the two is retrieved. Linking the pair and marking it at recall
+  as an unresolved difference is separate follow-up work.
 - A refused replace is a non-2xx response, so `call` exits 1. The reason is in the body.
 - `replaces` names one fact. A fact written by a protected producer cannot be replaced
-  this way and the save fails with status 500. Not driven here.
+  this way: the save answers 409 with a reason and writes nothing. Covered by the route
+  test, not driven here, because no route here writes such a fact.
+- The stored fact that already holds the new text becomes the replacement only when it
+  is in the save's own scope and session. Otherwise a new fact is stored.
 - A correction in different words is kept the same way. "Correction: Northwind upgraded
   to client 4.1 this morning and no longer runs 3.2." returned `create` with `kept both`.
   That input is not in `inputs/`, and the recipe does not use it.
