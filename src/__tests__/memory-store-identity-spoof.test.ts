@@ -540,10 +540,14 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
     // replacement, so no second copy is written.
     recentWrites.clear();
     mockFindSimilarMemories.mockResolvedValue([{ ...stored, id: "fact-4", l2: "Northwind runs client 4.1.", similarity: 0.999 }]);
-    // A copy in another scope or session, or one a protected producer wrote, is not reused.
+    // Not reused: a copy in another scope or session, one a protected producer wrote, a
+    // fact that is only similar, and one that already replaced another fact.
+    const l2 = "Northwind runs client 4.1.";
     for (const row of [
-      { payload: { scope: "session", sessionId: "s-1" } },
-      { payload: { scope: "user" }, processing_lineage: { version: 1 } },
+      { payload: { l2, scope: "session", sessionId: "s-1" } },
+      { payload: { l2, scope: "user" }, processing_lineage: { version: 1 } },
+      { payload: { l2: "Northwind runs the client 4.1 build.", scope: "user" } },
+      { payload: { l2, scope: "user", supersedesId: "fact-0" } },
     ]) {
       vi.mocked(getMemoryById).mockResolvedValue([{ id: "fact-4", ...row }] as any);
       const fresh = await replace("Northwind runs client 4.1.", "fact-3");
@@ -551,9 +555,9 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
       expect(fresh.id).not.toBe("fact-4");
       recentWrites.clear();
     }
-    vi.mocked(getMemoryById).mockResolvedValue([{ id: "fact-4", payload: { scope: "user" } }] as any);
+    vi.mocked(getMemoryById).mockResolvedValue([{ id: "fact-4", payload: { l2, scope: "user" } }] as any);
     expect(await replace("Northwind runs client 4.1.", "fact-3")).toMatchObject({ outcome: "supersede", id: "fact-4", replacedId: "fact-3" });
-    expect(mockSupersedeMemory.mock.calls[3][2]).toMatchObject({ id: "fact-4" });
+    expect(mockSupersedeMemory.mock.calls[5][2]).toMatchObject({ id: "fact-4" });
 
     // Naming a protected producer's fact is refused with a reason, not reported as a failure.
     mockSupersedeMemory.mockRejectedValueOnce(new ProducerPolicyRefusalError("lineage_present"));

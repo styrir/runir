@@ -1472,8 +1472,12 @@ export async function arbitrateWrite(
     const [duplicate] = duplicateId && duplicateId !== input.replaces.id
       ? await getMemoryById(input.db, duplicateId, input.userId, table)
       : [];
-    // Reused only from this save's own scope and session, and never a protected fact.
+    // Reused only when it holds this exact text, in this save's own scope and session.
+    // A merely similar fact, a protected one, or one that already replaced another
+    // (reusing it would overwrite that link) is left alone and a new fact is stored.
     if (duplicate && duplicate.processing_lineage == null
+      && normalizeText(String(duplicate.payload?.l2 ?? "")) === normalizeText(input.text)
+      && duplicate.payload?.supersedesId == null
       && duplicate.payload?.scope === input.scope
       && (input.scope !== "session" || duplicate.payload?.sessionId === input.sessionId)) {
       namedReplacementId = duplicateId;
