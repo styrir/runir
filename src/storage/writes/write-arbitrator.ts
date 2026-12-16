@@ -2040,6 +2040,12 @@ export async function arbitrateWrite(
       undefined,
       input.targetTable ?? PRIMARY_MEMORY_TABLE,
     );
+    if (input.replaces) {
+      // The retired fact must not answer a later save of its value as a duplicate.
+      const retiredId = input.replaces.id;
+      const kept = (input.recentWrites.get(cacheKey) ?? []).filter((write) => write.memoryId !== retiredId);
+      input.recentWrites.set(cacheKey, kept);
+    }
     rememberWrite(
       input.recentWrites,
       input.text,

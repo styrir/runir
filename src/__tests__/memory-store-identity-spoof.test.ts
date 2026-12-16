@@ -513,6 +513,8 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
 
     // The name alone retires the fact: no similar candidate is offered.
     lineage.mockResolvedValue([named] as any);
+    mockFindSimilarMemories.mockResolvedValue([{ ...stored, id: "fact-3" }]);
+    expect(await store("Northwind runs client 3.2.")).toMatchObject({ outcome: "skip", id: "fact-3" });
     const replaced = await replace("Northwind runs client 4.1.", "fact-3");
     expect(replaced).toMatchObject({ status: 200, outcome: "supersede", matchedId: "fact-3", replacedId: "fact-3" });
     expect(mockSupersedeMemory).toHaveBeenCalledTimes(1);
@@ -520,6 +522,10 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
     expect(retired).toMatchObject({ id: "fact-3", l2: "Northwind runs client 3.2." });
     expect(replacement).toMatchObject({ id: replaced.id, l2: "Northwind runs client 4.1.", userId: "default-user", scope: "user" });
     expect(replacement.metadata.atomicFact).toBeUndefined();
+    // The retired value saved again is stored, not skipped against the retired fact.
+    mockFindSimilarMemories.mockResolvedValue([]);
+    expect((await store("Northwind runs client 3.2.")).id).not.toBe("fact-3");
+    expect(mockUpsertMemory).toHaveBeenCalledTimes(5);
 
     // The same request again, and a save equal to the named fact, change nothing.
     lineage.mockResolvedValue(successor(replaced.id, "Northwind runs client 4.1.") as any);
@@ -527,7 +533,7 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
     lineage.mockResolvedValue([named] as any);
     expect(await replace("northwind runs client 3.2.", "fact-3")).toMatchObject({ status: 200, outcome: "skip", id: "fact-3" });
     expect(mockSupersedeMemory).toHaveBeenCalledTimes(1);
-    expect(mockUpsertMemory).toHaveBeenCalledTimes(4);
+    expect(mockUpsertMemory).toHaveBeenCalledTimes(5);
 
     // The new value is already stored as another active fact: that fact becomes the
     // replacement, so no second copy is written.
