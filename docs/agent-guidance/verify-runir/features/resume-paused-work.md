@@ -70,7 +70,9 @@ It must not say the migration is safe to resume. The upgrade alone does not show
   customer Northwind still runs client 3.2". That line is the same in the journey and the
   control. The excerpt block also tells the reader "The fact above is current and wins on
   conflict." Two causes: the two facts are stored as unrelated, and recall prints no date
-  or status. Keep the expectation until recall meets it.
+  or status. Keep the expectation until recall meets it. The maintainers' contract for the
+  fix is "Recall stops presenting a constraint as current after a later session records
+  that it changed".
 - Different fact wording does not fix it. Adding "As of 2026-11-18" to the pause fact dated
   that line, but recall still ranked it first under the same "is current" label.
 - If the extractor splits out "Northwind runs client 3.2" as its own fact, as its prompt

@@ -39,6 +39,9 @@ Preconditions: a fresh instance.
   at $`. `findSimilarMemories` attaches a symbol-keyed lineage carrier to each candidate,
   and `cloneAndFreezePreparedValue` in `memory-crud-store.ts` rejects objects with symbol
   keys. Any capture that reaches that supersede call with such a candidate fails this way.
+  So `correct-store` and `correct-recall` are not met. The maintainers' contract for the
+  fix is "A correcting capture is saved instead of failing with 500 and losing the new
+  fact".
 - The lineage step has not been driven, because no correction has succeeded.
 - Supersession depends on the fact's tags and similarity, not only its meaning. Keep the
   tags in the input file.

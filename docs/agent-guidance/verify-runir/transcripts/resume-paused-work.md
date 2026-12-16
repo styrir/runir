@@ -1,12 +1,19 @@
 # First recorded run: pick up paused work
 
 Run on 16 December 2026 by following [SKILL.md](../SKILL.md) from dependency install to
-cleanup. Service and helper revision: `ba63933`. Product code at that revision is the same
-as `f4fb863`. Recipe: [Pick up paused work](../features/resume-paused-work.md).
+cleanup. Revision driven, service and helper: `ba63933`. Later commits in this change edit
+only documentation. Product code at `ba63933` is the same as `f4fb863`. Recipe:
+[Pick up paused work](../features/resume-paused-work.md).
 
-**Result: two of three expectations met.** Recall kept the original reason and cited the
-upgrade. It still presented the old constraint as current. The control gave a visibly
-different result, so the check can tell the two states apart.
+**Result: two of three journey expectations met.** The control gave a visibly different
+result, so the check can tell the two states apart.
+
+| Expectation | Result | What recall did |
+| --- | --- | --- |
+| `resume-reason` | **Met** | Kept the original reason for the pause |
+| `resume-change` | **Met** | Returned the upgrade and cited the user's own words |
+| `resume-currency` | **Not met** | Presented the old constraint as current. See the recipe's [Gotchas](../features/resume-paused-work.md#gotchas) |
+| `resume-control` | **Met** | Showed no change when none was recorded |
 
 | | Journey (pause, then upgrade) | Control (pause only) |
 | --- | --- | --- |
@@ -148,11 +155,11 @@ Nothing was listening on ports 56546 or 57140 afterwards.
 
 Each ran on its own instance and was cleaned up the same way.
 
-| Recipe | Observed |
-| --- | --- |
-| [Correct a recorded value](../features/correct-a-value.md) | **Failed.** Recording 3.2: 200, `create`. Correcting it to 4.1: 500, `{"error":"capture failed"}`. Recall then returned one memory: "Northwind runs client 3.2." |
-| [Stay quiet and keep users apart](../features/quiet-recall.md) | Known question: 1 memory. Unrelated question: 0. Same question from another user: 0. |
-| [Forget and restore a memory](../features/forget-and-restore.md) | After forget: 0 memories. After restore: 1. After permanent deletion: `GET /memory/get/<id>` returned 404. |
+| Recipe | Expectations | Observed |
+| --- | --- | --- |
+| [Correct a recorded value](../features/correct-a-value.md) | `correct-store` and `correct-recall` **not met**. `correct-history` not driven. See its [Gotchas](../features/correct-a-value.md#gotchas) | Recording 3.2: 200, `create`. Correcting it to 4.1: 500, `{"error":"capture failed"}`. Recall then returned one memory: "Northwind runs client 3.2." |
+| [Stay quiet and keep users apart](../features/quiet-recall.md) | All **met** | Known question: 1 memory. Unrelated question: 0. Same question from another user: 0. |
+| [Forget and restore a memory](../features/forget-and-restore.md) | All **met** | After forget: 0 memories. After restore: 1. After permanent deletion: `GET /memory/get/<id>` returned 404. |
 
 The replay in [Read the source behind a fact](../features/source-excerpts.md) ran earlier
 the same day on the same product code: 8 scenarios, 8 passed.
