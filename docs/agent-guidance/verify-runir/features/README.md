@@ -26,7 +26,7 @@ should see, including where the product does not do that yet.
 | Feature | Status when last driven |
 | --- | --- |
 | [Pick up paused work](resume-paused-work.md) | Fails one of three expectations: the old constraint still reads as current |
-| [Correct a recorded value](correct-a-value.md) | Fails: the correcting capture returns 500 and is lost |
+| [Correct a recorded value](correct-a-value.md) | Passes |
 | [Read the source behind a fact](source-excerpts.md) | Passes |
 | [Stay quiet and keep users apart](quiet-recall.md) | Passes |
 | [Forget and restore a memory](forget-and-restore.md) | Passes |

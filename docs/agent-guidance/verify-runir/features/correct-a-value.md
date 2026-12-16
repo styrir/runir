@@ -33,15 +33,5 @@ Preconditions: a fresh instance.
 
 ## Gotchas
 
-- **The correcting capture returns 500 `{"error":"capture failed"}` at f4fb863.** The new
-  value is lost, and recall still answers "Northwind runs client 3.2." The log names only
-  the error type. The underlying error is `supersedeMemory: symbol property is unsupported
-  at $`. `findSimilarMemories` attaches a symbol-keyed lineage carrier to each candidate,
-  and `cloneAndFreezePreparedValue` in `memory-crud-store.ts` rejects objects with symbol
-  keys. Any capture that reaches that supersede call with such a candidate fails this way.
-  So `correct-store` and `correct-recall` are not met. The maintainers' contract for the
-  fix is "A correcting capture is saved instead of failing with 500 and losing the new
-  fact".
-- The lineage step has not been driven, because no correction has succeeded.
 - Supersession depends on the fact's tags and similarity, not only its meaning. Keep the
   tags in the input file.

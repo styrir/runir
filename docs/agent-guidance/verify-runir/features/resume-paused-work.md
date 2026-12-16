@@ -75,8 +75,5 @@ It must not say the migration is safe to resume. The upgrade alone does not show
   that it changed".
 - Different fact wording does not fix it. Adding "As of 2026-11-18" to the pause fact dated
   that line, but recall still ranked it first under the same "is current" label.
-- If the extractor splits out "Northwind runs client 3.2" as its own fact, as its prompt
-  asks, session 2 can fail completely. See [Correct a recorded value](correct-a-value.md).
-  Recall then matches a world where the upgrade was never mentioned.
 - The fixture facts are one plausible extraction. Do not present this run as evidence of
   what the paid model extracts.
