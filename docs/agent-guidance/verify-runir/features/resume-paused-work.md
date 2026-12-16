@@ -40,12 +40,14 @@ Read `prependContext` in the response. Expect all three:
    needs XML responses.
 2. `resume-change`: it says Northwind upgraded to client 4.1. `sourceExcerpts` has an
    entry whose `factId` is the session 2 unit and whose text is the user's own message.
-3. `resume-currency`: a reader can tell that "Northwind still runs client 3.2" no longer
-   holds. The line is dated, marked as replaced or worded as history, and nothing labels
-   it current. Getting both lines is not enough. The reader would have to notice the
-   contradiction alone.
+3. `resume-currency`: a reader can tell that "Northwind still runs client 3.2" was recorded
+   earlier and that something has changed since. The pause line starts with
+   `[Recorded <date>. A later memory in this list records a change that may bear on this.]`,
+   the upgrade line starts with `[Recorded <date>.]` and nothing labels either as current.
+   Order, scores and `selected[].content` are the same as without the prefixes.
 
-It must not say the migration is safe to resume. The upgrade alone does not show that.
+It must not say the pause is wrong or that the migration is safe to resume. The upgrade
+alone does not show that.
 
 - **Confirm what was stored.** Use the session 2 `id` in
   `scripts/verify-runir.mjs call "$RUN" stored-upgrade GET "/memory/get/<id>?userId=verify-owner"`
@@ -58,22 +60,22 @@ It must not say the migration is safe to resume. The upgrade alone does not show
 
 - Send `session-1-paused.json` and then `session-3-question.json` to `$CONTROL`. Skip
   session 2. Expect `"count": 1`, the pause and its source, and no mention of 4.1 or an
-  upgrade. Here the constraint is current, so presenting it that way is correct.
+  upgrade. The pause line has no bracketed prefix. No change was recorded, so presenting
+  the constraint plainly is correct.
 
 **Proof.** Keep both run directories. Compare the two `question` files. They must differ in
-`count`, `selected` and `sourceExcerpts`.
+`count`, `selected`, `sourceExcerpts` and the pause line of `prependContext`.
 
 ## Gotchas
 
-- **`resume-currency` fails at f4fb863.** Recall returns the reason and the cited upgrade,
-  but the old constraint comes first, undated and in the present tense: "is paused because
-  customer Northwind still runs client 3.2". That line is the same in the journey and the
-  control. The excerpt block also tells the reader "The fact above is current and wins on
-  conflict." Two causes: the two facts are stored as unrelated, and recall prints no date
-  or status. Keep the expectation until recall meets it. The maintainers' contract for the
-  fix is "Recall stops presenting a constraint as current after a later session records
-  that it changed".
-- Different fact wording does not fix it. Adding "As of 2026-11-18" to the pause fact dated
-  that line, but recall still ranked it first under the same "is current" label.
+- The mark is made at recall and is not stored. It appears only when recall selects both
+  facts, the later one carries a correction tag (`update`, `supersedes_prior`,
+  `invalidation` or `no_longer_true`) and the two share two slot tags without naming
+  different subjects. If the upgrade is not retrieved, or the extractor leaves out the tag,
+  the pause line reads as it does in the control. `GET /memory/lineage/<id>` still shows
+  the pause as active with no link.
+- Both sessions run the same day here, so both dates are equal and only the note tells
+  the lines apart.
+- A request with `budgetTokens` gets the plain lines when the prefixes would not fit.
 - The fixture facts are one plausible extraction. Do not present this run as evidence of
   what the paid model extracts.

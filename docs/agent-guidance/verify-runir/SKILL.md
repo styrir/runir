@@ -113,7 +113,7 @@ What counts as proof:
   feature's Gotchas. Do not change the expectation or the inputs to make it pass.
 
 To commit a proof, write a short transcript. Remove home paths, keys and real data. See
-the [first recorded run](transcripts/resume-paused-work.md). A baseline and a final run
+the [paused-work run](transcripts/resume-paused-work.md). A baseline and a final run
 are two files in `transcripts/`: `<recipe>-baseline.md` and `<recipe>.md`.
 
 ## Cleanup

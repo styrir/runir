@@ -47,5 +47,5 @@ port 18777.
 - Without `SURREAL_URL`, the harness uses port 8000, which may be someone's real database.
   Always set it.
 - The harness starts its own service and does not use `$RUN`.
-- The excerpt block calls each fact "current" even when a later fact contradicts it. See
-  [Pick up paused work](resume-paused-work.md).
+- The excerpt label says only that a memory line takes precedence over its quote. It does
+  not say a fact is current. See [Pick up paused work](resume-paused-work.md).
