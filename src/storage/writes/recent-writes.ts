@@ -69,6 +69,9 @@ export function rememberWrite(
   // passes the replay event time so `pruneRecentWrites` (also clock-injected) ages
   // these entries against simulated pacing rather than fast wall-clock replay time.
   nowMs?: number,
+  // The stored fact this write created, updated or was skipped against, so a later
+  // duplicate caught by this cache can name it.
+  memoryId?: string,
 ): void {
   const key = getRecentWriteKey(userId, scope, sessionId);
   const entries = recentWrites.get(key) ?? [];
@@ -81,6 +84,7 @@ export function rememberWrite(
     sessionId,
     source,
     writtenAtMs: nowMs ?? Date.now(),
+    ...(memoryId ? { memoryId } : {}),
   });
   recentWrites.set(key, entries.slice(0, 20));
 }

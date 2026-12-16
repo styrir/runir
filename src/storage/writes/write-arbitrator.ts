@@ -442,15 +442,11 @@ export function resolveDecision(
   // 1. Exact normalized duplicates → skip (recent cache + store window). Kept
   //    BEFORE the correction pass so a trivially reworded exact duplicate never
   //    triggers a supersede (Codex review of Rúnir-w077).
-  // A recent-cache entry has no id. Its stored row, when the similarity lookup returned
-  // it, lets a skip name the fact it matched.
-  const storedTwin = (recentNormalizedText: string): SimilarCandidate | undefined =>
-    similarCandidates.find((c) => normalizeText(c.l2) === recentNormalizedText);
   for (const candidate of recentCandidates) {
     if (candidate.normalizedText === normalizedText) {
       return {
         outcome: "skip",
-        candidate: storedTwin(normalizedText),
+        matchedMemoryId: candidate.memoryId,
         reason: "matched recent in-memory duplicate",
         band: "exact-dup",
       };
@@ -675,7 +671,7 @@ export function resolveDecision(
   // value the incoming carries cannot absorb it. Text similarity proves no identity, so
   // nothing is retired either: the write falls through and both facts are kept.
   let valueKept = false;
-  let valueKeptCandidate: SimilarCandidate | undefined;
+  let valueKeptMatchedId: string | undefined;
 
   // 3. Recent in-memory near-duplicate → skip.
   for (const candidate of recentCandidates) {
@@ -697,7 +693,7 @@ export function resolveDecision(
       }
       if (config.preserveIncomingValues && incomingAddsValue(candidate.text, text)) {
         valueKept = true;
-        valueKeptCandidate ??= storedTwin(candidate.normalizedText);
+        valueKeptMatchedId ??= candidate.memoryId;
         continue;
       }
       // Rúnir-pn1l.10 Guard 2: if the incoming adds substantial new content (>= 3 novel
@@ -712,7 +708,7 @@ export function resolveDecision(
       }
       return {
         outcome: "skip",
-        candidate: storedTwin(candidate.normalizedText),
+        matchedMemoryId: candidate.memoryId,
         reason: `matched recent in-memory duplicate (cosine ${similarity.toFixed(3)})`,
         band: "recent-near-dup-skip",
       };
@@ -744,7 +740,7 @@ export function resolveDecision(
       }
       if (config.preserveIncomingValues && incomingAddsValue(candidate.l2, text)) {
         valueKept = true;
-        valueKeptCandidate ??= candidate;
+        valueKeptMatchedId ??= candidate.id;
         continue;
       }
       // Rúnir-pn1l.10 Guard 2: same additive-content check for the store near-dup band.
@@ -821,7 +817,7 @@ export function resolveDecision(
     ) {
       return {
         outcome: "create",
-        candidate,
+        matchedMemoryId: candidate.id,
         reason: `kept both (value-preservation guard: incoming carries a value the matched memory lacks; cosine ${candidate.similarity.toFixed(3)})`,
         band: "merge-band",
         shadowCandidateSnapshot: snapshotCandidate(candidate),
@@ -952,9 +948,9 @@ export function resolveDecision(
   if (valueKept) {
     return {
       outcome: "create",
-      candidate: valueKeptCandidate,
+      matchedMemoryId: valueKeptMatchedId,
       reason: "kept both (value-preservation guard: incoming carries a value the near-duplicate lacks)",
-      band: valueKeptCandidate ? "store-near-dup-skip" : "recent-near-dup-skip",
+      band: "store-near-dup-skip",
     };
   }
 
@@ -1886,6 +1882,9 @@ export async function arbitrateWrite(
     };
   }
 
+  // The stored fact the decision matched, for the caller and for the recent-write cache.
+  const matchedMemoryId = decision.candidate?.id ?? decision.matchedMemoryId;
+
   if (decision.outcome === "skip") {
     rememberWrite(
       input.recentWrites,
@@ -1897,11 +1896,12 @@ export async function arbitrateWrite(
       input.source,
       // Rúnir-pn1l Q4 U2: raw optional replay clock (undefined for prod ⇒ Date.now()).
       input.nowMs,
+      matchedMemoryId,
     );
     const skipResult: ArbitrationResult = {
       outcome: "skip",
-      memoryId: decision.candidate?.id,
-      matchedMemoryId: decision.candidate?.id,
+      memoryId: matchedMemoryId,
+      matchedMemoryId,
       reason: decision.reason,
     };
     // Rúnir-pn1l.13.7 D3: skip writes no memory record — ledger is the durable trace.
@@ -1952,6 +1952,7 @@ export async function arbitrateWrite(
       input.source,
       // Rúnir-pn1l Q4 U2: raw optional replay clock (undefined for prod ⇒ Date.now()).
       input.nowMs,
+      decision.candidate!.id,
     );
     {
       const lockKey = lockKeyFromMetadata(input.metadata);
@@ -2019,6 +2020,7 @@ export async function arbitrateWrite(
       input.source,
       // Rúnir-pn1l Q4 U2: raw optional replay clock (undefined for prod ⇒ Date.now()).
       input.nowMs,
+      id,
     );
     {
       const lockKey = lockKeyFromMetadata(input.metadata);
@@ -2088,6 +2090,7 @@ export async function arbitrateWrite(
     input.source,
     // Rúnir-pn1l Q4 U2: raw optional replay clock (undefined for prod ⇒ Date.now()).
     input.nowMs,
+    id,
   );
   {
     const lockKey = lockKeyFromMetadata(input.metadata);
@@ -2109,7 +2112,7 @@ export async function arbitrateWrite(
   const createResult: ArbitrationResult = {
     outcome: "create",
     memoryId: id,
-    matchedMemoryId: decision.candidate?.id,
+    matchedMemoryId,
     reason: decision.reason,
   };
   // Rúnir-pn1l.13.7 D3: mutation first, ledger second (awaited — P1#3).

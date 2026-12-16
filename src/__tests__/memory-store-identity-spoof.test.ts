@@ -441,9 +441,13 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
     expect(mockUpsertMemory).toHaveBeenCalledTimes(2);
     expect(mockUpsertMemory.mock.calls[1][2]).toBe("Northwind runs client 4.1.");
 
-    // A correction in other words is kept as its own fact, not folded into the old one.
+    // A correction in other words (cosine 0.90, the merge band) is kept as its own fact,
+    // not folded into the old one.
+    mockFindSimilarMemories.mockResolvedValue([{ ...stored, similarity: 0.90 }]);
     const reworded = await store("Correction: Northwind upgraded to client 4.1 this morning and no longer runs 3.2.");
+    mockFindSimilarMemories.mockResolvedValue([stored]);
     expect(reworded).toMatchObject({ success: true, outcome: "create", matchedId: "candidate-3" });
+    expect(reworded.reason).toContain("the matched memory lacks");
     expect(mockUpsertMemory).toHaveBeenCalledTimes(3);
 
     // A genuine duplicate is still skipped, and the response names the fact and the reason.
@@ -452,13 +456,17 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
     const duplicate = await store("Northwind runs the client 3.2.");
     expect(duplicate).toMatchObject({ success: true, outcome: "skip", id: "candidate-3", matchedId: "candidate-3" });
     expect(duplicate.reason).toContain("skipped similar recent memory");
+    // Saving the skipped text again matches only the cache of recent saves, which holds
+    // no stored row with that wording. The skip still names the fact.
+    const duplicateAgain = await store("Northwind runs the client 3.2.");
+    expect(duplicateAgain).toMatchObject({ success: true, outcome: "skip", id: "candidate-3", matchedId: "candidate-3" });
     // The same holds when the duplicate is caught by the in-memory cache of recent saves.
     recentWrites.clear();
     mockFindSimilarMemories.mockResolvedValue([]);
-    await store("Northwind runs client 3.2.");
-    mockFindSimilarMemories.mockResolvedValue([stored]);
+    const first = await store("Northwind runs client 3.2.");
+    expect(first.outcome).toBe("create");
     const repeated = await store("Northwind runs client 3.2.");
-    expect(repeated).toMatchObject({ success: true, outcome: "skip", id: "candidate-3", matchedId: "candidate-3" });
+    expect(repeated).toMatchObject({ success: true, outcome: "skip", id: first.id, matchedId: first.id });
     expect(repeated.reason).toContain("duplicate");
 
     expect(mockUpsertMemory).toHaveBeenCalledTimes(4);
