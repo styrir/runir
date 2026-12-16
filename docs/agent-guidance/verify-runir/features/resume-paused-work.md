@@ -47,6 +47,13 @@ Read `prependContext` in the response. Expect all three:
 
 It must not say the migration is safe to resume. The upgrade alone does not show that.
 
+- **Confirm what was stored.** Use the session 2 `id` in
+  `scripts/verify-runir.mjs call "$RUN" stored-upgrade GET "/memory/get/<id>?userId=verify-owner"`
+  and the session 1 `id` in
+  `scripts/verify-runir.mjs call "$RUN" pause-lineage GET "/memory/lineage/<id>?userId=verify-owner"`.
+  The first returns the upgrade. The second shows whether the pause is still active and
+  linked to anything.
+
 **Control**
 
 - Send `session-1-paused.json` and then `session-3-question.json` to `$CONTROL`. Skip
