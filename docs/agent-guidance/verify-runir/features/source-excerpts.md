@@ -1,0 +1,51 @@
+# Read the source behind a fact
+
+Recall can attach the user's original words to a fact, so an agent can check a claim
+instead of trusting a summary.
+
+## Sub-features
+
+- `source-link` ties a captured fact to the turn it came from.
+- `source-recall` returns a short quoted excerpt with the fact.
+- `source-replay` checks excerpts over a longer conversation in every mode.
+
+## How to get to it (user POV)
+
+- Ask an agent with a Rúnir plugin about earlier work while `RUNIR_SOURCE_STORE=on` and
+  `RUNIR_SOURCE_RECALL=on`.
+- Read `sourceExcerpts`, or the quoted block in `prependContext`, from `POST /hooks/recall`.
+
+## Driving it with verify-runir
+
+Preconditions: a fresh instance. The replay also needs the `surreal` command and a free
+port 18777.
+
+- **Capture and ask.**
+  `scripts/verify-runir.mjs call "$RUN" paused POST /hooks/capture $IN/session-1-paused.json`,
+  wait two seconds, then
+  `scripts/verify-runir.mjs call "$RUN" question POST /hooks/recall $IN/session-3-question.json`.
+  `sourceExcerpts[0].factId` equals the captured unit's `id`, its `role` is `user` and its
+  text is the user's message, not the fact's wording.
+- **Replay a long conversation.** Start a throwaway in-memory database in one shell:
+  `surreal start --log none --user root --pass verify --bind 127.0.0.1:18777 memory`.
+  In another, run:
+
+  ```bash
+  env -i PATH="$PATH" HOME="$(mktemp -d)" TMPDIR="$TMPDIR" \
+    SURREAL_URL=http://127.0.0.1:18777 SURREAL_USER=root SURREAL_PASS=verify \
+    npx tsx scripts/turn-by-turn-replay-harness.ts --source-recall=on
+  ```
+
+  The last lines report `"failed": 0`. The report is written to
+  `.styrir/analysis/replay-harness/`. Stop the database you started. The full release check
+  is `--source-recall=all`, described in
+  [the harness guide](../../../../scripts/source-layer/README.md).
+
+## Gotchas
+
+- One mode takes about two minutes or more. Run it in the background.
+- Without `SURREAL_URL`, the harness uses port 8000, which may be someone's real database.
+  Always set it.
+- The harness starts its own service and does not use `$RUN`.
+- The excerpt block calls each fact "current" even when a later fact contradicts it. See
+  [Pick up paused work](resume-paused-work.md).

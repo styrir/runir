@@ -1,0 +1,21 @@
+{
+  "userId": "verify-owner",
+  "client": "claudecode",
+  "path": "/workspace/orders-api",
+  "sessionId": "session-1",
+  "messages": [
+    { "role": "user", "content": "Pause the Orders API v2 migration. Northwind still runs client 3.2, and that client needs the XML responses v2 removes." },
+    { "role": "assistant", "content": "Paused. The Orders API v2 migration waits because Northwind still runs client 3.2, which needs the XML responses v2 removes." }
+  ],
+  "captureFixtureFacts": [
+    {
+      "l2": "The Orders API v2 migration is paused because customer Northwind still runs client 3.2, which needs the XML responses that v2 removes.",
+      "l0": "Orders API v2 migration: paused for Northwind on client 3.2",
+      "confidence": 0.95,
+      "source_turn_index": 0,
+      "category": "cases",
+      "tier": "working",
+      "tags": ["speaker:user", "project:orders-api", "subject:northwind", "blocker"]
+    }
+  ]
+}

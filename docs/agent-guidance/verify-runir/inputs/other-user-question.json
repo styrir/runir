@@ -1,0 +1,7 @@
+{
+  "userId": "verify-other",
+  "client": "claudecode",
+  "path": "/workspace/orders-api",
+  "sessionId": "session-5",
+  "prompt": "Why did the Orders API v2 migration stop, and what has changed since?"
+}
