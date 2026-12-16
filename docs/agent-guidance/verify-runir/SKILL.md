@@ -11,7 +11,7 @@ service, makes the same calls and saves every request and response.
 
 Run every command from the repository root. Each run has its own directory, shown
 below as `$RUN`. Shell variables may not survive between your tool calls, so paste the
-real path when they don't.
+real path when they don't. `scripts/verify-runir.mjs latest` prints the newest one.
 
 **The owner's service listens on port 7700. Never call, restart or reconfigure it, and
 never open its storage.** The helper picks another port, gives the service a new home
@@ -120,19 +120,22 @@ are two files in `transcripts/`: `<recipe>-baseline.md` and `<recipe>.md`.
 
 ```bash
 scripts/verify-runir.mjs down "$RUN"
-ls "$RUN/evidence"
+scripts/verify-runir.mjs cleanup
 ```
 
 `down` stops only the process that has this run's database open, waits for it to exit and
-deletes the temporary home. The evidence stays. Run it after failed attempts too, once
-for each `up`. Never stop a service by name.
+deletes the temporary home. It prints how many evidence files it kept. Run it after
+failed attempts too, once for each `up`. Never stop a service by name.
 
-When every instance is down and you are about to run `npm test`, remove the embedded
-database install from your worktree:
+`cleanup` removes the embedded database install, `src/node_modules`, from your worktree.
+Run it when every instance is down and before `npm test`. It deletes nothing else: the
+run directories, their evidence and the root `node_modules` stay. It refuses when:
 
-```bash
-rm -rf src/node_modules
-```
+- a run in this checkout is still up. Run `down` on that run first.
+- the service on port 7700 runs from this checkout.
+- `src/node_modules` is a link, is tracked by Git or was not written by npm.
+
+Launch again with the second `npm ci` command.
 
 ## What this does not verify
 

@@ -4,9 +4,11 @@
 //   scripts/verify-runir.mjs doctor <run-dir>
 //   scripts/verify-runir.mjs call <run-dir> <label> <METHOD> <path> [body.json|-]
 //   scripts/verify-runir.mjs down <run-dir>
+//   scripts/verify-runir.mjs latest
+//   scripts/verify-runir.mjs cleanup
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -172,13 +174,48 @@ async function down(run) {
   console.log(`evidence kept: ${readdirSync(join(run.dir, "evidence")).length} files in ${run.dir}/evidence`);
 }
 
+/** Run directories in this checkout, oldest first. Their names start with the launch time. */
+function runs() {
+  const base = join(ROOT, ".styrir/runs");
+  if (!existsSync(base)) return [];
+  return readdirSync(base).filter((name) => name.startsWith("verify-runir-") && existsSync(join(base, name, "manifest.json"))).sort().map((name) => join(base, name));
+}
+
+function latest() {
+  const dir = runs().at(-1);
+  if (!dir) throw Error("No run directory yet. Start one with `up`.");
+  console.log(dir);
+}
+
+/** Removes the embedded database install that Launch adds under src/, and nothing else. */
+function cleanup() {
+  const install = join(ROOT, "src/node_modules");
+  for (const dir of runs()) {
+    const run = load(dir);
+    if (existsSync(run.home) || identity(run).dataDir) throw Error(`Refused: ${dir} is still up. Run \`down\` on it first.`);
+  }
+  // The owner's service loads the same install from its own checkout. Never remove it from there.
+  for (const pid of listeners(OWNER_PORT)) {
+    if (quiet("lsof", ["-a", "-p", pid, "-d", "cwd", "-Fn"]).split("\n").includes(`n${ROOT}`)) throw Error(`Refused: the service on port ${OWNER_PORT} runs from this checkout.`);
+  }
+  if (!lstatSync(install, { throwIfNoEntry: false })) return console.log(`nothing to remove: ${install} does not exist`);
+  // npm writes this file into every folder it installs. A link, or a folder Git tracks, is not ours.
+  const ours = lstatSync(install).isDirectory() && existsSync(join(install, ".package-lock.json")) && !quiet("git", ["ls-files", "--", "src/node_modules"]);
+  if (!ours) throw Error(`Refused: ${install} was not created by \`npm ci --prefix src\`.`);
+  rmSync(install, { recursive: true });
+  console.log(`removed ${install}`);
+  console.log(`kept: ${runs().length} run directories in ${join(ROOT, ".styrir/runs")}`);
+}
+
 const [command, runDir, ...rest] = process.argv.slice(2);
 try {
   if (command === "up") await up();
   else if (command === "doctor") await doctor(load(runDir));
   else if (command === "call") await call(load(runDir), ...rest);
   else if (command === "down") await down(load(runDir));
-  else throw Error("Usage: verify-runir.mjs up | doctor <run-dir> | call <run-dir> <label> <METHOD> <path> [body.json|-] | down <run-dir>");
+  else if (command === "latest") latest();
+  else if (command === "cleanup") cleanup();
+  else throw Error("Usage: verify-runir.mjs up | doctor <run-dir> | call <run-dir> <label> <METHOD> <path> [body.json|-] | down <run-dir> | latest | cleanup");
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
