@@ -1,7 +1,7 @@
 # Final run: replace a named fact with an explicit save
 
 Run on 16 December 2026 by following [SKILL.md](../SKILL.md). Revision driven, service and
-helper: `e225bd6`. Later commits in this change edit only documentation. Recipe:
+helper: `86a0666`. Later commits in this change edit only documentation. Recipe:
 [Correct a value with an explicit save](../features/correct-a-value-by-store.md), the
 named-replace and kept-both journeys. The
 [baseline run](correct-a-value-by-store-replace-baseline.md) drove the same saves at
@@ -11,18 +11,20 @@ named-replace and kept-both journeys. The
 unmarked at recall until a caller names the old fact. Marking such a pair is separate
 follow-up work and not part of this change.
 
-| Expectation | Baseline at `90103b4` | Final at `e225bd6` |
+| Expectation | Baseline at `90103b4` | Final at `86a0666` |
 | --- | --- | --- |
 | `store-replace` | **Not met.** Kept both; lineage unlinked | **Met.** `supersede`, `replacedId`; recall returns only 4.1; lineage links both |
-| `store-replace-refuse` | Not driven | **Met.** 400, 404, 404, 409, 409, each with a reason; nothing written |
+| `store-replace-refuse` | Not driven | **Met.** 400, 404, 404, 409, 409, each with a reason; no fact written |
 | `store-replace-kept` | **Not met.** Both values stay active | **Met.** The stored 4.1 fact becomes the replacement; one copy |
 | Kept-both pair linked and marked at recall | Not marked | **Not part of this change.** Both lines still come back with no date or note. Marking is separate follow-up work |
 
 This is recall context from the service. No agent read it or answered. Ids are cut to
 eight characters and fields that do not bear on the result are left out. Every instance
 had Doctor `"ok": true` with nothing uncommitted, and no service log has a line
-containing `failed`. The two journeys below were driven at `e225bd6`. They were first
-driven at `7dad3f2`, two commits earlier, with the same outcomes.
+containing `failed`. The two journeys below were driven at `86a0666` (pids 75239 and
+79318) with the statuses, outcomes, reasons and recall lines shown. The ids and pids in
+the listings are from the run at `e225bd6`, one code commit earlier, which gave the
+same responses; only the ids differ. They were first driven at `7dad3f2`.
 
 ## Named replace
 
@@ -121,7 +123,8 @@ Before the resolving save, `prependContext` lists "- Northwind runs client 3.2."
 ## Unchanged journeys
 
 Four more fresh instances at `7dad3f2`, each stopped with `down`. They were not driven
-again at `e225bd6`, whose code change is confined to saves that name a fact.
+again at `e225bd6` or `86a0666`, whose code changes are confined to saves that name a
+fact.
 
 - **A save naming no fact.** The kept-both saves above answer as on the baseline. A
   repeated save of 3.2 returned `skip`, `matched recent in-memory duplicate` and the
@@ -150,10 +153,13 @@ alter what recall returns for facts that are not replaced by name.
 
 - The save tools in the plugins. Their formatting and the `replaces` argument are covered
   by the adapter tests and the Pi stub harness, not by a running agent.
-- The retired fact's source through a route. Its row is not edited by the replace, and
-  lineage returns its text and reason; no route returns the source of a retired fact.
-- A fact written by a protected producer. Naming one answers 409 with a reason; that is
-  covered by the route test, because this service has no route that writes such a fact.
+- The retired fact's source through a route. The replace changes only the retired
+  fact's lifecycle fields, so its stored source link is untouched, and lineage returns
+  its text and reason. No route returns the source of a retired fact, on main or here:
+  the source lookup at recall reads active facts only.
+- A fact written by a protected producer. Naming one answers 409 with a reason and no
+  fact is written; a session record may be. That is covered by the route test, because
+  this service has no route that writes such a fact.
 - Two replaces racing for the same fact. The retire step compares the whole stored row
   before it writes, so the loser changes nothing, but it answers 500, not a refusal.
 - Another user's fact with two real stores of facts in one test. The 404 above is the

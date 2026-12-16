@@ -100,10 +100,11 @@ sentences through `POST /hooks/capture`, where the old value is retired, and pas
   as an unresolved difference is separate follow-up work.
 - A refused replace is a non-2xx response, so `call` exits 1. The reason is in the body.
 - `replaces` names one fact. A fact written by a protected producer cannot be replaced
-  this way: the save answers 409 with a reason and writes nothing. Covered by the route
+  this way: the save answers 409 with a reason and writes no fact. Covered by the route
   test, not driven here, because no route here writes such a fact.
-- The stored fact that already holds the new text becomes the replacement only when it
-  is in the save's own scope and session. Otherwise a new fact is stored.
+- A stored fact becomes the replacement only when it holds the same text, is in the
+  save's own scope and session, and has not itself replaced another fact. Otherwise a
+  new fact is stored. A merely similar fact is never used.
 - A correction in different words is kept the same way. "Correction: Northwind upgraded
   to client 4.1 this morning and no longer runs 3.2." returned `create` with `kept both`.
   That input is not in `inputs/`, and the recipe does not use it.
