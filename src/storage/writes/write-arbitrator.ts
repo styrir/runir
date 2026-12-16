@@ -1469,8 +1469,13 @@ export async function arbitrateWrite(
   if (input.replaces) {
     const duplicateId = decision.outcome === "skip" ? decision.candidate?.id ?? decision.matchedMemoryId : undefined;
     const table = input.targetTable ?? PRIMARY_MEMORY_TABLE;
-    if (duplicateId && duplicateId !== input.replaces.id
-      && (await getMemoryById(input.db, duplicateId, input.userId, table)).length > 0) {
+    const [duplicate] = duplicateId && duplicateId !== input.replaces.id
+      ? await getMemoryById(input.db, duplicateId, input.userId, table)
+      : [];
+    // Reused only from this save's own scope and session, and never a protected fact.
+    if (duplicate && duplicate.processing_lineage == null
+      && duplicate.payload?.scope === input.scope
+      && (input.scope !== "session" || duplicate.payload?.sessionId === input.sessionId)) {
       namedReplacementId = duplicateId;
     }
     decision = {

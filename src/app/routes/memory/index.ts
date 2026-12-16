@@ -11,6 +11,7 @@ import { resolveRankingProfile } from "../../../recall/policy/ranking-profile.js
 import { resolveAttrField, resolveScopeFilter, resolveWriteScope } from "../../../recall/query/scope-predicate.js";
 import { PRIMARY_MEMORY_TABLE, type RawExtractedFact, type SimilarCandidate } from "../../../domain/memory/types.js";
 import { normalizeText } from "../../../storage/writes/text-normalize.js";
+import { ProducerPolicyRefusalError } from "../../processing-policy/authority.js";
 import { redactFact, RedactionAssertionError } from "../../../shared/source-redaction.js";
 import { recordPipelineDrop } from "../../../obs/counters.js";
 import {
@@ -311,6 +312,10 @@ export function registerMemoryRoutes(app: Hono) {
         return c.json({ skipped: false, reason: "redaction_assertion_failed", factsFound: 0,
           outcomes: { create: 0, skip: 0, "merge-update": 0, supersede: 0 }, units: [],
           rejections: { suppressed: 0, rejected_short: 0, rejected_noise: 0 } });
+      }
+      // The supersede path refuses a protected producer's fact before it writes anything.
+      if (body.replaces !== undefined && err instanceof ProducerPolicyRefusalError) {
+        return c.json({ success: false, error: "replace refused: the named fact was written by a protected producer and cannot be replaced by a save" }, 409);
       }
       return c.json({ error: `Store failed: ${String(err)}` }, 500);
     }
