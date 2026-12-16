@@ -110,6 +110,10 @@ describe("omitted nowMs is byte-identical (each withinHours reads its own Date.n
     const candidate = makeCandidate({ l2: text, similarity: 0.99, createdAt: oneHourAgo, updatedAt: oneHourAgo });
     const res = await arb({ text, candidates: [candidate] });
     expect(res.outcome).toBe("skip");
+    // A near-dup that changes a value is still absorbed here: the value-preservation
+    // guard is set only for explicit agent saves (metadata.writeSource "agent-write").
+    const changed = makeCandidate({ l2: "The ingest worker runs build 3.2.", similarity: 0.99 });
+    expect((await arb({ text: "The ingest worker runs build 4.1.", candidates: [changed] })).outcome).toBe("skip");
   });
 
   // Independence proof at the 72h merge/recency boundary (the widest window any band uses).

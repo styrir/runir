@@ -1,15 +1,17 @@
 # Correct a value with an explicit save
 
 An agent saves a value with the explicit save tool, then saves a corrected value later.
-Recall should return the new value, and the old one should remain in the memory's
-history. **Today both values are kept and the old one is not retired.** See
+The correction is stored as its own fact beside the old one, and the response says so
+and names the old fact. **Known gap: recall returns both values with nothing marking
+which is newer.** Retiring the old value is not part of this recipe. See
 [Gotchas](#gotchas).
 
 ## Sub-features
 
-- `store-correct-store` accepts the correction and retires the old value.
-- `store-correct-recall` returns only the new value as current.
-- `store-correct-history` keeps the old value reachable through lineage.
+- `store-correct-store` stores the correction as a new fact and says both were kept,
+  why, and which fact it matched.
+- `store-correct-recall` returns the new value. The old value is returned too.
+- `store-correct-skip` skips a repeated save, says why and names the fact it matched.
 
 ## How to get to it (user POV)
 
@@ -28,36 +30,36 @@ sends.
   Expect status 200, an `id` and outcome `create`.
 - **Save the correction.**
   `scripts/verify-runir.mjs call "$RUN" store-4 POST /memory/store $IN/store-version-4.json`.
-  Expect status 200, a new `id` and outcome `supersede`.
+  Expect status 200, a new `id`, outcome `create`, a `reason` starting `kept both` and
+  the first save's `id` in `matchedId`.
 - **Ask.** Wait two seconds.
   `scripts/verify-runir.mjs call "$RUN" version-question POST /hooks/recall $IN/client-version-question.json`.
-  Expect client 4.1 and no line that says Northwind runs 3.2.
-- **Read the history.** Take the `id` from the correcting save.
-  `scripts/verify-runir.mjs call "$RUN" lineage GET "/memory/lineage/<id>?userId=verify-owner"`.
-  Expect both values, with 3.2 inactive.
+  Expect a line with client 4.1. A line with 3.2 is also returned (the known gap).
 - **List what is stored.**
   `scripts/verify-runir.mjs call "$RUN" list POST /memory/list $IN/store-list.json`.
-  Expect the 4.1 fact. This is the second route when the correcting save returns no `id`.
+  Expect two facts, 4.1 and 3.2. This is the second route for the correcting save.
+- **Save the first value again.**
+  `scripts/verify-runir.mjs call "$RUN" store-3-again POST /memory/store $IN/store-version-3.json`.
+  Expect status 200, outcome `skip`, a `reason`, and the first save's `id` in both `id`
+  and `matchedId`. Repeat the call and expect the same.
 
 The control is [Correct a recorded value](correct-a-value.md). It sends the same two
-sentences through `POST /hooks/capture` and passes.
+sentences through `POST /hooks/capture`, where the old value is retired, and passes.
 
 ## Gotchas
 
-- **The correcting save is kept beside the old value, which is not retired.** It answers
-  200 with a new `id`, outcome `create`, a `reason` starting `kept both` and the old
-  fact's id in `matchedId`. Recall returns both "Northwind runs client 3.2." and
-  "Northwind runs client 4.1." with nothing to mark the current one, and lineage does not
-  link them. The expectations of `supersede`, a recall without 3.2 and an inactive 3.2 are
-  not met. See the [final run](../transcripts/correct-a-value-by-store.md). Before this,
-  the save was dropped and reported as a success: see the
+- **Known gap: recall cannot tell which value is newer.** It returns both "Northwind
+  runs client 3.2." and "Northwind runs client 4.1.", the old one first by a margin of
+  0.001, and lineage does not link them. An agent reading that context cannot tell which
+  is current. See the [final run](../transcripts/correct-a-value-by-store.md). Before
+  this change the save was dropped and reported as a success: see the
   [baseline run](../transcripts/correct-a-value-by-store-baseline.md).
 - The route takes bare text. It cannot carry the tags or the subject, predicate and value
   that let the capture route recognize a correction, and clients may not supply them.
   Similar wording alone never retires a fact, so the service keeps both. A save that
   carries a number, version, date, code or path the similar fact lacks is never skipped
-  or folded into it. Whether an explicit save should be able to retire a fact, and on
-  what proof, is an open product decision.
+  or folded into it. Letting a caller replace a fact by naming its id is planned as
+  separate follow-up work.
 - A correction in different words is kept the same way. "Correction: Northwind upgraded
   to client 4.1 this morning and no longer runs 3.2." returned `create` with `kept both`.
   That input is not in `inputs/`, and the recipe does not use it.

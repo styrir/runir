@@ -448,6 +448,12 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
     mockFindSimilarMemories.mockResolvedValue([stored]);
     expect(reworded).toMatchObject({ success: true, outcome: "create", matchedId: "candidate-3" });
     expect(reworded.reason).toContain("the matched memory lacks");
+    // A code the stored fact already holds in lower case is not a new value: the save,
+    // which neither contains nor is contained by the stored text, merges as before.
+    mockFindSimilarMemories.mockResolvedValue([{ ...stored, l2: "Northwind runs the pong client.", similarity: 0.90 }]);
+    expect((await store("Northwind keeps the PONG client.")).outcome).toBe("merge-update");
+    mockUpdateMemoryText.mockClear();
+    mockFindSimilarMemories.mockResolvedValue([stored]);
     expect(mockUpsertMemory).toHaveBeenCalledTimes(3);
 
     // A genuine duplicate is still skipped, and the response names the fact and the reason.

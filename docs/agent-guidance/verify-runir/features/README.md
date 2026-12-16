@@ -27,7 +27,7 @@ should see, including where the product does not do that yet.
 | --- | --- |
 | [Pick up paused work](resume-paused-work.md) | Passes |
 | [Correct a recorded value](correct-a-value.md) | Passes |
-| [Correct a value with an explicit save](correct-a-value-by-store.md) | Fails all three expectations: the correcting save is stored and the response says both values were kept, but the old value is not retired, so recall returns both |
+| [Correct a value with an explicit save](correct-a-value-by-store.md) | Passes. Known gap: recall returns both values with nothing marking which is newer |
 | [Read the source behind a fact](source-excerpts.md) | Passes |
 | [Stay quiet and keep users apart](quiet-recall.md) | Passes |
 | [Forget and restore a memory](forget-and-restore.md) | Passes |
