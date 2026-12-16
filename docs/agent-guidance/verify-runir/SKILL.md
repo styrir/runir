@@ -32,7 +32,10 @@ scripts/verify-runir.mjs up
 ```
 
 `npm ci` replaces `node_modules`. Run it in your own worktree, never in the checkout
-that serves port 7700.
+that serves port 7700. The second install adds the embedded database under `src/`. While
+it is there, 9 native database tests in `npm test` fail, because they load a different
+client version from the code they test. Remove it before running the suite, as shown in
+[Cleanup](#cleanup).
 
 `up` prints `run directory: <path>`, waits for `GET /ready` and runs Doctor. Ready means
 the schema exists, the embedder answered and the database responded. It takes a few
@@ -121,6 +124,13 @@ ls "$RUN/evidence"
 `down` stops only the process that has this run's database open, waits for it to exit and
 deletes the temporary home. The evidence stays. Run it after failed attempts too, once
 for each `up`. Never stop a service by name.
+
+When every instance is down and you are about to run `npm test`, remove the embedded
+database install from your worktree:
+
+```bash
+rm -rf src/node_modules
+```
 
 ## What this does not verify
 
