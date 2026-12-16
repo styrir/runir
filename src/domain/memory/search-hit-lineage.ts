@@ -60,6 +60,14 @@ export function attachSelectedSearchHitLineage<T extends object>(
 }
 
 /**
+ * Whether a property key is the carrier's own.  A write boundary uses this to
+ * leave the classification behind without the symbol itself being exported.
+ */
+export function isSearchHitLineageKey(key: PropertyKey): boolean {
+  return key === searchHitLineage;
+}
+
+/**
  * Read the internal classification.  Inherited, non-enumerable, malformed,
  * or manually constructed values are unavailable rather than legacy rows.
  */

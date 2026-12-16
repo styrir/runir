@@ -151,6 +151,19 @@ function captureFailureKind(error: Error): string {
   return "other";
 }
 
+/**
+ * Where the error was raised: the first stack frame as `function file:line`.
+ * The message is cut off first and the directory dropped, because messages can
+ * quote memory content and directories name the install path.
+ */
+function captureFailureOrigin(error: Error): string {
+  const stack = typeof error.stack === "string" ? error.stack : "";
+  const header = `${error.name}: ${error.message}`;
+  const frames = stack.startsWith(header) ? stack.slice(header.length) : stack;
+  const match = /^\s*at (?:([\w$.<> ]+) \()?(?:[^()\n]*[\\/])?([\w.-]+:\d+):\d+\)?$/m.exec(frames);
+  return match ? `${match[1] ?? "<anonymous>"} ${match[2]}` : "unknown origin";
+}
+
 function recordSourceKeyRefusal(error: SourceKeyMismatchError, model: string): void {
   recordPipelineDrop("capture", "element", "source_key_mismatch", model);
   console.error(`[runir] source-store write refused: key fingerprint mismatch configured=${error.configured} recorded=${error.recorded}`);
@@ -1809,7 +1822,7 @@ export function registerHookRoutes(app: Hono) {
         return c.json({ error: err.message, ...debugTimings() }, err.status);
       }
       const error = err instanceof Error ? err : new Error("Unknown capture error");
-      console.error(`runir-service: capture failed: ${error.name} (${captureFailureKind(error)})`);
+      console.error(`runir-service: capture failed: ${error.name} (${captureFailureKind(error)}) at ${captureFailureOrigin(error)}`);
       return c.json({ error: "capture failed", ...debugTimings() }, 500);
     } finally {
       if (!captureCommitted && reservedCaptureTurns.length) {

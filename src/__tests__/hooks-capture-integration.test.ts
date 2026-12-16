@@ -444,6 +444,8 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
       const logLine = errorLog.mock.calls.map((args) => args.join(" ")).join("\n");
       expect(logLine).toContain("ExtractionFailure");
       expect(logLine).toContain("(other)");
+      // Where it was raised tells one failure from another without the message.
+      expect(logLine).toMatch(/ at \S+ hooks-capture-integration\.test\.ts:\d+$/m);
       expect(logLine).not.toContain("synthetic extractor failure");
       expect(logLine).not.toContain(requestText);
     } finally {

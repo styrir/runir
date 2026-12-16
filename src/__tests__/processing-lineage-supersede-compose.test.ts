@@ -3,11 +3,13 @@ import { DateTime, RecordId, Uuid, type Surreal as SurrealClient } from "surreal
 import {
   composePreparedSupersedeBatch,
   composeUpsertMemory,
+  findSimilarMemories,
   prepareSupersedeMemory,
   SurrealClient as ExportedSurrealClient,
   supersedeMemory,
   type PreparedGenericSupersede,
 } from "../storage/surreal/surreal-store.js";
+import { attachSearchHitLineage, getSearchHitLineage } from "../domain/memory/search-hit-lineage.js";
 import type { SimilarCandidate } from "../domain/memory/types.js";
 
 const TABLE = "semiote";
@@ -112,7 +114,21 @@ describe("generic supersede preparation and composition", () => {
   it("prepares without mutation, preserves copied primitives, and namespaces a fresh plan", async () => {
     const db = mockDb();
     const input = replacement("fresh-replacement", { confidence: 0.81, nested: { keep: "yes" } });
-    const previous = candidate("fresh-previous");
+    // The candidate comes from the similarity search, as it does in capture, so
+    // it carries the internal lineage classification under its symbol key.
+    const searchDb = {
+      query: vi.fn(async () => [[{
+        id: `${TABLE}:fresh-previous`,
+        payload: { l2: "previous fresh-previous", createdAt: "2026-01-01T00:00:00.000Z" },
+        scope: "user",
+        sim: 0.9,
+      }]]),
+    };
+    const [previous] = await findSimilarMemories(
+      searchDb as unknown as SurrealClient, USER, VECTOR, 72, 1, "user", undefined, TABLE,
+    );
+    expect(previous.id).toBe("fresh-previous");
+    expect(getSearchHitLineage(previous).state).toBe("legacy_unknown");
     const plan = await prepareSupersedeMemory(
       db as unknown as SurrealClient,
       previous,
@@ -155,6 +171,12 @@ describe("generic supersede preparation and composition", () => {
     });
     expect(composed.statement).not.toContain("__h1_server_timestamp__");
     expect(composed.statement).toContain("<datetime>$h1_0_now");
+    // The classification stays on the caller's candidate and out of the plan.
+    const symbolKeys = (value: unknown): symbol[] => value !== null && typeof value === "object"
+      ? [...Object.getOwnPropertySymbols(value), ...Object.values(value).flatMap(symbolKeys)]
+      : [];
+    expect(symbolKeys(composed.vars)).toEqual([]);
+    expect(getSearchHitLineage(previous).state).toBe("legacy_unknown");
   });
 
   it.each([
@@ -804,6 +826,24 @@ describe("generic supersede preparation and composition", () => {
     await expect(prepare(db, "symbol-previous", "symbol-replacement", {
       symbolic: Symbol("unsupported"),
     })).rejects.toThrow(/symbol/);
+    // Only the search candidate's own lineage carrier is dropped. A lookalike
+    // symbol on the candidate, and the real carrier anywhere else, still fail.
+    const prepareWith = (previous: SimilarCandidate, input = replacement("carrier-replacement")) =>
+      prepareSupersedeMemory(
+        db as unknown as SurrealClient, previous, input, "deterministic", undefined, "superseded", TABLE,
+      );
+    await expect(prepareWith({
+      ...candidate("lookalike-previous"),
+      [Symbol("runir.searchHitLineage")]: { state: "legacy_unknown" },
+    } as SimilarCandidate)).rejects.toThrow(/symbol property/);
+    await expect(prepareWith({
+      ...candidate("nested-previous"),
+      tags: attachSearchHitLineage({}) as unknown as string[],
+    })).rejects.toThrow(/symbol property/);
+    await expect(prepareWith(
+      candidate("carrier-previous"),
+      attachSearchHitLineage(replacement("carrier-replacement")),
+    )).rejects.toThrow(/symbol property/);
     const coercible = {
       toString: () => {
         throw new Error("coercion invoked");

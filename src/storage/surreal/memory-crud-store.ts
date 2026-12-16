@@ -24,7 +24,7 @@ import {
   conservativeJoinProcessingLineage,
   type ProcessingLineageV1,
 } from "../../domain/memory/processing-lineage.js";
-import { attachSelectedSearchHitLineage } from "../../domain/memory/search-hit-lineage.js";
+import { attachSelectedSearchHitLineage, isSearchHitLineageKey } from "../../domain/memory/search-hit-lineage.js";
 import { SurrealClient } from "./surreal-client.js";
 import { extractId, ACTIVE_MEMORY_FILTER, mapMemoryRowToSearchHit } from "./surreal-client.js";
 
@@ -1570,6 +1570,10 @@ function cloneAndFreezePreparedValue<T>(
   seen = new WeakMap<object, unknown>(),
   visiting = new WeakSet<object>(),
   path = "$",
+  // Set only for a similarity-search candidate. Its internal lineage carrier is
+  // left out of the copy, at this level only and without being read. Every
+  // other symbol key, and the carrier at any other depth, is still rejected.
+  dropLineageCarrier = false,
 ): T {
   if (value === null || value === undefined) return value;
   const valueType = typeof value;
@@ -1670,6 +1674,7 @@ function cloneAndFreezePreparedValue<T>(
   try {
     for (const key of keys) {
       if (typeof key === "symbol") {
+        if (dropLineageCarrier && isSearchHitLineageKey(key)) continue;
         throw new Error(`supersedeMemory: symbol property is unsupported at ${path}`);
       }
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
@@ -2659,7 +2664,9 @@ export async function prepareSupersedeMemory(
   previousStaleFlags?: { staleSince: string; contradictedBy: string },
 ): Promise<PreparedGenericSupersede> {
   const validatedTableName = validateGenericTableName(tableName);
-  const previousCopy = cloneAndFreezePreparedValue(previous) as SimilarCandidate;
+  const previousCopy = cloneAndFreezePreparedValue(
+    previous, undefined, undefined, undefined, true,
+  ) as SimilarCandidate;
   const replacementInput = cloneAndFreezePreparedValue(replacement);
   const staleFlagsCopy = previousStaleFlags === undefined
     ? undefined
