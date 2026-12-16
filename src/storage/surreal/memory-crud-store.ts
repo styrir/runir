@@ -5,6 +5,7 @@ import type {
   MemoryRecordTable,
   MemoryRole,
   MemoryScope,
+  MemoryWriteSource,
   SearchHit,
   SimilarCandidate,
   SupersedeProvenance,
@@ -1920,6 +1921,15 @@ function validateGenericString(value: unknown, label: string, allowUndefined = f
   return value;
 }
 
+// `payload.writeSource` holds either vocabulary. Direct callers pass the
+// arbitration source. Capture and store requests reach here through the write
+// arbitrator, which forwards the runtime's own label from the fact's metadata,
+// as it does when it creates a fact.
+const GENERIC_SUPERSEDE_WRITE_SOURCES: ReadonlySet<unknown> = new Set<WriteSource | MemoryWriteSource>([
+  "memory_store", "agent_end", "session_summary",
+  "session-end", "capture", "agent-write",
+]);
+
 function validateGenericPreparedInputs(
   previous: SimilarCandidate,
   replacement: GenericSupersedeReplacement,
@@ -1939,9 +1949,7 @@ function validateGenericPreparedInputs(
     throw new Error("supersedeMemory: unsupported replacement scope");
   }
   validateGenericString(replacement.sessionId, "replacement session id", true);
-  if (replacement.writeSource !== "memory_store"
-    && replacement.writeSource !== "agent_end"
-    && replacement.writeSource !== "session_summary") {
+  if (!GENERIC_SUPERSEDE_WRITE_SOURCES.has(replacement.writeSource)) {
     throw new Error("supersedeMemory: unsupported replacement write source");
   }
   if (supersedeProvenance !== "deterministic" && supersedeProvenance !== "llm-generated") {

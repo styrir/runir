@@ -10,7 +10,7 @@ import {
   type PreparedGenericSupersede,
 } from "../storage/surreal/surreal-store.js";
 import { attachSearchHitLineage, getSearchHitLineage } from "../domain/memory/search-hit-lineage.js";
-import type { SimilarCandidate } from "../domain/memory/types.js";
+import type { SimilarCandidate, WriteSource } from "../domain/memory/types.js";
 
 const TABLE = "semiote";
 const USER = "h1-unit-user";
@@ -113,7 +113,11 @@ async function prepare(
 describe("generic supersede preparation and composition", () => {
   it("prepares without mutation, preserves copied primitives, and namespaces a fresh plan", async () => {
     const db = mockDb();
-    const input = replacement("fresh-replacement", { confidence: 0.81, nested: { keep: "yes" } });
+    // Capture's write arbitrator forwards the runtime's own source label.
+    const input = {
+      ...replacement("fresh-replacement", { confidence: 0.81, nested: { keep: "yes" } }),
+      writeSource: "capture" as WriteSource,
+    };
     // The candidate comes from the similarity search, as it does in capture, so
     // it carries the internal lineage classification under its symbol key.
     const searchDb = {
@@ -176,6 +180,7 @@ describe("generic supersede preparation and composition", () => {
       ? [...Object.getOwnPropertySymbols(value), ...Object.values(value).flatMap(symbolKeys)]
       : [];
     expect(symbolKeys(composed.vars)).toEqual([]);
+    expect(composed.vars.h1_0_sup_payload).toMatchObject({ writeSource: "capture" });
     expect(getSearchHitLineage(previous).state).toBe("legacy_unknown");
   });
 
@@ -844,6 +849,10 @@ describe("generic supersede preparation and composition", () => {
       candidate("carrier-previous"),
       attachSearchHitLineage(replacement("carrier-replacement")),
     )).rejects.toThrow(/symbol property/);
+    await expect(prepareWith(candidate("source-previous"), {
+      ...replacement("source-replacement"),
+      writeSource: "toString" as WriteSource,
+    })).rejects.toThrow(/write source/);
     const coercible = {
       toString: () => {
         throw new Error("coercion invoked");
