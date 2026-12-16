@@ -1,4 +1,5 @@
 import type { SimilarCandidate } from "../../domain/memory/types.js";
+import { exactValueTokens } from "../../domain/memory/exact-qa.js";
 import { normalizeText } from "./text-normalize.js";
 import { GENERIC_VALUE_TOKENS, contentTokens, hasOpposingStateFlip } from "./referent-identity.js";
 
@@ -435,6 +436,20 @@ export function isAdditiveContent(candidateText: string, incomingText: string): 
     if (!candTokens.has(tok)) novelCount += 1;
   }
   return novelCount >= NOVEL_TOKEN_FLOOR && novelCount / incTokens.size >= NOVEL_RATIO_FLOOR;
+}
+/** True when the incoming text carries a value token (number, version, date, code, path)
+ *  that the stored text lacks. Absorbing such a write into the stored fact, as a
+ *  near-duplicate skip or a fused merge, would drop or bury a changed value, so the caller
+ *  keeps both. Negative-only, like the consolidation value-preservation guard: it stops an
+ *  absorb and is never evidence for retiring the stored fact. */
+export function incomingAddsValue(storedText: string, incomingText: string): boolean {
+  const stored = exactValueTokens(storedText);
+  const storedLower = storedText.toLowerCase();
+  for (const value of exactValueTokens(incomingText)) {
+    // Codes are value tokens only in capitals; the stored text may hold one in lower case.
+    if (!stored.has(value) && !(/[a-z]/.test(value) && storedLower.includes(value))) return true;
+  }
+  return false;
 }
 /** Rúnir-pn1l.5 — in the merge band, a high-cosine candidate must NOT be folded into one row when it
  *  is cross-entity (disjoint subjects) or an ambiguous same-slot value change with no currentness cue

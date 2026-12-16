@@ -391,6 +391,13 @@ export type ArbitrationConfig = {
    * Rúnir-pn1l.12.
    */
   supersedeCandidateFloor?: number;
+  /**
+   * When true, a similar memory may absorb the incoming write (near-duplicate skip or
+   * fused merge) only if it already carries every value token of the incoming text;
+   * otherwise both are kept. `arbitrateWrite` sets it for explicit agent saves, which
+   * carry no tags or identity keys for the correction pass to act on.
+   */
+  preserveIncomingValues?: boolean;
 };
 
 /** Default arbitration config values from Scout recommendations. */

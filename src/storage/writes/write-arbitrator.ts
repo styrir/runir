@@ -102,6 +102,7 @@ import {
   subjectsChanged,
   incomingNamesCandidateValue,
   isAdditiveContent,
+  incomingAddsValue,
   isJudgeWorthy,
   mergeKeepBothReason,
   distinctOccasionAnchor,
@@ -441,9 +442,18 @@ export function resolveDecision(
   // 1. Exact normalized duplicates → skip (recent cache + store window). Kept
   //    BEFORE the correction pass so a trivially reworded exact duplicate never
   //    triggers a supersede (Codex review of Rúnir-w077).
+  // A recent-cache entry has no id. Its stored row, when the similarity lookup returned
+  // it, lets a skip name the fact it matched.
+  const storedTwin = (recentNormalizedText: string): SimilarCandidate | undefined =>
+    similarCandidates.find((c) => normalizeText(c.l2) === recentNormalizedText);
   for (const candidate of recentCandidates) {
     if (candidate.normalizedText === normalizedText) {
-      return { outcome: "skip", reason: "matched recent in-memory duplicate", band: "exact-dup" };
+      return {
+        outcome: "skip",
+        candidate: storedTwin(normalizedText),
+        reason: "matched recent in-memory duplicate",
+        band: "exact-dup",
+      };
     }
   }
   for (const candidate of similarCandidates) {
@@ -661,6 +671,11 @@ export function resolveDecision(
   // stamp it onto a deferred fall-through create if no later band absorbs the write.
   let storeConflict: string | undefined;
   let storeConflictCandidate: SimilarCandidate | undefined;
+  // Value preservation (config.preserveIncomingValues): a near-duplicate that lacks a
+  // value the incoming carries cannot absorb it. Text similarity proves no identity, so
+  // nothing is retired either: the write falls through and both facts are kept.
+  let valueKept = false;
+  let valueKeptCandidate: SimilarCandidate | undefined;
 
   // 3. Recent in-memory near-duplicate → skip.
   for (const candidate of recentCandidates) {
@@ -680,6 +695,11 @@ export function resolveDecision(
         }
         continue;
       }
+      if (config.preserveIncomingValues && incomingAddsValue(candidate.text, text)) {
+        valueKept = true;
+        valueKeptCandidate ??= storedTwin(candidate.normalizedText);
+        continue;
+      }
       // Rúnir-pn1l.10 Guard 2: if the incoming adds substantial new content (>= 3 novel
       // tokens AND novelty ratio >= 0.40), create a distinct record instead of skipping.
       // Gate: RUNIR_ADDITIVE_SKIP_GUARD=1. Default-OFF → byte-identical baseline.
@@ -692,6 +712,7 @@ export function resolveDecision(
       }
       return {
         outcome: "skip",
+        candidate: storedTwin(candidate.normalizedText),
         reason: `matched recent in-memory duplicate (cosine ${similarity.toFixed(3)})`,
         band: "recent-near-dup-skip",
       };
@@ -720,6 +741,11 @@ export function resolveDecision(
           }
           continue;
         }
+      }
+      if (config.preserveIncomingValues && incomingAddsValue(candidate.l2, text)) {
+        valueKept = true;
+        valueKeptCandidate ??= candidate;
+        continue;
       }
       // Rúnir-pn1l.10 Guard 2: same additive-content check for the store near-dup band.
       // The only rows that reach this band at cos >= 0.95 are near-duplicates; Guard 2
@@ -782,6 +808,23 @@ export function resolveDecision(
         candidate,
         reason: "existing memory already contains incoming detail",
         band: "merge-band",
+      };
+    }
+
+    // Value preservation: folding the two texts into one fact would leave it holding both
+    // values with neither marked current. An incoming that extends the stored text still
+    // merges, because the merged fact then carries everything.
+    if (
+      config.preserveIncomingValues &&
+      !normalizedText.includes(candidateNorm) &&
+      incomingAddsValue(candidate.l2, text)
+    ) {
+      return {
+        outcome: "create",
+        candidate,
+        reason: `kept both (value-preservation guard: incoming carries a value the matched memory lacks; cosine ${candidate.similarity.toFixed(3)})`,
+        band: "merge-band",
+        shadowCandidateSnapshot: snapshotCandidate(candidate),
       };
     }
 
@@ -903,6 +946,15 @@ export function resolveDecision(
       shadowCandidateSnapshot: storeConflictCandidate
         ? snapshotCandidate(storeConflictCandidate)
         : undefined,
+    };
+  }
+
+  if (valueKept) {
+    return {
+      outcome: "create",
+      candidate: valueKeptCandidate,
+      reason: "kept both (value-preservation guard: incoming carries a value the near-duplicate lacks)",
+      band: valueKeptCandidate ? "store-near-dup-skip" : "recent-near-dup-skip",
     };
   }
 
@@ -1270,6 +1322,11 @@ export async function arbitrateWrite(
     ...DEFAULT_ARBITRATION_CONFIG,
     ...input.config,
   };
+  // An explicit agent save is bare text: no tags or identity keys reach the correction
+  // pass, so a changed value must not be absorbed on similarity alone.
+  if (input.metadata?.writeSource === "agent-write") {
+    config.preserveIncomingValues ??= true;
+  }
   // Rúnir-pn1l.12: resolve + clamp supersedeCandidateFloor ONCE after config is built.
   // Precedence: env explicitly-set wins (invalid env → mergeThreshold, no fall-through to
   // input.config); else input.config floor if in (0, mergeThreshold]; else mergeThreshold.
@@ -2052,6 +2109,7 @@ export async function arbitrateWrite(
   const createResult: ArbitrationResult = {
     outcome: "create",
     memoryId: id,
+    matchedMemoryId: decision.candidate?.id,
     reason: decision.reason,
   };
   // Rúnir-pn1l.13.7 D3: mutation first, ledger second (awaited — P1#3).

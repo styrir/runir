@@ -374,8 +374,10 @@ The deep escalation surface for "didn't we decide…", entity-centric, and cross
 { "text": "The doc-verify sandbox uses a synthetic corpus only.", "userId": "example-user", "scope": "user" }
 
 // Response
-{ "success": true, "id": "b0f8d7f7-…", "outcome": "create" }
+{ "success": true, "id": "b0f8d7f7-…", "outcome": "create", "reason": "no recent duplicate or merge candidate found" }
 ```
+
+`reason` says why the save was stored, skipped or merged. `matchedId` names the stored fact it matched, when there is one. A `skip` stores nothing, and its `id` is the matched fact's. A save that carries a number, version, date, code or path a similar stored fact lacks is never absorbed into that fact: it is stored as its own fact with a `reason` starting `kept both` and the similar fact in `matchedId`. The route takes bare text and cannot prove the two facts describe the same thing, so it does not retire the older one.
 
 Scope values: `session` (tied to sessionId) and `user` (default). `global` writes are rejected with `403` on the HTTP surface.
 

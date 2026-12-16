@@ -412,5 +412,57 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
     const persistedMetadata = mockUpsertMemory.mock.calls[0][5] as Record<string, unknown>;
     expect(persistedMetadata).toBeDefined();
     expect(persistedMetadata.atomicFact).toBeUndefined();
+
+    // A value-only change with the same injected key, close enough (cosine 0.97) for the
+    // near-duplicate band. It carries no proof of identity, so the stored fact is not
+    // retired; it carries a value the stored fact lacks, so it is not dropped either.
+    const stored = {
+      id: "candidate-3",
+      l2: "Northwind runs client 3.2.",
+      similarity: 0.97,
+      createdAt: NOW,
+      updatedAt: NOW,
+      atomicFact: { subject: "northwind", predicate: "runs_client_version", value: "3.2" },
+    };
+    mockFindSimilarMemories.mockResolvedValue([stored]);
+    const store = async (text: string) => (await app.request("/memory/store", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text,
+        metadata: { atomicFact: { subject: "northwind", predicate: "runs_client_version", value: "4.1" } },
+      }),
+    })).json();
+
+    const corrected = await store("Northwind runs client 4.1.");
+    expect(corrected).toMatchObject({ success: true, outcome: "create", matchedId: "candidate-3" });
+    expect(corrected.id).not.toBe("candidate-3");
+    expect(corrected.reason).toContain("kept both");
+    expect(mockUpsertMemory).toHaveBeenCalledTimes(2);
+    expect(mockUpsertMemory.mock.calls[1][2]).toBe("Northwind runs client 4.1.");
+
+    // A correction in other words is kept as its own fact, not folded into the old one.
+    const reworded = await store("Correction: Northwind upgraded to client 4.1 this morning and no longer runs 3.2.");
+    expect(reworded).toMatchObject({ success: true, outcome: "create", matchedId: "candidate-3" });
+    expect(mockUpsertMemory).toHaveBeenCalledTimes(3);
+
+    // A genuine duplicate is still skipped, and the response names the fact and the reason.
+    // (Every mocked embedding is identical, so clear the cache of recent saves first.)
+    recentWrites.clear();
+    const duplicate = await store("Northwind runs the client 3.2.");
+    expect(duplicate).toMatchObject({ success: true, outcome: "skip", id: "candidate-3", matchedId: "candidate-3" });
+    expect(duplicate.reason).toContain("skipped similar recent memory");
+    // The same holds when the duplicate is caught by the in-memory cache of recent saves.
+    recentWrites.clear();
+    mockFindSimilarMemories.mockResolvedValue([]);
+    await store("Northwind runs client 3.2.");
+    mockFindSimilarMemories.mockResolvedValue([stored]);
+    const repeated = await store("Northwind runs client 3.2.");
+    expect(repeated).toMatchObject({ success: true, outcome: "skip", id: "candidate-3", matchedId: "candidate-3" });
+    expect(repeated.reason).toContain("duplicate");
+
+    expect(mockUpsertMemory).toHaveBeenCalledTimes(4);
+    expect(mockSupersedeMemory).not.toHaveBeenCalled();
+    expect(mockUpdateMemoryText).not.toHaveBeenCalled();
   });
 });

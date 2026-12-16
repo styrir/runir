@@ -253,6 +253,10 @@ export function registerMemoryRoutes(app: Hono) {
         success: true,
         id: result.memoryId ?? result.matchedMemoryId,
         outcome: result.outcome,
+        // Why the save was stored, skipped, merged or kept beside a similar fact, and
+        // which stored fact it matched.
+        reason: result.reason,
+        matchedId: result.matchedMemoryId,
       });
     } catch (err) {
       if (err instanceof RedactionAssertionError) {
