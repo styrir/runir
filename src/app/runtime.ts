@@ -25,6 +25,7 @@ import {
   type MemoryRole,
   type MemoryWriteSource,
   type RecentWrite,
+  type SimilarCandidate,
   type WriteSource,
 } from "../domain/memory/types.js";
 import {
@@ -186,6 +187,8 @@ export async function writeWithArbitration(params: {
    *  per-site, byte-identical to today. The seeded-replay harness that reproduces a
    *  memory's original write time sets it to the replayed row's `created_at`. */
   nowMs?: number;
+  /** The stored fact the caller named as replaced; see `arbitrateWrite`. */
+  replaces?: SimilarCandidate;
 }) {
   // This is the runtime's pre-embedding fence. It validates an already
   // server-admitted context before usefulness setup or provider egress. The
@@ -228,6 +231,7 @@ export async function writeWithArbitration(params: {
     sessionId: params.sessionId,
     source: params.source,
     recentWrites,
+    replaces: params.replaces,
     overlay: {
       registry: overlayRegistry,
       ttlMs: overlayTtlMs,

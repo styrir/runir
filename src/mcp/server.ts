@@ -58,6 +58,11 @@ const TOOL_DEF = {
         description:
           "The memory text to store (raw fact, as the user stated it)",
       },
+      replaces: {
+        type: "string",
+        description:
+          "Optional id of the one stored memory this save replaces. That memory is retired and kept in history. Use only when the user says the old memory no longer holds.",
+      },
     },
     required: ["text"],
     additionalProperties: false,
@@ -98,14 +103,17 @@ async function handleToolsCall(
     };
   }
   const args = record.arguments;
-  if (!object(args) || typeof args.text !== "string" || Object.keys(args).length !== 1) {
+  const replaces = object(args) && "replaces" in args ? args.replaces : undefined;
+  if (!object(args) || typeof args.text !== "string"
+    || Object.keys(args).length !== ("replaces" in args ? 2 : 1)
+    || ("replaces" in args && typeof replaces !== "string")) {
     return {
-      content: [{ type: "text", text: "runir_store: expected only a string 'text'" }],
+      content: [{ type: "text", text: "runir_store: expected a string 'text' and, optionally, a string 'replaces'" }],
       isError: true,
     };
   }
   try {
-    const result = await storeMemory(args.text, getConfig(), undefined, signal);
+    const result = await storeMemory(args.text, getConfig(), undefined, signal, replaces as string | undefined);
     return { content: [{ type: "text", text: result.text }] };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

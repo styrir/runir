@@ -27,7 +27,7 @@ should see, including where the product does not do that yet.
 | --- | --- |
 | [Pick up paused work](resume-paused-work.md) | Passes |
 | [Correct a recorded value](correct-a-value.md) | Passes |
-| [Correct a value with an explicit save](correct-a-value-by-store.md) | Passes. Known gap: recall returns both values with nothing marking which is newer |
+| [Correct a value with an explicit save](correct-a-value-by-store.md) | Passes, with a named replace. Known gap: a kept-both pair is still shown unmarked at recall until a caller names the old fact. Marking the pair is separate follow-up work |
 | [Read the source behind a fact](source-excerpts.md) | Passes |
 | [Stay quiet and keep users apart](quiet-recall.md) | Passes |
 | [Forget and restore a memory](forget-and-restore.md) | Passes |

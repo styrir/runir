@@ -282,6 +282,8 @@ import { createApp } from "../../index.js";
 // exact-normalized-duplicate skip band (recentWrites persists across `it()`
 // blocks within the same test file/module graph).
 import { recentWrites } from "../app/runtime.js";
+import { getMemoryById, getMemoryLineage } from "../storage/surreal/surreal-store.js";
+import { ProducerPolicyRefusalError } from "../app/processing-policy/authority.js";
 
 function getApp() { return createApp(); }
 
@@ -478,5 +480,90 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
     expect(mockUpsertMemory).toHaveBeenCalledTimes(4);
     expect(mockSupersedeMemory).not.toHaveBeenCalled();
     expect(mockUpdateMemoryText).not.toHaveBeenCalled();
+
+    // A save that names the fact it replaces. Each refusal writes nothing.
+    const lineage = vi.mocked(getMemoryLineage);
+    const named = { id: "fact-3", text: "Northwind runs client 3.2.", active: true, scope: "user", createdAt: NOW };
+    const successor = (id: string, text: string) => [
+      { ...named, active: false, supersededBy: id }, { id, text, active: true, scope: "user" },
+    ];
+    const replace = async (text: string, replaces: unknown) => {
+      const res = await app.request("/memory/store", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, replaces, metadata: { atomicFact: stored.atomicFact } }),
+      });
+      return { status: res.status, ...(await res.json()) };
+    };
+    recentWrites.clear();
+    for (const [chain, replaces, status, why] of [
+      [[named], "not an id!", 400, "must be the id of one stored fact"],
+      [[named], 7, 400, "must be the id of one stored fact"],
+      [[], "fact-3", 404, "no fact fact-3 for this user"], // missing, or another user's
+      [[{ ...named, scope: "session" }], "fact-3", 409, "different scope"],
+      [successor("fact-9", "Northwind runs client 5.0."), "fact-3", 409, "already retired"],
+      [[{ ...named, active: false, inactiveReason: "forgotten" }], "fact-3", 409, "already retired"],
+    ] as const) {
+      lineage.mockResolvedValue(chain as any);
+      const refused = await replace("Northwind runs client 4.1.", replaces);
+      expect(refused, why).toMatchObject({ status, success: false });
+      expect(refused.error).toContain(why);
+    }
+    expect(mockUpsertMemory).toHaveBeenCalledTimes(4);
+    expect(mockSupersedeMemory).not.toHaveBeenCalled();
+
+    // The name alone retires the fact: no similar candidate is offered.
+    lineage.mockResolvedValue([named] as any);
+    mockFindSimilarMemories.mockResolvedValue([{ ...stored, id: "fact-3" }]);
+    expect(await store("Northwind runs client 3.2.")).toMatchObject({ outcome: "skip", id: "fact-3" });
+    const replaced = await replace("Northwind runs client 4.1.", "fact-3");
+    expect(replaced).toMatchObject({ status: 200, outcome: "supersede", matchedId: "fact-3", replacedId: "fact-3" });
+    expect(mockSupersedeMemory).toHaveBeenCalledTimes(1);
+    const [, retired, replacement] = mockSupersedeMemory.mock.calls[0];
+    expect(retired).toMatchObject({ id: "fact-3", l2: "Northwind runs client 3.2." });
+    expect(replacement).toMatchObject({ id: replaced.id, l2: "Northwind runs client 4.1.", userId: "default-user", scope: "user" });
+    expect(replacement.metadata.atomicFact).toBeUndefined();
+    // The retired value saved again is stored, not skipped against the retired fact.
+    mockFindSimilarMemories.mockResolvedValue([]);
+    expect((await store("Northwind runs client 3.2.")).id).not.toBe("fact-3");
+    expect(mockUpsertMemory).toHaveBeenCalledTimes(5);
+
+    // The same request again, and a save equal to the named fact, change nothing.
+    lineage.mockResolvedValue(successor(replaced.id, "Northwind runs client 4.1.") as any);
+    expect(await replace("Northwind runs client 4.1.", "fact-3")).toMatchObject({ status: 200, outcome: "skip", id: replaced.id });
+    lineage.mockResolvedValue([named] as any);
+    expect(await replace("northwind runs client 3.2.", "fact-3")).toMatchObject({ status: 200, outcome: "skip", id: "fact-3" });
+    expect(mockSupersedeMemory).toHaveBeenCalledTimes(1);
+    expect(mockUpsertMemory).toHaveBeenCalledTimes(5);
+
+    // The new value is already stored as another active fact: that fact becomes the
+    // replacement, so no second copy is written.
+    recentWrites.clear();
+    mockFindSimilarMemories.mockResolvedValue([{ ...stored, id: "fact-4", l2: "Northwind runs client 4.1.", similarity: 0.999 }]);
+    // Not reused: a copy in another scope or session, one a protected producer wrote, a
+    // fact that is only similar, and one that already replaced another fact.
+    const l2 = "Northwind runs client 4.1.";
+    for (const row of [
+      { payload: { l2, scope: "session", sessionId: "s-1" } },
+      { payload: { l2, scope: "user" }, processing_lineage: { version: 1 } },
+      { payload: { l2: "Northwind runs the client 4.1 build.", scope: "user" } },
+      { payload: { l2, scope: "user", supersedesId: "fact-0" } },
+    ]) {
+      vi.mocked(getMemoryById).mockResolvedValue([{ id: "fact-4", ...row }] as any);
+      const fresh = await replace("Northwind runs client 4.1.", "fact-3");
+      expect(fresh).toMatchObject({ outcome: "supersede", replacedId: "fact-3" });
+      expect(fresh.id).not.toBe("fact-4");
+      recentWrites.clear();
+    }
+    vi.mocked(getMemoryById).mockResolvedValue([{ id: "fact-4", payload: { l2, scope: "user" } }] as any);
+    expect(await replace("Northwind runs client 4.1.", "fact-3")).toMatchObject({ outcome: "supersede", id: "fact-4", replacedId: "fact-3" });
+    expect(mockSupersedeMemory.mock.calls[5][2]).toMatchObject({ id: "fact-4" });
+
+    // Naming a protected producer's fact is refused with a reason, not reported as a failure.
+    mockSupersedeMemory.mockRejectedValueOnce(new ProducerPolicyRefusalError("lineage_present"));
+    const protectedFact = await replace("Northwind runs client 6.0.", "fact-3");
+    expect(protectedFact).toMatchObject({ status: 409, success: false });
+    expect(protectedFact.error).toContain("replace refused: the named fact was written by a protected producer");
+    expect(mockUpsertMemory).toHaveBeenCalledTimes(5);
   });
 });

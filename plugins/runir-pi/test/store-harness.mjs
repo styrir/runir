@@ -331,6 +331,18 @@ for (const [outcome, expect] of [
   });
 }
 
+await test("kept-both names the matched memory; replaces is sent and reported", async () => {
+  const rig = makeRig();
+  const save = (params) => rig.tools.get("runir_store").execute("t1", params, undefined, undefined, rig.ctx);
+  behavior = () => ({ status: 200, json: { success: true, id: "new", outcome: "create", matchedId: "old", reason: "kept both (value-preservation guard)" } });
+  const kept = (await save({ text: "fact" })).content[0].text;
+  assert.ok(kept.includes("Kept beside similar memory old") && kept.includes("kept both (value-preservation guard)"), kept);
+  behavior = () => ({ status: 200, json: { success: true, id: "new", outcome: "supersede", replacedId: "old" } });
+  const replaced = await save({ text: "fact", replaces: "old" });
+  assert.equal(replaced.content[0].text, "Replaced memory old with: new");
+  assert.equal(replaced.details.request.replaces, "old");
+});
+
 await test("missing id on skip is a tool error", async () => {
   const rig = makeRig();
   behavior = () => ({

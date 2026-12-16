@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   findSimilarMemories,
+  getMemoryById,
   logSupersedeShadow,
   supersedeMemory,
   type SurrealClient,
@@ -157,6 +158,10 @@ type WriteArbitrationInput = {
   sessionId?: string;
   source: WriteSource;
   recentWrites: Map<string, RecentWrite[]>;
+  /** The one stored fact the caller named as replaced by this write. The caller has
+   *  checked it is active and in this user and scope; the name, not similarity, is the
+   *  authority to retire it. */
+  replaces?: SimilarCandidate;
   embedText: (text: string) => Promise<number[]>;
   config?: Partial<ArbitrationConfig>;
   targetTable?: MemoryRecordTable;
@@ -1458,6 +1463,35 @@ export async function arbitrateWrite(
     liveMergeKeepBothOnFusion,
   );
 
+  // When this text is already stored as another active fact, that fact becomes the
+  // replacement, so naming the fact to retire never leaves two copies of the new value.
+  let namedReplacementId: string | undefined;
+  if (input.replaces) {
+    const duplicateId = decision.outcome === "skip" ? decision.candidate?.id ?? decision.matchedMemoryId : undefined;
+    const table = input.targetTable ?? PRIMARY_MEMORY_TABLE;
+    const [duplicate] = duplicateId && duplicateId !== input.replaces.id
+      ? await getMemoryById(input.db, duplicateId, input.userId, table)
+      : [];
+    // Reused only when it holds this exact text, in this save's own scope and session.
+    // A merely similar fact, a protected one, or one that already replaced another
+    // (reusing it would overwrite that link) is left alone and a new fact is stored.
+    if (duplicate && duplicate.processing_lineage == null
+      && normalizeText(String(duplicate.payload?.l2 ?? "")) === normalizeText(input.text)
+      && duplicate.payload?.supersedesId == null
+      && duplicate.payload?.scope === input.scope
+      && (input.scope !== "session" || duplicate.payload?.sessionId === input.sessionId)) {
+      namedReplacementId = duplicateId;
+    }
+    decision = {
+      outcome: "supersede",
+      candidate: input.replaces,
+      supersedeSignal: "named_replace",
+      reason: namedReplacementId
+        ? "retired the fact the caller named in favour of a stored fact that already says this"
+        : "replaced the fact the caller named; it is retired and kept in lineage",
+    };
+  }
+
   if (decision.outcome === "judge") {
     const f2ConfirmOrigin =
       liveF2JudgeConfirm && isF2SupersedeSignal(decision.supersedeSignal);
@@ -1989,7 +2023,7 @@ export async function arbitrateWrite(
   }
 
   if (decision.outcome === "supersede") {
-    const id = crypto.randomUUID();
+    const id = namedReplacementId ?? crypto.randomUUID();
     const replacement = {
       id,
       l2: input.text,
@@ -2015,6 +2049,12 @@ export async function arbitrateWrite(
       undefined,
       input.targetTable ?? PRIMARY_MEMORY_TABLE,
     );
+    if (input.replaces) {
+      // The retired fact must not answer a later save of its value as a duplicate.
+      const retiredId = input.replaces.id;
+      const kept = (input.recentWrites.get(cacheKey) ?? []).filter((write) => write.memoryId !== retiredId);
+      input.recentWrites.set(cacheKey, kept);
+    }
     rememberWrite(
       input.recentWrites,
       input.text,

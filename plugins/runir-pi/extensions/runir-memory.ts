@@ -748,16 +748,28 @@ function requireStoreApiKey(): string {
   return key;
 }
 
-function formatStoreOutcome(outcome: string, id: string): string {
+function formatStoreOutcome(
+  outcome: string,
+  id: string,
+  detail: Record<string, unknown> = {},
+): string {
+  const named = (value: unknown) =>
+    typeof value === "string" && value.trim() ? value.trim() : undefined;
   switch (outcome) {
-    case "create":
-      return `Remembered (new): ${id}`;
+    case "create": {
+      const [reason, matched] = [named(detail.reason), named(detail.matchedId)];
+      return reason?.startsWith("kept both") && matched
+        ? `Remembered (new): ${id}\nKept beside similar memory ${matched}; both stay active. Reason: ${reason}\nTo retire that one, save again with replaces: "${matched}".`
+        : `Remembered (new): ${id}`;
+    }
     case "skip":
       return `Already remembered — no new record: ${id}`;
     case "merge-update":
       return `Updated existing memory: ${id}`;
     case "supersede":
-      return `Superseded prior version: ${id}`;
+      return named(detail.replacedId)
+        ? `Replaced memory ${named(detail.replacedId)} with: ${id}`
+        : `Superseded prior version: ${id}`;
     default:
       throw new Error(`runir_store: unrecognized outcome ${JSON.stringify(outcome)}`);
   }
@@ -791,7 +803,7 @@ function parseStoreResponse(data: unknown): {
   return {
     id: trimmedId,
     outcome,
-    text: formatStoreOutcome(outcome, trimmedId),
+    text: formatStoreOutcome(outcome, trimmedId, record),
   };
 }
 
@@ -839,6 +851,7 @@ async function storeMemory(
   scopeArg: unknown,
   signal: AbortSignal | undefined,
   ctx: any,
+  replaces?: string,
 ): Promise<{ text: string; details: unknown; id: string; outcome: string }> {
   // Validate emptiness via trim, but send the original string (raw-text fidelity).
   if (typeof text !== "string" || !text.trim()) {
@@ -854,6 +867,7 @@ async function storeMemory(
     scope,
   };
   if (sessionId) body.sessionId = sessionId;
+  if (replaces !== undefined) body.replaces = replaces;
 
   // Dedicated fetch: postRunir returns null when the key is missing; explicit
   // store must THROW instead (and we already required the key above).
@@ -2191,6 +2205,11 @@ export default function runirMemory(pi: ExtensionAPI) {
           description:
             'Write scope. Default "user" (durable across sessions). "session" only when a real Pi session file exists — refused if missing.',
         },
+        replaces: {
+          type: "string",
+          description:
+            "Optional id of the one stored memory this save replaces. That memory is retired and kept in history. Use only when the user says the old memory no longer holds.",
+        },
       },
       required: ["text"],
       additionalProperties: false,
@@ -2209,11 +2228,14 @@ export default function runirMemory(pi: ExtensionAPI) {
           'runir_store: scope must be "user" or "session" when provided',
         );
       }
+      if (record.replaces !== undefined && typeof record.replaces !== "string") {
+        throw new Error("runir_store: replaces must be a memory id string when provided");
+      }
       return record;
     },
     execute: async (
       _toolCallId: string,
-      params: { text: string; scope?: "user" | "session" },
+      params: { text: string; scope?: "user" | "session"; replaces?: string },
       signal: AbortSignal | undefined,
       _onUpdate: unknown,
       ctx: any,
@@ -2225,6 +2247,7 @@ export default function runirMemory(pi: ExtensionAPI) {
           params.scope,
           signal,
           ctx,
+          params.replaces,
         );
         recordTrace(state, {
           kind: "store",

@@ -379,6 +379,8 @@ The deep escalation surface for "didn't we decide…", entity-centric, and cross
 
 `reason` says why the save was stored, skipped or merged. `matchedId` names the stored fact it matched, when there is one. A `skip` stores nothing, and its `id` is the matched fact's. A save that carries a number, version, date, code or path a similar stored fact lacks is never absorbed into that fact: it is stored as its own fact with a `reason` starting `kept both` and the similar fact in `matchedId`. The route takes bare text and cannot prove the two facts describe the same thing, so it does not retire the older one.
 
+To retire the older fact, name it: add `"replaces": "<id>"` to the request. When that fact is active and belongs to the same user and scope, the save retires it, links the two in lineage and answers with outcome `supersede` and the retired fact in `replacedId`. If the same text is already stored as another active fact in the same scope, and that fact has not itself replaced another, it becomes the replacement and no second copy is written. Lineage entries carry each fact's `scope` and `sessionId`. A malformed id answers `400`, a missing one or another user's `404`, and one in another scope, already retired or written by a protected producer `409`, each with `success: false`, an `error` starting `replace refused:` and nothing written. Repeating a replace that already happened answers `skip`.
+
 Scope values: `session` (tied to sessionId) and `user` (default). `global` writes are rejected with `403` on the HTTP surface.
 
 `GET /memory/get/:id?userId=…` — fetch one active memory by id. Inactive (e.g. superseded) ids return `404 {"error":"Memory not found: <id>"}`; walk them via lineage instead.
