@@ -7,6 +7,29 @@ Standalone HTTP memory service. Clients call it; it does not orchestrate agents.
 **Service:** default `:7700`; storage setup is in
 [`docs/ops/storage-binding.md`](docs/ops/storage-binding.md).
 
+## Verification rule
+
+At the start of each task, consult the repository's verification skill,
+[`verify-runir`](docs/agent-guidance/verify-runir/SKILL.md). For routine edits with
+no behavioral or product impact (a typo, a comment, formatting), run the applicable
+focused checks and skip the vision review and the service launch.
+
+**Before implementation**, read the relevant [vision](STRATEGY.md#vision) and the
+matching scenario in the [ideal state](IDEAL_STATE.md). Check the request against the
+current behavior, the intended improvement, the verification method and the
+constraints, and run the scenario on the unchanged code to get a baseline. Resolve
+missing criteria before editing. Raise any conflict with approved direction before
+building the disputed behavior.
+
+**As you build**, run the scenario at meaningful increments. Compare each result with
+the baseline and the agreed outcome, and use the remaining gap to choose the next
+change. Stop when the criteria are met and the safeguards hold.
+
+**Before submission**, confirm the submitted revision still delivers the outcome and
+preserves those commitments. Report the revision, scenario, baseline and final
+observations, and where the evidence is. State limitations, blocked checks and
+unresolved conflicts.
+
 ## Commit identity (hard rule)
 
 This repository is public. Commit only as `styrir <304483768+styrir@users.noreply.github.com>`,
@@ -29,9 +52,11 @@ command blocks to `AGENTS.md`. Put detailed topic guidance in
 `docs/agent-guidance/<topic>.md`, then add only a short conditional link here.
 
 - When deciding what belongs in Rúnir or weighing product trade-offs, use
-  the [vision](STRATEGY.md#vision).
+  the [vision](STRATEGY.md#vision). For a change to behavior, this is the first step
+  of the [verification rule](#verification-rule).
 - When defining success or evaluating a change, use the [ideal state](IDEAL_STATE.md)
-  to identify the user outcome and a scenario that tests it. Verify current
+  to identify the user outcome and a scenario that tests it, then run that scenario
+  as the [verification rule](#verification-rule) describes. Verify current
   behavior separately against the implementation and test results.
 - Before changing tests, follow the [test admission rules](docs/agent-guidance/test-admission.md).
 - Agents changing what recall returns (excerpts, ranking, supersession) must
