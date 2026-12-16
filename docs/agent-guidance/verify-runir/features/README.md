@@ -38,4 +38,5 @@ save tool used by plugins, session end, compaction recall and the plugin hooks.
 
 Each file has a title, one paragraph on what the user gets, then four sections:
 `Sub-features`, `How to get to it (user POV)`, `Driving it with verify-runir` and
-`Gotchas`. Update the recipe and this table in the same change that alters the behavior.
+`Gotchas`. Update the recipe in the same change that alters the behavior. A change that
+alters a recipe's status updates the table above in that same change.

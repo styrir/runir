@@ -77,7 +77,8 @@ scripts/verify-runir.mjs call "$RUN" <label> <METHOD> <path> [body.json|-]
 ```
 
 `call` adds the run's key, prints the response and saves both sides as evidence. `-`
-reads the body from standard input. It exits 1 when the status is not 2xx.
+reads the body from standard input. It exits 1 when the status is not 2xx. The reason
+for a failed request is in `$RUN/service.log`.
 
 Choose a recipe from the [feature map](features/README.md). Start with
 [picking up paused work](features/resume-paused-work.md). It proves capture, change and
@@ -112,7 +113,8 @@ What counts as proof:
   feature's Gotchas. Do not change the expectation or the inputs to make it pass.
 
 To commit a proof, write a short transcript. Remove home paths, keys and real data. See
-the [first recorded run](transcripts/resume-paused-work.md).
+the [first recorded run](transcripts/resume-paused-work.md). A baseline and a final run
+are two files in `transcripts/`: `<recipe>-baseline.md` and `<recipe>.md`.
 
 ## Cleanup
 

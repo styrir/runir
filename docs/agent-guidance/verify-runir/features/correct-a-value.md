@@ -35,3 +35,5 @@ Preconditions: a fresh instance.
 
 - Supersession depends on the fact's tags and similarity, not only its meaning. Keep the
   tags in the input file.
+- `GET /memory/get/:id` returns 404 for the retired fact. Confirm the old value through
+  lineage.
