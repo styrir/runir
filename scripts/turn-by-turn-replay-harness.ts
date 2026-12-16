@@ -58,6 +58,9 @@ const DEFAULT_NAMESPACE = "runir_replay";
 const DEFAULT_DATABASE = "runir_replay";
 const DEFAULT_REPLAY_ANCHOR_ISO = "2026-04-17T05:30:38.012Z";
 const JSON_HEADERS = { "Content-Type": "application/json" };
+// Word-count test embeddings. Character counts rate unrelated sentences above the merge
+// threshold, so a source probe was folded into an unrelated explicit save and never linked.
+const REPLAY_FAKE_EMBEDDINGS = "words";
 const SERVICE_START_TIMEOUT_MS = 30_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DETAIL_PROBES = [
@@ -542,7 +545,7 @@ function prepareReplayEnvironment(): string[] {
       || /^RUNIR_SUPERSEDE_.*JUDGE/.test(key)) delete process.env[key];
   }
   Object.assign(process.env, {
-    RUNIR_TEST_MODE: "1", RUNIR_TEST_FAKE_EMBEDDINGS: "1", RERANKER_PROVIDER: "off",
+    RUNIR_TEST_MODE: "1", RUNIR_TEST_FAKE_EMBEDDINGS: REPLAY_FAKE_EMBEDDINGS, RERANKER_PROVIDER: "off",
     RUNIR_SOURCE_STORE: "on", RUNIR_SOURCE_SPOOL_DIR: dirs[0],
     VAULT_EXPORT_PATH: dirs[1], VAULT_TEST_EXPORT_PATH: dirs[2],
     RUNIR_SOURCE_HMAC_KEY: randomBytes(32).toString("hex"),
@@ -2134,7 +2137,7 @@ function buildIsolatedServiceEnv(input: {
     SURREAL_DB: input.database,
     RERANKER_PROVIDER: "off",
     RUNIR_TEST_MODE: "1",
-    RUNIR_TEST_FAKE_EMBEDDINGS: "1",
+    RUNIR_TEST_FAKE_EMBEDDINGS: REPLAY_FAKE_EMBEDDINGS,
     RUNIR_SOURCE_STORE: "on",
     RUNIR_SOURCE_RECALL: process.env.RUNIR_SOURCE_RECALL ?? "off",
   };

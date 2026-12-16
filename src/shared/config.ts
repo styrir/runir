@@ -230,13 +230,24 @@ export function resolveCaptureApiKey(cfg: HybridConfig): string {
 export function resolveEmbeddingProvider(): EmbeddingProvider {
   // Isolated measurement runs install this before importing the application.
   // The seam is unavailable outside fixture mode and cannot call the network.
-  if (process.env.RUNIR_TEST_MODE === "1" && process.env.RUNIR_TEST_FAKE_EMBEDDINGS === "1") {
+  // "1" counts characters, so any two English sentences score as near-duplicates.
+  // "words" counts hashed words, so only texts that share wording score as similar.
+  const fake = process.env.RUNIR_TEST_FAKE_EMBEDDINGS;
+  if (process.env.RUNIR_TEST_MODE === "1" && (fake === "1" || fake === "words")) {
     const embed = async (text: string): Promise<number[]> => {
       const vector = Array(768).fill(0) as number[];
-      for (let i = 0; i < text.length; i++) vector[text.charCodeAt(i) % vector.length]! += 1;
+      const words = fake === "words" ? text.toLowerCase().match(/[\p{L}\p{N}]+/gu) : null;
+      for (const word of words ?? []) {
+        let hash = 2166136261;
+        for (let i = 0; i < word.length; i++) hash = Math.imul(hash ^ word.charCodeAt(i), 16777619);
+        vector[(hash >>> 0) % vector.length]! += 1;
+      }
+      // Text without a word still gets a non-zero vector.
+      if (!words?.length) for (let i = 0; i < text.length; i++) vector[text.charCodeAt(i) % vector.length]! += 1;
       return vector;
     };
-    return { embedQuery: embed, embedDocument: embed, fingerprint: () => "synthetic:fixture:768:none", dimensions: 768 };
+    const name = fake === "words" ? "fixture-words" : "fixture";
+    return { embedQuery: embed, embedDocument: embed, fingerprint: () => `synthetic:${name}:768:none`, dimensions: 768 };
   }
   const providerName = (process.env.EMBEDDINGS_PROVIDER ?? "ollama").toLowerCase();
   const model = normalizeEmbeddingModelName(

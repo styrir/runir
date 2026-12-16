@@ -47,5 +47,18 @@ port 18777.
 - Without `SURREAL_URL`, the harness uses port 8000, which may be someone's real database.
   Always set it.
 - The harness starts its own service and does not use `$RUN`.
+- The harness has no embedding model. Its service counts hashed words instead
+  (`RUNIR_TEST_FAKE_EMBEDDINGS=words`), so only sentences that share wording score as
+  similar. It used to count characters, which scored any two English sentences in this
+  replay between 0.71 and 0.93. Once explicit saves that change a value were kept as
+  their own facts,
+  the capture at turn 26 was folded into one of them, and the replay stopped with
+  `Replay source links did not become linked: turn-26-capture`. See the
+  [baseline run](../transcripts/source-excerpts-replay-baseline.md) and the
+  [final run](../transcripts/source-excerpts-replay.md).
+- A captured fact that is folded into a similar fact filed under another project path
+  gets no source link: the link state becomes `unavailable`, because the turn and the fact
+  are on different paths. Seen only with the character-count embeddings above. Whether a
+  real embedding model scores two such facts above the 0.85 merge threshold was not driven.
 - The excerpt label says only that a memory line takes precedence over its quote. It does
   not say a fact is current. See [Pick up paused work](resume-paused-work.md).
