@@ -18,6 +18,7 @@ Capture-side memory ingestion: prompt/context assembly, LLM extraction and segme
 - Preserve raw evidence/spans where existing contracts expect them; do not prettify raw system/model outputs in test artifacts.
 - Capture context packets may retain the private processing-lineage carrier on internal `SearchHit` arrays for later governed processors; capture responses and debug summaries serialize only the established counts, timing, IDs, units, and rejection fields.
 - Capture can skip quietly for no messages or return a successful empty extraction for no extractable facts. A missing API key without a fixture override returns HTTP 503 with `skipped: true`, `reason: "no capture API key"`, and `retryable: true`; extraction failures must remain retryable without crashing the agent turn.
+- Clients may post a backlog again after a timeout. With the source store on, turns whose extraction completed stay out of the extraction and entity prompts; only the opening user message of an exchange with new turns is repeated, shortened. The entity prompt holds only messages selected for extraction, so `EXTRACT_MAX_CHARS` bounds both.
 - Service intelligence stays here/in service modules, never in client plugins.
 
 ## Work Guidance

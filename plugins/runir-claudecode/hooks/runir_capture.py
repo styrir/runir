@@ -38,7 +38,7 @@ RUNIR_CAPTURE_URL = os.environ.get(
     "RUNIR_CAPTURE_URL", f"{RUNIR_BASE}/hooks/capture"
 )
 RUNIR_CLIENT = os.environ.get("RUNIR_CLIENT", "claudecode")
-RUNIR_CAPTURE_TIMEOUT = int(os.environ.get("RUNIR_CAPTURE_TIMEOUT", "30"))
+RUNIR_CAPTURE_TIMEOUT = int(os.environ.get("RUNIR_CAPTURE_TIMEOUT", "50"))
 RUNIR_SESSION_END_TIMEOUT = max(1, int(os.environ.get("RUNIR_SESSION_END_TIMEOUT", "60")))
 RUNIR_CAPTURE_READ_BUDGET_BYTES = max(1, int(os.environ.get("RUNIR_CAPTURE_READ_BUDGET_BYTES", str(16 * 1024 * 1024))))
 RUNIR_CAPTURE_MAX_LINE_BYTES = max(1, int(os.environ.get("RUNIR_CAPTURE_MAX_LINE_BYTES", str(8 * 1024 * 1024))))

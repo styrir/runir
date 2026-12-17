@@ -638,11 +638,10 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
     expect((extractMemories as Mock).mock.calls.length).toBe(extractionCount);
     expect(sourceAppend).toHaveBeenCalledTimes(1);
     (extractMemories as Mock).mockResolvedValueOnce([
-      { l2: "Synthetic old fact should be suppressed", confidence: 0.9, sourceTurnIndex: 0 },
-      { l2: "Synthetic new fact should be written", confidence: 0.9, sourceTurnIndex: 1 },
+      { l2: "Synthetic new fact should be written", confidence: 0.9, sourceTurnIndex: 0 },
     ]);
     expect((await post([first, second])).status).toBe(200);
-    expect((extractMemories as Mock).mock.calls.at(-1)?.[0]).toEqual([first, second]);
+    expect((extractMemories as Mock).mock.calls.at(-1)?.[0]).toEqual([second]);
     expect((sourceAppend.mock.calls.at(-1)?.[0] as unknown[]).length).toBe(1);
     expect((arbitrateWrite as Mock).mock.calls).toHaveLength(1);
     const beforeConflict = (extractMemories as Mock).mock.calls.length;
@@ -657,23 +656,17 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
     vi.stubEnv("RUNIR_SOURCE_STORE", "on");
     vi.stubEnv("RUNIR_SOURCE_HMAC_KEY", "synthetic-key");
     const actual = await vi.importActual<typeof import("../capture/extraction/capture.js")>("../capture/extraction/capture.js");
-    const { compressMessagesWithIndices } = await import("../capture/continuity/session-compressor.js");
-    const priorMax = cfg.extractMaxChars;
-    (cfg as { extractMaxChars: number }).extractMaxChars = 115;
     const old = { role: "user", content: "The old exchange records a stable compiler setting.", turnKey: "http:old", sessionEpoch: "native" };
     const oldReply = { role: "assistant", content: "I recorded the stable compiler setting.", turnKey: "http:old-reply", sessionEpoch: "native" };
     const filler = { role: "user", content: "ok", turnKey: "http:filler", sessionEpoch: "native" };
     const current = { role: "user", content: "The new exchange records the RB-9184 cargo identifier.", turnKey: "http:new", sessionEpoch: "native" };
     const messages = [old, oldReply, filler, current];
-    const mapping = compressMessagesWithIndices(messages as any, 115);
-    const currentCompressedIndex = mapping.findIndex((item) => item.originalIndex === 3);
-    expect(currentCompressedIndex).toBeGreaterThanOrEqual(0);
-    expect(currentCompressedIndex).not.toBe(3);
+    // Only the two new turns reach the model, so "current" sits at prompt index 1, not 3.
+    const currentPromptIndex = 1;
     let modelCalls = 0;
-    const fetchStub = vi.fn(async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ facts:
+    const fetchStub = vi.fn(async (_url: string, _init?: RequestInit) => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ facts:
       ++modelCalls === 1 ? [] : [
-        { l2: "The old compiler setting was reworded by the model.", confidence: 0.99, source_turn_index: 0 },
-        { l2: "The new cargo identifier is RB-9184.", confidence: 0.99, source_turn_index: currentCompressedIndex },
+        { l2: "The new cargo identifier is RB-9184.", confidence: 0.99, source_turn_index: currentPromptIndex },
       ] }) } }] }) }));
     vi.stubGlobal("fetch", fetchStub);
     (extractMemories as Mock).mockImplementation((...args: Parameters<typeof actual.extractMemories>) => actual.extractMemories(...args));
@@ -686,6 +679,7 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
       expect((await post([old, oldReply] as typeof messages)).status).toBe(200);
       expect((await post(messages)).status).toBe(200);
       expect(modelCalls).toBe(2);
+      expect(String(fetchStub.mock.calls[1]?.[1]?.body)).not.toContain("compiler setting");
       expect((arbitrateWrite as Mock).mock.calls).toHaveLength(1);
       const newTurn = (sourceAppend.mock.calls.flatMap(([turns]) => turns as Array<{ id: string; content: string }>))
         .find((turn) => turn.content.includes("RB-9184"));
@@ -697,15 +691,86 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
         expect.objectContaining({ turnId: newTurn?.id, userId: "test-user" }),
       );
       const counts = sourceLinkMetricsSnapshot();
-      expect(counts.factsWithValidSourceIndex - beforeCounts.factsWithValidSourceIndex).toBe(2);
-      expect(counts.completedTurnDrops - beforeCounts.completedTurnDrops).toBe(1);
+      expect(counts.factsWithValidSourceIndex - beforeCounts.factsWithValidSourceIndex).toBe(1);
+      expect(counts.completedTurnDrops - beforeCounts.completedTurnDrops).toBe(0);
       expect(counts.linksPending - beforeCounts.linksPending).toBe(1);
       const health = await (await app.request("/health")).json() as { sourceLinks?: typeof counts };
       expect(health.sourceLinks).toMatchObject(counts);
     } finally {
-      (cfg as { extractMaxChars: number }).extractMaxChars = priorMax;
       vi.unstubAllGlobals();
     }
+  });
+
+  it("never sends a completed turn to a paid model again when a client reposts a growing backlog", async () => {
+    vi.stubEnv("RUNIR_SOURCE_STORE", "on");
+    vi.stubEnv("RUNIR_SOURCE_HMAC_KEY", "synthetic-key");
+    const { extractEntities } = await import("../entities/entity-extractor.js");
+    (extractEntities as Mock).mockClear();
+    const app = getApp();
+    const backlog = Array.from({ length: 8 }, (_, index) => ({ role: index % 2 ? "assistant" : "user",
+      content: `Backlog item RB-${index} records one distinct value.`, turnIndex: index, sessionEpoch: "epoch:0" }));
+    for (let end = 2; end <= backlog.length; end += 2) {
+      (extractMemories as Mock).mockResolvedValueOnce([
+        { l2: `Backlog item RB-${end - 1} records one distinct value.`, confidence: 0.99, sourceTurnIndex: 1 }]);
+      const response = await app.request("/hooks/capture", { method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: "test-user",
+          sessionId: "growing-backlog", client: "codex", messages: backlog.slice(0, end) }) });
+      expect(response.status).toBe(200);
+    }
+    await vi.waitFor(() => expect(extractEntities).toHaveBeenCalledTimes(4));
+    for (const model of [extractMemories as Mock, extractEntities as Mock]) {
+      const sent = model.mock.calls.slice(-4).flatMap(([messages]) => messages.map((m: { content: string }) => m.content));
+      expect([...sent].sort()).toEqual(backlog.map((m) => m.content).sort());
+    }
+  });
+
+  it("repeats only a shortened opening message while an exchange grows, and bounds both prompts", async () => {
+    vi.stubEnv("RUNIR_SOURCE_STORE", "on");
+    vi.stubEnv("RUNIR_SOURCE_HMAC_KEY", "synthetic-key");
+    const { extractEntities } = await import("../entities/entity-extractor.js");
+    (extractEntities as Mock).mockClear();
+    const priorMax = cfg.extractMaxChars;
+    (cfg as { extractMaxChars: number }).extractMaxChars = 6_000;
+    const turn = (role: string, index: number, size: number) => ({ role, turnIndex: index, sessionEpoch: "epoch:0",
+      content: `Value RB-${index} ${"x".repeat(size)}` });
+    const opener = turn("user", 0, 4_000);
+    const replies = Array.from({ length: 6 }, (_, index) => turn("assistant", index + 1, 3_000));
+    const app = getApp();
+    const post = (messages: unknown[]) => app.request("/hooks/capture", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: "test-user",
+        sessionId: "growing-exchange", client: "codex", messages }) });
+    try {
+      expect((await post([opener])).status).toBe(200);
+      (extractMemories as Mock).mockResolvedValueOnce([
+        { l2: "Value RB-1 is the recorded reply value.", confidence: 0.99, sourceTurnIndex: 1 }]);
+      expect((await post([opener, ...replies])).status).toBe(200);
+      await vi.waitFor(() => expect(extractEntities).toHaveBeenCalledTimes(1));
+      for (const model of [extractMemories as Mock, extractEntities as Mock]) {
+        const sent = model.mock.calls.at(-1)?.[0] as Array<{ content: string }>;
+        expect(sent[0]?.content).toBe(opener.content.slice(0, 2_000));
+        expect(sent.reduce((sum, m) => sum + m.content.length, 0)).toBeLessThanOrEqual(6_000);
+      }
+    } finally {
+      (cfg as { extractMaxChars: number }).extractMaxChars = priorMax;
+    }
+  });
+
+  it("does not send a forgotten opening message as context", async () => {
+    vi.stubEnv("RUNIR_SOURCE_STORE", "on");
+    vi.stubEnv("RUNIR_SOURCE_HMAC_KEY", "synthetic-key");
+    const user = { role: "user", content: "Synthetic forgotten opener", turnKey: "gone:1", sessionEpoch: "native" };
+    const reply = { role: "assistant", content: "Synthetic later reply", turnKey: "gone:2", sessionEpoch: "native" };
+    const app = getApp();
+    const post = (messages: unknown[]) => app.request("/hooks/capture", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: "test-user",
+        sessionId: "forgotten-opener", client: "claudecode", messages }) });
+    expect((await post([user])).status).toBe(200);
+    const id = (sourceAppend.mock.calls[0]?.[0] as Array<{ id: string }>)[0]!.id;
+    sourceExtracted.delete(id);
+    sourceForgotten.add(id);
+    expect((await post([user, reply])).status).toBe(200);
+    expect((extractMemories as Mock).mock.calls.at(-1)?.[0]).toEqual([
+      expect.objectContaining({ content: reply.content })]);
   });
 
   it("keeps a fact indexed at a prior user turn when its assistant exchange grows", async () => {

@@ -362,6 +362,7 @@ async function main() {
       RUNIR_USER_ID: "contract-user",
       RUNIR_API_KEY: "contract-token",
       RUNIR_CODEX_CLIENT: "codex-contract-test",
+      RUNIR_CAPTURE_FOREGROUND: "1",
       RUNIR_DEBUG: "1",
     };
 

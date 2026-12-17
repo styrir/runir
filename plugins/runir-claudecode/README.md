@@ -54,7 +54,7 @@ Optional overrides:
 | `RUNIR_CLIENT` | `claudecode` | Client identity tag sent to server |
 | `RUNIR_DEBUG` | `0` | Set to `1` to log 2xx and transport failures (4xx/5xx always log) |
 | `RUNIR_RECALL_TIMEOUT` | `20` | Recall curl max-time (seconds) |
-| `RUNIR_CAPTURE_TIMEOUT` | `30` | Capture HTTP timeout (seconds) |
+| `RUNIR_CAPTURE_TIMEOUT` | `50` | Capture HTTP timeout (seconds) |
 | `RUNIR_SESSION_END_TIMEOUT` | `60` | Session-end curl max-time (seconds) |
 | `RUNIR_OPENER_TIMEOUT` | `10` | Opener curl max-time (seconds) |
 | `RUNIR_CAPTURE_READ_BUDGET_BYTES` | `16777216` | Max transcript bytes scanned per Stop or SessionEnd flush; remaining bytes wait for the next invocation |

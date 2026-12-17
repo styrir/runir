@@ -362,6 +362,34 @@ export function compressMessages(
 
 /** Preserve the original message index for source-turn attribution. The
  * compressed index emitted by extraction is never a transcript ordinal. */
+/** Characters of an already extracted opening message repeated as context. */
+const EXCHANGE_CONTEXT_CHARS = 2_000;
+
+/**
+ * Leave completed turns out of a replayed batch, so a client that posts its
+ * backlog again does not pay for it again. An exchange that still has new turns
+ * keeps its opening user message, shortened, so a reply can be understood.
+ * `contextExcluded` holds turns that must not be sent even as context.
+ */
+export function selectIncompleteMessages(
+  messages: CaptureMessage[], completed: ReadonlySet<number>, contextExcluded: ReadonlySet<number>,
+): Array<{ message: CaptureMessage; originalIndex: number }> {
+  const selected: Array<{ message: CaptureMessage; originalIndex: number }> = [];
+  let opener: number | undefined;
+  messages.forEach((message, index) => {
+    if (message.role === "user") opener = index;
+    if (completed.has(index)) return;
+    if (opener !== undefined && completed.has(opener) && !contextExcluded.has(opener)) {
+      const context = messages[opener]!;
+      selected.push({ originalIndex: opener,
+        message: { ...context, content: context.content.slice(0, EXCHANGE_CONTEXT_CHARS) } });
+    }
+    opener = undefined; // Added at most once per exchange.
+    selected.push({ message, originalIndex: index });
+  });
+  return selected;
+}
+
 export function compressMessagesWithIndices(
   messages: CaptureMessage[], maxChars: number,
 ): Array<{ message: CaptureMessage; originalIndex: number }> {

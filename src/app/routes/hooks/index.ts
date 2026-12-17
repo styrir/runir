@@ -28,7 +28,7 @@ import {
   postProcessExtractedFacts,
   resolveCapturePrompt,
 } from "../../../capture/extraction/capture.js";
-import { compressMessages, compressMessagesWithIndices } from "../../../capture/continuity/session-compressor.js";
+import { compressMessages, compressMessagesWithIndices, selectIncompleteMessages } from "../../../capture/continuity/session-compressor.js";
 import { scoreSessionSalience } from "../../../capture/continuity/session-salience.js";
 import { buildWarmedProjectState, type WarmingFact } from "../../../capture/continuity/project-state-warming.js";
 import { buildCaptureContextPacket } from "../../../capture/capture-context-assembler.js";
@@ -1224,6 +1224,7 @@ export function registerHookRoutes(app: Hono) {
     let reservedCaptureTurns: SourceTurn[] = [];
     let captureCommitted = false;
     const alreadyExtractedIndices = new Set<number>();
+    const forgottenIndices = new Set<number>();
     try {
       const contextIdentity = resolveBodyCanonicalContext(body, uid, capturePath, body.sessionId);
       timer.mark("resolve_identity");
@@ -1302,7 +1303,7 @@ export function registerHookRoutes(app: Hono) {
       // The source store is independent of extraction and of every early
       // capture exit below. Receipt binding has already completed here.
       const sourceTurnsByMessage = new Map<number, { turn: SourceTurn; available: boolean }>();
-      const compressedWithIndices = sourceStoreEnabled()
+      let compressedWithIndices = sourceStoreEnabled()
         ? compressMessagesWithIndices(formatted, cfg.extractMaxChars) : undefined;
       if (sourceStoreEnabled()) {
         let keyAllowed = false;
@@ -1375,6 +1376,7 @@ export function registerHookRoutes(app: Hono) {
           if (conflict || turn.identityQuality === "content_only") return false;
           if (candidates[position]?.forgotten && !row) {
             alreadyExtractedIndices.add(index);
+            forgottenIndices.add(index);
             return true;
           }
           const complete = candidates[position]?.extracted ?? false;
@@ -1383,6 +1385,16 @@ export function registerHookRoutes(app: Hono) {
         });
         const unseen = prepared.filter((_, index) => !seen[index]);
         const seenMs = performance.now() - seenStart;
+        // A client whose request timed out posts its backlog again with the next
+        // turn. Completed turns must not reach a paid model a second time.
+        if (alreadyExtractedIndices.size > 0) {
+          // Context is cut from redacted text: a cut could split a secret.
+          const selected = selectIncompleteMessages(
+            formatted.map((message, index) => alreadyExtractedIndices.has(index) ? safeFormatted[index]! : message),
+            alreadyExtractedIndices, forgottenIndices);
+          compressedWithIndices = compressMessagesWithIndices(selected.map(({ message }) => message), cfg.extractMaxChars)
+            .map(({ message, originalIndex }) => ({ message, originalIndex: selected[originalIndex]!.originalIndex }));
+        }
         const retainedIndices = new Set(compressedWithIndices?.map(({ originalIndex }) => originalIndex) ?? []);
         const retainedIncomplete = unseen.some(({ index }) => retainedIndices.has(index));
         if (!retainedIncomplete && prepared.length === safeFormatted.length) {
@@ -1750,7 +1762,11 @@ export function registerHookRoutes(app: Hono) {
       timer.mark("project_state_warming");
 
       const entityLinkArgs = {
-        formatted: safeFormatted,
+        // Only what extraction saw: bounded by extractMaxChars, without completed turns.
+        formatted: compressedWithIndices
+          ? compressedWithIndices.map(({ message, originalIndex }) =>
+            alreadyExtractedIndices.has(originalIndex) ? message : safeFormatted[originalIndex]!)
+          : compressMessages(safeFormatted, cfg.extractMaxChars),
         apiKey,
         sessionKey: body.sessionId ?? "default",
         userId: uid,

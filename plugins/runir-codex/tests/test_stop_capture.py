@@ -510,3 +510,51 @@ def test_parser_omits_non_text_tool_blocks(tmp_path):
         ]},
     }) + "\n")
     assert runir_stop_capture.read_messages(str(transcript))[0]["content"] == "synthetic answer"
+
+
+def test_hook_returns_before_a_slow_capture_and_workers_take_turns(tmp_path):
+    import subprocess
+    import time
+
+    posts = []
+
+    class SlowHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            time.sleep(1.5)
+            posts.append([message["turnIndex"] for message in body["messages"]])
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"skipped": false, "factsFound": 0}')
+
+        def log_message(self, *args):
+            pass
+
+    from http.server import ThreadingHTTPServer
+    server = ThreadingHTTPServer(("127.0.0.1", 0), SlowHandler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    transcript = tmp_path / "transcript.jsonl"
+    script = os.path.join(os.path.dirname(__file__), "..", "hooks", "runir_stop_capture.py")
+    env = {key: value for key, value in os.environ.items() if not key.startswith("RUNIR_")}
+    env.update(HOME=str(tmp_path), RUNIR_USER_ID="test-user",
+               RUNIR_BASE=f"http://127.0.0.1:{server.server_address[1]}")
+    event = json.dumps({"session_id": "slow", "cwd": "/tmp", "transcript_path": str(transcript)})
+    marks = tmp_path / ".codex" / "runir" / "capture-watermarks.json"
+    try:
+        messages = []
+        for turn in range(2):
+            messages += [("user", f"question {turn}"), ("assistant", f"answer {turn}")]
+            _write_transcript(str(transcript), messages)
+            started = time.monotonic()
+            subprocess.run([sys.executable, script], input=event, text=True, env=env, check=True)
+            assert time.monotonic() - started < 1.0
+            time.sleep(0.5)  # The first worker has read its transcript and is waiting on the server.
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if marks.exists() and json.loads(marks.read_text())["slow"]["messageCount"] == 4:
+                break
+            time.sleep(0.05)
+    finally:
+        server.shutdown()
+    assert posts == [[0, 1], [2, 3]]
+    assert json.loads(marks.read_text())["slow"]["messageCount"] == 4

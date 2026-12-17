@@ -90,5 +90,17 @@
   "test/private-backup.test.ts > rotates only intact owned backups and refuses damaged or in-place restores": {
     "regression": "Rotation can remove a foreign or damaged artifact, or restore can follow a symlink, accept same-length corruption or overwrite an existing destination.",
     "gap": "Exporter fault handling stops before publication; only subsequent restores and rotation across multiple generations exercise these on-disk trust boundaries."
+  },
+  "src/__tests__/hooks-capture-integration.test.ts > POST /hooks/capture integration (MIM-58) > never sends a completed turn to a paid model again when a client reposts a growing backlog": {
+    "regression": "A client that timed out reposts its backlog each turn, and every completed turn is billed again in both the extraction and the entity prompt.",
+    "gap": "The mixed-batch case covers one repost and only the extraction prompt; it does not count what either model receives over a growing backlog."
+  },
+  "src/__tests__/hooks-capture-integration.test.ts > POST /hooks/capture integration (MIM-58) > repeats only a shortened opening message while an exchange grows, and bounds both prompts": {
+    "regression": "A long exchange resends its full opening message with each new reply, or the entity prompt carries the whole batch past EXTRACT_MAX_CHARS.",
+    "gap": "The held-release case checks that the fact is kept, not the size of either prompt."
+  },
+  "src/__tests__/hooks-capture-integration.test.ts > POST /hooks/capture integration (MIM-58) > does not send a forgotten opening message as context": {
+    "regression": "The opening message kept as context for a new reply sends text the owner asked to forget to the model provider.",
+    "gap": "The forgotten-turn replay case posts that turn alone, so no prompt is built."
   }
 }
