@@ -19,6 +19,7 @@
  * var names). The extraction lane (capture.ts) has its own hardened path and
  * is deliberately NOT migrated here.
  */
+import { chatRequestBody } from "./chat-request.js";
 import { resolveLlmBaseUrl, resolveLlmTimeoutMs, resolveReasoningEffort } from "./config.js";
 
 export interface LlmGatewayMessage {
@@ -109,7 +110,7 @@ export async function callLlmGateway(opts: LlmGatewayOptions): Promise<string> {
           Authorization: `Bearer ${opts.apiKey}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
+        body: chatRequestBody(baseUrl, {
           model: opts.model,
           messages: opts.messages,
           ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),

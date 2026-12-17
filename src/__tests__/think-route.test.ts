@@ -154,6 +154,16 @@ describe("Think route contract", () => {
       synthesisSkipped: false,
     });
     expect(fetchFn).toHaveBeenCalledOnce();
+    const directFetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response("{}"));
+    await request(appWith({
+      recall: async () => ({ kind: "retrieved", body: { selected, retrievalTraceId: "trace-direct" } }),
+      fetchFn: directFetch,
+      resolveBaseUrl: () => "https://api.openai.com/v1",
+    }), { userId: "owner", question: "What is first?" });
+    const direct = JSON.parse(String(directFetch.mock.calls[0]![1]?.body)) as Record<string, unknown>;
+    expect(direct).toMatchObject({ model: "gpt-5.6-luna", max_completion_tokens: 1200 });
+    expect(direct).not.toHaveProperty("max_tokens");
+    expect(direct).not.toHaveProperty("temperature");
     await vi.waitFor(() => expect(persistSynthesis).toHaveBeenCalledOnce());
     expect(persistSynthesis).toHaveBeenCalledWith({
       retrievalTraceId: "trace-cap",

@@ -5,6 +5,7 @@ import type { EmbeddingProvider } from "../embeddings/providers/embedding-provid
 // SCORES; the reranked-path retrieval-pool floor is the SEPARATE
 // RERANK_CANDIDATE_FLOOR (used in memory-query.ts), not this cap.
 import { RERANK_MAX_CANDIDATES, RERANK_MAX_CHARS, resolveLlmBaseUrl } from "../../shared/config";
+import { chatRequestBody } from "../../shared/chat-request.js";
 
 /** Reranker result: id→score map plus per-id label for scoreStages. */
 export type RerankResult = {
@@ -52,7 +53,7 @@ export async function rerankWithLabels(
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
       },
-      body: JSON.stringify({
+      body: chatRequestBody(resolveLlmBaseUrl(), {
         model,
         messages: [
           { role: "system", content: systemPrompt },

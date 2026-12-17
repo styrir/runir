@@ -8,7 +8,7 @@ import { setCounterEmitter, resetCounterEmitter } from "../obs/counters.js";
 // so a fenced/malformed topics reply silently yielded no session summary.
 
 const MSGS = [{ role: "user" as const, content: "Let's talk about Runir and then about SurrealDB indexing." }];
-const ENV_KEYS = ["RUNIR_LLM_REASONING_EFFORT", 
+const ENV_KEYS = ["RUNIR_LLM_REASONING_EFFORT", "RUNIR_LLM_BASE_URL", 
   "RUNIR_EXTRACTOR_MODEL",
   "RUNIR_SEGMENT_MODEL",
   "RUNIR_EXTRACTOR_SEED",
@@ -67,6 +67,11 @@ describe("segmentAndSummarize — JSON-mode gating", () => {
     const body = bodyOf(spy);
     expect(body.model).toBe("openai/gpt-5.4-mini");
     expect(body.reasoning_effort).toBe("low");
+    process.env.RUNIR_LLM_BASE_URL = "https://api.openai.com/v1";
+    await segmentAndSummarize(MSGS, "key");
+    const direct = JSON.parse((spy.mock.calls.at(-1)![1] as RequestInit).body as string);
+    expect(direct).toHaveProperty("max_completion_tokens");
+    expect(direct).not.toHaveProperty("max_tokens");
     expect(body.response_format).toEqual({ type: "json_object" });
     expect(body.provider).toBeUndefined();
   });

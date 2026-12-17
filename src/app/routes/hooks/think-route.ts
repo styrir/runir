@@ -13,6 +13,7 @@ import {
   type ThinkEvidenceItem,
   type ThinkSynthesis,
 } from "../../../recall/orchestrator/think-synthesis.js";
+import { chatRequestBody } from "../../../shared/chat-request.js";
 export { buildThinkChatRequest } from "../../../recall/orchestrator/think-synthesis.js";
 
 type RecallResult = {
@@ -123,7 +124,7 @@ export function registerThinkRoute(app: Hono, deps: ThinkRouteDeps): void {
       const response = await (deps.fetchFn ?? fetch)(`${deps.resolveBaseUrl()}/chat/completions`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify(buildThinkChatRequest(model, system, user)),
+        body: chatRequestBody(deps.resolveBaseUrl(), buildThinkChatRequest(model, system, user)),
         signal: AbortSignal.timeout(deps.resolveTimeoutMs()),
       });
       if (!response.ok) throw new Error(`gateway ${response.status}`);
