@@ -656,12 +656,16 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
     vi.stubEnv("RUNIR_SOURCE_STORE", "on");
     vi.stubEnv("RUNIR_SOURCE_HMAC_KEY", "synthetic-key");
     const actual = await vi.importActual<typeof import("../capture/extraction/capture.js")>("../capture/extraction/capture.js");
+    const priorMax = cfg.extractMaxChars;
+    (cfg as { extractMaxChars: number }).extractMaxChars = 115;
     const old = { role: "user", content: "The old exchange records a stable compiler setting.", turnKey: "http:old", sessionEpoch: "native" };
     const oldReply = { role: "assistant", content: "I recorded the stable compiler setting.", turnKey: "http:old-reply", sessionEpoch: "native" };
     const filler = { role: "user", content: "ok", turnKey: "http:filler", sessionEpoch: "native" };
+    const bulky = { role: "user", content: "filler ".repeat(40), turnKey: "http:bulky", sessionEpoch: "native" };
     const current = { role: "user", content: "The new exchange records the RB-9184 cargo identifier.", turnKey: "http:new", sessionEpoch: "native" };
-    const messages = [old, oldReply, filler, current];
-    // Only the two new turns reach the model, so "current" sits at prompt index 1, not 3.
+    const messages = [old, oldReply, filler, bulky, current];
+    // Completed turns are left out and "bulky" exceeds the budget, so "current" sits at
+    // prompt index 1, position 2 among the new turns and index 4 in the batch.
     const currentPromptIndex = 1;
     let modelCalls = 0;
     const fetchStub = vi.fn(async (_url: string, _init?: RequestInit) => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ facts:
@@ -697,6 +701,7 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
       const health = await (await app.request("/health")).json() as { sourceLinks?: typeof counts };
       expect(health.sourceLinks).toMatchObject(counts);
     } finally {
+      (cfg as { extractMaxChars: number }).extractMaxChars = priorMax;
       vi.unstubAllGlobals();
     }
   });
@@ -711,13 +716,14 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
       content: `Backlog item RB-${index} records one distinct value.`, turnIndex: index, sessionEpoch: "epoch:0" }));
     for (let end = 2; end <= backlog.length; end += 2) {
       (extractMemories as Mock).mockResolvedValueOnce([
-        { l2: `Backlog item RB-${end - 1} records one distinct value.`, confidence: 0.99, sourceTurnIndex: 1 }]);
+        { l2: `Backlog item RB-${end - 1} records one distinct value.`, confidence: 0.99 }]);
       const response = await app.request("/hooks/capture", { method: "POST",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: "test-user",
-          sessionId: "growing-backlog", client: "codex", messages: backlog.slice(0, end) }) });
+          // Debug mode waits for entity linking before it answers.
+          sessionId: "growing-backlog", client: "codex", captureDebug: true, messages: backlog.slice(0, end) }) });
       expect(response.status).toBe(200);
     }
-    await vi.waitFor(() => expect(extractEntities).toHaveBeenCalledTimes(4));
+    expect(extractEntities).toHaveBeenCalledTimes(4);
     for (const model of [extractMemories as Mock, extractEntities as Mock]) {
       const sent = model.mock.calls.slice(-4).flatMap(([messages]) => messages.map((m: { content: string }) => m.content));
       expect([...sent].sort()).toEqual(backlog.map((m) => m.content).sort());
@@ -730,7 +736,7 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
     const { extractEntities } = await import("../entities/entity-extractor.js");
     (extractEntities as Mock).mockClear();
     const priorMax = cfg.extractMaxChars;
-    (cfg as { extractMaxChars: number }).extractMaxChars = 6_000;
+    (cfg as { extractMaxChars: number }).extractMaxChars = 9_000;
     const turn = (role: string, index: number, size: number) => ({ role, turnIndex: index, sessionEpoch: "epoch:0",
       content: `Value RB-${index} ${"x".repeat(size)}` });
     const opener = turn("user", 0, 4_000);
@@ -738,18 +744,22 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
     const app = getApp();
     const post = (messages: unknown[]) => app.request("/hooks/capture", { method: "POST",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: "test-user",
-        sessionId: "growing-exchange", client: "codex", messages }) });
+        sessionId: "growing-exchange", client: "codex", captureDebug: true, messages }) });
     try {
       expect((await post([opener])).status).toBe(200);
       (extractMemories as Mock).mockResolvedValueOnce([
-        { l2: "Value RB-1 is the recorded reply value.", confidence: 0.99, sourceTurnIndex: 1 }]);
+        { l2: "Value RB-1 is the recorded reply value.", confidence: 0.99 }]);
       expect((await post([opener, ...replies])).status).toBe(200);
-      await vi.waitFor(() => expect(extractEntities).toHaveBeenCalledTimes(1));
+      expect(extractEntities).toHaveBeenCalledTimes(1);
       for (const model of [extractMemories as Mock, extractEntities as Mock]) {
         const sent = model.mock.calls.at(-1)?.[0] as Array<{ content: string }>;
         expect(sent[0]?.content).toBe(opener.content.slice(0, 2_000));
-        expect(sent.reduce((sum, m) => sum + m.content.length, 0)).toBeLessThanOrEqual(6_000);
+        expect(sent.reduce((sum, m) => sum + m.content.length, 0)).toBeLessThanOrEqual(9_000);
       }
+      // A new reply that leaves no room for the context is still sent.
+      const large = turn("assistant", 7, 8_000);
+      expect((await post([opener, large])).status).toBe(200);
+      expect((extractMemories as Mock).mock.calls.at(-1)?.[0]).toEqual([expect.objectContaining({ content: large.content })]);
     } finally {
       (cfg as { extractMaxChars: number }).extractMaxChars = priorMax;
     }

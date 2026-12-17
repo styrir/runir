@@ -28,7 +28,7 @@ import {
   postProcessExtractedFacts,
   resolveCapturePrompt,
 } from "../../../capture/extraction/capture.js";
-import { compressMessages, compressMessagesWithIndices, selectIncompleteMessages } from "../../../capture/continuity/session-compressor.js";
+import { compressMessages, compressMessagesWithIndices, compressIncompleteMessages } from "../../../capture/continuity/session-compressor.js";
 import { scoreSessionSalience } from "../../../capture/continuity/session-salience.js";
 import { buildWarmedProjectState, type WarmingFact } from "../../../capture/continuity/project-state-warming.js";
 import { buildCaptureContextPacket } from "../../../capture/capture-context-assembler.js";
@@ -1389,11 +1389,9 @@ export function registerHookRoutes(app: Hono) {
         // turn. Completed turns must not reach a paid model a second time.
         if (alreadyExtractedIndices.size > 0) {
           // Context is cut from redacted text: a cut could split a secret.
-          const selected = selectIncompleteMessages(
+          compressedWithIndices = compressIncompleteMessages(
             formatted.map((message, index) => alreadyExtractedIndices.has(index) ? safeFormatted[index]! : message),
-            alreadyExtractedIndices, forgottenIndices);
-          compressedWithIndices = compressMessagesWithIndices(selected.map(({ message }) => message), cfg.extractMaxChars)
-            .map(({ message, originalIndex }) => ({ message, originalIndex: selected[originalIndex]!.originalIndex }));
+            alreadyExtractedIndices, forgottenIndices, cfg.extractMaxChars);
         }
         const retainedIndices = new Set(compressedWithIndices?.map(({ originalIndex }) => originalIndex) ?? []);
         const retainedIncomplete = unseen.some(({ index }) => retainedIndices.has(index));

@@ -549,6 +549,8 @@ def test_hook_returns_before_a_slow_capture_and_workers_take_turns(tmp_path):
             subprocess.run([sys.executable, script], input=event, text=True, env=env, check=True)
             assert time.monotonic() - started < 1.0
             time.sleep(0.5)  # The first worker has read its transcript and is waiting on the server.
+        # The next prompt arrives while the second worker waits its turn.
+        _write_transcript(str(transcript), messages + [("user", "question 2")])
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             if marks.exists() and json.loads(marks.read_text())["slow"]["messageCount"] == 4:
@@ -558,3 +560,22 @@ def test_hook_returns_before_a_slow_capture_and_workers_take_turns(tmp_path):
         server.shutdown()
     assert posts == [[0, 1], [2, 3]]
     assert json.loads(marks.read_text())["slow"]["messageCount"] == 4
+
+
+def test_worker_that_lost_its_turn_does_not_reset_the_watermark(tmp_path, monkeypatch):
+    import runir_stop_capture
+    import watermark
+
+    monkeypatch.setattr(watermark, "WATERMARK_DIR", str(tmp_path / "wm"))
+    monkeypatch.setattr(runir_stop_capture, "RUNIR_USER_ID", "test-user")
+    monkeypatch.setattr(runir_stop_capture.OPENER, "open", lambda *a, **k: pytest.fail("posted again"))
+    transcript = tmp_path / "transcript.jsonl"
+    _write_transcript(str(transcript), [("user", "q0"), ("assistant", "a0")])
+    size = transcript.stat().st_size
+    _write_transcript(str(transcript), [("user", "q0"), ("assistant", "a0"), ("user", "q1"), ("assistant", "a1")])
+    watermark.save_watermark("late", 4)
+    epoch = watermark.load_epoch("late")
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(
+        {"session_id": "late", "transcript_path": str(transcript), "runirTranscriptBytes": size})))
+    assert runir_stop_capture.main() == 0
+    assert (watermark.load_watermark("late"), watermark.load_epoch("late")) == (4, epoch)

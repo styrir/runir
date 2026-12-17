@@ -8,6 +8,7 @@ The hook hands its event to a detached worker and returns at once. A capture
 takes about 20 seconds, longer than Codex should wait at the end of a turn. A
 worker that gives up early leaves the watermark behind, and the next turn posts
 the same messages again. RUNIR_CAPTURE_FOREGROUND=1 runs in this process.
+With RUNIR_DEBUG=1 the worker logs to ~/.codex/runir/capture.log.
 """
 
 import fcntl
@@ -54,8 +55,8 @@ def _debug(msg: str) -> None:
         print(f"[runir-capture] {msg}", file=sys.stderr)
 
 
-def read_messages(transcript_path: Optional[str]) -> List[Dict[str, Any]]:
-    """Parse transcript JSONL to user/assistant messages only."""
+def read_messages(transcript_path: Optional[str], limit: int = -1) -> List[Dict[str, Any]]:
+    """Parse user/assistant messages from the first `limit` bytes (default: all)."""
     messages: List[Dict[str, Any]] = []
     if not transcript_path:
         return messages
@@ -65,8 +66,8 @@ def read_messages(transcript_path: Optional[str]) -> List[Dict[str, Any]]:
         return messages
 
     try:
-        with path.open("r", encoding="utf-8") as handle:
-            for line in handle:
+        with path.open("rb") as handle:
+            for line in handle.read(limit).split(b"\n"):
                 try:
                     item = json.loads(line)
                 except Exception:
@@ -184,7 +185,8 @@ def _capture(event: Dict[str, Any]) -> int:
     transcript_path = event.get("transcript_path")
     last_assistant = event.get("last_assistant_message")
 
-    all_messages = read_messages(transcript_path)
+    limit = event.get("runirTranscriptBytes", -1)
+    all_messages = read_messages(transcript_path, limit)
     using_fallback = False
     fallback_hash: Optional[str] = None
 
@@ -206,6 +208,11 @@ def _capture(event: Dict[str, Any]) -> int:
 
     total_count = len(all_messages)
     watermark = 0 if using_fallback else (load_watermark(session_id) if session_id else 0)
+
+    # Workers may take the lock out of order. A later one has sent these messages.
+    if limit >= 0 and total_count < watermark <= len(read_messages(transcript_path)):
+        _debug("a later capture already covered this turn")
+        return 0
 
     # Transcript shorter than watermark → reset (transcript truncation/compaction)
     if not using_fallback and total_count < watermark:
@@ -279,13 +286,25 @@ def detach() -> int:
     """Start the worker in its own session so Codex neither waits for it nor ends it."""
     if not RUNIR_USER_ID:
         return 0
-    event = sys.stdin.buffer.read()
+    try:
+        event = json.load(sys.stdin)
+    except Exception:
+        return 0
+    # The worker may wait its turn. It must not read past the turn that just ended.
+    try:
+        event["runirTranscriptBytes"] = os.path.getsize(event["transcript_path"])
+    except (KeyError, TypeError, OSError):
+        pass
+    log: Any = subprocess.DEVNULL
+    if RUNIR_DEBUG:
+        Path(watermark.WATERMARK_DIR).mkdir(parents=True, exist_ok=True)
+        log = open(os.path.join(watermark.WATERMARK_DIR, "capture.log"), "ab")
     worker = subprocess.Popen(
         [sys.executable, os.path.abspath(__file__), "--worker"],
-        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log,
         start_new_session=True,
     )
-    worker.stdin.write(event)
+    worker.stdin.write(json.dumps(event).encode("utf-8"))
     worker.stdin.close()
     return 0
 
