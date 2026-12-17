@@ -70,6 +70,7 @@ vi.mock("../shared/config.js", () => ({
   resolveCaptureApiKey: vi.fn().mockReturnValue("test-api-key"),
   resolveLlmBaseUrl: vi.fn().mockReturnValue("http://stub-model"),
   resolveLlmTimeoutMs: vi.fn().mockReturnValue(1000),
+  resolveReasoningEffort: vi.fn(),
 }));
 
 vi.mock("../storage/surreal/surreal-store.js", () => {

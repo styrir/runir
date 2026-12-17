@@ -133,6 +133,8 @@ export function buildSupersessionJudge(opts: {
           baseUrl,
           effectiveJsonMode,
           timeoutMs,
+          // The identity does not name a reasoning effort, so none is sent.
+          reasoningEffort: null,
         });
         const parsed = parseJudgeVerdictRaw(content);
         if (parsed.status === "invalid_response") {

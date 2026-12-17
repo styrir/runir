@@ -3,7 +3,7 @@ import { normalizeContinuityDirectives } from "../../continuity/directives.js";
 import { cosineSimilarity } from "../../shared/cosine";
 import { resolveRelativeTemporalPhrases } from "../../domain/memory/temporal-resolver.js";
 import { recordCounter, recordPipelineDrop } from "../../obs/counters.js";
-import { resolveLlmBaseUrl, resolveLlmTimeoutMs } from "../../shared/config.js";
+import { resolveLlmBaseUrl, resolveLlmTimeoutMs, resolveReasoningEffort } from "../../shared/config.js";
 import { jsonrepair } from "jsonrepair";
 import { ExtractionFailure } from "./extraction-failure.js";
 
@@ -831,6 +831,7 @@ export async function extractMemories(
       // single-provider family makes that guard unnecessary anyway. See
       // extractorJsonMode().
       ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
+      reasoning_effort: resolveReasoningEffort(), // Omitted when undefined.
     });
   })();
   markTiming("prepare_request");
@@ -1244,6 +1245,7 @@ export async function segmentAndSummarize(
           // json_object forces an unfenced parseable object so a fenced/prose
           // reply can't silently yield no session summary. See extractorJsonMode().
           ...(extractorJsonMode(model) ? { response_format: { type: "json_object" } } : {}),
+          reasoning_effort: resolveReasoningEffort(), // Omitted when undefined.
         });
       })(),
       signal: controller.signal,

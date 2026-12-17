@@ -35,6 +35,17 @@ export function resolveLlmTimeoutMs(): number {
   return posIntEnv("RUNIR_LLM_TIMEOUT_MS", 30_000);
 }
 
+const REASONING_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh"];
+
+/**
+ * reasoning_effort for LLM chat-completion calls (RUNIR_LLM_REASONING_EFFORT).
+ * Undefined, so no field is sent, when unset or not a known level. The operator
+ * owns whether the configured models accept it.
+ */
+export function resolveReasoningEffort(): string | undefined {
+  return REASONING_EFFORTS.find((effort) => effort === process.env.RUNIR_LLM_REASONING_EFFORT);
+}
+
 /** Positive-integer env read with a safe fallback — a non-numeric override must
  * never become NaN, since slice(0, NaN) returns [] and would silently rerank/fetch
  * nothing. */

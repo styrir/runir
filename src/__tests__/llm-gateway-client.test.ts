@@ -25,6 +25,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   delete process.env.RUNIR_LLM_JSON_MODE;
   delete process.env.RUNIR_LLM_BASE_URL;
+  delete process.env.RUNIR_LLM_REASONING_EFFORT;
 });
 
 describe("callLlmGateway", () => {
@@ -73,9 +74,14 @@ describe("callLlmGateway", () => {
   it("sends response_format json_object when jsonMode is set", async () => {
     const fetchMock = vi.fn().mockResolvedValue(okResponse("{}"));
     vi.stubGlobal("fetch", fetchMock);
+    process.env.RUNIR_LLM_REASONING_EFFORT = "low";
     await callLlmGateway({ ...BASE_OPTS, jsonMode: true });
     const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
     expect(body.response_format).toEqual({ type: "json_object" });
+    expect(body.reasoning_effort).toBe("low");
+    // A caller that records its own request settings opts out with null.
+    await callLlmGateway({ ...BASE_OPTS, reasoningEffort: null });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).not.toHaveProperty("reasoning_effort");
   });
 
   it("omits response_format without jsonMode, and when RUNIR_LLM_JSON_MODE=0", async () => {

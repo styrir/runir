@@ -198,6 +198,7 @@ describe("handle identity threaded to gateway opts after env mutates (P0#1)", ()
     // Factory must pass the construction-time values, not re-read env.
     expect(opts.baseUrl).toBe("http://judge-identity.test");
     expect(opts.effectiveJsonMode).toBe(true);
+    expect(opts.reasoningEffort).toBeNull(); // Not part of the recorded identity, so not sent.
     expect(opts.timeoutMs).toBe(9_001);
     expect(opts.baseUrl).not.toBe("http://mutated-after-construct.example");
   });

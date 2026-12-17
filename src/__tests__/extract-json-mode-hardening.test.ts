@@ -10,7 +10,7 @@ import { setCounterEmitter, resetCounterEmitter } from "../obs/counters.js";
 // make every silent batch-drop observable through the recordCounter seam.
 
 const MSGS = [{ role: "user" as const, content: "hi there, some content to extract" }];
-const ENV_KEYS = ["RUNIR_EXTRACTOR_MODEL", "RUNIR_EXTRACTOR_SEED", "RUNIR_EXTRACTOR_JSON_MODE"];
+const ENV_KEYS = ["RUNIR_LLM_REASONING_EFFORT", "RUNIR_EXTRACTOR_MODEL", "RUNIR_EXTRACTOR_SEED", "RUNIR_EXTRACTOR_JSON_MODE"];
 const SAVED: Record<string, string | undefined> = {};
 
 let captured: string[] = [];
@@ -67,19 +67,23 @@ describe("extractMemories — JSON-mode capability gating", () => {
   });
 
   it("explicit openai override still sends JSON mode (no provider field)", async () => {
+    process.env.RUNIR_LLM_REASONING_EFFORT = "low";
     const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(okEmptyFacts());
     await extractMemories(MSGS, "prompt", "key", undefined, undefined, { model: "openai/gpt-5.5" });
     const body = bodyOf(spy);
+    expect(body.reasoning_effort).toBe("low");
     expect(body.response_format).toEqual({ type: "json_object" });
     expect(body.provider).toBeUndefined();
   });
 
   it("Anthropic override does NOT send response_format/provider (prompt-only fallback)", async () => {
+    process.env.RUNIR_LLM_REASONING_EFFORT = "lowest"; // Not a level: omitted, never sent on.
     const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(okEmptyFacts());
     await extractMemories(MSGS, "prompt", "key", undefined, undefined, {
       model: "anthropic/claude-sonnet-4.6",
     });
     const body = bodyOf(spy);
+    expect(body.reasoning_effort).toBeUndefined();
     expect(body.response_format).toBeUndefined();
     expect(body.provider).toBeUndefined();
   });
