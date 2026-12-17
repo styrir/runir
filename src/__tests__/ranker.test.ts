@@ -201,6 +201,16 @@ describe("rerankWithLabels", () => {
     await rerankWithLabels("q", makeCandidates(1), "key", 5000, undefined, "openai/gpt-5.4-mini");
     const body = JSON.parse(fetchSpy.mock.calls[0]![1]!.body as string);
     expect(body.model).toBe("openai/gpt-5.4-mini");
+    expect(body.max_tokens).toBe(2048);
+
+    vi.stubEnv("RUNIR_LLM_BASE_URL", "https://api.openai.com/v1");
+    try {
+      await rerankWithLabels("q", makeCandidates(1), "key", 5000, undefined, "openai/gpt-6-luna");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const { messages: _messages, ...direct } = JSON.parse(fetchSpy.mock.calls[1]![1]!.body as string);
+    expect(direct).toEqual({ model: "gpt-6-luna", max_completion_tokens: 2048 });
   });
 
   it("truncates candidate text to RERANK_MAX_CHARS (default 1200)", async () => {

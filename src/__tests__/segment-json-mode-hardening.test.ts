@@ -72,6 +72,7 @@ describe("segmentAndSummarize — JSON-mode gating", () => {
     const direct = JSON.parse((spy.mock.calls.at(-1)![1] as RequestInit).body as string);
     expect(direct).toHaveProperty("max_completion_tokens");
     expect(direct).not.toHaveProperty("max_tokens");
+    expect(direct.model).not.toContain("openai/");
     expect(body.response_format).toEqual({ type: "json_object" });
     expect(body.provider).toBeUndefined();
   });
