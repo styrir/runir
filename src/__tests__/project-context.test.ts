@@ -206,6 +206,19 @@ it("disables context on ambiguous startup policy, nonlocal binding or rollback w
         expect((await app.request(path, { method: "POST", headers: { authorization: `Bearer ${token("a")}` } })).status).toBe(401);
       }
     }
+    // Bidirectional collision check: /context rejects any snapshot colliding with RUNIR_SCOPED_GRANTS.
+    vi.stubEnv("RUNIR_CONTEXT_ENABLED", "1");
+    vi.stubEnv("RUNIR_SCOPED_AUTH_ENABLED", "1");
+    vi.stubEnv("RUNIR_SCOPED_GRANTS", JSON.stringify([{
+      tokenSha256: grants[0].tokenSha256,
+      userId: "u",
+      client: "codex",
+      provider: "openai",
+      project,
+      operations: ["hook:recall"],
+      expiresAtMs,
+    }]));
+    expect((await post(createApp())).status).toBe(404);
   } finally {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();

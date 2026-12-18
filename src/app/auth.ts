@@ -1,13 +1,25 @@
 import type { MiddlewareHandler } from "hono";
+import {
+  isScopedTokenFormat,
+  loadScopedServicePolicy,
+  readPeerAddress,
+  setRequestAuth,
+  timingSafeSecretEqual,
+  type ScopedServicePolicy,
+} from "./scoped-authority.js";
 
-// Paths exempt from the RUNIR_API_KEY bearer middleware. The /hooks/
-// maintenance-class routes are NOT public in the security sense — each
-// enforces its own MAINTENANCE_SECRET bearer inside the handler; they are
-// exempt here because that secret is a DIFFERENT bearer than RUNIR_API_KEY
-// and the middleware would otherwise reject it before the handler runs.
-const PUBLIC_PATHS = new Set([
+// Unauthenticated health probes.
+const HEALTH_PATHS = new Set([
   "/health",
   "/ready",
+]);
+
+// Paths exempt from the RUNIR_API_KEY bearer middleware because each enforces
+// its own dedicated secret (MAINTENANCE_SECRET or RUNIR_EVIDENCE_SECRET) inside
+// the handler. Scoped hook/store tokens are still rejected fail-closed here so
+// they can never reach maintenance or evidence routes even if optional secrets
+// are unset.
+const DEDICATED_SECRET_PATHS = new Set([
   "/hooks/maintenance",
   "/hooks/entity-repair",
   "/hooks/entity-candidates",
@@ -39,9 +51,30 @@ export function isAuthFailOpen(): boolean {
   return !isApiAuthConfigured() && !shouldFailClosedWithoutApiKey();
 }
 
-export function createApiAuthMiddleware(): MiddlewareHandler {
+export interface ApiAuthMiddlewareOptions {
+  scopedPolicy?: ScopedServicePolicy | null;
+}
+
+export function createApiAuthMiddleware(options?: ApiAuthMiddlewareOptions): MiddlewareHandler {
+  const hasInjectedPolicy = options !== undefined && Object.hasOwn(options, "scopedPolicy");
+  const injectedPolicy = hasInjectedPolicy ? options.scopedPolicy ?? null : undefined;
+  // When no policy is injected, load once per middleware instance (matching
+  // registerContextRoute's startup snapshot contract) unless disabled/invalid.
+  const startupPolicy = hasInjectedPolicy ? injectedPolicy : loadScopedServicePolicy();
+
   return async (c, next) => {
-    if (PUBLIC_PATHS.has(c.req.path)) {
+    if (HEALTH_PATHS.has(c.req.path)) {
+      await next();
+      return;
+    }
+
+    const presented = readBearerToken(c.req.header("Authorization"));
+
+    if (DEDICATED_SECRET_PATHS.has(c.req.path)) {
+      if (presented && isScopedTokenFormat(presented)) {
+        c.header("Cache-Control", "no-store");
+        return c.json({ error: "forbidden" }, 403);
+      }
       await next();
       return;
     }
@@ -51,15 +84,42 @@ export function createApiAuthMiddleware(): MiddlewareHandler {
       if (shouldFailClosedWithoutApiKey()) {
         return c.json({ error: "service auth is not configured" }, 503);
       }
+      setRequestAuth(c.req.raw, { kind: "owner" });
       await next();
       return;
     }
 
-    const presented = readBearerToken(c.req.header("Authorization"));
-    if (!presented || presented !== configuredKey) {
+    if (!presented) {
       return c.json({ error: "unauthorized" }, 401);
     }
 
-    await next();
+    if (timingSafeSecretEqual(presented, configuredKey)) {
+      setRequestAuth(c.req.raw, { kind: "owner" });
+      await next();
+      return;
+    }
+
+    const policy = hasInjectedPolicy ? (injectedPolicy ?? null) : startupPolicy;
+    if (policy && isScopedTokenFormat(presented)) {
+      c.header("Cache-Control", "no-store");
+      const outcome = policy.authenticate(
+        presented,
+        readPeerAddress(c),
+        {
+          forwarded: c.req.header("Forwarded"),
+          xForwardedFor: c.req.header("X-Forwarded-For"),
+        },
+        c.req.method,
+        c.req.path,
+      );
+      if (!outcome.ok) {
+        return c.json({ error: outcome.error }, outcome.status);
+      }
+      setRequestAuth(c.req.raw, outcome.auth);
+      await next();
+      return;
+    }
+
+    return c.json({ error: "unauthorized" }, 401);
   };
 }

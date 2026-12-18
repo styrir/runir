@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
+import { loadScopedServicePolicy } from "../app/scoped-authority.js";
 
 const sourceAppend = vi.hoisted(() => vi.fn(async (turns: unknown[]) => turns.map(() => true)));
 const sourceExtracted = vi.hoisted(() => new Map<string, string>());
@@ -290,7 +292,7 @@ vi.mock("../storage/surreal/phase2-store.js", () => ({
 // Import mocked modules for assertions
 // ---------------------------------------------------------------------------
 import { extractMemories } from "../capture/extraction/capture.js";
-import { logRejection } from "../storage/surreal/surreal-store.js";
+import { getProjectState, logRejection } from "../storage/surreal/surreal-store.js";
 import { arbitrateWrite } from "../storage/writes/write-arbitrator.js";
 import { resolveCaptureApiKey } from "../shared/config.js";
 import { getPrimaryMemoryRowsByIds, getRetrievalFootprintFromTrace, getRetrievalTrace, listRetrievalTraces, patchRetrievalTraceCaptureReceipt, patchSemioteProvenance, retrievalFootprintIdentityMatches, upsertSemioteRelation } from "../storage/surreal/phase2-store.js";
@@ -1789,5 +1791,86 @@ describe("POST /hooks/capture per-request captureFixtureFacts body override", ()
     expect(json.factsFound).toBe(1);
     // Stale blob / body inject must not drive multi-fact write from fixture path.
     expect(arbitrateWrite).toHaveBeenCalledTimes(1);
+
+    // Scoped hook:capture & hook:session_end enforce server-bound identity & projectKey,
+    // suppress _debug, forward projectKey to arbitrateWrite, avoid getProjectState fallback,
+    // and reject conflicting identity/project or revoked tokens.
+    const prevApiKey = process.env.RUNIR_API_KEY;
+    const prevScopedEnabled = process.env.RUNIR_SCOPED_AUTH_ENABLED;
+    const prevScopedGrants = process.env.RUNIR_SCOPED_GRANTS;
+    const prevHost = process.env.RUNIR_HOST;
+    const hookTok = `rhk_${"d".repeat(64)}`;
+    const sha = (v: string) => createHash("sha256").update(v).digest("hex");
+    const localPeer = { incoming: { socket: { remoteAddress: "127.0.0.1" } } };
+    try {
+      process.env.RUNIR_API_KEY = "owner-key-capture-test";
+      process.env.RUNIR_HOST = "127.0.0.1";
+      process.env.RUNIR_SCOPED_AUTH_ENABLED = "1";
+      process.env.RUNIR_SCOPED_GRANTS = JSON.stringify([{
+        tokenSha256: sha(hookTok),
+        userId: "u-north",
+        client: "claudecode",
+        provider: "anthropic",
+        project: "project:north",
+        operations: ["hook:capture", "hook:session_end"],
+        expiresAtMs: Date.now() + 3_600_000,
+      }]);
+      const policy = loadScopedServicePolicy();
+      expect(policy).not.toBeNull();
+      const scopedApp = createApp({ scopedPolicy: policy });
+      const postHook = (path: string, body: Record<string, unknown>) =>
+        scopedApp.request(path, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${hookTok}`, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }, localPeer);
+
+      (arbitrateWrite as Mock).mockClear();
+      (getProjectState as Mock).mockClear();
+      for (const bad of [
+        { userId: "u-other", messages: [{ role: "user", content: "hello" }] },
+        { client: "codex", messages: [{ role: "user", content: "hello" }] },
+        { projectId: "south", messages: [{ role: "user", content: "hello" }] },
+      ]) {
+        expect((await postHook("/hooks/capture", bad)).status, JSON.stringify(bad)).toBe(403);
+        expect((await postHook("/hooks/session-end", bad)).status, JSON.stringify(bad)).toBe(403);
+      }
+      expect(arbitrateWrite).not.toHaveBeenCalled();
+
+      const okCap = await postHook("/hooks/capture", {
+        sessionId: "north-cap-1",
+        path: "/tmp/north-wt2",
+        captureDebug: true,
+        captureTimingDebug: true,
+        messages: [{ role: "user", content: "North capture fact under scoped hook grant." }],
+      });
+      expect(okCap.status).toBe(200);
+      const capJson = await okCap.json();
+      expect(capJson._debug).toBeUndefined();
+      expect(arbitrateWrite).toHaveBeenCalledTimes(1);
+      expect((arbitrateWrite as Mock).mock.calls[0][0]).toMatchObject({
+        userId: "u-north",
+        projectKey: "project:north",
+      });
+      expect(getProjectState).not.toHaveBeenCalled();
+
+      const okEnd = await postHook("/hooks/session-end", {
+        sessionId: "north-cap-1",
+        path: "/tmp/north-wt2",
+        hexisDebug: true,
+        messages: [{ role: "user", content: "Closing north session." }],
+      });
+      expect(okEnd.status).toBe(200);
+      expect((await okEnd.json())._debug).toBeUndefined();
+    } finally {
+      if (prevApiKey === undefined) delete process.env.RUNIR_API_KEY;
+      else process.env.RUNIR_API_KEY = prevApiKey;
+      if (prevScopedEnabled === undefined) delete process.env.RUNIR_SCOPED_AUTH_ENABLED;
+      else process.env.RUNIR_SCOPED_AUTH_ENABLED = prevScopedEnabled;
+      if (prevScopedGrants === undefined) delete process.env.RUNIR_SCOPED_GRANTS;
+      else process.env.RUNIR_SCOPED_GRANTS = prevScopedGrants;
+      if (prevHost === undefined) delete process.env.RUNIR_HOST;
+      else process.env.RUNIR_HOST = prevHost;
+    }
   });
 });

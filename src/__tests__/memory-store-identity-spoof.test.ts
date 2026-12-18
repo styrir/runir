@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Rúnir-pn1l Q4 U0 (2026-07-07) — SPOOF REGRESSION.
@@ -275,6 +276,7 @@ function makeVec(seed: number, len = 8): number[] {
 }
 
 import { createApp } from "../../index.js";
+import { loadScopedServicePolicy } from "../app/scoped-authority.js";
 // `recentWrites` is a REAL module-level in-memory dedup cache (not mocked here —
 // write-arbitrator.js/runtime.ts are deliberately left real so the actual
 // proveReferentIdentity/anchor-conflict veto runs). It must be cleared between
@@ -565,5 +567,138 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
     expect(protectedFact).toMatchObject({ status: 409, success: false });
     expect(protectedFact.error).toContain("replace refused: the named fact was written by a protected producer");
     expect(mockUpsertMemory).toHaveBeenCalledTimes(5);
+
+    // Scoped explicit store (`rst_*`): enforces user-scope only, server-bound identity &
+    // projectKey (worktree/colliding-basename immune), uniform 403 on cross-project replaces
+    // (no existence oracle), project-isolated similarity lookup, and mid-flight revocation.
+    const prevApiKey = process.env.RUNIR_API_KEY;
+    const prevScopedEnabled = process.env.RUNIR_SCOPED_AUTH_ENABLED;
+    const prevScopedGrants = process.env.RUNIR_SCOPED_GRANTS;
+    const prevHost = process.env.RUNIR_HOST;
+    const northStoreTok = `rst_${"a".repeat(64)}`;
+    const userPrefStoreTok = `rst_${"b".repeat(64)}`;
+    const sha = (v: string) => createHash("sha256").update(v).digest("hex");
+    const localPeer = { incoming: { socket: { remoteAddress: "127.0.0.1" } } };
+    try {
+      process.env.RUNIR_API_KEY = "owner-key-for-store-test";
+      process.env.RUNIR_HOST = "127.0.0.1";
+      process.env.RUNIR_SCOPED_AUTH_ENABLED = "1";
+      process.env.RUNIR_SCOPED_GRANTS = JSON.stringify([
+        {
+          tokenSha256: sha(northStoreTok),
+          userId: "u-north",
+          client: "claudecode",
+          provider: "anthropic",
+          project: "project:north",
+          operations: ["memory:store"],
+          expiresAtMs: Date.now() + 3_600_000,
+        },
+        {
+          tokenSha256: sha(userPrefStoreTok),
+          userId: "u-north",
+          client: "codex",
+          provider: "openai",
+          project: null,
+          operations: ["memory:store"],
+          expiresAtMs: Date.now() + 3_600_000,
+        },
+      ]);
+      const policy = loadScopedServicePolicy();
+      expect(policy).not.toBeNull();
+      const scopedApp = createApp({ scopedPolicy: policy });
+      const postScoped = (token: string, rawBody: string | Record<string, unknown>) =>
+        scopedApp.request("/memory/store", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: typeof rawBody === "string" ? rawBody : JSON.stringify(rawBody),
+        }, localPeer);
+
+      // Malformed JSON -> 400 (never 500)
+      expect((await postScoped(northStoreTok, "{bad")).status).toBe(400);
+
+      // Conflicting userId, client, provider, projectId, overlapping project name, non-user scope, longTerm:false -> 403
+      for (const bad of [
+        { userId: "u-other", text: "nope" },
+        { client: "codex", text: "nope" },
+        { provider: "openai", text: "nope" },
+        { projectId: "south", text: "nope" },
+        { projectId: "north-admin", text: "nope" },
+        { scope: "session", sessionId: "s1", text: "nope" },
+        { longTerm: false, sessionId: "s1", text: "nope" },
+      ]) {
+        expect((await postScoped(northStoreTok, bad)).status, JSON.stringify(bad)).toBe(403);
+      }
+      // Projectless user-scope grant rejects any project selector.
+      expect((await postScoped(userPrefStoreTok, { projectId: "north", text: "nope" })).status).toBe(403);
+
+      // Cross-project / missing / wrong-scope replaces all return uniform 403 { success: false, error: "forbidden" }.
+      for (const chain of [
+        [],
+        [{ id: "south-1", text: "South receipt", active: true, scope: "user", projectKey: "project:south", createdAt: NOW }],
+        [{ id: "north-s", text: "North session", active: true, scope: "session", projectKey: "project:north", createdAt: NOW }],
+      ]) {
+        lineage.mockResolvedValueOnce(chain as any);
+        const res = await postScoped(northStoreTok, { text: "Attempt override", replaces: "south-1" });
+        expect(res.status).toBe(403);
+        expect(await res.json()).toEqual({ success: false, error: "forbidden" });
+      }
+      expect(mockUpsertMemory).toHaveBeenCalledTimes(5);
+
+      // Allowed project-bound store from a worktree alias confines findSimilarMemories to project:north.
+      recentWrites.clear();
+      mockFindSimilarMemories.mockClear();
+      mockFindSimilarMemories.mockResolvedValue([]);
+      const okNorth = await postScoped(northStoreTok, {
+        text: "North uses strict scoped store from worktree.",
+        path: "/tmp/north-wt2",
+      });
+      expect(okNorth.status).toBe(200);
+      expect(mockFindSimilarMemories.mock.calls[0][9]).toBe("project:north");
+      expect(mockUpsertMemory.mock.calls.at(-1)?.[3]).toBe("u-north");
+
+      // Allowed project-bound replaces targeting a North user-scope fact succeeds.
+      lineage.mockResolvedValueOnce([
+        { id: "north-1", text: "North old value.", active: true, scope: "user", projectKey: "project:north", createdAt: NOW },
+      ] as any);
+      const okReplace = await postScoped(northStoreTok, {
+        text: "North updated value.",
+        replaces: "north-1",
+      });
+      expect(okReplace.status).toBe(200);
+      expect(await okReplace.json()).toMatchObject({ success: true, outcome: "supersede", replacedId: "north-1" });
+
+      // Allowed projectless user-scope preference grant confines similarity lookup to null (projectless only)
+      // and refuses replacing a project-bound North fact.
+      lineage.mockResolvedValueOnce([
+        { id: "north-1", text: "North value", active: true, scope: "user", projectKey: "project:north", createdAt: NOW },
+      ] as any);
+      expect((await postScoped(userPrefStoreTok, { text: "Override project", replaces: "north-1" })).status).toBe(403);
+      mockFindSimilarMemories.mockClear();
+      const okPref = await postScoped(userPrefStoreTok, { text: "Prefer concise diff summaries across repos." });
+      expect(okPref.status).toBe(200);
+      expect(mockFindSimilarMemories.mock.calls[0][9]).toBeNull();
+
+      // Mid-flight revocation while resolving lineage withholds write with 403.
+      const started = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<any[]>();
+      lineage.mockImplementationOnce(() => {
+        started.resolve();
+        return gate.promise;
+      });
+      const pending = postScoped(northStoreTok, { text: "Revoked mid-flight.", replaces: "north-1" });
+      await started.promise;
+      policy!.revoke(sha(northStoreTok));
+      gate.resolve([{ id: "north-1", text: "North old value.", active: true, scope: "user", projectKey: "project:north", createdAt: NOW }]);
+      expect((await pending).status).toBe(403);
+    } finally {
+      if (prevApiKey === undefined) delete process.env.RUNIR_API_KEY;
+      else process.env.RUNIR_API_KEY = prevApiKey;
+      if (prevScopedEnabled === undefined) delete process.env.RUNIR_SCOPED_AUTH_ENABLED;
+      else process.env.RUNIR_SCOPED_AUTH_ENABLED = prevScopedEnabled;
+      if (prevScopedGrants === undefined) delete process.env.RUNIR_SCOPED_GRANTS;
+      else process.env.RUNIR_SCOPED_GRANTS = prevScopedGrants;
+      if (prevHost === undefined) delete process.env.RUNIR_HOST;
+      else process.env.RUNIR_HOST = prevHost;
+    }
   });
 });

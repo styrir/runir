@@ -133,5 +133,47 @@ describe("mergeOverlayLeg — active-filter batching (Rúnir-yod0.3.16)", () => 
     expect(merged.find((h) => h.id === "M1")?.text).toBe("text-M1");
     expect(merged.find((h) => h.id === "M2")?.text).toBe("text-M2");
     expect(merged.find((h) => h.id === "M3")).toBeUndefined();
+
+    // Scoped strict project boundary drops foreign and projectless residual overlay entries
+    // even when they belong to the same user and lack payload.path.
+    const projectRegistry = createOverlayRegistry({
+      perTenantCap: 256,
+      ttlMs: 120_000,
+      globalAggregateCap: 5_000,
+      now: () => FIXED_NOW_MS,
+    });
+    for (const id of ["N1", "S1", "P0"]) {
+      const entry = seedEntry(id, `fact-${id}`);
+      projectRegistry.forUser("user-a").put(entry.lockKey, entry);
+    }
+    const projectRows = [[
+      { id: new RecordId("semiote", "N1"), user_id: "user-a", payload_user_id: "user-a", active: true, project_key: "project:north", payload_path: "/workspace/north" },
+      { id: new RecordId("semiote", "S1"), user_id: "user-a", payload_user_id: "user-a", active: true, project_key: "project:south", payload_path: undefined },
+      { id: new RecordId("semiote", "P0"), user_id: "user-a", payload_user_id: "user-a", active: true, project_key: undefined, payload_path: undefined },
+    ]];
+    const strictDb = { query: vi.fn().mockResolvedValueOnce(projectRows) } as unknown as SurrealClient;
+    const strictMerged = await mergeOverlayLeg({
+      db: strictDb,
+      userId: "user-a",
+      overlay: { registry: projectRegistry, projectScope: { projectKey: "project:north", mode: "strict" } },
+      durableHits: [],
+      tableName: "semiote",
+    });
+    expect(strictMerged.map((h) => h.id)).toEqual(["N1"]);
+
+    // Owner exclude-other mode excludes South rows lacking payload.path while keeping North and projectless rows.
+    const excludeOtherDb = { query: vi.fn().mockResolvedValueOnce(projectRows) } as unknown as SurrealClient;
+    const excludeOtherMerged = await mergeOverlayLeg({
+      db: excludeOtherDb,
+      userId: "user-a",
+      overlay: {
+        registry: projectRegistry,
+        projectScope: { projectKey: "project:north", mode: "exclude-other" },
+        requestedPath: "/workspace/north",
+      },
+      durableHits: [],
+      tableName: "semiote",
+    });
+    expect(excludeOtherMerged.map((h) => h.id).sort()).toEqual(["N1", "P0"]);
   });
 });

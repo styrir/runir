@@ -5,11 +5,17 @@ import {
 } from "../../identity/canonical-context.js";
 import { normalizeText } from "./text-normalize.js";
 
-export function getRecentWriteKey(userId: string, scope: MemoryScope, sessionId?: string): string {
-  return buildArbitrationPartitionRef(
+export function getRecentWriteKey(
+  userId: string,
+  scope: MemoryScope,
+  sessionId?: string,
+  projectKey?: string | null,
+): string {
+  const base = buildArbitrationPartitionRef(
     resolveCanonicalContextIdentity({ userId, sessionId }),
     scope,
   ).partitionKey;
+  return projectKey === undefined ? base : `${base}::project=${projectKey ?? "none"}`;
 }
 
 /**
@@ -72,8 +78,9 @@ export function rememberWrite(
   // The stored fact this write created, updated or was skipped against, so a later
   // duplicate caught by this cache can name it.
   memoryId?: string,
+  projectKey?: string | null,
 ): void {
-  const key = getRecentWriteKey(userId, scope, sessionId);
+  const key = getRecentWriteKey(userId, scope, sessionId, projectKey);
   const entries = recentWrites.get(key) ?? [];
   entries.unshift({
     text,

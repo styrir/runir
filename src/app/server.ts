@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { logger } from "hono/logger";
 import { createApiAuthMiddleware, isAuthFailOpen } from "./auth.js";
+import type { ScopedServicePolicy } from "./scoped-authority.js";
 import { attachServerErrorHandler } from "./server-error-handler.js";
 import { ensureSalienceSchema } from "../capture/continuity/salience-schema.js";
 import { deriveCentroids, upsertSeedPrototypes } from "../capture/continuity/salience-prototypes.js";
@@ -34,11 +35,15 @@ let stopBackups: (() => void) | undefined;
 let stopConsolidation: (() => void) | undefined;
 let server: ReturnType<typeof serve> | undefined;
 
-export function createApp() {
+export interface CreateAppOptions {
+  scopedPolicy?: ScopedServicePolicy | null;
+}
+
+export function createApp(options?: CreateAppOptions) {
   const app = new Hono();
   registerContextRoute(app);
   app.use("*", logger());
-  app.use("*", createApiAuthMiddleware());
+  app.use("*", createApiAuthMiddleware(options));
   app.use("*", async (c, next) => {
     const work = db.work;
     if (!work || c.req.path === "/health") return next();

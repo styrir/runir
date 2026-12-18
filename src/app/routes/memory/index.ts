@@ -30,6 +30,11 @@ import { resolveCanonicalContextIdentity } from "../../../identity/canonical-con
 import { resolveRunirSession } from "../../../storage/surreal/runir-session-store.js";
 import { resolveSemioteOriginContext } from "../../semiote-write-context.js";
 import {
+  buildScopedCanonicalContext,
+  getRequestAuth,
+  validateScopedRequestBody,
+} from "../../scoped-authority.js";
+import {
   bm25StatsCache,
   cfg,
   deriveContinuityMetadata,
@@ -42,7 +47,7 @@ import {
 } from "../../runtime.js";
 
 type NamedReplace =
-  | { refused: string; status: 400 | 404 | 409 }
+  | { refused: string; status: 400 | 403 | 404 | 409 }
   | { unchanged: string; reason: string }
   | { candidate: SimilarCandidate };
 
@@ -51,17 +56,33 @@ type NamedReplace =
  * retire it, so it must be an active fact of this user in this scope; anything else is
  * refused before a write. Another user's fact reads as missing. A repeat of a replace
  * that already happened, or a save equal to the named fact, changes nothing.
+ * When `scopedProject` is defined (string for project-bound grant, null for projectless
+ * user-scope grant), any target outside the grant fails uniformly with 403 (no existence oracle).
  */
 async function resolveNamedReplace(
-  named: unknown, userId: string, scope: string, sessionId: string | undefined, text: string,
+  named: unknown,
+  userId: string,
+  scope: string,
+  sessionId: string | undefined,
+  text: string,
+  scopedProject?: string | null,
 ): Promise<NamedReplace> {
   const id = typeof named === "string" ? named.replace(/^semiote:/, "") : "";
   if (!/^[A-Za-z0-9._-]{1,128}$/.test(id)) return { refused: "replaces must be the id of one stored fact", status: 400 };
   const chain = await getMemoryLineage(runtime.db, id, userId, PRIMARY_MEMORY_TABLE);
   const fact = chain.find((entry) => entry.id === id);
-  if (!fact) return { refused: `no fact ${id} for this user`, status: 404 };
-  if (fact.scope !== scope || (scope === "session" && fact.sessionId !== sessionId)) {
-    return { refused: `fact ${id} is in a different scope`, status: 409 };
+  if (scopedProject !== undefined) {
+    const projectMatches = scopedProject === null
+      ? !fact?.projectKey
+      : fact?.projectKey === scopedProject;
+    if (!fact || fact.scope !== scope || !projectMatches) {
+      return { refused: "forbidden", status: 403 };
+    }
+  } else {
+    if (!fact) return { refused: `no fact ${id} for this user`, status: 404 };
+    if (fact.scope !== scope || (scope === "session" && fact.sessionId !== sessionId)) {
+      return { refused: `fact ${id} is in a different scope`, status: 409 };
+    }
   }
   const same = (other: string) => normalizeText(other) === normalizeText(text);
   if (!fact.active) {
@@ -175,12 +196,35 @@ export function registerMemoryRoutes(app: Hono) {
   });
 
   app.post("/memory/store", async (c) => {
-    const body = await c.req.json();
+    const auth = getRequestAuth(c.req.raw);
+    const scopedAuth = auth?.kind === "scoped" ? auth : undefined;
+    const parsedStoreBody = await c.req.json<unknown>().catch(() => undefined);
+    if (!parsedStoreBody || typeof parsedStoreBody !== "object" || Array.isArray(parsedStoreBody)) {
+      return c.json({ error: "invalid json" }, 400);
+    }
+    const body = parsedStoreBody as Record<string, any>;
     let uid: string;
-    try { uid = resolveUserId(body.userId, cfg); } catch { return c.json({ error: "unauthorized" }, 400); }
-    const storePath = resolveAttrField(body.path, "RUNIR_SCOPE_PATH");
-    const storeClient = resolveAttrField(body.client, "RUNIR_SCOPE_CLIENT");
-    const sessionId: string | undefined = body.sessionId;
+    if (scopedAuth) {
+      const check = validateScopedRequestBody(scopedAuth, body);
+      if (!check.ok) return c.json({ error: check.error }, check.status);
+      uid = scopedAuth.userId;
+      // Scoped explicit store grants permit user-scope saves only.
+      if (body.scope !== undefined && (typeof body.scope !== "string" || (body.scope.trim() !== "user" && body.scope.trim() !== "long-term"))) {
+        return c.json({ error: "forbidden" }, 403);
+      }
+      if (body.longTerm === false) {
+        return c.json({ error: "forbidden" }, 403);
+      }
+      if (typeof body.text !== "string" || !body.text.trim()) {
+        return c.json({ error: "text is required" }, 400);
+      }
+    } else {
+      try { uid = resolveUserId(body.userId, cfg); } catch { return c.json({ error: "unauthorized" }, 400); }
+    }
+    const rawStorePath = resolveAttrField(body.path, "RUNIR_SCOPE_PATH");
+    const storePath = scopedAuth ? (scopedAuth.project === null ? undefined : rawStorePath) : rawStorePath;
+    const storeClient = scopedAuth ? scopedAuth.client : resolveAttrField(body.client, "RUNIR_SCOPE_CLIENT");
+    const sessionId: string | undefined = typeof body.sessionId === "string" ? body.sessionId : undefined;
     const hexisHint = body.hexis && typeof body.hexis === "object" && !Array.isArray(body.hexis)
       ? body.hexis as HexisHint
       : undefined;
@@ -192,29 +236,40 @@ export function registerMemoryRoutes(app: Hono) {
     if (resolvedWriteScope.scope === "team") {
       return c.json({ error: "team scope writes are not supported via HTTP" }, 403);
     }
+    if (scopedAuth && resolvedWriteScope.scope !== "user") {
+      return c.json({ error: "forbidden" }, 403);
+    }
     const { scope, sessionId: resolvedSessionId } = resolvedWriteScope;
 
     try {
       const replace = body.replaces === undefined ? undefined : await resolveNamedReplace(
         body.replaces, uid, scope, resolvedSessionId,
         normalizeExtractedFact(redactFact({ l2: body.text, confidence: 0.7 })).l2,
+        scopedAuth ? scopedAuth.project : undefined,
       );
       if (replace && "refused" in replace) {
+        if (scopedAuth && replace.status === 403) {
+          return c.json({ success: false, error: "forbidden" }, 403);
+        }
         return c.json({ success: false, error: `replace refused: ${replace.refused}` }, replace.status);
       }
       if (replace && "unchanged" in replace) {
+        if (scopedAuth && !scopedAuth.checkActive()) return c.json({ error: "forbidden" }, 403);
         return c.json({ success: true, id: replace.unchanged, outcome: "skip", reason: replace.reason, matchedId: replace.unchanged });
       }
-      const contextIdentity = resolveCanonicalContextIdentity({
-        userId: uid,
-        sessionId,
-        path: storePath,
-        projectId: typeof body.projectId === "string" ? body.projectId : undefined,
-        gitRemoteUrl: typeof body.gitRemoteUrl === "string" ? body.gitRemoteUrl : undefined,
-        gitRepoRoot: typeof body.gitRepoRoot === "string" ? body.gitRepoRoot : storePath ?? undefined,
-        agentId: typeof body.agentId === "string" ? body.agentId : undefined,
-        taskId: typeof body.taskId === "string" ? body.taskId : undefined,
-      });
+      if (scopedAuth && !scopedAuth.checkActive()) return c.json({ error: "forbidden" }, 403);
+      const contextIdentity = scopedAuth
+        ? buildScopedCanonicalContext(scopedAuth, sessionId, storePath)
+        : resolveCanonicalContextIdentity({
+            userId: uid,
+            sessionId,
+            path: storePath,
+            projectId: typeof body.projectId === "string" ? body.projectId : undefined,
+            gitRemoteUrl: typeof body.gitRemoteUrl === "string" ? body.gitRemoteUrl : undefined,
+            gitRepoRoot: typeof body.gitRepoRoot === "string" ? body.gitRepoRoot : storePath ?? undefined,
+            agentId: typeof body.agentId === "string" ? body.agentId : undefined,
+            taskId: typeof body.taskId === "string" ? body.taskId : undefined,
+          });
       const runirSession = await resolveRunirSession(runtime.db, {
         userId: uid,
         projectKey: contextIdentity.projectKey,
@@ -280,6 +335,7 @@ export function registerMemoryRoutes(app: Hono) {
         { ...requestMetadata, ...factMetadata(fact, storeOrigin.path, storeOrigin.client) },
         recordedAt,
       );
+      if (scopedAuth && !scopedAuth.checkActive()) return c.json({ error: "forbidden" }, 403);
       const result = await writeWithArbitration({
         text: fact.l2,
         userId: uid,
@@ -294,7 +350,9 @@ export function registerMemoryRoutes(app: Hono) {
         rankingExplanation: hexisScore.explanation,
         semioteProvenance: storeOrigin.provenance,
         replaces: replace?.candidate,
+        ...(scopedAuth ? { projectKey: scopedAuth.project } : {}),
       });
+      if (scopedAuth && !scopedAuth.checkActive()) return c.json({ error: "forbidden" }, 403);
       return c.json({
         success: true,
         id: result.memoryId ?? result.matchedMemoryId,
@@ -316,6 +374,9 @@ export function registerMemoryRoutes(app: Hono) {
       // The supersede path refuses a protected producer's fact before it writes anything.
       if (body.replaces !== undefined && err instanceof ProducerPolicyRefusalError) {
         return c.json({ success: false, error: "replace refused: the named fact was written by a protected producer and cannot be replaced by a save" }, 409);
+      }
+      if (scopedAuth) {
+        return c.json({ error: "store failed" }, 500);
       }
       return c.json({ error: `Store failed: ${String(err)}` }, 500);
     }

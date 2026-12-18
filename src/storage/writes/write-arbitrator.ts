@@ -206,6 +206,8 @@ type WriteArbitrationInput = {
    * Replay (Unit C) passes `{stratum:"replay", frameId:"replay:"+runId}`.
    */
   atomicFrameSource?: AtomicFrameSource;
+  /** Optional project boundary for scoped writes (`string` = exact project_key, `null` = projectless only). */
+  projectKey?: string | null;
 };
 
 // Rúnir-pn1l Q4 U2: `nowMs` is an OPTIONAL injected clock for the seeded-replay
@@ -1358,7 +1360,7 @@ export async function arbitrateWrite(
   // F5: single prune clock shared by view-build and deferred physical prune so end-of-call
   // map state matches HEAD prune-at-entry semantics when nowMs is omitted.
   const pruneNowMs = input.nowMs ?? Date.now();
-  const cacheKey = getRecentWriteKey(input.userId, input.scope, input.sessionId);
+  const cacheKey = getRecentWriteKey(input.userId, input.scope, input.sessionId, input.projectKey);
   const recentWritesView = prunedRecentWritesView(
     input.recentWrites,
     recentWriteTtlMs,
@@ -1371,21 +1373,34 @@ export async function arbitrateWrite(
   const similarCandidates =
     input.fingerprintOk === false
       ? []
-      : await findSimilarMemories(
-          input.db,
-          input.userId,
-          input.embedding,
-          config.mergeWindowHours,
-        config.candidateLimit,
-        input.scope,
-        input.sessionId,
-        // Rúnir-ekos B4: explicit table, never findSimilarMemories's own
-        // legacy default.
-        input.targetTable ?? PRIMARY_MEMORY_TABLE,
-        // Rúnir-pn1l Q4 U2: raw optional replay clock (undefined for prod ⇒
-        // findSimilarMemories reads its own Date.now() for the cutoff, byte-identical).
-        input.nowMs,
-      );
+      : input.projectKey !== undefined
+        ? await findSimilarMemories(
+            input.db,
+            input.userId,
+            input.embedding,
+            config.mergeWindowHours,
+            config.candidateLimit,
+            input.scope,
+            input.sessionId,
+            input.targetTable ?? PRIMARY_MEMORY_TABLE,
+            input.nowMs,
+            input.projectKey,
+          )
+        : await findSimilarMemories(
+            input.db,
+            input.userId,
+            input.embedding,
+            config.mergeWindowHours,
+            config.candidateLimit,
+            input.scope,
+            input.sessionId,
+            // Rúnir-ekos B4: explicit table, never findSimilarMemories's own
+            // legacy default.
+            input.targetTable ?? PRIMARY_MEMORY_TABLE,
+            // Rúnir-pn1l Q4 U2: raw optional replay clock (undefined for prod ⇒
+            // findSimilarMemories reads its own Date.now() for the cutoff, byte-identical).
+            input.nowMs,
+          );
 
   const incomingTags = Array.isArray(input.metadata?.tags)
     ? (input.metadata!.tags as unknown[]).filter((t): t is string => typeof t === "string")
@@ -1934,6 +1949,7 @@ export async function arbitrateWrite(
       // Rúnir-pn1l Q4 U2: raw optional replay clock (undefined for prod ⇒ Date.now()).
       input.nowMs,
       matchedMemoryId,
+      input.projectKey,
     );
     const skipResult: ArbitrationResult = {
       outcome: "skip",
@@ -1992,6 +2008,7 @@ export async function arbitrateWrite(
       // Rúnir-pn1l Q4 U2: raw optional replay clock (undefined for prod ⇒ Date.now()).
       input.nowMs,
       decision.candidate!.id,
+      input.projectKey,
     );
     {
       const lockKey = lockKeyFromMetadata(input.metadata);
@@ -2066,6 +2083,7 @@ export async function arbitrateWrite(
       // Rúnir-pn1l Q4 U2: raw optional replay clock (undefined for prod ⇒ Date.now()).
       input.nowMs,
       id,
+      input.projectKey,
     );
     {
       const lockKey = lockKeyFromMetadata(input.metadata);

@@ -607,6 +607,9 @@ export async function findSimilarMemories(
   // passes the replayed row's original `created_at` (ms) so the candidate-pool
   // recency cutoff is anchored to simulated historical time, not the wall clock.
   nowMs?: number,
+  // Optional project boundary for scoped writes: `string` confines similarity
+  // matching to that exact project_key; `null` confines to projectless records.
+  projectKey?: string | null,
 ): Promise<SimilarCandidate[]> {
   const cutoff = new Date((nowMs ?? Date.now()) - windowHours * 3600 * 1000).toISOString();
   const vectorLiteral = JSON.stringify(embedding);
@@ -625,6 +628,14 @@ export async function findSimilarMemories(
     vars.scope = scope;
   }
 
+  let projectClause = "";
+  if (typeof projectKey === "string") {
+    projectClause = "AND project_key = $projectKey";
+    vars.projectKey = projectKey;
+  } else if (projectKey === null) {
+    projectClause = "AND project_key = NONE";
+  }
+
   const results = await db.query<any>(
     `SELECT id, payload, processing_lineage, scope, session_id, memory_role, valid_at, invalid_at, lineage_root_id, vector::similarity::cosine(embedding, ${vectorLiteral}) AS sim, created_at, updated_at
      FROM ${tableName}
@@ -634,6 +645,7 @@ export async function findSimilarMemories(
        ${ACTIVE_MEMORY_FILTER}
        AND (updated_at > <datetime>$cutoff OR created_at > <datetime>$cutoff)
        ${scopeClause}
+       ${projectClause}
      ORDER BY sim DESC
      LIMIT $limit;`,
     vars,
@@ -2993,7 +3005,7 @@ export async function getMemoryLineage(
 ): Promise<any[]> {
   // First, find the record to get its lineage_root_id
   const seedResults = await db.query<any>(
-    `SELECT id, payload, created_at, updated_at, active, inactive_at, inactive_reason, superseded_by, supersedes, lineage_root_id
+    `SELECT id, payload, project_key, created_at, updated_at, active, inactive_at, inactive_reason, superseded_by, supersedes, lineage_root_id
      FROM type::record('${tableName}', $id)
      WHERE payload.userId = $userId;`,
     { id, userId },
@@ -3008,7 +3020,7 @@ export async function getMemoryLineage(
 
   // Fetch all records sharing the same lineage root
   const chainResults = await db.query<any>(
-    `SELECT id, payload, created_at, updated_at, active, inactive_at, inactive_reason, superseded_by, supersedes, lineage_root_id
+    `SELECT id, payload, project_key, created_at, updated_at, active, inactive_at, inactive_reason, superseded_by, supersedes, lineage_root_id
      FROM ${tableName}
      WHERE payload.userId = $userId AND (lineage_root_id = $lineageRootId OR id = type::record('${tableName}', $lineageRootId))
      ORDER BY created_at ASC;`,
@@ -3029,6 +3041,7 @@ export async function getMemoryLineage(
     lineageRootId: r.lineage_root_id ?? r.payload?.lineageRootId,
     scope: r.payload?.scope,
     sessionId: r.payload?.sessionId,
+    projectKey: r.project_key ?? r.payload?.provenance?.derivation?.projectKey,
   }));
 }
 

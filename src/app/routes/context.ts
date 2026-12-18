@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { HttpBindings } from "@hono/node-server";
 import type { Hono } from "hono";
 import { createContextAuthority, type ContextPrincipal } from "../context-authority.js";
+import { extractScopedGrantHashes } from "../scoped-authority.js";
 import type { RankedProjectReader } from "../project-context.js";
 import { HOST, runtime } from "../runtime.js";
 import { getEmbeddingFingerprint } from "../../storage/surreal/embedding-fingerprint-store.js";
@@ -29,6 +30,11 @@ function loadPolicy() {
   if (env.RUNIR_CONTEXT_ENABLED !== "1" || !loopback(HOST) || !env.RUNIR_API_KEY?.trim()) return;
   const legacy = new Set([env.RUNIR_API_KEY, env.MAINTENANCE_SECRET, env.RUNIR_EVIDENCE_SECRET]
     .map(secret => digest(secret?.trim() ?? "")));
+  const scopedHashes = extractScopedGrantHashes(env);
+  if (scopedHashes === null && env.RUNIR_SCOPED_AUTH_ENABLED === "1") return;
+  if (scopedHashes) {
+    for (const hash of scopedHashes) legacy.add(hash);
+  }
   const auth = createContextAuthority();
   const recipients = new Map<string, { principal: ContextPrincipal; expiresAtMs: number }>();
   try {

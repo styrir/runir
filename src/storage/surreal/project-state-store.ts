@@ -574,6 +574,8 @@ export async function listContinuityMemoryHits(
   userId: string,
   options: {
     path?: string;
+    projectKey?: string;
+    excludeOtherProjectKey?: string;
     limit?: number;
     includeTransitional?: boolean;
     activeOnly?: boolean;
@@ -583,6 +585,11 @@ export async function listContinuityMemoryHits(
   const limit = Math.max(1, Math.min(options.limit ?? 8, 25));
   const cutoff = new Date(Date.now() - 14 * 86_400_000).toISOString();
   const pathClause = options.path ? "AND payload.path = $path" : "";
+  const projectClause = options.projectKey
+    ? "AND project_key = $projectKey AND (provenance.derivation.projectKey = NONE OR provenance.derivation.projectKey = $projectKey) AND (payload.provenance.derivation.projectKey = NONE OR payload.provenance.derivation.projectKey = $projectKey)"
+    : options.excludeOtherProjectKey
+      ? "AND (project_key = NONE OR project_key = $excludeOtherProjectKey) AND (provenance.derivation.projectKey = NONE OR provenance.derivation.projectKey = $excludeOtherProjectKey) AND (payload.provenance.derivation.projectKey = NONE OR payload.provenance.derivation.projectKey = $excludeOtherProjectKey)"
+      : "";
   const activeClause = options.activeOnly === false ? "" : ACTIVE_MEMORY_FILTER;
   const transitionalClause = options.includeTransitional === false
     ? ""
@@ -591,6 +598,10 @@ export async function listContinuityMemoryHits(
         AND payload.category INSIDE ['entities', 'events']
         AND payload.tier = 'working'
         AND (updated_at > <datetime>$cutoff OR created_at > <datetime>$cutoff))`;
+  const vars: Record<string, unknown> = { userId, limit, cutoff };
+  if (options.path) vars.path = options.path;
+  if (options.projectKey) vars.projectKey = options.projectKey;
+  else if (options.excludeOtherProjectKey) vars.excludeOtherProjectKey = options.excludeOtherProjectKey;
   const results = await db.query<any>(
     // Rúnir-ekos B4 (scout-missed site): defaults to the current-era table.
     `SELECT id, payload, processing_lineage, created_at, updated_at, active, inactive_reason, superseded_by, lineage_root_id, valid_at, invalid_at
@@ -598,13 +609,12 @@ export async function listContinuityMemoryHits(
      WHERE payload.userId = $userId
        ${activeClause}
        ${pathClause}
+       ${projectClause}
        AND (invalid_at = NONE OR invalid_at = NULL OR invalid_at > time::now())
        AND ((${CONTINUITY_STATE_ROLE_FILTER}) OR payload.memoryRole = 'recent_work' ${transitionalClause})
      ORDER BY valid_at DESC, updated_at DESC
      LIMIT $limit;`,
-    options.path
-      ? { userId, path: options.path, limit, cutoff }
-      : { userId, limit, cutoff },
+    vars,
   );
   const rows = results[0] ?? [];
   return rows.map((row: any) =>

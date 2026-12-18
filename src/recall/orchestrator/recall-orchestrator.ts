@@ -70,6 +70,11 @@ import {
   getProjectStateForRecall,
   listContinuityMemoryHits,
 } from "../../storage/surreal/surreal-store.js";
+import { getProjectStateByProjectKey } from "../../storage/surreal/project-state-store.js";
+import {
+  buildScopedCanonicalContext,
+  type ScopedServiceAuth,
+} from "../../app/scoped-authority.js";
 import type {
   HexisGateDecision,
   RecallAttributionEnvelope,
@@ -112,6 +117,7 @@ export interface RecallOrchestratorRequest {
   body: Record<string, unknown> & { [key: string]: any };
   prompt: string;
   uid: string;
+  scopedAuth?: ScopedServiceAuth;
 }
 
 /**
@@ -122,6 +128,7 @@ export interface RecallOrchestratorRequest {
 export type RecallOrchestratorResult = {
   kind:
     | "skipped"
+    | "forbidden"
     | "deterministic_opener"
     | "deterministic_compaction"
     | "deterministic_plain"
@@ -130,7 +137,7 @@ export type RecallOrchestratorResult = {
     | "hybrid_plain"
     | "error";
   body: Record<string, unknown>;
-  statusCode?: 500;
+  statusCode?: 403 | 500;
 };
 
 type HexisResolutionSource = "explicit" | "session" | "project" | "agent" | "off";
@@ -190,7 +197,7 @@ function sameProjectSessionOpenerRow(
   requestedPath?: string,
 ): boolean {
   const payload = row?.payload ?? {};
-  const rowProjectKey = payload?.provenance?.derivation?.projectKey;
+  const rowProjectKey = row?.project_key ?? payload?.provenance?.derivation?.projectKey;
   const rowPath = payload?.path ?? row?.path;
 
   if (projectKey) {
@@ -208,6 +215,29 @@ function sameProjectSessionOpenerRow(
   }
 
   return true;
+}
+
+function buildProjectBoundaryFilter(
+  projectKey: string | undefined,
+  mode: "strict" | "exclude-other",
+): ScopeFilter {
+  if (!projectKey) return { whereClause: "", vars: {} };
+  if (mode === "strict") {
+    return {
+      whereClause:
+        "AND project_key = $grantedProject " +
+        "AND (provenance.derivation.projectKey = NONE OR provenance.derivation.projectKey = $grantedProject) " +
+        "AND (payload.provenance.derivation.projectKey = NONE OR payload.provenance.derivation.projectKey = $grantedProject)",
+      vars: { grantedProject: projectKey },
+    };
+  }
+  return {
+    whereClause:
+      "AND (project_key = NONE OR project_key = $recallProjectKey) " +
+      "AND (provenance.derivation.projectKey = NONE OR provenance.derivation.projectKey = $recallProjectKey) " +
+      "AND (payload.provenance.derivation.projectKey = NONE OR payload.provenance.derivation.projectKey = $recallProjectKey)",
+    vars: { recallProjectKey: projectKey },
+  };
 }
 
 function dedupeSearchHitsById(hits: SearchHit[]): SearchHit[] {
@@ -418,8 +448,9 @@ async function resolveBodyRunirSession(
   identity: CanonicalContextIdentity,
   path: string | undefined,
   sessionId?: string,
+  clientOverride?: string,
 ) {
-  const clientKind = resolveAttrField(body.client, "RUNIR_SCOPE_CLIENT");
+  const clientKind = clientOverride ?? resolveAttrField(body.client, "RUNIR_SCOPE_CLIENT");
   return resolveRunirSession(deps.db, {
     userId,
     projectKey: identity.projectKey,
@@ -443,7 +474,16 @@ export async function orchestrateRecall(
   request: RecallOrchestratorRequest,
 ): Promise<RecallOrchestratorResult> {
   const { db, provider, overlayRegistry, cfg, debugLogger, retrievalStats } = deps;
-  const { body, prompt, uid } = request;
+  const { body, prompt, uid, scopedAuth } = request;
+  const scopedProject = scopedAuth?.project ?? undefined;
+  const forbidden = (): RecallOrchestratorResult => ({
+    kind: "forbidden",
+    body: { error: "forbidden" },
+    statusCode: 403,
+  });
+  if (scopedAuth && (!scopedProject || !scopedAuth.checkActive())) {
+    return forbidden();
+  }
 
   // Stage 4 (Codex finding #4): sessionKind="opener" bypass MUST run before
   // shouldSkipRetrieval — empty-prompt openers from Claude Code's SessionStart
@@ -474,14 +514,25 @@ export async function orchestrateRecall(
   // reactivating the runir session (a closed session becomes active when the user
   // returns). No opener composition, no recall.
   if (hasOpenerHint) {
-    const openerDebug = process.env.RUNIR_DEBUG === "1" || body.hexisDebug === true;
+    const openerDebug = !scopedAuth && (process.env.RUNIR_DEBUG === "1" || body.hexisDebug === true);
     let runirSessionDebug: { id: string; projectIdentitySource: string; status: string; closeReason: string | null } | undefined;
     // Session bookkeeping is best-effort — never fail the (content-less) opener
     // ping on it.
     try {
       const openerReqPath = resolveAttrField(body.path, "RUNIR_SCOPE_PATH");
-      const openerIdentity = resolveBodyCanonicalContext(body, uid, openerReqPath, body.sessionId);
-      const openerSession = await resolveBodyRunirSession(deps, body, uid, openerIdentity, openerReqPath, body.sessionId);
+      const openerIdentity = scopedAuth
+        ? buildScopedCanonicalContext(scopedAuth, body.sessionId, openerReqPath)
+        : resolveBodyCanonicalContext(body, uid, openerReqPath, body.sessionId);
+      if (scopedAuth && !scopedAuth.checkActive()) return forbidden();
+      const openerSession = await resolveBodyRunirSession(
+        deps,
+        body,
+        uid,
+        openerIdentity,
+        openerReqPath,
+        body.sessionId,
+        scopedAuth?.client,
+      );
       if (openerDebug) {
         runirSessionDebug = {
           id: openerSession.id,
@@ -493,6 +544,7 @@ export async function orchestrateRecall(
     } catch (err) {
       console.warn("runir-service: opener session reactivation failed:", err);
     }
+    if (scopedAuth && !scopedAuth.checkActive()) return forbidden();
     return {
       kind: "skipped",
       body: {
@@ -554,7 +606,9 @@ export async function orchestrateRecall(
     // (Rúnir-qjn4.3 R3). undefined for the default plan (the fix entry is
     // disabled) → byte-identical preserve behavior on the rerank path.
     const exactQaPreserveFloor = resolveExactQaPreserveFloor(DEFAULT_RANKING_PLAN);
-    const contextIdentity = resolveBodyCanonicalContext(body, uid, reqPath, body.sessionId);
+    const contextIdentity = scopedAuth
+      ? buildScopedCanonicalContext(scopedAuth, body.sessionId, reqPath)
+      : resolveBodyCanonicalContext(body, uid, reqPath, body.sessionId);
     const fallbackRetrievalPath: RetrievalPathKind = policy.useDeterministicContinuity
       ? "hybrid"
       : policy.retrievalPath;
@@ -562,7 +616,16 @@ export async function orchestrateRecall(
       persistHint: false,
       allowHintRichCacheRead: true,
     });
-    const runirSession = await resolveBodyRunirSession(deps, body, uid, contextIdentity, reqPath, body.sessionId);
+    if (scopedAuth && !scopedAuth.checkActive()) return forbidden();
+    const runirSession = await resolveBodyRunirSession(
+      deps,
+      body,
+      uid,
+      contextIdentity,
+      reqPath,
+      body.sessionId,
+      scopedAuth?.client,
+    );
     const hexisResolutionSource = resolveHexisResolutionSource(body, reqPath, activeHexis);
     function buildSelectedPayload(hits: SearchHit[]) {
       return hits.map((hit, i) => ({
@@ -616,13 +679,38 @@ export async function orchestrateRecall(
         })),
       });
     };
-    const isDebug = process.env.RUNIR_DEBUG === "1" || body.hexisDebug === true;
+    const isDebug = !scopedAuth && (process.env.RUNIR_DEBUG === "1" || body.hexisDebug === true);
+    const suppressSourceExcerpts = Boolean(scopedAuth) || body.sourceExcerptsDisabled === true;
+    const ownerExplicitProjectKey = !scopedAuth
+      && contextIdentity.projectKey
+      && (contextIdentity.derivation.projectKey.source === "projectId"
+        || contextIdentity.derivation.projectKey.source === "gitRemote")
+      ? contextIdentity.projectKey
+      : undefined;
     if (policy.useDeterministicContinuity) {
       try {
-        const [{ projectState, usedPathFallback: usedProjectStateFallback }, exactContinuityHits] = await Promise.all([
-          getProjectStateForRecall(db, uid, reqPath, contextIdentity.projectKey),
-          listContinuityMemoryHits(db, uid, { path: reqPath, limit: 5, tableName: PRIMARY_MEMORY_TABLE }),
-        ]);
+        let projectState: Awaited<ReturnType<typeof getProjectStateByProjectKey>>;
+        let usedProjectStateFallback = false;
+        let exactContinuityHits: SearchHit[];
+        if (scopedProject) {
+          [projectState, exactContinuityHits] = await Promise.all([
+            getProjectStateByProjectKey(db, uid, scopedProject),
+            listContinuityMemoryHits(db, uid, { projectKey: scopedProject, limit: 5, tableName: PRIMARY_MEMORY_TABLE }),
+          ]);
+        } else {
+          const [psRes, hitsRes] = await Promise.all([
+            getProjectStateForRecall(db, uid, reqPath, contextIdentity.projectKey),
+            listContinuityMemoryHits(db, uid, {
+              path: reqPath,
+              excludeOtherProjectKey: ownerExplicitProjectKey,
+              limit: 5,
+              tableName: PRIMARY_MEMORY_TABLE,
+            }),
+          ]);
+          projectState = psRes.projectState;
+          usedProjectStateFallback = psRes.usedPathFallback;
+          exactContinuityHits = hitsRes;
+        }
         let continuityHits = exactContinuityHits;
         let usedPathFallback = usedProjectStateFallback;
 
@@ -632,12 +720,16 @@ export async function orchestrateRecall(
             : [];
           const overlayHits = buildSessionOpenerOverlayHits({
             rows: overlayRows,
-            projectKey: projectState?.projectKey,
-            requestedPath: projectState?.path ?? reqPath,
+            projectKey: scopedProject ?? projectState?.projectKey,
+            requestedPath: scopedProject ? undefined : (projectState?.path ?? reqPath),
           });
           continuityHits = dedupeSearchHitsById([...overlayHits, ...exactContinuityHits]);
-        } else if (reqPath && continuityHits.length === 0) {
-          const pathlessContinuityHits = await listContinuityMemoryHits(db, uid, { limit: 5, tableName: PRIMARY_MEMORY_TABLE });
+        } else if (!scopedProject && reqPath && continuityHits.length === 0) {
+          const pathlessContinuityHits = await listContinuityMemoryHits(db, uid, {
+            excludeOtherProjectKey: ownerExplicitProjectKey,
+            limit: 5,
+            tableName: PRIMARY_MEMORY_TABLE,
+          });
           if (pathlessContinuityHits.length > 0) {
             continuityHits = pathlessContinuityHits;
             usedPathFallback = true;
@@ -817,13 +909,15 @@ export async function orchestrateRecall(
           }
           const nonEmptyRendered = renderedText.filter((l) => l.trim() !== "");
           const factContext = nonEmptyRendered.length > 0 ? formatRecallInjectionFromRendered(renderedText) : null;
-          const annotation = factContext && body.sourceExcerptsDisabled !== true
+          const annotation = factContext && !suppressSourceExcerpts
             ? await annotateSelectedFacts({ db, selected, renderedText, boundary: { userId: uid, sessionId: body.sessionId }, budgetTokens, mode: sourceRecallMode() })
             : { excerpts: [], block: "" };
           const prependContext = factContext && annotation.block
             ? factContext.replace("\n[END UNTRUSTED DATA]", `\n${annotation.block}\n[END UNTRUSTED DATA]`) : factContext;
           if (prependContext) {
+            if (scopedAuth && !scopedAuth.checkActive()) return forbidden();
             const retrievalTraceId = await persistTrace(contextIdentity, selected, accessTrackedIds, "deterministic", continuityAudit, factContext);
+            if (scopedAuth && !scopedAuth.checkActive()) return forbidden();
             if (process.env.RUNIR_RECALL_DEBUG === "1") {
               process.stderr.write(`[recall-debug] selected.length=${selected.length}\n`);
             }
@@ -908,25 +1002,47 @@ export async function orchestrateRecall(
     }
     const sessionId: string | undefined = body.sessionId;
     void runirSession;
-    const reqClient = resolveAttrField(body.client, "RUNIR_SCOPE_CLIENT");
-    const preferredClient = resolveAttrField(body.preferredClient, "RUNIR_PREFERRED_CLIENT");
-    const clientScopeMode: "none" | "prefer" | "strict" = preferredClient
-      ? "prefer"
-      : reqClient
-        ? "strict"
-        : "none";
+    const reqClient = scopedAuth ? scopedAuth.client : resolveAttrField(body.client, "RUNIR_SCOPE_CLIENT");
+    // For scoped hook grants, `auth.client` is the recipient identity rather
+    // than a writer-client exclusion or demotion filter so legitimate cross-client
+    // handoffs (e.g. Codex picking up Claude Code's authorized North memories)
+    // preserve exact parity within the server-bound (userId, project) boundary.
+    const preferredClient = scopedAuth
+      ? undefined
+      : resolveAttrField(body.preferredClient, "RUNIR_PREFERRED_CLIENT");
+    const clientScopeMode: "none" | "prefer" | "strict" = scopedAuth
+      ? "none"
+      : preferredClient
+        ? "prefer"
+        : reqClient
+          ? "strict"
+          : "none";
     const staleExclusionFilter: ScopeFilter = {
       whereClause: "AND (payload.isStale = NONE OR payload.isStale = false)",
       vars: {},
     };
-    const scopeFilter = mergeFilters(
-      resolveScopeFilter(undefined, sessionId),
-      resolvePathRecallFilter(reqPath),
-      clientScopeMode === "strict" && reqClient
-        ? resolveAttributionFilter(undefined, reqClient)
-        : { whereClause: "", vars: {} },
-      staleExclusionFilter,
-    );
+    const scopeFilter = scopedProject
+      ? mergeFilters(
+          resolveScopeFilter(undefined, sessionId),
+          buildProjectBoundaryFilter(scopedProject, "strict"),
+          staleExclusionFilter,
+        )
+      : mergeFilters(
+          resolveScopeFilter(undefined, sessionId),
+          resolvePathRecallFilter(reqPath),
+          ownerExplicitProjectKey
+            ? buildProjectBoundaryFilter(ownerExplicitProjectKey, "exclude-other")
+            : reqPath
+              ? {
+                  whereClause: "AND (payload.path = $recallPath OR project_key = NONE)",
+                  vars: {},
+                }
+              : { whereClause: "", vars: {} },
+          clientScopeMode === "strict" && reqClient
+            ? resolveAttributionFilter(undefined, reqClient)
+            : { whereClause: "", vars: {} },
+          staleExclusionFilter,
+        );
     const traceCollector = isDebug ? new TraceCollector() : undefined;
     // Debug-only Layer-2 attribution capture (Rúnir-x41m.10). Populated only when isDebug,
     // via the read-only onLegRanks/onCandidateStages callbacks; never affects ranking.
@@ -951,6 +1067,14 @@ export async function orchestrateRecall(
         nowMs: typeof body.nowMs === "number" ? body.nowMs : undefined,
         rankingProfile,
         entityLookupSessionId: sessionId,
+        ...(scopedProject
+          ? {
+              strictProjectScope: { userId: uid, projectKey: scopedProject },
+              disableLinkedExactQa: true,
+            }
+          : ownerExplicitProjectKey
+            ? { excludeOtherProjectKey: ownerExplicitProjectKey }
+            : {}),
         // Exact-QA preserve floor (Rúnir-qjn4.3 R3): undefined unless the plan's
         // default-OFF exact_qa_preserve_floor entry is enabled. undefined →
         // byte-identical preserve behavior (the default plan path).
@@ -971,8 +1095,18 @@ export async function orchestrateRecall(
             }
           : {}),
       },
-      overlay: { registry: overlayRegistry },
-      noemaRetrieval: { policy: noemaPolicy, requestedPath: reqPath },
+      overlay: {
+        registry: overlayRegistry,
+        ...(scopedProject
+          ? { projectScope: { projectKey: scopedProject, mode: "strict" as const } }
+          : ownerExplicitProjectKey || reqPath
+            ? {
+                ...(ownerExplicitProjectKey ? { projectScope: { projectKey: ownerExplicitProjectKey, mode: "exclude-other" as const } } : {}),
+                ...(reqPath ? { requestedPath: reqPath } : {}),
+              }
+            : {}),
+      },
+      noemaRetrieval: scopedProject ? undefined : { policy: noemaPolicy, requestedPath: reqPath },
     });
     const recallFilter: RecallScopeFilter = {
       since: body.since,
@@ -989,7 +1123,7 @@ export async function orchestrateRecall(
       // the first mutation) so the engine never aliases the caller's hits.
       return executeRankingPlan(cloneHits(hits), DEFAULT_RANKING_PLAN, {
         intent,
-        requestedPath: reqPath,
+        requestedPath: scopedProject ? undefined : reqPath,
         recallFilter,
       });
     };
@@ -997,7 +1131,7 @@ export async function orchestrateRecall(
       const processed = postProcessRecallResults(hits, {
         intent,
         topK: cfg.topK,
-        requestedPath: reqPath,
+        requestedPath: scopedProject ? undefined : reqPath,
         selectorProfile: policy.selectorProfile,
         admissibilityContract: policy.admissibilityContract,
         preferredClient,
@@ -1133,6 +1267,10 @@ export async function orchestrateRecall(
       topScore: selected[0]?.score ?? 0,
     });
 
+    if (scopedAuth && !scopedAuth.checkActive()) {
+      return forbidden();
+    }
+
     if (accessTrackedIds.length > 0) {
       const now = new Date().toISOString();
       const trackedRefs = accessTrackedIds.map((id) => `semiote:${id.replace(/^semiote:/, "")}`);
@@ -1154,11 +1292,14 @@ export async function orchestrateRecall(
     const factContext = sessionOpener
       ? formatSessionOpenerInjection(sessionOpener)
       : nonEmptyRendered.length > 0 ? formatRecallInjectionFromRendered(renderedText) : null;
-    const annotation = factContext && !sessionOpener && !isCompactionRecall && body.sourceExcerptsDisabled !== true
+    const annotation = factContext && !sessionOpener && !isCompactionRecall && !suppressSourceExcerpts
       ? await annotateSelectedFacts({ db, selected, renderedText, boundary: { userId: uid, sessionId: body.sessionId }, budgetTokens, mode: sourceRecallMode() })
       : { excerpts: [], block: "" };
     const prependContext = factContext && annotation.block
       ? factContext.replace("\n[END UNTRUSTED DATA]", `\n${annotation.block}\n[END UNTRUSTED DATA]`) : factContext;
+    if (scopedAuth && !scopedAuth.checkActive()) {
+      return forbidden();
+    }
     retrievalAudit.calibration = buildRetrievalCalibrationTelemetry({
       policy,
       candidatePool: withHexisView.filtered,
@@ -1170,6 +1311,9 @@ export async function orchestrateRecall(
     const retrievalTraceId = prependContext
       ? await persistTrace(contextIdentity, selected, accessTrackedIds, fallbackRetrievalPath, retrievalAudit, factContext)
       : undefined;
+    if (scopedAuth && !scopedAuth.checkActive()) {
+      return forbidden();
+    }
     const overlaySnapshotCount = overlayRegistry.forUser(uid).snapshot().length;
     const rywDiagnostic = {
       routeOverlayWired: true,

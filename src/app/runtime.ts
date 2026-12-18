@@ -189,6 +189,8 @@ export async function writeWithArbitration(params: {
   nowMs?: number;
   /** The stored fact the caller named as replaced; see `arbitrateWrite`. */
   replaces?: SimilarCandidate;
+  /** Optional project boundary for scoped writes (`string` = exact project, `null` = projectless only). */
+  projectKey?: string | null;
 }) {
   // This is the runtime's pre-embedding fence. It validates an already
   // server-admitted context before usefulness setup or provider egress. The
@@ -242,6 +244,7 @@ export async function writeWithArbitration(params: {
     judge: supersessionJudge,
     // Rúnir-pn1l Q4 U2: forward the optional replay clock raw (undefined for prod).
     nowMs: params.nowMs,
+    ...(params.projectKey !== undefined ? { projectKey: params.projectKey } : {}),
   });
   if (result.outcome === "create" || result.outcome === "merge-update" || result.outcome === "supersede") {
     bm25StatsCache.delete(params.userId);

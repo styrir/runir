@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
+import { loadScopedServicePolicy } from "../app/scoped-authority.js";
 
 // ---------------------------------------------------------------------------
 // Mock all side-effect modules BEFORE importing the app
@@ -1172,5 +1174,122 @@ describe("POST /hooks/recall — sessionKind=opener bypass (Stage 4 T4s)", () =>
     expect(res.status).toBe(200);
     // analyzeIntent must be called with hint: undefined (no sessionKind="opener" in body).
     expect(analyzeIntent).toHaveBeenCalledWith("what did i work on yesterday", { hint: undefined });
+
+    // Scoped hook:recall enforces exact server-bound project isolation (worktree/colliding-path
+    // immune), suppresses _debug and linked-turn passage hydration, preserves cross-client
+    // authorized handoffs (Codex reading Claude Code North facts), and withholds mid-flight
+    // revoked responses.
+    const prevApiKey = process.env.RUNIR_API_KEY;
+    const prevScopedEnabled = process.env.RUNIR_SCOPED_AUTH_ENABLED;
+    const prevScopedGrants = process.env.RUNIR_SCOPED_GRANTS;
+    const prevHost = process.env.RUNIR_HOST;
+    const codexHookTok = `rhk_${"c".repeat(64)}`;
+    const sha = (v: string) => createHash("sha256").update(v).digest("hex");
+    const localPeer = { incoming: { socket: { remoteAddress: "127.0.0.1" } } };
+    try {
+      process.env.RUNIR_API_KEY = "owner-key-recall-test";
+      process.env.RUNIR_HOST = "127.0.0.1";
+      process.env.RUNIR_SCOPED_AUTH_ENABLED = "1";
+      process.env.RUNIR_SCOPED_GRANTS = JSON.stringify([{
+        tokenSha256: sha(codexHookTok),
+        userId: "u-north",
+        client: "codex",
+        provider: "openai",
+        project: "project:north",
+        operations: ["hook:recall"],
+        expiresAtMs: Date.now() + 3_600_000,
+      }]);
+      const policy = loadScopedServicePolicy();
+      expect(policy).not.toBeNull();
+      const scopedApp = createApp({ scopedPolicy: policy });
+      const postScoped = (body: Record<string, unknown>) =>
+        scopedApp.request("/hooks/recall", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${codexHookTok}`, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }, localPeer);
+
+      // Identity and project spoofing rejected before retrieval.
+      (runHybridQueryWithEvidenceTable as Mock).mockClear();
+      for (const spoof of [
+        { userId: "u-other", prompt: "why did we pause" },
+        { client: "claudecode", prompt: "why did we pause" },
+        { provider: "anthropic", prompt: "why did we pause" },
+        { projectId: "south", prompt: "why did we pause" },
+        { projectId: "north-admin", prompt: "why did we pause" },
+      ]) {
+        expect((await postScoped(spoof)).status, JSON.stringify(spoof)).toBe(403);
+      }
+      expect(runHybridQueryWithEvidenceTable).not.toHaveBeenCalled();
+
+      // Authorized Codex handoff from a worktree alias & colliding path: strict project:north,
+      // no strict client exclusion, no noema leg, linked exact-QA suppressed, _debug suppressed.
+      (runHybridQueryWithEvidenceTable as Mock).mockResolvedValueOnce([
+        { id: "n1", text: "North migration paused for customer A on 3.2", score: 0.9, client: "claudecode" },
+      ]);
+      const okRes = await postScoped({
+        path: "/tmp/north-wt2",
+        hexisDebug: true,
+        prompt: "Why did we pause the North v2 migration?",
+      });
+      expect(okRes.status).toBe(200);
+      expect(okRes.headers.get("Cache-Control")).toBe("no-store");
+      const okJson = await okRes.json() as any;
+      expect(okJson._debug).toBeUndefined();
+      expect(okJson.sourceExcerpts).toBeUndefined();
+      const hybridCall = (runHybridQueryWithEvidenceTable as Mock).mock.calls[0][0];
+      expect(hybridCall.userId).toBe("u-north");
+      expect(hybridCall.scopeFilter.whereClause).toContain("project_key = $grantedProject");
+      expect(hybridCall.scopeFilter.whereClause).not.toContain("payload.path = NONE");
+      expect(hybridCall.scopeFilter.whereClause).not.toContain("payload.client = $attrClient");
+      expect(hybridCall.scopeFilter.vars.grantedProject).toBe("project:north");
+      expect(hybridCall.tuning.strictProjectScope).toEqual({ userId: "u-north", projectKey: "project:north" });
+      expect(hybridCall.tuning.disableLinkedExactQa).toBe(true);
+      expect(hybridCall.overlay.projectScope).toEqual({ projectKey: "project:north", mode: "strict" });
+      expect(hybridCall.noemaRetrieval).toBeUndefined();
+
+      // Owner /hooks/recall with explicit projectId:"north" excludes foreign project_key rows even with no payload.path.
+      (runHybridQueryWithEvidenceTable as Mock).mockClear();
+      (runHybridQueryWithEvidenceTable as Mock).mockResolvedValueOnce([]);
+      const ownerNorth = await scopedApp.request("/hooks/recall", {
+        method: "POST",
+        headers: { Authorization: "Bearer owner-key-recall-test", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: "u-north",
+          projectId: "north",
+          path: "/workspace/north",
+          prompt: "Rename tmp to formatted in north/fmt.ts",
+        }),
+      }, localPeer);
+      expect(ownerNorth.status).toBe(200);
+      const ownerCall = (runHybridQueryWithEvidenceTable as Mock).mock.calls[0][0];
+      expect(ownerCall.scopeFilter.whereClause).toContain("project_key = NONE OR project_key = $recallProjectKey");
+      expect(ownerCall.tuning.excludeOtherProjectKey).toBe("project:north");
+      expect(ownerCall.overlay.projectScope).toEqual({ projectKey: "project:north", mode: "exclude-other" });
+
+      // Mid-flight revocation during hybrid retrieval withholds prependContext with 403.
+      const started = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<any[]>();
+      (runHybridQueryWithEvidenceTable as Mock).mockImplementationOnce(() => {
+        started.resolve();
+        return gate.promise;
+      });
+      const pending = postScoped({ prompt: "Why did we pause the North v2 migration?" });
+      await started.promise;
+      policy!.revoke(sha(codexHookTok));
+      gate.resolve([{ id: "n1", text: "Secret North fact", score: 0.95 }]);
+      const revokedRes = await pending;
+      expect(revokedRes.status).toBe(403);
+      expect(await revokedRes.json()).toEqual({ error: "forbidden" });
+    } finally {
+      if (prevApiKey === undefined) delete process.env.RUNIR_API_KEY;
+      else process.env.RUNIR_API_KEY = prevApiKey;
+      if (prevScopedEnabled === undefined) delete process.env.RUNIR_SCOPED_AUTH_ENABLED;
+      else process.env.RUNIR_SCOPED_AUTH_ENABLED = prevScopedEnabled;
+      if (prevScopedGrants === undefined) delete process.env.RUNIR_SCOPED_GRANTS;
+      else process.env.RUNIR_SCOPED_GRANTS = prevScopedGrants;
+      if (prevHost === undefined) delete process.env.RUNIR_HOST;
+      else process.env.RUNIR_HOST = prevHost;
+    }
   });
 });
