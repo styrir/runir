@@ -13,8 +13,72 @@ import {
 const eligible = `user_id == $userId AND payload.userId == $userId AND project_key == $project
   AND (provenance.derivation.projectKey IS NONE OR provenance.derivation.projectKey == $project)
   AND (payload.provenance.derivation.projectKey IS NONE OR payload.provenance.derivation.projectKey == $project)
-  AND active == true AND payload.active == true AND scope == 'user' AND payload.scope == 'user'
+  AND active == true AND payload.active == true
+  AND (archived IS NONE OR archived == false) AND (payload.archived IS NONE OR payload.archived == false)
+  AND invalid_at IS NONE AND payload.invalidAt IS NONE
+  AND superseded_by IS NONE AND payload.supersededById IS NONE
+  AND (payload.isStale IS NONE OR payload.isStale == false)
+  AND (source_turn_link_state IS NONE OR source_turn_link_state != 'revoked')
+  AND scope == 'user' AND payload.scope == 'user'
   AND processing_lineage IS NONE AND payload.processing_lineage IS NONE AND payload.source == 'memory-hybrid'`;
+
+type DerivedEdgeRow = { id: string; outId: string; supported: boolean };
+
+/**
+ * Finds candidate IDs in `ids` whose `derived_from` chains have zero surviving
+ * eligible supporters (transitively up to 8 hops, cycle-safe). Returns only
+ * authorized candidate IDs; never exposes foreign or ineligible target IDs.
+ */
+async function findUnsupportedDerivedIds(
+  db: Pick<SurrealClient, "query">,
+  vars: { userId: string; project: string },
+  ids: readonly string[],
+): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const excluded = new Set<string>();
+  const edgesByIn = new Map<string, Array<{ outId: string; supported: boolean }>>();
+  let frontier = [...new Set(ids)];
+  const queried = new Set<string>();
+  for (let hop = 0; hop < 8 && frontier.length > 0; hop++) {
+    const batch = frontier.filter(id => !queried.has(id));
+    if (!batch.length) break;
+    for (const id of batch) queried.add(id);
+    let rows: DerivedEdgeRow[] = [];
+    try {
+      [rows] = await db.query<DerivedEdgeRow>(`SELECT record::id(in) AS id,
+        IF out IN (SELECT VALUE id FROM ${table} WHERE ${eligible}) THEN record::id(out) ELSE NONE END AS outId,
+        (out IN (SELECT VALUE id FROM ${table} WHERE ${eligible})) AS supported
+        FROM semiote_relations WHERE kind == 'derived_from' AND user_id == $userId AND in IN $batchIds`,
+        { ...vars, batchIds: batch.map(id => new RecordId(table, id)) });
+    } catch (err: unknown) {
+      if (String(err).includes("does not exist")) return excluded;
+      throw err;
+    }
+    const nextFrontier: string[] = [];
+    for (const row of rows ?? []) {
+      if (typeof row?.id !== "string") continue;
+      const list = edgesByIn.get(row.id) ?? [];
+      const outId = typeof row.outId === "string" ? row.outId : "";
+      list.push({ outId, supported: row.supported === true && outId.length > 0 });
+      edgesByIn.set(row.id, list);
+      if (row.supported === true && outId && !queried.has(outId)) {
+        nextFrontier.push(outId);
+      }
+    }
+    frontier = nextFrontier;
+  }
+  const hasLiveSupport = (id: string, visiting = new Set<string>()): boolean => {
+    const edges = edgesByIn.get(id);
+    if (!edges || !edges.length) return true;
+    if (visiting.has(id)) return false;
+    visiting.add(id);
+    return edges.some(edge => edge.supported && hasLiveSupport(edge.outId, new Set(visiting)));
+  };
+  for (const id of ids) {
+    if (!hasLiveSupport(id)) excluded.add(id);
+  }
+  return excluded;
+}
 
 type Doc = { id: string; similarity?: number; created_at: unknown; recent: boolean; terms: string[]; norm?: string };
 type Edge = { id: string; entity: string; name: string; aliases?: string[]; confidence: number };
@@ -114,6 +178,10 @@ export function createRankedProjectReader(
     }
     const window = limit * 3;
     const pool = new Map(documents.map(doc => [doc.id, doc]));
+    for (const excludedId of await findUnsupportedDerivedIds(db, vars, [...pool.keys()])) {
+      pool.delete(excludedId);
+    }
+    if (!pool.size) return { hits: [], hasMore: false };
     // Refill/recompute ranks if a candidate changed classification. Bound
     // retries under continuous churn; never serve a stale hydration.
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -131,7 +199,8 @@ export function createRankedProjectReader(
         payload.l0 AS l0, payload.l1 AS l1, payload.raw_source_text AS raw_source_text,
         payload.rawSpan AS rawSpan, payload.rawSpans AS rawSpans, payload.atomicFact AS atomicFact,
         payload.atomicClaims AS atomicClaims FROM $ids WHERE ${eligible}`, { ...vars, ids });
-      const current = new Map(facts.map(fact => [fact.id, fact]));
+      const revokedInFlight = await findUnsupportedDerivedIds(db, vars, facts.map(fact => fact.id));
+      const current = new Map(facts.filter(fact => !revokedInFlight.has(fact.id)).map(fact => [fact.id, fact]));
       if (fused.some(row => !current.has(row.id))) {
         // A single revocation may cover many pages. Recheck the whole
         // remaining pool, not just this window, without adding new IDs.

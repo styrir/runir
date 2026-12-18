@@ -322,5 +322,38 @@ describe("api auth middleware", () => {
       project: "project:north",
       operation: "memory:store",
     });
+
+    // Passage tokens never authorize /hooks/* or /memory/*, and scoped auth rejects
+    // snapshots colliding with RUNIR_PASSAGE_GRANTS.
+    const passageTok = `rpsg_${"a".repeat(64)}`;
+    for (const path of ["/hooks/recall", "/memory/store", "/memory/forget"]) {
+      const res = await app.request(path, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${passageTok}` },
+      }, LOOPBACK_PEER);
+      expect(res.status).toBe(401);
+    }
+    const collidingPolicy = loadScopedServicePolicy({
+      RUNIR_SCOPED_AUTH_ENABLED: "1",
+      RUNIR_API_KEY: "owner-secret-key",
+      RUNIR_SCOPED_GRANTS: JSON.stringify([{
+        tokenSha256: sha(hookToken("a")),
+        userId: "u-north",
+        client: "claudecode",
+        provider: "anthropic",
+        project: "project:north",
+        operations: ["hook:recall"],
+        expiresAtMs: FUTURE_EXPIRY,
+      }]),
+      RUNIR_PASSAGE_GRANTS: JSON.stringify([{
+        tokenSha256: sha(hookToken("a")),
+        userId: "u-north",
+        client: "claudecode",
+        provider: "anthropic",
+        project: "project:north",
+        expiresAtMs: FUTURE_EXPIRY,
+      }]),
+    }, "127.0.0.1");
+    expect(collidingPolicy).toBeNull();
   });
 });

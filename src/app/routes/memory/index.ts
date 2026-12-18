@@ -1,5 +1,10 @@
 import type { Hono } from "hono";
-import { unlinkFactSource } from "../../../storage/surreal/source-turn-link-store.js";
+import {
+  forgetSourceSession,
+  suppressUnsupportedDerivedFacts,
+  unlinkFactSource,
+} from "../../../storage/surreal/source-turn-link-store.js";
+import { getSourceTurnSpool } from "../hooks/index.js";
 import { normalizeExtractedFact } from "../../../capture/extraction/capture.js";
 import { scoreHexisFit, type HexisHint } from "../../../hexis/runtime-hexis.js";
 import { findEntityByName, getSupportingMemoryIds } from "../../../entities/entity-store.js";
@@ -437,13 +442,32 @@ export function registerMemoryRoutes(app: Hono) {
     const actionVerb = body.hardDelete ? "permanently deleted" : "inactivated";
 
     try {
+      if (body.sourceSessionId !== undefined) {
+        if (typeof body.sourceSessionId !== "string" || !body.sourceSessionId.trim()
+            || body.sourceSessionId.length > 512 || body.sourceSessionId.trim() !== body.sourceSessionId) {
+          return c.json({ error: "Invalid sourceSessionId format" }, 400);
+        }
+        const forgotten = await forgetSourceSession(runtime.db, uid, body.sourceSessionId, getSourceTurnSpool());
+        bm25StatsCache.clear();
+        return c.json({
+          success: true,
+          forgottenTurns: forgotten.forgottenTurns,
+          suppressedFacts: forgotten.suppressedFacts,
+          message: `Source session ${body.sourceSessionId} forgotten`,
+        });
+      }
       if (body.memoryId) {
         const simpleId = body.memoryId.trim().replace(/^(memories|semiote):/, "");
         if (!/^[A-Za-z0-9._-]{1,128}$/.test(simpleId)) return c.json({ error: "Invalid memoryId format" }, 400);
         await unlinkFactSource(runtime.db, uid, simpleId);
         await deleteMemoryById(runtime.db, simpleId, uid, mode, "semiote");
+        const suppressedDependents = await suppressUnsupportedDerivedFacts(runtime.db, uid, [simpleId]);
         bm25StatsCache.clear();
-        return c.json({ success: true, message: `Memory ${body.memoryId} ${actionVerb}` });
+        return c.json({
+          success: true,
+          suppressedDependents,
+          message: `Memory ${body.memoryId} ${actionVerb}`,
+        });
       }
       if (body.query) {
         const storedFpForget = await getEmbeddingFingerprint(runtime.db);
@@ -465,10 +489,16 @@ export function registerMemoryRoutes(app: Hono) {
         const topHit = hits[0]!;
         await unlinkFactSource(runtime.db, uid, topHit.id);
         await deleteMemoryById(runtime.db, topHit.id, uid, mode, "semiote");
+        const suppressedDependents = await suppressUnsupportedDerivedFacts(runtime.db, uid, [topHit.id]);
         bm25StatsCache.clear();
-        return c.json({ success: true, deletedId: topHit.id, message: topHit.text.slice(0, 100) });
+        return c.json({
+          success: true,
+          deletedId: topHit.id,
+          suppressedDependents,
+          message: topHit.text.slice(0, 100),
+        });
       }
-      return c.json({ error: "Provide memoryId or query" }, 400);
+      return c.json({ error: "Provide memoryId, sourceSessionId, or query" }, 400);
     } catch (err) {
       return c.json({ error: `Forget failed: ${String(err)}` }, 500);
     }

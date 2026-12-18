@@ -142,7 +142,7 @@ export function requiredScopedOperation(method: string, path: string): ScopedSer
   }
 }
 
-function extractGrantHashesFromEnvJson(raw: string | undefined): { ok: true; hashes: Set<string> } | { ok: false } {
+export function extractGrantHashesFromEnvJson(raw: string | undefined): { ok: true; hashes: Set<string> } | { ok: false } {
   const hashes = new Set<string>();
   if (!raw?.trim()) return { ok: true, hashes };
   try {
@@ -160,11 +160,41 @@ function extractGrantHashesFromEnvJson(raw: string | undefined): { ok: true; has
   }
 }
 
-/** Used by /context policy loading to reject collisions with scoped service grants. */
-export function extractScopedGrantHashes(env: NodeJS.ProcessEnv = process.env): Set<string> | null {
-  if (!env.RUNIR_SCOPED_GRANTS?.trim()) return new Set();
-  const parsed = extractGrantHashesFromEnvJson(env.RUNIR_SCOPED_GRANTS);
-  return parsed.ok ? parsed.hashes : null;
+export type GrantFamily = "scoped" | "context" | "passage";
+
+const GRANT_FAMILY_ENV: Record<GrantFamily, { grantsKey: string; enabledKey: string }> = {
+  scoped: { grantsKey: "RUNIR_SCOPED_GRANTS", enabledKey: "RUNIR_SCOPED_AUTH_ENABLED" },
+  context: { grantsKey: "RUNIR_CONTEXT_GRANTS", enabledKey: "RUNIR_CONTEXT_ENABLED" },
+  passage: { grantsKey: "RUNIR_PASSAGE_GRANTS", enabledKey: "RUNIR_PASSAGE_ENABLED" },
+};
+
+/**
+ * Collects all forbidden credential digests for `self` grant family: static owner/admin
+ * secrets plus every peer grant family's token hashes. Returns null fail-closed when any
+ * peer family's grants JSON is malformed (strict for scoped; enabled-gated for peers).
+ */
+export function collectForbiddenGrantHashes(
+  self: GrantFamily,
+  env: NodeJS.ProcessEnv = process.env,
+): Set<string> | null {
+  const forbidden = new Set<string>();
+  for (const secret of [env.RUNIR_API_KEY, env.MAINTENANCE_SECRET, env.RUNIR_EVIDENCE_SECRET]) {
+    if (secret?.trim()) {
+      forbidden.add(sha256Hex(secret.trim()));
+      if (secret !== secret.trim()) forbidden.add(sha256Hex(secret));
+    }
+  }
+  for (const family of ["scoped", "context", "passage"] as const) {
+    if (family === self) continue;
+    const { grantsKey, enabledKey } = GRANT_FAMILY_ENV[family];
+    const parsed = extractGrantHashesFromEnvJson(env[grantsKey]);
+    if (!parsed.ok) {
+      if (self === "scoped" || env[enabledKey] === "1") return null;
+      continue;
+    }
+    for (const hash of parsed.hashes) forbidden.add(hash);
+  }
+  return forbidden;
 }
 
 function parseGrantRow(
@@ -333,16 +363,8 @@ export function loadScopedServicePolicy(
   if (env.RUNIR_SCOPED_AUTH_ENABLED !== "1") return null;
   if (!isLoopbackAddress(bindHost) || !env.RUNIR_API_KEY?.trim()) return null;
 
-  const forbiddenHashes = new Set<string>();
-  for (const secret of [env.RUNIR_API_KEY, env.MAINTENANCE_SECRET, env.RUNIR_EVIDENCE_SECRET]) {
-    if (secret?.trim()) {
-      forbiddenHashes.add(sha256Hex(secret.trim()));
-      if (secret !== secret.trim()) forbiddenHashes.add(sha256Hex(secret));
-    }
-  }
-  const contextHashes = extractGrantHashesFromEnvJson(env.RUNIR_CONTEXT_GRANTS);
-  if (!contextHashes.ok) return null;
-  for (const hash of contextHashes.hashes) forbiddenHashes.add(hash);
+  const forbiddenHashes = collectForbiddenGrantHashes("scoped", env);
+  if (!forbiddenHashes) return null;
 
   try {
     const rows: unknown = JSON.parse(env.RUNIR_SCOPED_GRANTS ?? "");

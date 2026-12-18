@@ -124,6 +124,18 @@ vi.mock("../storage/surreal/surreal-store.js", () => {
   };
 });
 
+vi.mock("../capture/source-turn-spool.js", () => ({
+  SourceTurnSpool: class {
+    initialize = vi.fn().mockResolvedValue(undefined);
+    forgetSession = vi.fn().mockResolvedValue([]);
+    forgetUser = vi.fn().mockResolvedValue([]);
+    forget = vi.fn().mockResolvedValue(undefined);
+    snapshot = vi.fn().mockReturnValue({
+      appended: 0, replayed: 0, appendFailures: 0, persistFailures: 0, conflicts: 0, pending: 0, pendingBytes: 0,
+    });
+  },
+}));
+
 vi.mock("../recall/query/memory-query.js", () => ({
   runHybridQuery: vi.fn().mockResolvedValue([]),
   runHybridQueryWithEvidenceTable: vi.fn().mockResolvedValue([]),
@@ -690,6 +702,35 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
       policy!.revoke(sha(northStoreTok));
       gate.resolve([{ id: "north-1", text: "North old value.", active: true, scope: "user", projectKey: "project:north", createdAt: NOW }]);
       expect((await pending).status).toBe(403);
+
+      // Owner-only POST /memory/forget sourceSessionId validation & memoryId suppressedDependents
+      // (scoped store tokens remain denied on /memory/forget).
+      const scopedForget = await scopedApp.request("/memory/forget", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${userPrefStoreTok}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ sourceSessionId: "north-s1" }),
+      }, localPeer);
+      expect(scopedForget.status).toBe(403);
+      const badSourceSession = await scopedApp.request("/memory/forget", {
+        method: "POST",
+        headers: { Authorization: "Bearer owner-key-for-store-test", "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: "u-north", sourceSessionId: "   " }),
+      }, localPeer);
+      expect(badSourceSession.status).toBe(400);
+      const okSourceSession = await scopedApp.request("/memory/forget", {
+        method: "POST",
+        headers: { Authorization: "Bearer owner-key-for-store-test", "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: "u-north", sourceSessionId: "north-s-empty" }),
+      }, localPeer);
+      expect(okSourceSession.status).toBe(200);
+      expect(await okSourceSession.json()).toMatchObject({ success: true, forgottenTurns: 0, suppressedFacts: [] });
+      const okMemForget = await scopedApp.request("/memory/forget", {
+        method: "POST",
+        headers: { Authorization: "Bearer owner-key-for-store-test", "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: "u-north", memoryId: "north-1" }),
+      }, localPeer);
+      expect(okMemForget.status).toBe(200);
+      expect(await okMemForget.json()).toMatchObject({ success: true, suppressedDependents: [] });
     } finally {
       if (prevApiKey === undefined) delete process.env.RUNIR_API_KEY;
       else process.env.RUNIR_API_KEY = prevApiKey;

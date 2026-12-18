@@ -1,7 +1,9 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { get_encoding } from "tiktoken";
+import { RecordId } from "surrealdb";
 import { expect, it, vi } from "vitest";
 import { createContextAuthority } from "../app/context-authority.js";
+import { sourceKeyFingerprint } from "../capture/source-turn-identity.js";
 import { createApp } from "../app/server.js";
 import { runtime } from "../app/runtime.js";
 
@@ -11,6 +13,7 @@ vi.mock("../app/runtime.js", () => ({
   runtime: { db: {}, provider: { fingerprint: () => "fixture", dimensions: 2, embedQuery: vi.fn() } },
 }));
 import { createProjectContextService, type RankedProjectReader } from "../app/project-context.js";
+import { createProjectPassageService, type ProjectPassageReader } from "../app/project-passage.js";
 
 const project = "project:alpha";
 const principal = { userId: "u", principalRef: "p", client: "codex", provider: "openai" };
@@ -58,6 +61,39 @@ it("binds ranked reads to each recipient and suppresses revoked context and trun
   expect(await pending).toStrictEqual(denied);
   expect(snapshot()).toMatchObject({
     operations: { assemble: 6 }, outcomes: { denied: 3, ok: 2, invalid: 1 }, truncations: 0,
+  });
+
+  // Separate passage operation service: context grant denied, passage grant succeeds,
+  // and in-flight passage revocation suppresses both text and truncation count.
+  const passageReader = vi.fn<ProjectPassageReader>().mockResolvedValue({
+    status: "verified",
+    passage: {
+      factId: "z", turnId: "t1", text: "Hold rollout: customer A runs older client.",
+      factText: "Hold rollout", client: "claudecode", role: "user",
+      occurredAt: "2026-12-18T08:00:00Z", identityQuality: "native", truncated: false,
+    },
+  });
+  const passageSvc = createProjectPassageService(auth.withPassage, passageReader);
+  const passageReq = { project, fact_id: "z", token_budget: 256 };
+  expect(await passageSvc.deliver(session, passageReq)).toStrictEqual({ ok: false, code: "passage_denied" });
+  expect(passageReader).not.toHaveBeenCalled();
+  const revokePassage = auth.grant({ ...principal, project, operation: "passage" });
+  const okPassage = await passageSvc.deliver(session, passageReq);
+  expect(okPassage).toMatchObject({ ok: true, value: { status: "verified", fact_id: "z", speaker: "user", client: "claudecode" } });
+  const inflight = Promise.withResolvers<Awaited<ReturnType<ProjectPassageReader>>>();
+  passageReader.mockReturnValueOnce(inflight.promise);
+  const pendingPassage = passageSvc.deliver(session, passageReq);
+  revokePassage();
+  inflight.resolve({
+    status: "verified",
+    passage: {
+      factId: "z", turnId: "t1", text: "Revoked words", factText: "Revoked",
+      client: "claudecode", role: "user", identityQuality: "native", truncated: true,
+    },
+  });
+  expect(await pendingPassage).toStrictEqual({ ok: false, code: "passage_denied" });
+  expect(passageSvc.snapshot()).toMatchObject({
+    operations: { deliver: 3 }, outcomes: { denied: 2, ok: 1 }, truncations: 0,
   });
 });
 
@@ -111,6 +147,7 @@ it("distinguishes no matches from reader failures and rejects mixed or unapprove
 });
 
 const token = (char: string) => `rctx_${char.repeat(64)}`;
+const passageToken = (char: string) => `rpsg_${char.repeat(64)}`;
 const digest = (key: string) => createHash("sha256").update(key).digest("hex");
 const expiresAtMs = 2_000_000_000_000;
 const grants = [
@@ -118,10 +155,24 @@ const grants = [
   { tokenSha256: digest(token("b")), userId: "v", client: "claude", provider: "anthropic", project: "beta", expiresAtMs },
   { tokenSha256: digest(token("e")), userId: "u", client: "codex", provider: "openai", project: "beta", expiresAtMs },
 ];
+const passageGrants = [
+  { tokenSha256: digest(passageToken("a")), userId: "u", client: "codex", provider: "openai", project, expiresAtMs },
+  { tokenSha256: digest(passageToken("b")), userId: "v", client: "claude", provider: "anthropic", project: "beta", expiresAtMs },
+];
 const local = { incoming: { socket: { remoteAddress: "127.0.0.1" } } };
 function post(app: ReturnType<typeof createApp>, key = token("a"), input: unknown = request, peer: unknown = local) {
   return app.request("/context", { method: "POST", body: JSON.stringify(input),
     headers: { authorization: `Bearer ${key}`, "content-type": "application/json" } }, peer);
+}
+function postPassage(
+  app: ReturnType<typeof createApp>,
+  key = passageToken("a"),
+  input: unknown = { project, fact_id: "north_fact", token_budget: 256 },
+  peer: unknown = local,
+  extraHeaders: Record<string, string> = {},
+) {
+  return app.request("/context/passage", { method: "POST", body: JSON.stringify(input),
+    headers: { authorization: `Bearer ${key}`, "content-type": "application/json", ...extraHeaders } }, peer);
 }
 function configure() {
   vi.stubEnv("RUNIR_API_KEY", token("c"));
@@ -171,6 +222,219 @@ it("binds loopback HTTP reads to separate credentials and withholds results expi
     query.mockClear();
     expect(await (await post(app)).json()).toStrictEqual(denied);
     expect(query).not.toHaveBeenCalled();
+
+    // Separate loopback POST /context/passage with pre-hydration project gate,
+    // exact cl100k_base envelope budget, missing_link vs denied, and in-flight expiry.
+    clock.mockReturnValue(expiresAtMs - 1);
+    const hmacKey = "synthetic-passage-hmac-key";
+    const quoteText = "Hold North rollout: customer A still runs older client 3.2 — 🧭漢字";
+    const quoteHmac = createHmac("sha256", hmacKey).update(quoteText).digest("hex");
+    const quoteFp = sourceKeyFingerprint(hmacKey);
+    vi.stubEnv("RUNIR_SOURCE_HMAC_KEY", hmacKey);
+    vi.stubEnv("RUNIR_PASSAGE_ENABLED", "1");
+    vi.stubEnv("RUNIR_PASSAGE_GRANTS", JSON.stringify(passageGrants));
+    const passageApp = createApp();
+    let chunkReads = 0;
+    let expireDuringRead = false;
+    const passageDb = {
+      query: vi.fn(async (sql: string, vars: Record<string, unknown>) => {
+        if (sql.includes("semiote_relations")) return [[]];
+        if (sql.includes("FROM $recordIds") && sql.includes("source_turn_link_state")) {
+          const rid = (vars.recordIds as RecordId[])?.[0]?.id;
+          if (rid === "north_fact") {
+            return [[{
+              id: new RecordId("semiote", "north_fact"),
+              user_id: "u",
+              project_key: project,
+              active: true,
+              archived: false,
+              processing_lineage: null,
+              provenance_project_key: project,
+              payload_user_id: "u",
+              payload_active: true,
+              payload_archived: false,
+              payload_scope: "user",
+              payload_source: "memory-hybrid",
+              payload_processing_lineage: null,
+              payload_provenance_project_key: project,
+              payload_l2: "North rollout paused because customer A uses older client 3.2",
+              source_turn_id: "turn_north",
+              source_turn_link_state: "linked",
+              source_turn_hmac: quoteHmac,
+              source_turn_key_fingerprint: quoteFp,
+              source_turn_redaction_version: 1,
+              scope: "user",
+              updated_at: "2026-12-18T08:00:00Z",
+            }]];
+          }
+          if (rid === "south_fact") {
+            return [[{
+              id: new RecordId("semiote", "south_fact"),
+              user_id: "u",
+              project_key: "project:south",
+              active: true,
+              archived: false,
+              processing_lineage: null,
+              provenance_project_key: "project:south",
+              payload_user_id: "u",
+              payload_active: true,
+              payload_archived: false,
+              payload_scope: "user",
+              payload_source: "memory-hybrid",
+              payload_processing_lineage: null,
+              payload_provenance_project_key: "project:south",
+              source_turn_id: "turn_south",
+              source_turn_link_state: "linked",
+              source_turn_hmac: quoteHmac,
+              source_turn_key_fingerprint: quoteFp,
+              source_turn_redaction_version: 1,
+              scope: "user",
+              updated_at: "2026-12-18T08:00:00Z",
+            }]];
+          }
+          if (rid === "unlinked_north") {
+            return [[{
+              id: new RecordId("semiote", "unlinked_north"),
+              user_id: "u",
+              project_key: project,
+              active: true,
+              archived: false,
+              processing_lineage: null,
+              provenance_project_key: project,
+              payload_user_id: "u",
+              payload_active: true,
+              payload_archived: false,
+              payload_scope: "user",
+              payload_source: "memory-hybrid",
+              payload_processing_lineage: null,
+              payload_provenance_project_key: project,
+              source_turn_id: null,
+              source_turn_link_state: null,
+              scope: "user",
+              updated_at: "2026-12-18T08:00:00Z",
+            }]];
+          }
+          return [[]];
+        }
+        if (sql.includes("FROM $recordIds") && sql.includes("chunk_count")) {
+          if (expireDuringRead) clock.mockReturnValue(expiresAtMs);
+          return [[{
+            id: new RecordId("session_turn", "turn_north"),
+            user_id: "u",
+            project_key: project,
+            role: "user",
+            scope: "user",
+            client: "claudecode",
+            identity_quality: "native",
+            retention_class: "linked",
+            key_fingerprint: quoteFp,
+            content_hmac: quoteHmac,
+            redaction_version: 1,
+            chunk_count: 1,
+            occurred_at: "2026-12-18T08:00:00Z",
+            truncated: false,
+          }]];
+        }
+        if (sql.includes("session_turn_chunk")) {
+          chunkReads++;
+          return [[{ turn_id: "turn_north", chunk_index: 0, content: quoteText }]];
+        }
+        return [[]];
+      }),
+    };
+    runtime.db = passageDb as typeof runtime.db;
+    const passageDenied = { ok: false, code: "passage_denied" };
+
+    // Cross-token, proxy, non-loopback, wrong project, and invalid fact_id checks.
+    for (const res of [
+      await postPassage(passageApp, token("a")), // /context token denied on passage
+      await postPassage(passageApp, token("c")), // RUNIR_API_KEY denied on passage
+      await postPassage(passageApp, passageToken("b")), // foreign user/project denied
+      await postPassage(passageApp, passageToken("a"), { project: "project:south", fact_id: "south_fact", token_budget: 256 }),
+      await postPassage(passageApp, passageToken("a"), { project, fact_id: "north_fact", token_budget: 256 }, { incoming: { socket: { remoteAddress: "192.0.2.1" } } }),
+      await postPassage(passageApp, passageToken("a"), { project, fact_id: "north_fact", token_budget: 256 }, local, { forwarded: "for=127.0.0.1" }),
+      await post(passageApp, passageToken("a")), // passage token denied on /context
+    ]) {
+      expect(res.status).toBe(403);
+    }
+    expect((await postPassage(passageApp, passageToken("a"), { project, fact_id: "/etc/passwd", token_budget: 256 })).status).toBe(400);
+    expect((await postPassage(passageApp, passageToken("a"), { project, fact_id: "south_fact", token_budget: 256 })).status).toBe(403);
+    expect(chunkReads).toBe(0);
+
+    // Authorized North quote succeeds with exact speaker/client/time/untrusted/masked metadata.
+    const okRes = await postPassage(passageApp, passageToken("a"), { project, fact_id: "north_fact", token_budget: 256 });
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("Cache-Control")).toBe("no-store");
+    const okBody = await okRes.json();
+    expect(okBody).toStrictEqual({
+      ok: true,
+      value: {
+        status: "verified",
+        fact_id: "north_fact",
+        text: quoteText,
+        untrusted: true,
+        masked: true,
+        speaker: "user",
+        client: "claudecode",
+        occurred_at: "2026-12-18T08:00:00Z",
+        truncated: false,
+      },
+    });
+    expect(chunkReads).toBe(1);
+
+    // Tight cl100k_base budget truncates safely within exact serialized JSON envelope.
+    const encoder = get_encoding("cl100k_base");
+    try {
+      const fullTokens = encoder.encode(JSON.stringify(okBody), [], []).length;
+      const tightBudget = fullTokens - 3;
+      const tightRes = await postPassage(passageApp, passageToken("a"), { project, fact_id: "north_fact", token_budget: tightBudget });
+      expect(tightRes.status).toBe(200);
+      const tightText = await tightRes.text();
+      expect(encoder.encode(tightText, [], []).length).toBeLessThanOrEqual(tightBudget);
+      const tightBody = JSON.parse(tightText);
+      expect(tightBody.value.truncated).toBe(true);
+      expect(tightBody.value.speaker).toBe("user");
+      expect(tightBody.value.client).toBe("claudecode");
+
+      // Budget too small to fit any non-whitespace passage text refuses with 400 passage_invalid (never empty verified quote).
+      const emptyEnvelopeTokens = encoder.encode(JSON.stringify({
+        ok: true,
+        value: {
+          status: "verified",
+          fact_id: "north_fact",
+          text: "",
+          untrusted: true,
+          masked: true,
+          speaker: "user",
+          client: "claudecode",
+          occurred_at: "2026-12-18T08:00:00Z",
+          truncated: true,
+        },
+      }), [], []).length;
+      const tooTightRes = await postPassage(passageApp, passageToken("a"), {
+        project,
+        fact_id: "north_fact",
+        token_budget: emptyEnvelopeTokens,
+      });
+      expect(tooTightRes.status).toBe(400);
+      expect(await tooTightRes.json()).toStrictEqual({ ok: false, code: "passage_invalid" });
+    } finally {
+      encoder.free();
+    }
+
+    // Supported missing_link for active unlinked North fact vs uniform denial for guessed ID.
+    const missingRes = await postPassage(passageApp, passageToken("a"), { project, fact_id: "unlinked_north", token_budget: 256 });
+    expect(missingRes.status).toBe(200);
+    expect(await missingRes.json()).toStrictEqual({ ok: true, value: { status: "missing_link", fact_id: "unlinked_north" } });
+    const guessedRes = await postPassage(passageApp, passageToken("a"), { project, fact_id: "guessed_id", token_budget: 256 });
+    expect(guessedRes.status).toBe(403);
+    expect(await guessedRes.json()).toStrictEqual(passageDenied);
+
+    // Expiry during retrieval withholds delivery (403 passage_denied).
+    expireDuringRead = true;
+    const expiredRes = await postPassage(passageApp, passageToken("a"), { project, fact_id: "north_fact", token_budget: 256 });
+    expect(expiredRes.status).toBe(403);
+    expect(await expiredRes.json()).toStrictEqual(passageDenied);
     expect(logs.flatMap(log => log.mock.calls)).toEqual([]);
   } finally {
     runtime.db = original;
@@ -219,6 +483,32 @@ it("disables context on ambiguous startup policy, nonlocal binding or rollback w
       expiresAtMs,
     }]));
     expect((await post(createApp())).status).toBe(404);
+
+    // Independent passage startup fail-closed, bidirectional collision isolation, and rollback.
+    vi.stubEnv("RUNIR_SCOPED_AUTH_ENABLED", undefined);
+    vi.stubEnv("RUNIR_SCOPED_GRANTS", undefined);
+    vi.stubEnv("RUNIR_PASSAGE_ENABLED", undefined);
+    vi.stubEnv("RUNIR_PASSAGE_GRANTS", JSON.stringify(passageGrants));
+    expect((await postPassage(createApp())).status).toBe(404);
+    vi.stubEnv("RUNIR_PASSAGE_ENABLED", "1");
+    for (const badConfig of ["{", "[]", JSON.stringify([{ ...passageGrants[0], tokenSha256: grants[0].tokenSha256 }]),
+      JSON.stringify([{ ...passageGrants[0], tokenSha256: digest(token("c")) }]),
+      JSON.stringify([{ ...passageGrants[0], extra: true }])]) {
+      vi.stubEnv("RUNIR_PASSAGE_GRANTS", badConfig);
+      expect((await postPassage(createApp())).status).toBe(404);
+    }
+    // Context also fails closed if RUNIR_PASSAGE_GRANTS collides with a context grant hash.
+    vi.stubEnv("RUNIR_PASSAGE_GRANTS", JSON.stringify([{ ...passageGrants[0], tokenSha256: grants[0].tokenSha256 }]));
+    expect((await post(createApp())).status).toBe(404);
+    // Passage rollback (RUNIR_PASSAGE_ENABLED=0) disables /context/passage while /context and legacy auth stay intact.
+    vi.stubEnv("RUNIR_PASSAGE_GRANTS", JSON.stringify(passageGrants));
+    vi.stubEnv("RUNIR_PASSAGE_ENABLED", "0");
+    const rolledBack = createApp();
+    expect((await postPassage(rolledBack)).status).toBe(404);
+    expect((await post(rolledBack, token("c"))).status).toBe(403);
+    for (const path of ["/hooks/recall", "/memory/store"]) {
+      expect((await rolledBack.request(path, { method: "POST", headers: { authorization: `Bearer ${passageToken("a")}` } })).status).toBe(401);
+    }
   } finally {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();

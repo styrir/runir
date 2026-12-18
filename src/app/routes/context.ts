@@ -1,14 +1,11 @@
-import { createHash } from "node:crypto";
 import type { HttpBindings } from "@hono/node-server";
 import type { Hono } from "hono";
 import { createContextAuthority, type ContextPrincipal } from "../context-authority.js";
-import { extractScopedGrantHashes } from "../scoped-authority.js";
+import { collectForbiddenGrantHashes, isLoopbackAddress, sha256Hex } from "../scoped-authority.js";
 import type { RankedProjectReader } from "../project-context.js";
 import { HOST, runtime } from "../runtime.js";
 import { getEmbeddingFingerprint } from "../../storage/surreal/embedding-fingerprint-store.js";
 
-const loopback = (address: unknown) => address === "127.0.0.1" || address === "::1";
-const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 const denied = { ok: false, code: "context_denied" };
 const unavailable = { ok: false, code: "context_unavailable" };
 
@@ -27,14 +24,9 @@ const read: RankedProjectReader = async request => {
 
 function loadPolicy() {
   const env = process.env;
-  if (env.RUNIR_CONTEXT_ENABLED !== "1" || !loopback(HOST) || !env.RUNIR_API_KEY?.trim()) return;
-  const legacy = new Set([env.RUNIR_API_KEY, env.MAINTENANCE_SECRET, env.RUNIR_EVIDENCE_SECRET]
-    .map(secret => digest(secret?.trim() ?? "")));
-  const scopedHashes = extractScopedGrantHashes(env);
-  if (scopedHashes === null && env.RUNIR_SCOPED_AUTH_ENABLED === "1") return;
-  if (scopedHashes) {
-    for (const hash of scopedHashes) legacy.add(hash);
-  }
+  if (env.RUNIR_CONTEXT_ENABLED !== "1" || !isLoopbackAddress(HOST) || !env.RUNIR_API_KEY?.trim()) return;
+  const legacy = collectForbiddenGrantHashes("context", env);
+  if (!legacy) return;
   const auth = createContextAuthority();
   const recipients = new Map<string, { principal: ContextPrincipal; expiresAtMs: number }>();
   try {
@@ -68,9 +60,9 @@ export function registerContextRoute(app: Hono) {
     c.header("Cache-Control", "no-store");
     if (!policy || c.req.method !== "POST") return c.json(unavailable, 404);
     const token = /^Bearer (rctx_[a-f0-9]{64})$/.exec(c.req.header("Authorization") ?? "")?.[1];
-    const recipient = token && policy.recipients.get(digest(token));
+    const recipient = token && policy.recipients.get(sha256Hex(token));
     const peer = (c.env as Partial<HttpBindings>)?.incoming?.socket?.remoteAddress;
-    if (!recipient || Date.now() >= recipient.expiresAtMs || !loopback(peer) ||
+    if (!recipient || Date.now() >= recipient.expiresAtMs || !isLoopbackAddress(peer) ||
         c.req.header("Forwarded") !== undefined || c.req.header("X-Forwarded-For") !== undefined) {
       return c.json(denied, 403);
     }
