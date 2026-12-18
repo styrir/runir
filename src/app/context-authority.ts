@@ -59,15 +59,30 @@ function requestedProject(input: unknown, principal: ContextPrincipal): string |
   return identifier(project) ? project : undefined;
 }
 
+export interface ContextAuthorityOptions {
+  /** Optional server-owned live policy sync invoked before admission and before delivery. */
+  onRevalidate?: () => void;
+}
+
 /**
  * Empty, per-server registry. Keep management methods at the authenticated
  * transport / policy owner; give the context service only withContext. A
  * connection is a server-owned object, not a native session ID from the wire.
  */
-export function createContextAuthority() {
+export function createContextAuthority(options?: ContextAuthorityOptions) {
+  const onRevalidate = options?.onRevalidate;
   const current = new WeakMap<object, object>();
   const sessions = new WeakMap<object, { connection: object; principal: ContextPrincipal }>();
   const grants = new Map<string, { scope: ContextScope; expiresAtMs: number }>();
+
+  function revalidate(): boolean {
+    try {
+      onRevalidate?.();
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   function bindSession(connection: object, verified: ContextPrincipal): object {
     // Invalidate pending work even if switching to the same account or if
@@ -115,6 +130,7 @@ export function createContextAuthority() {
     const { connection, principal } = binding;
     const project = requestedProject(requestedScope, principal);
     if (!project) return denied;
+    if (!revalidate()) return denied;
     const key = grantKey(principal, project, operation);
     const entry = grants.get(key);
     if (!entry) return denied;
@@ -125,9 +141,9 @@ export function createContextAuthority() {
     if (!authorized()) return denied;
     try {
       const value = await read(entry.scope);
-      return authorized() ? { ok: true, value } as const : denied;
+      return revalidate() && authorized() ? { ok: true, value } as const : denied;
     } catch {
-      return authorized() ? unavailable : denied;
+      return revalidate() && authorized() ? unavailable : denied;
     }
   }
 

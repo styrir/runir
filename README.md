@@ -444,11 +444,17 @@ legacy routes, and set **on the service only** `RUNIR_CONTEXT_ENABLED=1` and
 - `expiresAtMs`: positive integer Unix time in milliseconds. Expired grants
   deny reads, including results still pending when the grant expires.
 
-Restart to load the snapshot. A malformed row, duplicate digest, digest matching
+Restart to load a new initial snapshot. A malformed row, duplicate digest, digest matching
 an API, maintenance or evidence bearer, missing API key or non-loopback bind
-disables the whole route (404). To revoke, remove the row and restart; to roll
-back context alone, unset `RUNIR_CONTEXT_ENABLED` and restart. Keep this route
-out of proxies. It requires a loopback socket peer and rejects `Forwarded` and
+disables the whole route (404). When the service runs with Node's `--env-file` or
+`--env-file-if-exists` (such as `npm start` with `.env`), removing a grant row from
+`RUNIR_CONTEXT_GRANTS` (or setting `RUNIR_CONTEXT_ENABLED=0`) takes effect while the
+service runs without restart — enforced at admission and before delivery (including
+in-flight requests), with optional `SIGHUP` for eager reload, while unaffected grants
+continue uninterrupted and changes persist across restart. Update the env file
+atomically (write temp + `mv`) to avoid transient partial reads; routes disabled at
+startup remain off until restart, and services configured only via inline environment
+variables without an env file still require restart. Keep this route out of proxies. It requires a loopback socket peer and rejects `Forwarded` and
 `X-Forwarded-For`. The configured query embedder receives the task; verify its
 endpoint and corpus fingerprint before enabling.
 

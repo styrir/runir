@@ -1,10 +1,14 @@
 import { createHash, createHmac } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { get_encoding } from "tiktoken";
 import { RecordId } from "surrealdb";
 import { expect, it, vi } from "vitest";
 import { createContextAuthority } from "../app/context-authority.js";
 import { sourceKeyFingerprint } from "../capture/source-turn-identity.js";
-import { createApp } from "../app/server.js";
+import { createApp, registerShutdownHandlers } from "../app/server.js";
+import { resolveOperatorEnvFiles } from "../app/project-grant-policy.js";
 import { runtime } from "../app/runtime.js";
 
 // No sockets, storage clients or model calls: keep the actual route, service and reader.
@@ -446,6 +450,161 @@ it("binds loopback HTTP reads to separate credentials and withholds results expi
     const expiredRes = await postPassage(passageApp, passageToken("a"), { project, fact_id: "north_fact", token_budget: 256 });
     expect(expiredRes.status).toBe(403);
     expect(await expiredRes.json()).toStrictEqual(passageDenied);
+
+    // Live operator grant withdrawal without restart via Node's --env-file (including stacked
+    // multi---env-file): enforces withdrawal mid-request (before delivery) and on subsequent calls
+    // on both /context and /context/passage while unaffected independent grants survive, and proves
+    // genuine eager SIGHUP reconciliation (revoke -> SIGHUP -> identical re-add while in-flight).
+    clock.mockReturnValue(expiresAtMs - 1);
+    expireDuringRead = false;
+    const liveDir = mkdtempSync(join(tmpdir(), "runir-live-revoke-"));
+    const liveBaseEnvFile = join(liveDir, "grants.env");
+    const liveOverrideEnvFile = join(liveDir, "local.env");
+    const writeLiveEnv = (ctxRows: unknown[], psgRows: unknown[], extra: string[] = []) => {
+      writeFileSync(
+        liveBaseEnvFile,
+        [
+          "RUNIR_CONTEXT_ENABLED=1",
+          `RUNIR_CONTEXT_GRANTS='${JSON.stringify(ctxRows)}'`,
+          "RUNIR_PASSAGE_ENABLED=1",
+          `RUNIR_PASSAGE_GRANTS='${JSON.stringify(psgRows)}'`,
+          ...extra,
+        ].join("\n") + "\n",
+        { mode: 0o600 },
+      );
+    };
+    const surviveCtxToken = token("f");
+    const survivePsgToken = passageToken("f");
+    const liveCtxRows = [
+      grants[0],
+      { tokenSha256: digest(surviveCtxToken), userId: "u", client: "claude", provider: "anthropic", project, expiresAtMs },
+    ];
+    const livePsgRows = [
+      passageGrants[0],
+      { tokenSha256: digest(survivePsgToken), userId: "u", client: "claude", provider: "anthropic", project, expiresAtMs },
+    ];
+    const origExecArgv = [...process.execArgv];
+    try {
+      writeLiveEnv(liveCtxRows, livePsgRows);
+      writeFileSync(liveOverrideEnvFile, "RUNIR_UNRELATED_OVERRIDE=1\n", { mode: 0o600 });
+      process.execArgv.push(`--env-file=${liveBaseEnvFile}`, `--env-file=${liveOverrideEnvFile}`);
+      // Client-only RUNIR_ENV_FILE must never shadow the service's --env-file flags.
+      vi.stubEnv("RUNIR_ENV_FILE", join(liveDir, "client-decoy.env"));
+      vi.stubEnv("RUNIR_CONTEXT_GRANTS", undefined);
+      vi.stubEnv("RUNIR_PASSAGE_GRANTS", undefined);
+      const liveApp = createApp();
+
+      // Positive control before withdrawal on both /context and /context/passage.
+      runtime.db = { query } as typeof runtime.db;
+      expect((await post(liveApp, token("a"), request)).status).toBe(200);
+      expect((await post(liveApp, surviveCtxToken, request)).status).toBe(200);
+
+      // Mid-request withdrawal on /context from the earlier stacked --env-file (grants.env):
+      // withdraw token("a") while embedQuery is in flight; concurrent surviveCtxToken stays unaffected.
+      const ctxGate = Promise.withResolvers<number[]>();
+      embed.mockReturnValueOnce(ctxGate.promise);
+      const inFlightCtx = post(liveApp, token("a"), request);
+      const inFlightSurviveCtx = post(liveApp, surviveCtxToken, request);
+      writeLiveEnv([liveCtxRows[1]], livePsgRows);
+      ctxGate.resolve([1, 0]);
+      const inFlightCtxRes = await inFlightCtx;
+      expect(inFlightCtxRes.status).toBe(403);
+      expect(await inFlightCtxRes.json()).toStrictEqual(denied);
+      expect((await inFlightSurviveCtx).status).toBe(200);
+      // Subsequent /context request with withdrawn token("a") is denied before DB query.
+      query.mockClear();
+      const afterCtxRes = await post(liveApp, token("a"), request);
+      expect(afterCtxRes.status).toBe(403);
+      expect(await afterCtxRes.json()).toStrictEqual(denied);
+      expect(query).not.toHaveBeenCalled();
+      expect((await post(liveApp, surviveCtxToken, request)).status).toBe(200);
+
+      // Mid-request withdrawal on /context/passage: withdraw passageToken("a") during DB read,
+      // while unaffected survivePsgToken continues to succeed and subsequent withdrawn calls do 0 chunk reads.
+      runtime.db = passageDb as unknown as typeof runtime.db;
+      const beforeLivePsg = await postPassage(liveApp, passageToken("a"), { project, fact_id: "north_fact", token_budget: 256 });
+      expect(beforeLivePsg.status).toBe(200);
+      let revokePassageMidRead = false;
+      const origPassageQuery = passageDb.query;
+      passageDb.query = vi.fn(async (sql: string, vars: Record<string, unknown>) => {
+        if (revokePassageMidRead && sql.includes("session_turn_chunk")) {
+          revokePassageMidRead = false;
+          writeLiveEnv([liveCtxRows[1]], [livePsgRows[1]]);
+        }
+        return origPassageQuery(sql, vars);
+      });
+      revokePassageMidRead = true;
+      const inFlightPsgRes = await postPassage(liveApp, passageToken("a"), { project, fact_id: "north_fact", token_budget: 256 });
+      expect(inFlightPsgRes.status).toBe(403);
+      expect(await inFlightPsgRes.json()).toStrictEqual(passageDenied);
+      const chunksBeforeAfterPsg = chunkReads;
+      const afterPsgRes = await postPassage(liveApp, passageToken("a"), { project, fact_id: "north_fact", token_budget: 256 });
+      expect(afterPsgRes.status).toBe(403);
+      expect(await afterPsgRes.json()).toStrictEqual(passageDenied);
+      expect(chunkReads).toBe(chunksBeforeAfterPsg);
+      const survivePsgRes = await postPassage(liveApp, survivePsgToken, { project, fact_id: "north_fact", token_budget: 256 });
+      expect(survivePsgRes.status).toBe(200);
+      expect(await survivePsgRes.json()).toMatchObject({ ok: true, value: { status: "verified", fact_id: "north_fact" } });
+      passageDb.query = origPassageQuery;
+
+      // In-place grant mutation (provider change on surviveCtxToken) invalidates in-flight read
+      // while subsequent requests observe the updated scope.
+      runtime.db = { query } as typeof runtime.db;
+      const mutateGate = Promise.withResolvers<number[]>();
+      embed.mockReturnValueOnce(mutateGate.promise);
+      const inFlightMutated = post(liveApp, surviveCtxToken, request);
+      writeLiveEnv([{ ...liveCtxRows[1], provider: "openai" }], [livePsgRows[1]]);
+      mutateGate.resolve([1, 0]);
+      const inFlightMutatedRes = await inFlightMutated;
+      expect(inFlightMutatedRes.status).toBe(403);
+      expect(await inFlightMutatedRes.json()).toStrictEqual(denied);
+      expect((await post(liveApp, surviveCtxToken, request)).status).toBe(200);
+
+      // Operator env-file discovery (--env-file / --env-file-if-exists in CLI order; never RUNIR_ENV_FILE).
+      expect(resolveOperatorEnvFiles([], "/work")).toStrictEqual([]);
+      expect(resolveOperatorEnvFiles(["--env-file-if-exists=.env"], "/work")).toStrictEqual([
+        { path: "/work/.env", explicit: false },
+      ]);
+      expect(resolveOperatorEnvFiles(["--env-file", "a.env", "--env-file-if-exists=b.env"], "/work")).toStrictEqual([
+        { path: "/work/a.env", explicit: true },
+        { path: "/work/b.env", explicit: false },
+      ]);
+
+      // Genuine eager SIGHUP reconciliation + identical revoke -> sync -> re-add in-flight invalidation:
+      // hold embed open, withdraw surviveCtxToken, invoke ONLY SIGHUP handler, re-add identical grant
+      // BEFORE resolving embed -> in-flight request MUST still return 403 (proving SIGHUP synced eagerly).
+      const beforeSighup = process.listeners("SIGHUP");
+      const beforeSigterm = process.listeners("SIGTERM");
+      const beforeSigint = process.listeners("SIGINT");
+      try {
+        registerShutdownHandlers();
+        const addedSighup = process.listeners("SIGHUP").filter((fn) => !beforeSighup.includes(fn));
+        expect(addedSighup.length).toBeGreaterThanOrEqual(1);
+        const reissueGate = Promise.withResolvers<number[]>();
+        embed.mockReturnValueOnce(reissueGate.promise);
+        const inFlightReissue = post(liveApp, surviveCtxToken, request);
+        writeLiveEnv([], [livePsgRows[1]]);
+        for (const fn of addedSighup) (fn as () => void)();
+        writeLiveEnv([{ ...liveCtxRows[1], provider: "openai" }], [livePsgRows[1]]);
+        reissueGate.resolve([1, 0]);
+        const reissueRes = await inFlightReissue;
+        expect(reissueRes.status).toBe(403);
+        expect(await reissueRes.json()).toStrictEqual(denied);
+        // Subsequent request succeeds under the re-added grant.
+        expect((await post(liveApp, surviveCtxToken, request)).status).toBe(200);
+      } finally {
+        for (const sig of ["SIGHUP", "SIGTERM", "SIGINT"] as const) {
+          const prev = sig === "SIGHUP" ? beforeSighup : sig === "SIGTERM" ? beforeSigterm : beforeSigint;
+          for (const fn of process.listeners(sig)) {
+            if (!prev.includes(fn)) process.off(sig, fn as (...args: unknown[]) => void);
+          }
+        }
+      }
+    } finally {
+      process.execArgv.splice(0, process.execArgv.length, ...origExecArgv);
+      vi.stubEnv("RUNIR_ENV_FILE", undefined);
+      rmSync(liveDir, { recursive: true, force: true });
+    }
     expect(logs.flatMap(log => log.mock.calls)).toEqual([]);
   } finally {
     runtime.db = original;
@@ -554,6 +713,111 @@ it("disables context on ambiguous startup policy, nonlocal binding or rollback w
     vi.stubEnv("RUNIR_CLAUDE_HTTP_HOOK_ENABLED", undefined);
     expect((await post(createApp(), `rhh_${"a".repeat(64)}`)).status).toBe(403);
     expect((await postPassage(createApp(), `rhh_${"a".repeat(64)}`)).status).toBe(403);
+
+    // Live fail-closed reload & live rollback via --env-file without restart:
+    // malformed JSON, cross-family collision, missing file, unset process RUNIR_API_KEY,
+    // startup-absent --env-file-if-exists, and live RUNIR_PASSAGE_ENABLED=0 fail closed
+    // while keeping default-off routes permanently off until restart.
+    const cfgDir = mkdtempSync(join(tmpdir(), "runir-live-cfg-"));
+    const cfgEnvFile = join(cfgDir, "service.env");
+    const origCfgExecArgv = [...process.execArgv];
+    try {
+      const writeCfg = (lines: string[]) => writeFileSync(cfgEnvFile, `${lines.join("\n")}\n`, { mode: 0o600 });
+      writeCfg([
+        "RUNIR_CONTEXT_ENABLED=1",
+        `RUNIR_CONTEXT_GRANTS='${JSON.stringify(grants)}'`,
+        "RUNIR_PASSAGE_ENABLED=1",
+        `RUNIR_PASSAGE_GRANTS='${JSON.stringify(passageGrants)}'`,
+      ]);
+      process.execArgv.push(`--env-file=${cfgEnvFile}`);
+      vi.stubEnv("RUNIR_CONTEXT_ENABLED", undefined);
+      vi.stubEnv("RUNIR_CONTEXT_GRANTS", undefined);
+      vi.stubEnv("RUNIR_PASSAGE_ENABLED", undefined);
+      vi.stubEnv("RUNIR_PASSAGE_GRANTS", undefined);
+      const liveCfgApp = createApp();
+      // Active before edits: owner token hits 403 (not 404).
+      expect((await post(liveCfgApp, token("c"))).status).toBe(403);
+      expect((await postPassage(liveCfgApp, token("c"))).status).toBe(403);
+      // Malformed enabled passage grants fails both passage and context closed (404, peer collision safety).
+      writeCfg([
+        "RUNIR_CONTEXT_ENABLED=1",
+        `RUNIR_CONTEXT_GRANTS='${JSON.stringify(grants)}'`,
+        "RUNIR_PASSAGE_ENABLED=1",
+        "RUNIR_PASSAGE_GRANTS='{malformed'",
+      ]);
+      expect((await postPassage(liveCfgApp, passageToken("a"))).status).toBe(404);
+      expect((await post(liveCfgApp, token("a"))).status).toBe(404);
+      // Live rollback of passage alone (RUNIR_PASSAGE_ENABLED=0) restores context while passage stays 404.
+      writeCfg([
+        "RUNIR_CONTEXT_ENABLED=1",
+        `RUNIR_CONTEXT_GRANTS='${JSON.stringify(grants)}'`,
+        "RUNIR_PASSAGE_ENABLED=0",
+        `RUNIR_PASSAGE_GRANTS='${JSON.stringify(passageGrants)}'`,
+      ]);
+      expect((await postPassage(liveCfgApp, passageToken("a"))).status).toBe(404);
+      expect((await post(liveCfgApp, token("c"))).status).toBe(403);
+      // Cross-family collision introduced live fails both routes closed (404).
+      writeCfg([
+        "RUNIR_CONTEXT_ENABLED=1",
+        `RUNIR_CONTEXT_GRANTS='${JSON.stringify(grants)}'`,
+        "RUNIR_PASSAGE_ENABLED=1",
+        `RUNIR_PASSAGE_GRANTS='${JSON.stringify([{ ...passageGrants[0], tokenSha256: grants[0].tokenSha256 }])}'`,
+      ]);
+      expect((await post(liveCfgApp, token("a"))).status).toBe(404);
+      expect((await postPassage(liveCfgApp, passageToken("a"))).status).toBe(404);
+      // Startup-pinned RUNIR_SCOPED_GRANTS hash collision stays blocked even if omitted from --env-file.
+      vi.stubEnv("RUNIR_SCOPED_GRANTS", JSON.stringify([{
+        tokenSha256: grants[0].tokenSha256,
+        userId: "u", client: "codex", provider: "openai", project, operations: ["hook:recall"], expiresAtMs,
+      }]));
+      writeCfg([
+        "RUNIR_CONTEXT_ENABLED=1",
+        `RUNIR_CONTEXT_GRANTS='${JSON.stringify(grants)}'`,
+        "RUNIR_PASSAGE_ENABLED=1",
+        `RUNIR_PASSAGE_GRANTS='${JSON.stringify(passageGrants)}'`,
+      ]);
+      expect((await post(liveCfgApp, token("a"))).status).toBe(404);
+      vi.stubEnv("RUNIR_SCOPED_GRANTS", undefined);
+      // Deleting operator env file fails closed (404).
+      rmSync(cfgEnvFile, { force: true });
+      expect((await post(liveCfgApp, token("a"))).status).toBe(404);
+      expect((await postPassage(liveCfgApp, passageToken("a"))).status).toBe(404);
+
+      // Env file cannot enable routes when process.env.RUNIR_API_KEY is unset.
+      writeCfg([
+        `RUNIR_API_KEY=${token("c")}`,
+        "RUNIR_CONTEXT_ENABLED=1",
+        `RUNIR_CONTEXT_GRANTS='${JSON.stringify(grants)}'`,
+      ]);
+      vi.stubEnv("RUNIR_API_KEY", undefined);
+      expect((await post(createApp(), token("a"))).status).toBe(404);
+      vi.stubEnv("RUNIR_API_KEY", token("c"));
+
+      // Default-off at startup cannot be enabled at runtime by editing --env-file.
+      writeCfg(["RUNIR_CONTEXT_ENABLED=0", "RUNIR_PASSAGE_ENABLED=0"]);
+      const offApp = createApp();
+      writeCfg([
+        "RUNIR_CONTEXT_ENABLED=1",
+        `RUNIR_CONTEXT_GRANTS='${JSON.stringify(grants)}'`,
+        "RUNIR_PASSAGE_ENABLED=1",
+        `RUNIR_PASSAGE_GRANTS='${JSON.stringify(passageGrants)}'`,
+      ]);
+      expect((await post(offApp, token("a"))).status).toBe(404);
+      expect((await postPassage(offApp, passageToken("a"))).status).toBe(404);
+
+      // Optional --env-file-if-exists absent at startup is ignored even if created later.
+      const absentOptFile = join(cfgDir, "absent.env");
+      process.execArgv.splice(0, process.execArgv.length, ...origCfgExecArgv, `--env-file-if-exists=${absentOptFile}`);
+      vi.stubEnv("RUNIR_CONTEXT_ENABLED", "1");
+      vi.stubEnv("RUNIR_CONTEXT_GRANTS", JSON.stringify(grants));
+      const optApp = createApp();
+      writeFileSync(absentOptFile, "RUNIR_CONTEXT_ENABLED=0\n", { mode: 0o600 });
+      expect((await post(optApp, token("c"))).status).toBe(403);
+    } finally {
+      process.execArgv.splice(0, process.execArgv.length, ...origCfgExecArgv);
+      vi.stubEnv("RUNIR_SCOPED_GRANTS", undefined);
+      rmSync(cfgDir, { recursive: true, force: true });
+    }
   } finally {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();

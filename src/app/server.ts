@@ -19,6 +19,7 @@ import { registerAdminRoutes } from "./routes/admin/index.js";
 import { registerClaudeHttpHookRoute, type RegisterClaudeHttpHookOptions } from "./routes/claude-http-hook.js";
 import { registerContextRoute } from "./routes/context.js";
 import { registerPassageRoute } from "./routes/passage.js";
+import { syncAllLiveProjectGrantPolicies } from "./project-grant-policy.js";
 import { registerDebugRoutes } from "./routes/debug.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerHookRoutes } from "./routes/hooks/index.js";
@@ -180,6 +181,10 @@ export function registerShutdownHandlers() {
   };
   process.on("SIGTERM", handle("SIGTERM"));
   process.on("SIGINT", handle("SIGINT"));
+  process.on("SIGHUP", () => {
+    if (shuttingDown) return;
+    syncAllLiveProjectGrantPolicies();
+  });
 }
 
 export { resolveUserId };

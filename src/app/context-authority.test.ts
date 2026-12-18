@@ -132,6 +132,68 @@ describe("local context authority", () => {
         if (change !== "reissue") expect(await auth.withPassage(session, { project }, read)).toStrictEqual(passageDenied);
         expect(read).toHaveBeenCalledOnce();
       }
+      // Live onRevalidate hook: enforces revocation both before read() and before delivery
+      // (on both resolve and reject), fails closed if onRevalidate throws, and preserves unaffected grants.
+      let revokeOnNextCheck: (() => void) | undefined;
+      let throwOnNextCheck = false;
+      const liveAuth = createContextAuthority({
+        onRevalidate: () => {
+          if (throwOnNextCheck) throw new Error("revalidate failed");
+          const fn = revokeOnNextCheck;
+          revokeOnNextCheck = undefined;
+          fn?.();
+        },
+      });
+      const liveConn1 = {};
+      const liveConn2 = {};
+      const liveS1 = liveAuth.bindSession(liveConn1, first);
+      const liveS2 = liveAuth.bindSession(liveConn2, second);
+      const revCtx1 = liveAuth.grant({ ...first, project });
+      liveAuth.grant({ ...second, project });
+      const preReadSpy = vi.fn(() => privateResult);
+      revokeOnNextCheck = revCtx1;
+      expect(await liveAuth.withContext(liveS1, { project }, preReadSpy)).toStrictEqual(denied);
+      expect(preReadSpy).not.toHaveBeenCalled();
+      // Unaffected independent grant still succeeds.
+      expect(await liveAuth.withContext(liveS2, { project }, preReadSpy)).toStrictEqual({ ok: true, value: privateResult });
+      expect(preReadSpy).toHaveBeenCalledOnce();
+      // Mid-request revocation discovered via onRevalidate before delivery (context & passage).
+      const revCtxInFlight = liveAuth.grant({ ...first, project });
+      const ctxInFlightRead = vi.fn(async () => {
+        revokeOnNextCheck = revCtxInFlight;
+        return privateResult;
+      });
+      expect(await liveAuth.withContext(liveS1, { project }, ctxInFlightRead)).toStrictEqual(denied);
+      expect(ctxInFlightRead).toHaveBeenCalledOnce();
+      const revPsgInFlight = liveAuth.grant({ ...first, project, operation: "passage" });
+      const psgInFlightRead = vi.fn(async () => {
+        revokeOnNextCheck = revPsgInFlight;
+        return privateResult;
+      });
+      expect(await liveAuth.withPassage(liveS1, { project }, psgInFlightRead)).toStrictEqual(passageDenied);
+      expect(psgInFlightRead).toHaveBeenCalledOnce();
+      // Throwing onRevalidate fails closed (denied, never ok or unavailable).
+      const revThrow = liveAuth.grant({ ...first, project, operation: "passage" });
+      const throwRead = vi.fn(async () => {
+        throwOnNextCheck = true;
+        return privateResult;
+      });
+      expect(await liveAuth.withPassage(liveS1, { project }, throwRead)).toStrictEqual(passageDenied);
+      throwOnNextCheck = false;
+      revThrow();
+      // Rejecting read() after mid-request revocation or throwing onRevalidate still returns denied (never unavailable).
+      const revRejectCtx = liveAuth.grant({ ...first, project });
+      expect(await liveAuth.withContext(liveS1, { project }, async () => {
+        revokeOnNextCheck = revRejectCtx;
+        throw new Error(JSON.stringify(privateResult));
+      })).toStrictEqual(denied);
+      const revRejectPsg = liveAuth.grant({ ...first, project, operation: "passage" });
+      expect(await liveAuth.withPassage(liveS1, { project }, async () => {
+        throwOnNextCheck = true;
+        throw new Error(JSON.stringify(privateResult));
+      })).toStrictEqual(passageDenied);
+      throwOnNextCheck = false;
+      revRejectPsg();
     } finally {
       vi.useRealTimers();
     }
