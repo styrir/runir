@@ -6,7 +6,7 @@ const minBudget = 100, maxBudget = 16384;
 const FORBIDDEN_PORTS = new Set([39410, 7700]);
 const BASE_SESSION_SOURCES = ["claude-code", "codex", "pi", "grok-build"] as const;
 const FILTER_SOURCES = [...BASE_SESSION_SOURCES, "t3-code"] as const;
-const VALID_SPEAKERS = new Set(["owner", "prompt_via_app", "prompt_unverified_origin", "agent"]);
+export const VALID_SESSION_SPEAKERS = new Set(["owner", "prompt_via_app", "prompt_unverified_origin", "agent"]);
 const VALID_FRESHNESS_STATUSES = new Set([
   "indexed",
   "not_yet_indexed",
@@ -15,10 +15,11 @@ const VALID_FRESHNESS_STATUSES = new Set([
   "checks_not_allowed",
   "reader_unavailable",
 ]);
-const BASE_SOURCE_SET = new Set<string>(BASE_SESSION_SOURCES);
+export const BASE_SESSION_SOURCE_SET = new Set<string>(BASE_SESSION_SOURCES);
 const FILTER_SOURCE_SET = new Set<string>(FILTER_SOURCES);
 const ALLOWED_ARG_KEYS = new Set(["project", "query", "token_budget", "from_ms", "to_ms", "sources"]);
-const OPAQUE_REF_RE = /^sref_[A-Za-z0-9_-]{32,512}$/;
+export const OPAQUE_SESSION_REF_PATTERN = "^sref_[A-Za-z0-9_-]{32,512}$";
+export const OPAQUE_SESSION_REF_RE = new RegExp(OPAQUE_SESSION_REF_PATTERN);
 
 export const sessionSearchTool = {
   name: "runir_session_search",
@@ -45,10 +46,13 @@ export const sessionSearchTool = {
   },
 };
 
-export function resolveSessionSearchConfig(env = process.env): LoopbackConfig | undefined {
+export function resolveSessionAuthorityConfig(
+  enabledFlag: string | undefined,
+  env = process.env,
+): LoopbackConfig | undefined {
   const token = env.RUNIR_SESSION_SEARCH_TOKEN;
   const cfg = resolveLoopbackConfig({
-    enabled: env.RUNIR_MCP_SESSION_SEARCH_ENABLED === "1",
+    enabled: enabledFlag === "1",
     baseUrl: env.RUNIR_SESSION_SEARCH_BASE,
     token,
     tokenPattern: /^rses_[a-f0-9]{64}$/,
@@ -56,9 +60,13 @@ export function resolveSessionSearchConfig(env = process.env): LoopbackConfig | 
       token && (hasScopedTokenCollision(token, "session_search", env) || token === env.RUNIR_API_KEY?.trim()),
     ),
   });
-  // Session search must never target the separate desktop capture (39410) or main Rúnir service (7700) endpoints.
+  // Session search/read must never target the separate desktop capture (39410) or main Rúnir service (7700) endpoints.
   if (!cfg || FORBIDDEN_PORTS.has(cfg.port)) return;
   return cfg;
+}
+
+export function resolveSessionSearchConfig(env = process.env): LoopbackConfig | undefined {
+  return resolveSessionAuthorityConfig(env.RUNIR_MCP_SESSION_SEARCH_ENABLED, env);
 }
 
 const errors = {
@@ -67,15 +75,15 @@ const errors = {
   unavailable: "session_search_unavailable: check the local Rúnir session search service and configuration. Do not retry via desktop or project search.",
 } as const;
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
+export function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function boundedTrimmedString(value: unknown, maxLen: number): value is string {
+export function boundedTrimmedString(value: unknown, maxLen: number): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= maxLen && value.trim() === value;
 }
 
-function nonNegativeSafeInt(value: unknown): value is number {
+export function nonNegativeSafeInt(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
@@ -105,9 +113,9 @@ function sessionSearchEnvelope(text: string, token: string): boolean {
   for (const rawHit of value.hits) {
     if (!isPlainRecord(rawHit)) return false;
     if (
-      typeof rawHit.ref !== "string" || !OPAQUE_REF_RE.test(rawHit.ref)
-      || typeof rawHit.source !== "string" || !BASE_SOURCE_SET.has(rawHit.source)
-      || typeof rawHit.speaker !== "string" || !VALID_SPEAKERS.has(rawHit.speaker)
+      typeof rawHit.ref !== "string" || !OPAQUE_SESSION_REF_RE.test(rawHit.ref)
+      || typeof rawHit.source !== "string" || !BASE_SESSION_SOURCE_SET.has(rawHit.source)
+      || typeof rawHit.speaker !== "string" || !VALID_SESSION_SPEAKERS.has(rawHit.speaker)
       || typeof rawHit.snippet !== "string" || !rawHit.snippet.trim()
       || typeof rawHit.snippet_truncated !== "boolean"
     ) {
@@ -142,7 +150,7 @@ function sessionSearchEnvelope(text: string, token: string): boolean {
   for (const entry of rawFresh.sources) {
     if (!isPlainRecord(entry)) return false;
     if (
-      typeof entry.source !== "string" || !BASE_SOURCE_SET.has(entry.source) || seenSources.has(entry.source)
+      typeof entry.source !== "string" || !BASE_SESSION_SOURCE_SET.has(entry.source) || seenSources.has(entry.source)
       || typeof entry.status !== "string" || !VALID_FRESHNESS_STATUSES.has(entry.status)
     ) {
       return false;

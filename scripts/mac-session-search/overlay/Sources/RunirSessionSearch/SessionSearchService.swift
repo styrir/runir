@@ -37,6 +37,27 @@ public enum SessionSearchOutcome: Sendable, Equatable {
     case error(status: Int, code: SessionSearchErrorCode)
 }
 
+public struct SessionReadRequest: Sendable, Equatable {
+    public let ref: String
+    public let tokenBudget: Int
+
+    public init(ref: String, tokenBudget: Int) {
+        self.ref = ref
+        self.tokenBudget = tokenBudget
+    }
+}
+
+public enum SessionReadErrorCode: String, Sendable, Equatable {
+    case invalid = "session_read_invalid"
+    case denied = "session_read_denied"
+    case unavailable = "session_read_unavailable"
+}
+
+public enum SessionReadOutcome: Sendable, Equatable {
+    case ok(json: String)
+    case error(status: Int, code: SessionReadErrorCode)
+}
+
 public struct SessionReaderContext: Sendable, Equatable {
     public let checksAllowed: Bool
     public let readerAvailable: Bool
@@ -122,29 +143,34 @@ private struct RenderedHit {
 
 public final class SessionSearchService: @unchecked Sendable {
     public static let minTokenBudget = 100
+    public static let minReadTokenBudget = 64
     public static let maxTokenBudget = 16_384
     private static let maxQueryChars = 1_024
     private static let defaultMaxHits = 20
     private static let preMaskScanLimit = 128
     private static let maxSnippetCharacters = 280
     private static let minSnippetBytes = 8
+    private static let base64URLScalars = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
 
     private let storeDirectory: URL
     private let policy: SessionGrantPolicy
     private let cipher: SessionReferenceCipher
     private let lock = NSLock()
     private var enabled: Bool
+    private var readEnabled: Bool
 
     public init(
         storeDirectory: URL,
         policy: SessionGrantPolicy,
         cipher: SessionReferenceCipher,
-        enabled: Bool = true
+        enabled: Bool = true,
+        readEnabled: Bool = false
     ) {
         self.storeDirectory = storeDirectory
         self.policy = policy
         self.cipher = cipher
         self.enabled = enabled
+        self.readEnabled = readEnabled
     }
 
     public func setEnabled(_ value: Bool) {
@@ -153,6 +179,14 @@ public final class SessionSearchService: @unchecked Sendable {
 
     public var isEnabled: Bool {
         lock.withLock { enabled }
+    }
+
+    public func setReadEnabled(_ value: Bool) {
+        lock.withLock { readEnabled = value }
+    }
+
+    public var isReadEnabled: Bool {
+        lock.withLock { enabled && readEnabled }
     }
 
     public func search(
@@ -254,6 +288,185 @@ public final class SessionSearchService: @unchecked Sendable {
         return .ok(json: serialized)
     }
 
+    /// Opens exactly one authorized session passage from an opaque `runir_session_search` reference.
+    /// Enforces grant, project, source revision, masking, and current eligibility BEFORE loading text
+    /// and AGAIN before delivery. Never accepts a local path or bare database ID as authority.
+    public func read(
+        bearerToken: String,
+        request: SessionReadRequest,
+        nowMs: Int64? = nil,
+        clock: (() -> Int64)? = nil,
+        onBeforeDelivery: (() -> Void)? = nil
+    ) -> SessionReadOutcome {
+        guard isReadEnabled else {
+            return .error(status: 404, code: .unavailable)
+        }
+        guard Self.isValidOpaqueRef(request.ref),
+              request.tokenBudget >= Self.minReadTokenBudget,
+              request.tokenBudget <= Self.maxTokenBudget else {
+            return .error(status: 400, code: .invalid)
+        }
+        let readClock: () -> Int64 = clock ?? { nowMs ?? Int64(Date().timeIntervalSince1970 * 1000) }
+        guard let grant = policy.authenticateSession(
+            bearerToken: bearerToken,
+            nowMs: readClock()
+        ) else {
+            return .error(status: 403, code: .denied)
+        }
+        guard let verified = cipher.verifyReadReference(request.ref, grant: grant) else {
+            return .error(status: 403, code: .denied)
+        }
+
+        let readQuery = AuthorizedSessionReadQuery(
+            recordID: verified.recordID,
+            macProjectID: grant.macProjectID,
+            allowedSources: grant.allowedSources
+        )
+        let loadVerifiedPassage: () throws -> AuthorizedSessionPassage? = { [storeDirectory, policy, self] in
+            guard let store = try ActivityStore(forReading: storeDirectory) else {
+                return nil
+            }
+            guard let loaded = try store.authorizedSessionRead(
+                readQuery,
+                verifyPreLoad: { meta in
+                    guard self.isReadEnabled,
+                          policy.isActive(grantID: grant.grantID, nowMs: readClock()) else {
+                        return false
+                    }
+                    // Unconditional Stage-1 metadata & source-revision check BEFORE records.text is loaded.
+                    return SessionReferenceCipher.metadataRevisionPrefixHex(of: meta) == verified.metaPrefixHex
+                }
+            ) else {
+                return nil
+            }
+            guard SessionReferenceCipher.revisionPrefixHex(of: loaded) == verified.revisionPrefixHex else {
+                return nil
+            }
+            return loaded
+        }
+
+        let passage: AuthorizedSessionPassage
+        do {
+            guard let loaded = try loadVerifiedPassage() else {
+                return .error(status: 403, code: .denied)
+            }
+            passage = loaded
+        } catch {
+            return .error(status: 503, code: .unavailable)
+        }
+
+        let maskedFull = SessionTextMask.maskForRecipient(
+            passage.text,
+            locality: grant.locality,
+            ownerEmails: grant.ownerEmails
+        )
+        guard !maskedFull.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .error(status: 403, code: .denied)
+        }
+
+        let (speaker, startedFrom) = Self.speakerAttribution(
+            kind: passage.kind,
+            promptOrigin: passage.promptOrigin,
+            startedFrom: passage.startedFrom,
+            locality: grant.locality,
+            ownerEmails: grant.ownerEmails
+        )
+        let label = passage.isT3Attributed ? "t3-code" : nil
+        let occurredAtMs: Int64? = passage.startMs >= 0 ? passage.startMs : nil
+
+        let candidate = Self.buildBudgetedReadEnvelope(
+            source: passage.source.rawValue,
+            label: label,
+            speaker: speaker,
+            startedFrom: startedFrom,
+            occurredAtMs: occurredAtMs,
+            maskedText: maskedFull,
+            tokenBudget: request.tokenBudget
+        )
+
+        // Revalidate disable switch, active grant + live clock expiry, current store eligibility/revision,
+        // AND delivery-time masking BEFORE returning any result (including 400 budget errors, avoiding a 400-vs-403 oracle).
+        onBeforeDelivery?()
+        guard isReadEnabled else {
+            return .error(status: 404, code: .unavailable)
+        }
+        guard policy.isActive(grantID: grant.grantID, nowMs: readClock()) else {
+            return .error(status: 403, code: .denied)
+        }
+        do {
+            guard (try loadVerifiedPassage()) != nil else {
+                return .error(status: 403, code: .denied)
+            }
+        } catch {
+            return .error(status: 503, code: .unavailable)
+        }
+        guard let built = candidate else {
+            return .error(status: 400, code: .invalid)
+        }
+        // Re-verify masking right before delivery: masked text must be idempotent under recipient masking and never echo bearer token.
+        let remasked = SessionTextMask.maskForRecipient(
+            built.fittedText,
+            locality: grant.locality,
+            ownerEmails: grant.ownerEmails
+        )
+        guard remasked == built.fittedText, !built.json.contains(bearerToken) else {
+            return .error(status: 403, code: .denied)
+        }
+
+        return .ok(json: built.json)
+    }
+
+    private static func isValidOpaqueRef(_ ref: String) -> Bool {
+        guard ref.hasPrefix("sref_") else { return false }
+        let suffix = ref.dropFirst(5)
+        guard suffix.count >= 32, suffix.count <= 512 else { return false }
+        return suffix.unicodeScalars.allSatisfy { base64URLScalars.contains($0) }
+    }
+
+    private static func buildBudgetedReadEnvelope(
+        source: String,
+        label: String?,
+        speaker: SessionSpeaker,
+        startedFrom: String?,
+        occurredAtMs: Int64?,
+        maskedText: String,
+        tokenBudget: Int
+    ) -> (json: String, fittedText: String)? {
+        // Exact cl100k_base worst-case fixed overhead for:
+        // {"ok":true,"value":{"untrusted":true,"masked":true,"source":"...","speaker":"...","text":"","truncated":false}}
+        // Measured max = 39 tokens (claude-code + prompt_unverified_origin); +2 safety margin = 41.
+        let fixed = 41
+            + (label != nil ? 6 : 0)
+            + (occurredAtMs != nil ? 12 : 0)
+            + (startedFrom.map { jsonEscape($0).utf8.count + 6 } ?? 0)
+        let maxTextBytes = tokenBudget - fixed
+        guard maxTextBytes >= 1 else { return nil }
+
+        let (fittedText, wasTruncated) = fitEscapedUTF8(maskedText, maxEscapedBytes: maxTextBytes)
+        guard !fittedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+
+        var parts = [
+            "\"untrusted\":true",
+            "\"masked\":true",
+            "\"source\":\"\(jsonEscape(source))\""
+        ]
+        if let label {
+            parts.append("\"label\":\"\(jsonEscape(label))\"")
+        }
+        parts.append("\"speaker\":\"\(speaker.rawValue)\"")
+        if let startedFrom {
+            parts.append("\"started_from\":\"\(jsonEscape(startedFrom))\"")
+        }
+        if let occurredAtMs {
+            parts.append("\"occurred_at_ms\":\(occurredAtMs)")
+        }
+        parts.append("\"text\":\"\(jsonEscape(fittedText))\"")
+        parts.append("\"truncated\":\(wasTruncated ? "true" : "false")")
+        return ("{\"ok\":true,\"value\":{\(parts.joined(separator: ","))}}", fittedText)
+    }
+
     // MARK: Validation
 
     private struct ValidatedRequest {
@@ -336,18 +549,36 @@ public final class SessionSearchService: @unchecked Sendable {
         locality: RecipientLocality,
         ownerEmails: [String]
     ) -> (speaker: SessionSpeaker, startedFrom: String?) {
-        if hit.kind == .agentTurn {
+        speakerAttribution(
+            kind: hit.kind,
+            promptOrigin: hit.promptOrigin,
+            startedFrom: hit.startedFrom,
+            locality: locality,
+            ownerEmails: ownerEmails
+        )
+    }
+
+    private static func speakerAttribution(
+        kind: ActivityKind,
+        promptOrigin: PromptOrigin?,
+        startedFrom: String?,
+        locality: RecipientLocality,
+        ownerEmails: [String]
+    ) -> (speaker: SessionSpeaker, startedFrom: String?) {
+        if kind == .agentTurn {
             return (.agent, nil)
         }
-        switch hit.promptOrigin {
+        switch promptOrigin {
         case .typed:
             return (.owner, nil)
         case .app:
-            let masked = hit.startedFrom.map {
+            let trimSet = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}"))
+            let masked = startedFrom.map {
                 SessionTextMask.maskForRecipient($0, locality: locality, ownerEmails: ownerEmails)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .trimmingCharacters(in: trimSet)
             }
-            let bounded = (masked != nil && !masked!.isEmpty && masked!.count <= 128) ? masked : nil
+            // Match JS `value.length <= 128 && value.trim() === value` (UTF-16 code units + BOM).
+            let bounded = (masked != nil && !masked!.isEmpty && masked!.utf16.count <= 128) ? masked : nil
             return (.promptViaApp, bounded)
         case .unknown, .parentAgent, nil:
             return (.promptUnverifiedOrigin, nil)
@@ -494,12 +725,14 @@ public final class SessionSearchService: @unchecked Sendable {
         text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 
-    /// Removes any trailing incomplete `[masked:...` marker produced by truncation so placeholders stay intact.
+    /// Removes any trailing incomplete `[masked:...` marker (or partial prefix `[`..`[maske`) produced by truncation so placeholders stay intact.
     private static func trimIncompleteMaskPlaceholder(_ text: String) -> String {
-        guard let openRange = text.range(of: "[masked", options: .backwards) else { return text }
-        let suffix = text[openRange.lowerBound...]
+        guard let openIdx = text.lastIndex(of: "[") else { return text }
+        let suffix = text[openIdx...]
         if !suffix.contains("]") {
-            return String(text[..<openRange.lowerBound])
+            if suffix.hasPrefix("[masked") || "[masked".hasPrefix(suffix) {
+                return String(text[..<openIdx])
+            }
         }
         return text
     }

@@ -8,16 +8,20 @@ private struct DaemonConfig: Decodable {
     let grants: [SessionSearchGrant]
     let forbiddenTokenHashes: [String]?
     let enabled: Bool?
+    let readEnabled: Bool?
     let checksAllowed: Bool?
     let readerAvailable: Bool?
 }
 
 private struct ControlOverlay: Decodable {
     let enabled: Bool?
+    let readEnabled: Bool?
     let checksAllowed: Bool?
     let readerAvailable: Bool?
     let revokedGrantIDs: [String]?
     let revokeBeforeDeliveryGrantIDs: [String]?
+    let nowMs: Int64?
+    let beforeDeliveryNowMs: Int64?
 }
 
 @main
@@ -63,22 +67,43 @@ struct RunirSessionSearchDaemon {
                 storeDirectory: storeURL,
                 policy: policy,
                 cipher: cipher,
-                enabled: cfg.enabled ?? true
+                enabled: cfg.enabled ?? true,
+                readEnabled: cfg.readEnabled ?? false
             )
 
             let configuredChecks = cfg.checksAllowed
             let defaultReader = cfg.readerAvailable ?? true
             let controlURL = controlPath.map { URL(fileURLWithPath: $0) }
+            let clockLock = NSLock()
+            nonisolated(unsafe) var overriddenNowMs: Int64? = nil
 
             let readControl: @Sendable () -> ControlOverlay? = {
                 guard let controlURL, let data = try? Data(contentsOf: controlURL) else { return nil }
                 return try? JSONDecoder().decode(ControlOverlay.self, from: data)
             }
 
+            let applyControl: @Sendable (ControlOverlay, Bool) -> Void = { overlay, isDelivery in
+                if let en = overlay.enabled { service.setEnabled(en) }
+                if let rEn = overlay.readEnabled { service.setReadEnabled(rEn) }
+                if isDelivery {
+                    if let deliveryNow = overlay.beforeDeliveryNowMs {
+                        clockLock.withLock { overriddenNowMs = deliveryNow }
+                    }
+                    for id in overlay.revokeBeforeDeliveryGrantIDs ?? [] { policy.revoke(grantID: id) }
+                } else {
+                    clockLock.withLock { overriddenNowMs = overlay.nowMs }
+                    for id in overlay.revokedGrantIDs ?? [] { policy.revoke(grantID: id) }
+                }
+            }
+
+            let onBeforeRequest: @Sendable () -> Void = {
+                if let overlay = readControl() {
+                    applyControl(overlay, false)
+                }
+            }
+
             let readerContextProvider: @Sendable () -> SessionReaderContext = {
                 let overlay = readControl()
-                if let en = overlay?.enabled { service.setEnabled(en) }
-                for id in overlay?.revokedGrantIDs ?? [] { policy.revoke(grantID: id) }
                 // When neither overlay nor config overrides `checksAllowed`, inspect the real
                 // `background-checks-allowed` file beside `storeURL` (off main thread).
                 let checksAllowed = overlay?.checksAllowed
@@ -91,17 +116,25 @@ struct RunirSessionSearchDaemon {
                 )
             }
 
+            let clockProvider: @Sendable () -> Int64 = {
+                if let forced = clockLock.withLock({ overriddenNowMs }) {
+                    return forced
+                }
+                return Int64(Date().timeIntervalSince1970 * 1000)
+            }
+
             let beforeDeliveryHook: @Sendable () -> Void = {
                 if let overlay = readControl() {
-                    if let en = overlay.enabled { service.setEnabled(en) }
-                    for id in overlay.revokeBeforeDeliveryGrantIDs ?? [] { policy.revoke(grantID: id) }
+                    applyControl(overlay, true)
                 }
             }
 
             let server = try SessionSearchHTTPServer(
                 service: service,
                 host: host,
+                onBeforeRequest: onBeforeRequest,
                 readerContextProvider: readerContextProvider,
+                clockProvider: clockProvider,
                 beforeDeliveryHook: beforeDeliveryHook,
                 logSink: { line in fputs("[session-search] \(line)\n", stderr); fflush(stderr) }
             )

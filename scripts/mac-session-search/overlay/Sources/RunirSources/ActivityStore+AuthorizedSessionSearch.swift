@@ -34,21 +34,15 @@ public struct AuthorizedSessionQuery: Sendable, Equatable {
 
 /// Authorized session turn returned by `ActivityStore.authorizedSessionSearch(_:)`.
 public struct AuthorizedSessionHit: Sendable, Equatable {
-    public let recordID: String
-    public let source: SourceID
-    public let sourceReference: String
-    public let kind: ActivityKind
-    public let startMs: Int64
-    public let endMs: Int64
-    public let startedFrom: String?
-    public let sourceRevision: String?
-    public let projectID: String
-    public let projectConfidence: Double
-    public let projectRule: ProjectResolver.Rule
-    public let promptOrigin: PromptOrigin?
-    public let isT3Attributed: Bool
+    public let metadata: AuthorizedSessionMetadata
     public let text: String
     public let matchTier: Int
+
+    public init(metadata: AuthorizedSessionMetadata, text: String, matchTier: Int) {
+        self.metadata = metadata
+        self.text = text
+        self.matchTier = matchTier
+    }
 
     public init(
         recordID: String,
@@ -67,22 +61,38 @@ public struct AuthorizedSessionHit: Sendable, Equatable {
         text: String,
         matchTier: Int
     ) {
-        self.recordID = recordID
-        self.source = source
-        self.sourceReference = sourceReference
-        self.kind = kind
-        self.startMs = startMs
-        self.endMs = endMs
-        self.startedFrom = startedFrom
-        self.sourceRevision = sourceRevision
-        self.projectID = projectID
-        self.projectConfidence = projectConfidence
-        self.projectRule = projectRule
-        self.promptOrigin = promptOrigin
-        self.isT3Attributed = isT3Attributed
+        self.metadata = AuthorizedSessionMetadata(
+            recordID: recordID,
+            source: source,
+            sourceReference: sourceReference,
+            kind: kind,
+            startMs: startMs,
+            endMs: endMs,
+            startedFrom: startedFrom,
+            sourceRevision: sourceRevision,
+            projectID: projectID,
+            projectConfidence: projectConfidence,
+            projectRule: projectRule,
+            promptOrigin: promptOrigin,
+            isT3Attributed: isT3Attributed
+        )
         self.text = text
         self.matchTier = matchTier
     }
+
+    public var recordID: String { metadata.recordID }
+    public var source: SourceID { metadata.source }
+    public var sourceReference: String { metadata.sourceReference }
+    public var kind: ActivityKind { metadata.kind }
+    public var startMs: Int64 { metadata.startMs }
+    public var endMs: Int64 { metadata.endMs }
+    public var startedFrom: String? { metadata.startedFrom }
+    public var sourceRevision: String? { metadata.sourceRevision }
+    public var projectID: String { metadata.projectID }
+    public var projectConfidence: Double { metadata.projectConfidence }
+    public var projectRule: ProjectResolver.Rule { metadata.projectRule }
+    public var promptOrigin: PromptOrigin? { metadata.promptOrigin }
+    public var isT3Attributed: Bool { metadata.isT3Attributed }
 }
 
 /// Coarsened per-source readiness without raw file counts, timestamps, or global Forget flags.
@@ -113,6 +123,91 @@ public struct AuthorizedSessionSnapshot: Sendable, Equatable {
     }
 }
 
+/// Request for a two-stage, pre-load authorized single-passage read over `ActivityStore`.
+public struct AuthorizedSessionReadQuery: Sendable, Equatable {
+    public let recordID: String
+    public let macProjectID: String
+    public let allowedSources: Set<SourceID>
+
+    public init(recordID: String, macProjectID: String, allowedSources: Set<SourceID>) {
+        self.recordID = recordID
+        self.macProjectID = macProjectID
+        self.allowedSources = allowedSources
+    }
+}
+
+/// Authorized non-text record metadata inspected BEFORE loading `records.text`.
+public struct AuthorizedSessionMetadata: Sendable, Equatable {
+    public let recordID: String
+    public let source: SourceID
+    public let sourceReference: String
+    public let kind: ActivityKind
+    public let startMs: Int64
+    public let endMs: Int64
+    public let startedFrom: String?
+    public let sourceRevision: String?
+    public let projectID: String
+    public let projectConfidence: Double
+    public let projectRule: ProjectResolver.Rule
+    public let promptOrigin: PromptOrigin?
+    public let isT3Attributed: Bool
+
+    public init(
+        recordID: String,
+        source: SourceID,
+        sourceReference: String,
+        kind: ActivityKind,
+        startMs: Int64,
+        endMs: Int64,
+        startedFrom: String?,
+        sourceRevision: String?,
+        projectID: String,
+        projectConfidence: Double,
+        projectRule: ProjectResolver.Rule,
+        promptOrigin: PromptOrigin?,
+        isT3Attributed: Bool
+    ) {
+        self.recordID = recordID
+        self.source = source
+        self.sourceReference = sourceReference
+        self.kind = kind
+        self.startMs = startMs
+        self.endMs = endMs
+        self.startedFrom = startedFrom
+        self.sourceRevision = sourceRevision
+        self.projectID = projectID
+        self.projectConfidence = projectConfidence
+        self.projectRule = projectRule
+        self.promptOrigin = promptOrigin
+        self.isT3Attributed = isT3Attributed
+    }
+}
+
+/// Single authorized session passage loaded strictly after Stage-1 metadata & grant verification.
+public struct AuthorizedSessionPassage: Sendable, Equatable {
+    public let metadata: AuthorizedSessionMetadata
+    public let text: String
+
+    public init(metadata: AuthorizedSessionMetadata, text: String) {
+        self.metadata = metadata
+        self.text = text
+    }
+
+    public var recordID: String { metadata.recordID }
+    public var source: SourceID { metadata.source }
+    public var sourceReference: String { metadata.sourceReference }
+    public var kind: ActivityKind { metadata.kind }
+    public var startMs: Int64 { metadata.startMs }
+    public var endMs: Int64 { metadata.endMs }
+    public var startedFrom: String? { metadata.startedFrom }
+    public var sourceRevision: String? { metadata.sourceRevision }
+    public var projectID: String { metadata.projectID }
+    public var projectConfidence: Double { metadata.projectConfidence }
+    public var projectRule: ProjectResolver.Rule { metadata.projectRule }
+    public var promptOrigin: PromptOrigin? { metadata.promptOrigin }
+    public var isT3Attributed: Bool { metadata.isT3Attributed }
+}
+
 extension ActivityStore {
     /// Supported base harness session sources (never desktop `capture` or `t3-code` pseudo-source).
     public static let supportedSessionSources: Set<SourceID> = [
@@ -123,16 +218,21 @@ extension ActivityStore {
     private static let trustedProjectRulesSQL = "('git', 'listedWorktree', 'owner')"
     private static let maxAuthorizedScanLimit = 256
 
-    /// Single source of truth for the pre-ranking hard authorization SQL predicate.
+    /// Metadata-only hard authorization SQL predicate (never touches `r.text` or overflow pages).
     /// Excludes desktop capture, non-turn kinds, automated prompts, subagent/parent-agent prompts,
-    /// withheld rows, untrusted/NULL project rules, and empty bodies.
-    private static let authorizedScopeSQL = """
+    /// withheld rows, and untrusted/NULL project rules.
+    private static let authorizedMetadataScopeSQL = """
         r.project_id=? AND r.project_confidence=1.0 AND r.project_rule IN \(trustedProjectRulesSQL)
         AND r.source IN (SELECT value FROM json_each(?))
         AND r.kind IN ('owner-turn', 'agent-turn')
         AND r.prompt_automated=0
         AND (r.prompt_origin IS NULL OR r.prompt_origin <> 'parent-agent')
         AND r.withholding IS NULL
+        """
+
+    /// Full hard authorization SQL predicate adding non-empty body check for search and Stage-2 text load.
+    private static let authorizedScopeSQL = """
+        \(authorizedMetadataScopeSQL)
         AND octet_length(r.text) > 0
         """
 
@@ -392,6 +492,97 @@ extension ActivityStore {
                 authorizedNewestMs: authorizedNewestMs,
                 sourceReadiness: sourceReadiness
             )
+        }
+    }
+
+    /// Two-stage, single-snapshot authorized read for one session passage.
+    /// Stage 1 queries ONLY metadata under the canonical `authorizedMetadataScopeSQL` + `NOT EXISTS(forgotten)` gate
+    /// and invokes `verifyPreLoad(metadata)` BEFORE `records.text` is ever projected or evaluated.
+    /// Stage 2 projects `records.text` inside the same snapshot transaction only when Stage 1 succeeds.
+    public func authorizedSessionRead(
+        _ request: AuthorizedSessionReadQuery,
+        verifyPreLoad: (AuthorizedSessionMetadata) -> Bool = { _ in true }
+    ) throws -> AuthorizedSessionPassage? {
+        let effectiveSources = request.allowedSources.intersection(Self.supportedSessionSources)
+        guard !request.recordID.isEmpty,
+              !request.macProjectID.isEmpty,
+              !effectiveSources.isEmpty else {
+            return nil
+        }
+        let sortedSources = effectiveSources.sorted { $0.rawValue < $1.rawValue }
+        let sourcesJSON = Self.json(sortedSources.map(\.rawValue))
+        let canonicalProject = canonicalName(request.macProjectID)
+        let values: [SQLiteValue] = [.text(request.recordID), .text(canonicalProject), sourcesJSON]
+        let trustedRules: Set<ProjectResolver.Rule> = [.git, .listedWorktree, .owner]
+
+        return try readingActivity { db in
+            try db.execute("BEGIN")
+            defer { try? db.execute("ROLLBACK") }
+
+            // Stage 1: Metadata-only eligibility check (never projects or evaluates r.text).
+            let metaRows: [AuthorizedSessionMetadata?] = try db.query(
+                """
+                SELECT r.id, r.source, r.source_reference, r.kind, r.start_ms, r.end_ms,
+                       r.started_from, r.source_revision, r.project_id, r.project_confidence,
+                       r.project_rule, r.prompt_origin
+                FROM records r
+                WHERE r.id=? AND \(Self.authorizedMetadataScopeSQL)
+                  AND NOT EXISTS (SELECT 1 FROM forgotten f WHERE f.id = r.id)
+                LIMIT 1
+                """,
+                values
+            ) { row in
+                guard let id = row.text(0), id == request.recordID,
+                      let ruleRaw = row.text(10), let rule = ProjectResolver.Rule(rawValue: ruleRaw),
+                      trustedRules.contains(rule),
+                      let projID = row.text(8), projID == canonicalProject,
+                      let confidence = row.real(9), confidence == 1.0 else {
+                    return nil
+                }
+                let source = SourceID(rawValue: row.text(1) ?? "")
+                guard effectiveSources.contains(source) else { return nil }
+                let startedFrom = row.text(6)
+                return AuthorizedSessionMetadata(
+                    recordID: id,
+                    source: source,
+                    sourceReference: row.text(2) ?? "",
+                    kind: ActivityKind(rawValue: row.text(3) ?? ""),
+                    startMs: row.integer(4) ?? 0,
+                    endMs: row.integer(5) ?? 0,
+                    startedFrom: startedFrom,
+                    sourceRevision: row.text(7),
+                    projectID: projID,
+                    projectConfidence: confidence,
+                    projectRule: rule,
+                    promptOrigin: row.text(11).flatMap(PromptOrigin.init(rawValue:)),
+                    isT3Attributed: source.shown(startedFrom: startedFrom) == .t3Code
+                )
+            }
+            guard let metadata = metaRows.compactMap({ $0 }).first else {
+                return nil
+            }
+
+            // Pre-load hook verifies metadata/source-revision and live grant BEFORE reading r.text.
+            guard verifyPreLoad(metadata) else {
+                return nil
+            }
+
+            // Stage 2: Load r.text strictly after Stage-1 and pre-load verification pass.
+            let textRows: [String?] = try db.query(
+                """
+                SELECT r.text
+                FROM records r
+                WHERE r.id=? AND \(Self.authorizedScopeSQL)
+                  AND NOT EXISTS (SELECT 1 FROM forgotten f WHERE f.id = r.id)
+                LIMIT 1
+                """,
+                values
+            ) { $0.text(0) }
+            guard let text = textRows.compactMap({ $0 }).first, !text.isEmpty else {
+                return nil
+            }
+
+            return AuthorizedSessionPassage(metadata: metadata, text: text)
         }
     }
 
