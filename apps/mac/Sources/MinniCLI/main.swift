@@ -44,7 +44,7 @@ do {
         let port = UInt16(option("--port",in:args) ?? "39410")
         guard let port else { usage() }
         let registry = try ConsumerRegistry(directory:directory)
-        let server = MCPHTTPServer(handler:MCPHandler(store:store,registry:registry,config:config))
+        let server = MCPHTTPServer(handler:MCPHandler(store:store,registry:registry))
         try server.start(port:port)
         print("Rúnir capture MCP listening on 127.0.0.1:\(port)")
         RunLoop.current.run()
