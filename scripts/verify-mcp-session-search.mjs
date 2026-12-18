@@ -3,7 +3,7 @@
  * Isolated end-to-end qualification for opt-in MCP `runir_session_search` through
  * both staged plugin manifests (Claude Code & Codex) against the real Mac-side
  * `runir-session-searchd` binary reading real bundled-CSQLite `ActivityStore`
- * databases built from verbatim `1ecff63:apps/mac` + `scripts/mac-session-search/overlay/`.
+ * databases built from integrated `apps/mac/`.
  *
  * Never touches port 7700, port 39410, real user profiles, or ~/Library/Application Support/.
  * Writes redacted JSON evidence under `.styrir/runs/mcp-session-search-qualification/` (ignored).
@@ -18,12 +18,30 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { get_encoding } from "tiktoken";
-import { MAC_BASE_COMMIT, prepareMacOverlayWorkspace } from "./mac-session-search/apply-overlay.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const INTEGRATED_MAC_DIR = join(ROOT, "apps/mac");
+
+const MAC_STAGE_SKIP = new Set([".build", ".swiftpm", ".codesign-identity", ".codesign-keychain"]);
+
+function stageIntegratedMacScratch(destRoot) {
+  const macDir = join(resolve(destRoot), "apps/mac");
+  rmSync(macDir, { recursive: true, force: true });
+  mkdirSync(macDir, { recursive: true });
+  cpSync(INTEGRATED_MAC_DIR, macDir, {
+    recursive: true,
+    filter: (src) => {
+      const rel = relative(INTEGRATED_MAC_DIR, src);
+      if (!rel) return true;
+      const top = rel.split(/[\\/]/)[0];
+      return !MAC_STAGE_SKIP.has(top);
+    },
+  });
+  return macDir;
+}
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const sha256File = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
 const randHex = (bytes = 32) => randomBytes(bytes).toString("hex");
@@ -364,10 +382,10 @@ async function main() {
     const codexSha = sha256File(codexBundle);
     check("bundles_byte_identical", claudeSha === codexSha, `${claudeSha} !== ${codexSha}`);
 
-    // 2. Archive verbatim 1ecff63:apps/mac + apply narrow overlay + build.
+    // 2. Stage integrated apps/mac into isolated scratch (never mutating repo apps/mac) and build.
     const macSrcRoot = join(workDir, "mac-src");
     const macBuild = join(workDir, "mac-build");
-    const macDir = prepareMacOverlayWorkspace(macSrcRoot, { forceClean: true });
+    const macDir = stageIntegratedMacScratch(macSrcRoot);
     execFileSync("swift", [
       "build", "--disable-sandbox",
       "--package-path", macDir,
@@ -781,7 +799,7 @@ async function main() {
       ok: true,
       timestamp: stamp,
       serviceHeadSha: headSha,
-      macBaseCommit: MAC_BASE_COMMIT,
+      macSource: "apps/mac",
       bundleSha256: claudeSha,
       swiftSummary,
       assertionsTotal: assertions.length,
