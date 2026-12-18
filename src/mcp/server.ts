@@ -3,7 +3,7 @@
  * No SDK dependency — esbuild emits a self-contained artifact for Claude/Codex.
  * Verified against https://modelcontextprotocol.io/specification/2026-07-28/:
  * basic/versioning: one era per process; unsupported inline version => -32022.
- * basic/index + server/discover: complete result, serverInfo, supportedVersions and capabilities.
+ * basic/index + server/discover: complete result, serverInfo, cache directives, supportedVersions and capabilities.
  * changelog (SEP-2575): per-request metadata replaces initialize; ping removed.
  */
 
@@ -177,14 +177,15 @@ async function dispatch(
   }
 
   const complete = modern ? { resultType: "complete", _meta: { [prefix + "serverInfo"]: SERVER_INFO } } : {};
+  // Modern discovery and listings require cache directives; available tools depend on local opt-in.
+  const cache = modern ? { ttlMs: 0, cacheScope: "private" } : {};
   switch (method) {
     case "server/discover":
-      return ok(id, { ...complete, supportedVersions: supported, capabilities: { tools: {} } });
+      return ok(id, { ...complete, ...cache, supportedVersions: supported, capabilities: { tools: {} } });
     case "tools/list":
       return ok(id, {
         ...complete,
-        // Modern listings require cache directives; available tools depend on local opt-in.
-        ...(modern && { ttlMs: 0, cacheScope: "private" }),
+        ...cache,
         tools: session.context ? [TOOL_DEF, contextTool] : [TOOL_DEF],
       });
     case "tools/call": {

@@ -104,10 +104,28 @@ export async function qualifyClients(host: string, inv: Invocation, home: string
         const sdk = new Client({ name: "installed-smoke", version: "1" }, {
           versionNegotiation: { mode: pinned ? { pin: modern } : "legacy" },
         });
+        const transport = new StdioClientTransport(config(enabled));
         try {
-          await sdk.connect(new StdioClientTransport(config(enabled)));
+          await sdk.connect(transport);
           assert.equal(sdk.getNegotiatedProtocolVersion(), revision);
-          if (pinned) assert.deepEqual((await sdk.discover()).supportedVersions, [modern, legacy]);
+          // Observe wire payloads before SDK schema fallbacks mask omitted fields.
+          const receive = transport.onmessage;
+          let rawDiscovery: Record<string, unknown> | undefined;
+          const legacyReplies: Record<string, unknown>[] = [];
+          transport.onmessage = (msg, extra) => {
+            const res = (msg as { result?: Record<string, unknown> }).result;
+            if (res && "supportedVersions" in res) rawDiscovery = res;
+            if (!pinned && res) legacyReplies.push(res);
+            receive?.(msg, extra);
+          };
+          if (pinned) {
+            const discovery = await sdk.discover();
+            assert.deepEqual(discovery.supportedVersions, [modern, legacy]);
+            assert.equal(rawDiscovery?.resultType, "complete");
+            assert.equal(rawDiscovery?.ttlMs, 0);
+            assert.equal(rawDiscovery?.cacheScope, "private");
+            console.log(`  PASS reference discovery: ${label}`);
+          }
           // Direct calls and SDK validation of tools/list are separate compatibility boundaries.
           await exercise((name, args) => sdk.callTool({ name, arguments: args }), enabled);
           console.log(`  PASS reference calls: ${label}`);
@@ -115,11 +133,37 @@ export async function qualifyClients(host: string, inv: Invocation, home: string
           checkList(list.tools, enabled);
           assert.equal(list.cacheScope, pinned ? "private" : undefined);
           assert.equal(list.ttlMs, pinned ? 0 : undefined);
+          if (!pinned) {
+            for (const res of legacyReplies) {
+              for (const key of ["resultType", "ttlMs", "cacheScope", "_meta"]) {
+                assert.equal(key in res, false, `legacy reply leaked modern field ${key}`);
+              }
+            }
+          }
           console.log(`  PASS reference list: ${label}`);
         } catch (cause) {
           failures.push(`reference client: ${label}: ${String(cause)}`);
         } finally {
           await sdk.close();
+        }
+        if (pinned) {
+          const direct = new Client({ name: "installed-smoke-no-discover", version: "1" }, {
+            versionNegotiation: { mode: { pin: modern } },
+          });
+          try {
+            await direct.connect(new StdioClientTransport(config(enabled)));
+            assert.equal(direct.getNegotiatedProtocolVersion(), modern);
+            const list = await direct.listTools();
+            checkList(list.tools, enabled);
+            assert.equal(list.cacheScope, "private");
+            assert.equal(list.ttlMs, 0);
+            await exercise((name, args) => direct.callTool({ name, arguments: args }), enabled);
+            console.log(`  PASS reference direct (skip discovery): ${label}`);
+          } catch (cause) {
+            failures.push(`reference direct: ${label}: ${String(cause)}`);
+          } finally {
+            await direct.close();
+          }
         }
       }
     }

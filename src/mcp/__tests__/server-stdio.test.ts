@@ -196,7 +196,8 @@ describe("runir-mcp stdio", () => {
         call(11, { task: `resume ${token}` }), call(12, { project: `project:${token}` }),
       ], 0, base => ({ ...enable(base), NODE_USE_ENV_PROXY: "1", HTTP_PROXY: base, RUNIR_BASE: `${base}/wrong` }));
       expect(replies, String(modern)).toMatchObject([
-        { id: 0, result: {} }, { id: 1, result: { tools: [{ name: "runir_store" }, { name, inputSchema: {
+        { id: 0, result: modern ? { resultType: "complete", ttlMs: 0, cacheScope: "private", supportedVersions: ["2026-07-28", "2024-11-05"], capabilities: { tools: {} } } : { protocolVersion: "2024-11-05" } },
+        { id: 1, result: { ...(modern && { resultType: "complete", ttlMs: 0, cacheScope: "private" }), tools: [{ name: "runir_store" }, { name, inputSchema: {
           additionalProperties: false, required: Object.keys(input),
         } }] } },
         { id: 2, result: { ...(modern && { resultType: "complete" }), content: [{ type: "text", text: evidence }] } },
@@ -204,6 +205,13 @@ describe("runir-mcp stdio", () => {
         ...[6, 7, 8, 9, 10].map(id => failure(id, "context_unavailable")),
         failure(11, "context_invalid"), failure(12, "context_invalid"),
       ]);
+      if (!modern) {
+        for (const reply of replies as Array<{ result?: Record<string, unknown> }>) {
+          for (const key of ["resultType", "ttlMs", "cacheScope", "_meta"]) {
+            expect(reply.result ?? {}).not.toHaveProperty(key);
+          }
+        }
+      }
       expect(requests).toEqual([input.task, ...failed].map(task => ({ url: "/context", method: "POST",
         body: { ...input, task }, auth: `Bearer ${token}`, type: "application/json" })));
     }
@@ -275,7 +283,7 @@ describe("runir-mcp stdio", () => {
     ], 1);
     expect(replies).toMatchObject([
       invalid(0), { id: 1, error: { code: -32022, data: { supported, requested: "2099-01-01" } } },
-      { id: "probe", result: { ...complete, supportedVersions: supported, capabilities: { tools: {} } } },
+      { id: "probe", result: { ...complete, ttlMs: 0, cacheScope: "private", supportedVersions: supported, capabilities: { tools: {} } } },
       { id: 2, error: expect.anything() }, invalid(3), invalid(4), invalid(5), invalid(6),
       { id: 7, result: { ...complete, isError: true } }, { id: 8, error: { code: -32601 } },
       { id: 9, result: { ...complete, ttlMs: 0, cacheScope: "private", tools: [{ name: "runir_store" }] } },
@@ -284,8 +292,14 @@ describe("runir-mcp stdio", () => {
     ]);
     expect(requests).toEqual([{ url: "/memory/store", method: "POST",
       body: { text: store.arguments.text, userId: "harness-user", client: "claude", scope: "user" } }]);
-    const inline = await exchange([rpc("direct", "tools/call", { ...store, _meta: meta })]);
-    expect(inline.replies).toEqual([{ jsonrpc: "2.0", id: "direct", result: { ...complete, content } }]);
+    const inline = await exchange([
+      rpc("direct-list", "tools/list", { _meta: meta }),
+      rpc("direct", "tools/call", { ...store, _meta: meta }),
+    ]);
+    expect(inline.replies).toMatchObject([
+      { jsonrpc: "2.0", id: "direct-list", result: { ...complete, ttlMs: 0, cacheScope: "private", tools: [{ name: "runir_store" }] } },
+      { jsonrpc: "2.0", id: "direct", result: { ...complete, content } },
+    ]);
     expect(inline.requests).toEqual(requests);
   });
 });

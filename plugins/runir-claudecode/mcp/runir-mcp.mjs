@@ -344,14 +344,14 @@ async function dispatch(msg, id, session, getConfig, signal) {
     if (session.phase !== "legacy") return invalid2();
   }
   const complete = modern ? { resultType: "complete", _meta: { [prefix + "serverInfo"]: SERVER_INFO } } : {};
+  const cache = modern ? { ttlMs: 0, cacheScope: "private" } : {};
   switch (method) {
     case "server/discover":
-      return ok(id, { ...complete, supportedVersions: supported, capabilities: { tools: {} } });
+      return ok(id, { ...complete, ...cache, supportedVersions: supported, capabilities: { tools: {} } });
     case "tools/list":
       return ok(id, {
         ...complete,
-        // Modern listings require cache directives; available tools depend on local opt-in.
-        ...modern && { ttlMs: 0, cacheScope: "private" },
+        ...cache,
         tools: session.context ? [TOOL_DEF, contextTool] : [TOOL_DEF]
       });
     case "tools/call": {

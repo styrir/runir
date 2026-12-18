@@ -1,8 +1,8 @@
 # Installed MCP compatibility
 
-**Qualification at `5a43d61`: both protocols passed with context enabled and after rollback.**
-The shipped Claude Code and Codex files matched a clean rebuild:
-`3378dbd375c3ebfed34ff2aca0fb5c44f8f125e1312a9da4b093cefdf92cdbb4`
+**Both protocols pass with context enabled and after rollback, including schema-valid discovery.**
+The shipped Claude Code and Codex files match a clean rebuild:
+`8b02959d85b9ea6262069b389a49a61cd2f50d137e1f86967626c6aa46b57a62`
 (Node 26.13.1, esbuild 0.28.1). The matrix covers stdio, not HTTP MCP.
 
 | Exercised boundary | Legacy `2024-11-05` | Stateless `2026-07-28` |
@@ -10,17 +10,21 @@ The shipped Claude Code and Codex files matched a clean rebuild:
 | Staged Claude Code bundle (`CLAUDE_PLUGIN_ROOT`) | Store, context and rollback pass | Pi and reference client pass |
 | Staged Codex bundle (manifest → `.mcp.json`, relative cwd) | Store, context and rollback pass | Pi and reference client pass |
 | Pi 1.10.0 built-in MCP runtime, both copies | Auto negotiates legacy; list and calls pass | Explicit protocol; list and calls pass |
-| Official TypeScript `@modelcontextprotocol/client` 2.5.0, both copies | Offers `2025-11-25`, accepts counteroffer; list and calls pass | Pinned discovery, private immediately stale listings and calls pass |
+| Official TypeScript `@modelcontextprotocol/client` 2.5.0, both copies | Offers `2025-11-25`, accepts counteroffer; list and calls pass | Pinned discovery (wire-verified private/0), direct skip-discovery, private immediately stale listings and calls pass |
 | Independent JSON-RPC fixtures in `src/mcp/__tests__/server-stdio.test.ts` | Lifecycle, mixed-mode rejection and calls pass | Discovery, metadata, unsupported version and calls pass; not SDK result validation |
 
 A successful direct call does not mean a client can enumerate tools. The strict
 `--clients` run exited 1 on all four modern SDK listings at both `8d9ebaf`
 (bundle SHA-256 `bdf8b5ed3b2f7a0f7082a7b39fafba8149cc6f7e2e8580c004b974f683daa9da`)
-and `4d21827`. The listing fix
-sets `ttlMs: 0` and `cacheScope: private` for modern clients only. At `5a43d61`
-the strict run passed all eight combinations of package, protocol and opt-in
-state for each client. The SDK check also verifies both fields are absent on
-legacy responses.
+and `4d21827`. The listing and discovery fixes set `ttlMs: 0` and `cacheScope: private` for
+modern clients only. At `4a228ed` (bundle SHA-256
+`3252997688c63ae3a9d3934fa57a27a93acde776220c11a6756cdf58b3a492db`), `tools/list`
+returned both cache directives while `server/discover` omitted them — failing
+the normative `2026-07-28` `DiscoverResult` schema even though
+`@modelcontextprotocol/client` 2.5.0 applies `.catch(0)` / `.catch("private")`
+defaults during parsing. The `--clients` smoke inspects raw wire discovery
+payloads before SDK normalization, verifies direct modern clients that skip
+discovery, and confirms modern-only fields are absent on legacy responses.
 
 No Claude Code or Codex host session,
 marketplace installation, third-party Pi MCP extension or model was tested:
@@ -36,7 +40,8 @@ The Pi memory extension is separate; it does not register `runir_context`.
   to speak that future protocol. Send `notifications/initialized` before tools.
   The default installed smoke also exercises the historical empty handshake.
 - Modern: use a fresh process, no initialize. `server/discover` reports both
-  revisions. Include `io.modelcontextprotocol/protocolVersion` and
+  revisions with `ttlMs: 0` and `cacheScope: private`. Include
+  `io.modelcontextprotocol/protocolVersion` and
   `io.modelcontextprotocol/clientCapabilities` in `params._meta` on **each**
   request, even without discovery. Success carries `resultType: complete` and
   server info. Unknown inline revisions return `-32022`; missing or mixed
