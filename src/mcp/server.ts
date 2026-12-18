@@ -1,5 +1,5 @@
 /**
- * Minimal MCP stdio server for runir_store and opt-in runir_context (newline-delimited JSON-RPC).
+ * Minimal MCP stdio server for runir_store and opt-in runir_context / runir_source (newline-delimited JSON-RPC).
  * No SDK dependency — esbuild emits a self-contained artifact for Claude/Codex.
  * Verified against https://modelcontextprotocol.io/specification/2026-07-28/:
  * basic/versioning: one era per process; unsupported inline version => -32022.
@@ -9,6 +9,7 @@
 
 import { createInterface } from "node:readline";
 import { callContext, contextTool, resolveContextConfig } from "./context.js";
+import { callSource, resolveSourceConfig, sourceTool } from "./source.js";
 
 import {
   resolveStoreConfig,
@@ -21,6 +22,7 @@ type Fields = Record<string, unknown>;
 type Session = {
   phase: "new" | "initializing" | "legacy" | "modern";
   readonly context: ReturnType<typeof resolveContextConfig>;
+  readonly source: ReturnType<typeof resolveSourceConfig>;
 };
 
 function object(value: unknown): value is Fields {
@@ -186,12 +188,22 @@ async function dispatch(
       return ok(id, {
         ...complete,
         ...cache,
-        tools: session.context ? [TOOL_DEF, contextTool] : [TOOL_DEF],
+        tools: [
+          TOOL_DEF,
+          ...(session.context ? [contextTool] : []),
+          ...(session.source ? [sourceTool] : []),
+        ],
       });
     case "tools/call": {
       const context = params.name === contextTool.name && session.context;
       if (context) {
         const { text, isError } = await callContext(context, object(params.arguments) ? params.arguments : {}, signal);
+        if (!signal.aborted) ok(id, { ...complete, content: [{ type: "text", text }], isError });
+        return;
+      }
+      const source = params.name === sourceTool.name && session.source;
+      if (source) {
+        const { text, isError } = await callSource(source, object(params.arguments) ? params.arguments : {}, signal);
         if (!signal.aborted) ok(id, { ...complete, content: [{ type: "text", text }], isError });
         return;
       }
@@ -212,6 +224,7 @@ export async function runStdioServer(
     phase: "new",
     // The explicit store key file can change between listing and calling.
     get context() { return resolveContextConfig(); },
+    get source() { return resolveSourceConfig(); },
   };
   const pending = new Map<JsonRpcId, AbortController>();
   let chain: Promise<void> = Promise.resolve();

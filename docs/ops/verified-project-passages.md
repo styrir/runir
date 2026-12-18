@@ -20,7 +20,7 @@ Project passage delivery is **disabled by default**. To enable it on a loopback-
 
 Startup validation is **fail-closed**: malformed JSON, empty lists, unknown keys, empty/untrimmed identifiers, duplicate `tokenSha256`, non-positive expiry, non-loopback `RUNIR_HOST`, unset `RUNIR_API_KEY`, or any digest collision with `RUNIR_API_KEY`, `MAINTENANCE_SECRET`, `RUNIR_EVIDENCE_SECRET`, `RUNIR_CONTEXT_GRANTS`, or `RUNIR_SCOPED_GRANTS` rejects the entire snapshot without loading a partial map or logging secrets. `/context` and scoped auth loaders symmetrically reject collisions with `RUNIR_PASSAGE_GRANTS`.
 
-**Independent rollback:** Unset `RUNIR_PASSAGE_ENABLED` (or set it to `0`) and restart. `POST /context/passage` immediately returns `404 passage_unavailable`, while `POST /context` (`rctx_*`), scoped hooks/store (`rhk_*`/`rst_*`), and owner `RUNIR_API_KEY` workflows remain intact.
+**Independent rollback:** Unset `RUNIR_PASSAGE_ENABLED` (or set it to `0`) and restart. `POST /context/passage` immediately returns `404 passage_unavailable`, while `POST /context` (`rctx_*`), scoped hooks/store (`rhk_*`/`rst_*`), and owner `RUNIR_API_KEY` workflows remain intact. For stdio MCP client opt-in (`runir_source`) and independent adapter rollback, see [installed MCP compatibility](mcp-compatibility.md) and [local setup](../../README.md#local-project-context-opt-in).
 
 ## Request, authorization, and delivery contract
 

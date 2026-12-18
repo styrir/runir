@@ -5,7 +5,7 @@
  */
 
 import {
-  readRawHookToken,
+  hasScopedTokenCollision,
   readRawStoreToken,
   redactStoreSecrets,
   resolveStoreToken,
@@ -119,7 +119,7 @@ export function resolveStoreConfig(
         : "runir_store: RUNIR_STORE_TOKEN is required (scoped rst_ credential; never falls back to RUNIR_API_KEY)",
     );
   }
-  if (rawToken === env.RUNIR_CONTEXT_TOKEN?.trim() || rawToken === readRawHookToken(env)) {
+  if (hasScopedTokenCollision(rawToken, "store", env)) {
     throw new Error("runir_store: configure a separate scoped RUNIR_STORE_TOKEN");
   }
   const apiKey = resolveStoreToken(env);

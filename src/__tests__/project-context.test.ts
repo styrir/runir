@@ -14,6 +14,7 @@ vi.mock("../app/runtime.js", () => ({
 }));
 import { createProjectContextService, type RankedProjectReader } from "../app/project-context.js";
 import { createProjectPassageService, type ProjectPassageReader } from "../app/project-passage.js";
+import { sourceTool } from "../mcp/source.js";
 
 const project = "project:alpha";
 const principal = { userId: "u", principalRef: "p", client: "codex", provider: "openai" };
@@ -95,6 +96,16 @@ it("binds ranked reads to each recipient and suppresses revoked context and trun
   expect(passageSvc.snapshot()).toMatchObject({
     operations: { deliver: 3 }, outcomes: { denied: 2, ok: 1 }, truncations: 0,
   });
+
+  // Adapter's advertised runir_source minimum budget matches POST /context/passage's computed MINIMUM_BUDGET.
+  const sourceMin = sourceTool.inputSchema.properties.token_budget.minimum;
+  const regrantPassage = auth.grant({ ...principal, project, operation: "passage" });
+  passageReader.mockResolvedValueOnce({ status: "missing_link" });
+  expect(await passageSvc.deliver(session, { project, fact_id: "z", token_budget: sourceMin - 1 }))
+    .toStrictEqual({ ok: false, code: "passage_invalid" });
+  expect(await passageSvc.deliver(session, { project, fact_id: "z", token_budget: sourceMin }))
+    .toStrictEqual({ ok: true, value: { status: "missing_link", fact_id: "z" } });
+  regrantPassage();
 });
 
 it("fits the serialized Unicode envelope at the exact boundary without reordering or refilling", async () => {
