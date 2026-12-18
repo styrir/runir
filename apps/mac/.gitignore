@@ -1,0 +1,4 @@
+.build/
+.swiftpm/
+.codesign-identity
+.codesign-keychain

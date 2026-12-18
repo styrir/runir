@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { appendFile, mkdtemp, rm, stat, truncate, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, readdir, readFile, rm, stat, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -18,9 +18,10 @@ async function directory(): Promise<string> {
 afterEach(async () => {
   for (const path of directories.splice(0)) await rm(path, { recursive: true, force: true });
 });
-const turn = () => prepareSourceTurn({
+const turn = (overrides: Partial<Parameters<typeof prepareSourceTurn>[0]> = {}) => prepareSourceTurn({
   userId: "synthetic", client: "pi", sessionId: "s", turnKey: "pi:a", role: "user",
   content: "synthetic source text", occurredAt: "2026-09-25T00:00:00.000Z", scope: "user",
+  ...overrides,
 }, "synthetic-key");
 
 describe("durable source spool", () => {
@@ -207,15 +208,51 @@ describe("durable source spool", () => {
   });
 
   it("marks extraction separately from persistence and clears it on session forget", async () => {
-    const spool = new SourceTurnSpool(await directory());
-    const item = turn();
-    expect(await spool.append(item)).toBe(true);
+    const path = await directory();
+    const spool = new SourceTurnSpool(path);
+    const extractedTarget = turn({ userId: "u-north", sessionId: "sess-1", turnKey: "pi:ext", content: "MARKER_EXTRACTED_TARGET_200" });
+    const drainedOnlyTarget = turn({ userId: "u-north", sessionId: "sess-1", turnKey: "pi:drained", content: "MARKER_DRAINED_TARGET_201" });
+    const pendingTarget = turn({ userId: "u-north", sessionId: "sess-1", turnKey: "pi:pending", content: "MARKER_PENDING_TARGET_202" });
+    const prefixSiblingDrained = turn({ userId: "u-north", sessionId: "sess-10", turnKey: "pi:sib-d", content: "MARKER_PREFIX_SIBLING_DRAINED_203" });
+    const prefixSiblingPending = turn({ userId: "u-north", sessionId: "sess-10", turnKey: "pi:sib-p", content: "MARKER_PREFIX_SIBLING_PENDING_204" });
+    const otherUserSameSession = turn({ userId: "u-south", sessionId: "sess-1", turnKey: "pi:south", content: "MARKER_OTHER_USER_205" });
+    const prefixUserSibling = turn({ userId: "u-north-2", sessionId: "sess-1", turnKey: "pi:north2", content: "MARKER_PREFIX_USER_206" });
+
+    expect(await spool.appendBatch([extractedTarget, drainedOnlyTarget, prefixSiblingDrained])).toEqual([true, true, true]);
     await spool.drain(async () => "inserted");
-    expect(await spool.isExtracted(item)).toBe(false);
-    await spool.markExtracted([item]);
-    expect(await spool.isExtracted(item)).toBe(true);
-    await spool.forgetSession(item.userId, item.sessionId);
-    expect(await spool.isExtracted(item)).toBe(false);
+    expect(await spool.isExtracted(extractedTarget)).toBe(false);
+    await spool.markExtracted([extractedTarget]);
+    expect(await spool.isExtracted(extractedTarget)).toBe(true);
+    expect(await spool.appendBatch([pendingTarget, prefixSiblingPending, otherUserSameSession, prefixUserSibling])).toEqual([true, true, true, true]);
+
+    const forgotSess = await spool.forgetSession("u-north", "sess-1");
+    expect(forgotSess.sort()).toEqual([extractedTarget.id, drainedOnlyTarget.id, pendingTarget.id].sort());
+    expect(await spool.isExtracted(extractedTarget)).toBe(false);
+    const afterSessRaw = await readFile(join(path, "turns.jsonl"), "utf8");
+    expect(afterSessRaw).not.toContain("MARKER_EXTRACTED_TARGET_200");
+    expect(afterSessRaw).not.toContain("MARKER_DRAINED_TARGET_201");
+    expect(afterSessRaw).not.toContain("MARKER_PENDING_TARGET_202");
+    expect(afterSessRaw).toContain("MARKER_PREFIX_SIBLING_DRAINED_203");
+    expect(afterSessRaw).toContain("MARKER_PREFIX_SIBLING_PENDING_204");
+    expect(afterSessRaw).toContain("MARKER_OTHER_USER_205");
+    expect(afterSessRaw).toContain("MARKER_PREFIX_USER_206");
+    expect(await spool.forgetSession("u-north", "sess-1")).toEqual([]);
+
+    const forgotUser = await spool.forgetUser("u-north");
+    expect(forgotUser.sort()).toEqual([prefixSiblingDrained.id, prefixSiblingPending.id].sort());
+    const afterUserRaw = await readFile(join(path, "turns.jsonl"), "utf8");
+    expect(afterUserRaw).not.toContain("MARKER_PREFIX_SIBLING_DRAINED_203");
+    expect(afterUserRaw).not.toContain("MARKER_PREFIX_SIBLING_PENDING_204");
+    expect(afterUserRaw).toContain("MARKER_OTHER_USER_205");
+    expect(afterUserRaw).toContain("MARKER_PREFIX_USER_206");
+
+    const restarted = new SourceTurnSpool(path);
+    await restarted.initialize();
+    const surviving: string[] = [];
+    await restarted.drain(async (item) => { surviving.push(item.content); });
+    expect(surviving).toEqual(["MARKER_OTHER_USER_205", "MARKER_PREFIX_USER_206"]);
+    expect(await restarted.append(drainedOnlyTarget)).toBe(false);
+    expect(await restarted.append(prefixSiblingDrained)).toBe(false);
   });
   it("replays an extraction-complete marker after restart", async () => {
     const path = await directory();
@@ -341,18 +378,96 @@ describe("durable source spool", () => {
     const replay = new SourceTurnSpool(path);
     await replay.initialize();
     expect(replay.snapshot().pending).toBe(0);
+
+    const failPath = await directory();
+    let failSyncs = 0;
+    const failingSpool = new SourceTurnSpool(failPath, async (handle) => {
+      failSyncs++;
+      if (failSyncs === 2) throw new Error("synthetic forget sync failure");
+      await handle.sync();
+    });
+    const target = turn({ sessionId: "s-fail", turnKey: "pi:fail-target", content: "MARKER_FAIL_TARGET_300" });
+    const neighbor = turn({ sessionId: "s-keep", turnKey: "pi:fail-keep", content: "MARKER_FAIL_NEIGHBOR_304" });
+    expect(await failingSpool.appendBatch([target, neighbor])).toEqual([true, true]);
+    await expect(failingSpool.forgetSession("synthetic", "s-fail")).rejects.toThrow("synthetic forget sync failure");
+    expect(await readdir(failPath)).toEqual(["turns.jsonl"]);
+    expect(failingSpool.snapshot().pending).toBe(2);
+    const retryIds = await failingSpool.forgetSession("synthetic", "s-fail");
+    expect(retryIds).toEqual([target.id]);
+    expect(await readdir(failPath)).toEqual(["turns.jsonl"]);
+    const afterRetryRaw = await readFile(join(failPath, "turns.jsonl"), "utf8");
+    expect(afterRetryRaw).not.toContain("MARKER_FAIL_TARGET_300");
+    expect(afterRetryRaw).toContain("MARKER_FAIL_NEIGHBOR_304");
+
+    await writeFile(
+      join(failPath, "turns.jsonl.compact.88888.1.stale.tmp"),
+      '{"op":"put","turn":{"content":"MARKER_STALE_INPROCESS_TEMP_305"}}\n',
+      "utf8",
+    );
+    expect(await failingSpool.forgetSession("synthetic", "s-nonexistent")).toEqual([]);
+    expect(await readdir(failPath)).toEqual(["turns.jsonl"]);
+
+    let dirSyncAttempts = 0;
+    const realSyncDirectory = failingSpool["syncDirectory"].bind(failingSpool);
+    failingSpool["syncDirectory"] = async () => {
+      dirSyncAttempts++;
+      if (dirSyncAttempts === 1) throw new Error("synthetic dir sync failure");
+      return realSyncDirectory();
+    };
+    await failingSpool.markExtracted([neighbor]);
+    await expect(failingSpool.forgetSession("synthetic", "s-keep")).rejects.toThrow("synthetic dir sync failure");
+    expect(await failingSpool.isExtracted(neighbor)).toBe(false);
+    expect(await failingSpool.append(neighbor)).toBe(false);
+    const postFailAppend = turn({ sessionId: "s-after-dirsync", turnKey: "pi:after-ds", content: "MARKER_AFTER_DIRSYNC_307" });
+    expect(await failingSpool.append(postFailAppend)).toBe(true);
+    expect(dirSyncAttempts).toBe(2);
+    expect(await failingSpool.forgetSession("synthetic", "s-keep")).toEqual([neighbor.id]);
+    expect(await failingSpool.forgetSession("synthetic", "s-keep")).toEqual([]);
+
+    const restarted = new SourceTurnSpool(failPath);
+    await restarted.initialize();
+    expect(restarted.snapshot().pending).toBe(1);
+    const restartedRaw = await readFile(join(failPath, "turns.jsonl"), "utf8");
+    expect(restartedRaw).not.toContain("MARKER_FAIL_NEIGHBOR_304");
+    expect(restartedRaw).toContain("MARKER_AFTER_DIRSYNC_307");
+
+    const rollbackPath = await directory();
+    const rollbackSpool = new SourceTurnSpool(rollbackPath, async (handle) => {
+      handle.truncate = async () => { throw new Error("synthetic truncate failure"); };
+      throw new Error("synthetic append sync failure");
+    });
+    expect(await rollbackSpool.append(turn({ sessionId: "s-rb", turnKey: "pi:rb", content: "MARKER_ROLLBACK_FAIL_306" }))).toBe(false);
+    await expect(rollbackSpool.forgetSession("synthetic", "s-nonexistent")).rejects.toThrow("source spool rollback failed");
+    await expect(rollbackSpool.forget([])).rejects.toThrow("source spool rollback failed");
   });
 
   it("retains a failed write for replay and honors a forget tombstone", async () => {
     const path = await directory();
     const spool = new SourceTurnSpool(path);
-    await spool.append(turn());
+    const targetInitial = turn({ content: "MARKER_INITIAL_FORGET_101" });
+    const targetSuperseded = turn({ content: "MARKER_SUPERSEDED_FORGET_102" });
+    const neighbor = turn({ sessionId: "s-keep", turnKey: "pi:keep", content: "MARKER_NEIGHBOR_KEEP_103" });
+    await spool.commitCapture([targetInitial], []);
+    await spool.commitCapture([targetSuperseded], []);
+    await spool.append(neighbor);
     await spool.drain(async () => { throw new Error("synthetic DB failure"); });
-    expect(spool.snapshot()).toMatchObject({ pending: 1, persistFailures: 1 });
-    await spool.forget([turn().id]);
+    expect(spool.snapshot()).toMatchObject({ pending: 2, persistFailures: 2 });
+    await spool.forget([targetSuperseded.id]);
+    const files = await readdir(path);
+    expect(files).toEqual(["turns.jsonl"]);
+    const raw = await readFile(join(path, "turns.jsonl"), "utf8");
+    expect(raw).not.toContain("MARKER_INITIAL_FORGET_101");
+    expect(raw).not.toContain("MARKER_SUPERSEDED_FORGET_102");
+    expect(raw).toContain("MARKER_NEIGHBOR_KEEP_103");
+    expect(raw).toContain(`"op":"forget","id":"${targetSuperseded.id}"`);
     const replay = new SourceTurnSpool(path);
     await replay.initialize();
-    expect(replay.snapshot().pending).toBe(0);
+    expect(replay.snapshot().pending).toBe(1);
+    const drained: string[] = [];
+    await replay.drain(async (item) => { drained.push(item.content); });
+    expect(drained).toEqual(["MARKER_NEIGHBOR_KEEP_103"]);
+    expect(await replay.append(targetSuperseded)).toBe(false);
+    expect(await readFile(join(path, "turns.jsonl"), "utf8")).not.toContain("MARKER_SUPERSEDED_FORGET_102");
   });
 
   it("refuses same-ID different-HMAC text while the turn is pending", async () => {
@@ -377,23 +492,49 @@ describe("durable source spool", () => {
   it("waits for an in-flight write before the forget tombstone and rejects replay", async () => {
     const path = await directory();
     const spool = new SourceTurnSpool(path);
-    await spool.append(turn());
+    const target = turn({ content: "MARKER_INFLIGHT_TARGET_401" });
+    const neighbor = turn({ sessionId: "s-keep", turnKey: "pi:keep", content: "MARKER_NEIGHBOR_402" });
+    const concurrentNeighbor = turn({ sessionId: "s-concurrent", turnKey: "pi:concurrent", content: "MARKER_CONCURRENT_APPEND_403" });
+    await spool.appendBatch([target, neighbor]);
+    await spool.markExtracted([target]);
     let finish!: () => void;
     let started!: () => void;
     const writing = new Promise<void>((resolve) => { finish = resolve; });
     const begun = new Promise<void>((resolve) => { started = resolve; });
-    const draining = spool.drain(async () => { started(); await writing; });
+    const drainedIds: string[] = [];
+    const draining = spool.drain(async (item) => {
+      drainedIds.push(item.id);
+      if (item.id === target.id) { started(); await writing; }
+    });
     await begun;
     let forgot = false;
-    const forgetting = spool.forget([turn().id]).then(() => { forgot = true; });
+    const forgetting = spool.forget([target.id]).then(() => { forgot = true; });
     await Promise.resolve();
     expect(forgot).toBe(false);
+    expect(await spool.seenCandidates([target])).toEqual([{ known: true, extracted: false, forgotten: true }]);
+    expect(await spool.isExtracted(target)).toBe(false);
+    const concurrentAppended = spool.append(concurrentNeighbor);
+    const concurrentTargetResend = spool.append(target);
     finish();
-    await Promise.all([draining, forgetting]);
-    expect(spool.snapshot().pending).toBe(0);
+    const [neighborAccepted, targetResendAccepted] = await Promise.all([
+      concurrentAppended, concurrentTargetResend, draining, forgetting,
+    ]);
+    expect(neighborAccepted).toBe(true);
+    expect(targetResendAccepted).toBe(false);
+    expect(drainedIds).toEqual([target.id, neighbor.id]);
+    expect(spool.snapshot()).toMatchObject({ pending: 1, persistFailures: 0 });
+    const raw = await readFile(join(path, "turns.jsonl"), "utf8");
+    expect(raw).not.toContain("MARKER_INFLIGHT_TARGET_401");
+    expect(raw).toContain("MARKER_NEIGHBOR_402");
+    expect(raw).toContain("MARKER_CONCURRENT_APPEND_403");
+    const ops = raw.trim().split("\n").map((line) => (JSON.parse(line) as { op: string }).op);
+    expect(ops.every((op) => ["put", "done", "extracted", "forget"].includes(op))).toBe(true);
     const replay = new SourceTurnSpool(path);
     await replay.initialize();
-    expect(await replay.append(turn())).toBe(false);
+    expect(await replay.append(target)).toBe(false);
+    const replayDrained: string[] = [];
+    await replay.drain(async (item) => { replayDrained.push(item.content); });
+    expect(replayDrained).toEqual(["MARKER_CONCURRENT_APPEND_403"]);
   });
 
   it("serializes forget after eligibility and before the body write", async () => {
@@ -414,6 +555,32 @@ describe("durable source spool", () => {
     await Promise.all([draining, forgetting]);
     expect(rows.size).toBe(0);
     expect(spool.snapshot().pending).toBe(0);
+
+    const multiPath = await directory();
+    const multiSpool = new SourceTurnSpool(multiPath);
+    const firstNeighbor = turn({ sessionId: "s-n1", turnKey: "pi:n1", content: "MARKER_MULTI_N1_404" });
+    const middleTarget = turn({ sessionId: "s-target", turnKey: "pi:mid", content: "MARKER_MULTI_TARGET_405" });
+    const trailingNeighbor = turn({ sessionId: "s-n2", turnKey: "pi:n2", content: "MARKER_MULTI_N2_406" });
+    await multiSpool.appendBatch([firstNeighbor, middleTarget, trailingNeighbor]);
+    let atFirstWrite!: () => void;
+    let releaseFirstWrite!: () => void;
+    const firstWriteStarted = new Promise<void>((resolve) => { atFirstWrite = resolve; });
+    const firstWriteHold = new Promise<void>((resolve) => { releaseFirstWrite = resolve; });
+    const drainedContents: string[] = [];
+    const multiDrain = multiSpool.drain(async (item) => {
+      drainedContents.push(item.content);
+      if (item.id === firstNeighbor.id) { atFirstWrite(); await firstWriteHold; }
+    });
+    await firstWriteStarted;
+    await multiSpool.forget([middleTarget.id]);
+    releaseFirstWrite();
+    await multiDrain;
+    expect(drainedContents).toEqual(["MARKER_MULTI_N1_404", "MARKER_MULTI_N2_406"]);
+    expect(multiSpool.snapshot()).toMatchObject({ pending: 0, persistFailures: 0 });
+    const multiRaw = await readFile(join(multiPath, "turns.jsonl"), "utf8");
+    expect(multiRaw).not.toContain("MARKER_MULTI_TARGET_405");
+    expect(multiRaw).toContain("MARKER_MULTI_N1_404");
+    expect(multiRaw).toContain("MARKER_MULTI_N2_406");
   });
 
   it("spools beyond the 1,000-turn worker batch without dropping a turn", async () => {
@@ -474,5 +641,33 @@ describe("durable source spool", () => {
     const final = new SourceTurnSpool(path);
     await final.initialize();
     expect(final.snapshot().pending).toBe(2);
+
+    const recoveryPath = await directory();
+    const legacyForgotten = turn({ sessionId: "s-legacy", turnKey: "pi:legacy-forget", content: "MARKER_LEGACY_FORGOTTEN_302" });
+    const survivingNeighbor = turn({ sessionId: "s-keep", turnKey: "pi:legacy-keep", content: "MARKER_SURVIVING_NEIGHBOR_303" });
+    await writeFile(join(recoveryPath, "turns.jsonl"), [
+      JSON.stringify({ op: "put", turn: legacyForgotten, queuedAt: "2026-09-25T00:00:00.000Z" }),
+      JSON.stringify({ op: "put", turn: survivingNeighbor, queuedAt: "2026-09-25T00:00:01.000Z" }),
+      JSON.stringify({ op: "forget", id: legacyForgotten.id }),
+      '{"op":"put","turn":',
+    ].join("\n"), "utf8");
+    await writeFile(
+      join(recoveryPath, "turns.jsonl.compact.99999.1.deadbeef.tmp"),
+      '{"op":"put","turn":{"content":"MARKER_TEMP_LEFTOVER_301"}}\n',
+      "utf8",
+    );
+    const recovered = new SourceTurnSpool(recoveryPath);
+    await recovered.initialize();
+    expect(await readdir(recoveryPath)).toEqual(["turns.jsonl"]);
+    const recoveredRaw = await readFile(join(recoveryPath, "turns.jsonl"), "utf8");
+    expect(recoveredRaw).not.toContain("MARKER_TEMP_LEFTOVER_301");
+    expect(recoveredRaw).not.toContain("MARKER_LEGACY_FORGOTTEN_302");
+    expect(recoveredRaw).toContain("MARKER_SURVIVING_NEIGHBOR_303");
+    expect(recoveredRaw).toContain(`"op":"forget","id":"${legacyForgotten.id}"`);
+    expect(recovered.snapshot().pending).toBe(1);
+    const drained: string[] = [];
+    await recovered.drain(async (item) => { drained.push(item.content); });
+    expect(drained).toEqual(["MARKER_SURVIVING_NEIGHBOR_303"]);
+    expect(await recovered.append(legacyForgotten)).toBe(false);
   });
 });
