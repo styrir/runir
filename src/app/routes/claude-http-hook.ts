@@ -306,6 +306,7 @@ export function registerClaudeHttpHookRoute(app: Hono, options?: RegisterClaudeH
         }
 
         if (result.statusCode === 403) {
+          warn(`[runir] claude-http-hook recall refused status=403 principal=${grant.principalRef}`);
           return c.json({ error: "forbidden" }, 403);
         }
         if (result.statusCode || result.kind === "error" || result.kind === "embed_error") {

@@ -1594,6 +1594,115 @@ describe("POST /hooks/recall — sessionKind=opener bypass (Stage 4 T4s)", () =>
         expect(errText).not.toContain(canaryPrompt);
         for (const w of httpWarnings) expect(w).not.toContain(canaryPrompt);
 
+        // Non-POST method (404), non-JSON Content-Type (400), paused-work drain (503), and 64 KiB output cap (503).
+        expect((await httpApp.request("/hooks/claude/user-prompt-submit", { method: "GET" }, localPeer)).status).toBe(404);
+        const badCtRes = await httpApp.request("/hooks/claude/user-prompt-submit", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${claudeHttpTok}`, "Content-Type": "text/plain" },
+          body: JSON.stringify({ prompt: "Why did North pause?", hook_event_name: "UserPromptSubmit" }),
+        }, localPeer);
+        expect(badCtRes.status).toBe(400);
+        expect(await badCtRes.json()).toEqual({ error: "invalid_content_type" });
+
+        const prevWork = runtime.db.work;
+        (runtime.db as any).work = { accepting: false, run: <T>(fn: () => Promise<T>) => fn() };
+        try {
+          const pausedRes = await postClaudeHttp(JSON.stringify({
+            prompt: "Why did North pause?",
+            hook_event_name: "UserPromptSubmit",
+          }));
+          expect(pausedRes.status).toBe(503);
+          expect(await pausedRes.json()).toEqual({ error: "storage_unavailable" });
+        } finally {
+          (runtime.db as any).work = prevWork;
+        }
+
+        // Oversized additionalContext (> 64 KiB) fails closed with 503 response_too_large + redacted warning.
+        httpWarnings.length = 0;
+        (runHybridQueryWithEvidenceTable as Mock).mockResolvedValueOnce([
+          { id: "n-big", text: "North migration paused for customer A on 3.2", score: 0.95, client: "claudecode" },
+        ]);
+        (formatRecallInjectionFromRendered as Mock).mockReturnValueOnce("X".repeat(70_000));
+        const bigRes = await postClaudeHttp(JSON.stringify({
+          prompt: "Why did North pause?",
+          session_id: "sess-big-resp",
+          hook_event_name: "UserPromptSubmit",
+        }));
+        expect(bigRes.status).toBe(503);
+        expect(await bigRes.json()).toEqual({ error: "response_too_large" });
+        expect(httpWarnings.some((w) => w.includes("exceeded cap"))).toBe(true);
+
+        // Pre-recall checkActive() refusal returns 401 + redacted warning without invoking retrieval.
+        httpWarnings.length = 0;
+        (runHybridQueryWithEvidenceTable as Mock).mockClear();
+        const preExpiredApp = createApp({
+          claudeHttpHookPolicy: {
+            enabled: true,
+            authenticate: () => ({
+              ok: true,
+              grant: {
+                principalRef: "claude-http:pre-exp",
+                tokenSha256: sha(claudeHttpTok),
+                userId: "u-north",
+                client: "claudecode",
+                provider: "anthropic",
+                locality: "cloud",
+                project: "project:north",
+                operation: "hook:claude_user_prompt_submit",
+                expiresAtMs: Date.now() + 60_000,
+                checkActive: () => false,
+              },
+            }),
+            revoke: () => false,
+          },
+          claudeHttpHookWarn: (msg: string) => { httpWarnings.push(msg); },
+        });
+        const preExpRes = await preExpiredApp.request("/hooks/claude/user-prompt-submit", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${claudeHttpTok}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: "Why did North pause?", hook_event_name: "UserPromptSubmit" }),
+        }, localPeer);
+        expect(preExpRes.status).toBe(401);
+        expect(httpWarnings.some((w) => w.includes("revoked_or_expired_pre_recall"))).toBe(true);
+        expect(runHybridQueryWithEvidenceTable).not.toHaveBeenCalled();
+
+        // Scoped recall 403 refusal logs a redacted warning (no prompt leakage).
+        httpWarnings.length = 0;
+        let checkCount = 0;
+        const refused403App = createApp({
+          claudeHttpHookPolicy: {
+            enabled: true,
+            authenticate: () => ({
+              ok: true,
+              grant: {
+                principalRef: "claude-http:refused-403",
+                tokenSha256: sha(claudeHttpTok),
+                userId: "u-north",
+                client: "claudecode",
+                provider: "anthropic",
+                locality: "cloud",
+                project: "project:north",
+                operation: "hook:claude_user_prompt_submit",
+                expiresAtMs: Date.now() + 60_000,
+                // Active pre-recall (1), denied inside orchestrateRecall (2 -> statusCode 403), active post-check (3).
+                checkActive: () => {
+                  checkCount += 1;
+                  return checkCount !== 2;
+                },
+              },
+            }),
+            revoke: () => false,
+          },
+          claudeHttpHookWarn: (msg: string) => { httpWarnings.push(msg); },
+        });
+        const refused403Res = await refused403App.request("/hooks/claude/user-prompt-submit", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${claudeHttpTok}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: `Why did North pause? ${canaryPrompt}`, hook_event_name: "UserPromptSubmit" }),
+        }, localPeer);
+        expect(refused403Res.status).toBe(403);
+        expect(httpWarnings.some((w) => w.includes("status=403") && !w.includes(canaryPrompt))).toBe(true);
+
         // Mid-flight revocation during retrieval withholds additionalContext with 401 + redacted warning.
         httpWarnings.length = 0;
         const httpStarted = Promise.withResolvers<void>();
@@ -1617,14 +1726,32 @@ describe("POST /hooks/recall — sessionKind=opener bypass (Stage 4 T4s)", () =>
         expect(httpRevokedJson.warning).toContain("RUNIR_CLAUDE_HTTP_HOOK_TOKEN");
         expect(httpWarnings.some((w) => w.includes("revoked_or_expired_in_flight"))).toBe(true);
 
-        // Rollback (RUNIR_CLAUDE_HTTP_HOOK_ENABLED=0): HTTP route returns 404 while legacy /hooks/recall stays untouched.
+        // Rollback (RUNIR_CLAUDE_HTTP_HOOK_ENABLED=0): HTTP route returns 404 while legacy /hooks/recall succeeds on cold & warm turns.
         process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED = "0";
         const rolledBackHttpApp = createApp();
         expect((await rolledBackHttpApp.request("/hooks/claude/user-prompt-submit", {
           method: "POST",
           headers: { Authorization: `Bearer ${claudeHttpTok}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt: "Why did North pause?" }),
+          body: JSON.stringify({ prompt: "Why did North pause?", hook_event_name: "UserPromptSubmit" }),
         }, localPeer)).status).toBe(404);
+        // Cold turn (0) then warm turn (1) on the same sessionId after HTTP rollback.
+        for (let turn = 0; turn < 2; turn++) {
+          (runHybridQueryWithEvidenceTable as Mock).mockResolvedValueOnce([
+            { id: "n1", text: "North migration paused for customer A on 3.2", score: 0.92, client: "claudecode" },
+          ]);
+          const legacyAfterRollback = await rolledBackHttpApp.request("/hooks/recall", {
+            method: "POST",
+            headers: { Authorization: "Bearer owner-key-recall-test", "Content-Type": "application/json" },
+            body: JSON.stringify({
+              userId: "u-north",
+              projectId: "north",
+              prompt: "Why did we pause the North v2 migration?",
+              sessionId: "sess-rollback-session",
+            }),
+          }, localPeer);
+          expect(legacyAfterRollback.status, `rollback turn ${turn}`).toBe(200);
+          expect((await legacyAfterRollback.json() as any).prependContext).toBe(okJson.prependContext);
+        }
       } finally {
         (shouldSkipRetrieval as Mock).mockReturnValue(false);
         if (prevHttpEnabled === undefined) delete process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED;

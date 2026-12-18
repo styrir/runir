@@ -292,6 +292,15 @@ describe("api auth middleware", () => {
     process.env.RUNIR_HOST = "0.0.0.0";
     expect(loadClaudeHttpHookPolicy()).toBeNull();
     process.env.RUNIR_HOST = "127.0.0.1";
+    // Explicit non-loopback bindHost argument or missing RUNIR_API_KEY fails closed even with ENABLED=1.
+    expect(loadClaudeHttpHookPolicy(process.env, "192.0.2.1")).toBeNull();
+    const prevKeyForHttp = process.env.RUNIR_API_KEY;
+    delete process.env.RUNIR_API_KEY;
+    try {
+      expect(loadClaudeHttpHookPolicy()).toBeNull();
+    } finally {
+      process.env.RUNIR_API_KEY = prevKeyForHttp;
+    }
     const httpPolicy = loadClaudeHttpHookPolicy();
     expect(httpPolicy).not.toBeNull();
     // Non-rhh tokens, non-loopback peers, and proxy headers fail closed.
@@ -320,11 +329,13 @@ describe("api auth middleware", () => {
       ok: false, status: 401, error: "unauthorized", reason: "unknown_or_revoked_token",
     });
     // Bidirectional collision check: scoped service policy rejects any hash shared with RUNIR_CLAUDE_HTTP_HOOK_GRANTS
-    // when enabled, while ignoring malformed RUNIR_CLAUDE_HTTP_HOOK_GRANTS when the HTTP hook is disabled.
+    // AND fails closed on malformed RUNIR_CLAUDE_HTTP_HOOK_GRANTS when enabled, while ignoring malformed grants when disabled.
     process.env.RUNIR_CLAUDE_HTTP_HOOK_GRANTS = JSON.stringify([{ ...validHttpGrant, tokenSha256: sha(hookToken("1")) }]);
     expect(loadScopedServicePolicy()).toBeNull();
-    process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED = "0";
+    process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED = "1";
     process.env.RUNIR_CLAUDE_HTTP_HOOK_GRANTS = "{malformed";
+    expect(loadScopedServicePolicy()).toBeNull();
+    process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED = "0";
     expect(loadScopedServicePolicy()).not.toBeNull();
     // Expired token rejected using stubbed clock (never wall-clock drift).
     const clockSpy = vi.spyOn(Date, "now").mockReturnValue(FUTURE_EXPIRY + 1);
