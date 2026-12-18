@@ -33,6 +33,9 @@ RECALL_FEEDBACK_PREFIX = (
 )
 
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
+HOOK_TOKEN_RE = re.compile(r"^rhk_[0-9a-f]{64}$")
+BEARER_REDACT_RE = re.compile(r"(?i)(bearer)\s+[^\s\"']+")
+SCOPED_TOKEN_REDACT_RE = re.compile(r"\b(?:rhk|rst|rctx)_[0-9a-f]{64}\b")
 
 # Hard cap on recall prependContext before headless inject / state.
 # Prevents multi-MB inject payloads and world-readable state bloat on hostile responses.
@@ -134,6 +137,23 @@ def resolve_credential(key: str, env: Mapping[str, str] | None = None) -> str | 
         return value
     env_file = (source.get("RUNIR_ENV_FILE") or "").strip()
     return read_dotenv_value(env_file, key) if env_file else None
+
+
+def resolve_hook_token(env: Mapping[str, str] | None = None) -> str | None:
+    """Resolve validated scoped RUNIR_HOOK_TOKEN (`rhk_<64-hex>`) from env or explicit RUNIR_ENV_FILE.
+
+    Never falls back to owner RUNIR_API_KEY and never invents a default env-file path.
+    """
+    raw = resolve_credential("RUNIR_HOOK_TOKEN", env)
+    if raw and HOOK_TOKEN_RE.match(raw):
+        return raw
+    return None
+
+
+def redact_secrets(text: str) -> str:
+    """Redact Bearer headers and scoped token literals from diagnostics."""
+    redacted = BEARER_REDACT_RE.sub(r"\1 [REDACTED]", text)
+    return SCOPED_TOKEN_REDACT_RE.sub("[REDACTED]", redacted)
 
 
 @dataclass(frozen=True)

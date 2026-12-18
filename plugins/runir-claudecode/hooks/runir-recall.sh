@@ -3,9 +3,12 @@
 #
 # Configuration (set in your environment or ~/.claude/settings.json "env" block):
 #   RUNIR_USER_ID        — your runir userId (required; hook skips silently if unset)
-#   RUNIR_API_KEY        — bearer token for the configured Rúnir service. If unset
-#                          the hook still runs but the server will 401 — check
-#                          ~/.claude/state/runir/recall-debug.log for status=401 to diagnose.
+#   RUNIR_HOOK_TOKEN     — scoped hook bearer token (`rhk_<64-hex>`). Read from
+#                          process env first, then explicit RUNIR_ENV_FILE.
+#                          Never falls back to owner RUNIR_API_KEY. If unset or
+#                          invalid the hook still runs and the server returns
+#                          401 — check ~/.claude/state/runir/recall-debug.log.
+#   RUNIR_ENV_FILE       — optional explicit path to a scoped dotenv file.
 #   RUNIR_BASE           — service base URL (default: http://127.0.0.1:7700)
 #   RUNIR_RECALL_URL     — full endpoint URL (default: $RUNIR_BASE/hooks/recall)
 #   RUNIR_CLIENT         — client identity tag sent to server (default: claudecode)
@@ -99,7 +102,7 @@ WARN=""
 if [ -f "$DEBUG_LOG" ] && tail -n 50 "$DEBUG_LOG" 2>/dev/null | grep -q 'status=401'; then
   # $'...' applies ANSI-C escape interpretation so \n ends up as a real newline
   # in the additionalContext JSON string, not the literal two-character sequence.
-  WARN=$'⚠️ runir hook has logged recent 401 responses — check RUNIR_API_KEY in ~/.claude/settings.json\n\n'
+  WARN=$'⚠️ runir hook has logged recent 401 responses — check scoped RUNIR_HOOK_TOKEN (or explicit RUNIR_ENV_FILE) in ~/.claude/settings.json\n\n'
 fi
 
 if [ -n "$CONTEXT" ] || [ -n "$WARN" ]; then

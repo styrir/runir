@@ -19,7 +19,7 @@ Claude Code plugin that wires Rúnir into the native Claude plugin lifecycle. Th
 | Session end | `SessionEnd` | `runir-session-end.sh` | Flushes remaining messages, attaches git evidence for sparse sessions, advances cursor |
 | Explicit save | MCP tool `runir_store` | `mcp/runir-mcp.mjs` | User-scope `POST /memory/store` when the model saves deliberately |
 
-`RUNIR_USER_ID` and `RUNIR_API_KEY` must be present in the process environment for MCP (no credentials in plugin config; no default tenant). Rebuild the bundled adapter after changing `src/mcp/`: `npm run build:runir-mcp`.
+`RUNIR_USER_ID` and scoped `RUNIR_STORE_TOKEN` (`rst_<64-hex>`) must be present in the process environment or an explicit `RUNIR_ENV_FILE` for MCP `runir_store` (no credentials in plugin config; no default tenant; never falls back to owner `RUNIR_API_KEY`). Opt-in `runir_context` separately requires `RUNIR_MCP_CONTEXT_ENABLED=1`, `RUNIR_CONTEXT_BASE` (loopback only), and `RUNIR_CONTEXT_TOKEN` (`rctx_<64-hex>`). Rebuild both bundled adapters together after changing `src/mcp/`: `npm run build:runir-mcp`.
 
 ## Install
 
@@ -35,12 +35,17 @@ claude plugin install runir-claudecode@runir-local-claude --scope local
 
 ## Required env vars
 
-Set these in the active Claude scope (`~/.claude/settings.json`, project settings, or managed settings):
+Set scoped agent credentials in the active Claude scope (`~/.claude/settings.json`, project settings, or managed settings). Keep owner `RUNIR_API_KEY` out of Claude environments, readable settings files, and agent shells.
 
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `RUNIR_USER_ID` | Yes | Your Rúnir userId. Hooks skip silently if unset. |
-| `RUNIR_API_KEY` | Yes | Bearer token for the Rúnir service. |
+| `RUNIR_HOOK_TOKEN` | Yes (hooks) | Scoped hook bearer token (`rhk_<64-hex>`) for `/hooks/recall`, `/hooks/capture`, and `/hooks/session-end`. Process env overrides explicit `RUNIR_ENV_FILE`. Never falls back to `RUNIR_API_KEY`. |
+| `RUNIR_STORE_TOKEN` | Yes (MCP store) | Scoped explicit-store bearer token (`rst_<64-hex>`) for MCP `runir_store` (`POST /memory/store`). Separate from hook, context, and owner credentials. |
+| `RUNIR_ENV_FILE` | No | Optional explicit path to a scoped dotenv file containing `RUNIR_HOOK_TOKEN` and/or `RUNIR_STORE_TOKEN` (never defaults to a service checkout `.env`). |
+| `RUNIR_MCP_CONTEXT_ENABLED` | No | Set to `1` with loopback `RUNIR_CONTEXT_BASE` and `RUNIR_CONTEXT_TOKEN` (`rctx_<64-hex>`) to opt in to exact-project MCP `runir_context`. |
+
+**Trust boundary:** Unsandboxed Claude Code runs same-uid shells that can inspect inherited process environment variables and `~/.claude/settings.json`. Classify this host as *same-uid operator-equivalent*, keep owner `RUNIR_API_KEY` out of Claude environments/files, and leave restricted passage/session/capture delivery off unless host-level isolation is separately proven.
 
 Optional overrides:
 

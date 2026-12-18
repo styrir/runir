@@ -303,10 +303,11 @@ async function main() {
   try {
     await waitForPort(port);
 
+    const hookToken = `rhk_${"a".repeat(64)}`;
     const baseEnv = {
       HOME: tmpHome,
       RUNIR_USER_ID: "contract-user",
-      RUNIR_API_KEY: "contract-token",
+      RUNIR_HOOK_TOKEN: hookToken,
       RUNIR_CLIENT: "claudecode-contract-test",
       RUNIR_DEBUG: "1",
       RUNIR_RECALL_URL: `http://127.0.0.1:${port}/hooks/recall`,
@@ -345,7 +346,7 @@ async function main() {
       };
 
       assertCheck(run.code === 0, "exit code 0", `non-zero exit code: ${run.code}`, report);
-      assertCheck(sent.authorization === "Bearer contract-token", "Authorization bearer present", `bad Authorization: ${sent.authorization}`, report);
+      assertCheck(sent.authorization === `Bearer ${hookToken}`, "Authorization bearer present", `bad Authorization: ${sent.authorization}`, report);
       assertCheck(sent.contentType.toLowerCase() === "application/json", "Content-Type application/json", `bad Content-Type: ${sent.contentType}`, report);
       assertCheck(sent.bodyJson?.sessionKind === "opener", "sessionKind opener", "missing/invalid sessionKind", report);
       assertCheck(sent.bodyJson?.sessionId === "sess-contract-1", "sessionId included", "missing sessionId", report);
@@ -385,7 +386,7 @@ async function main() {
       };
 
       assertCheck(run.code === 0, "exit code 0", `non-zero exit code: ${run.code}`, report);
-      assertCheck(sent.authorization === "Bearer contract-token", "Authorization bearer present", `bad Authorization: ${sent.authorization}`, report);
+      assertCheck(sent.authorization === `Bearer ${hookToken}`, "Authorization bearer present", `bad Authorization: ${sent.authorization}`, report);
       assertCheck(sent.bodyJson?.prompt === "What should I do next?", "prompt forwarded", "prompt not forwarded", report);
       assertCheck(sent.bodyJson?.sessionId === "sess-contract-1", "sessionId forwarded", "sessionId not forwarded", report);
       assertCheck(sent.bodyJson?.path === "/tmp/contract-project", "path forwarded", `path not forwarded correctly: ${sent.bodyJson?.path}`, report);
@@ -420,7 +421,7 @@ async function main() {
 
       assertCheck(run.code === 0, "exit code 0", `non-zero exit code: ${run.code}`, report);
       assertCheck(run.stdout.trim() === "", "no hook output (expected)", `unexpected stdout: ${run.stdout.trim()}`, report);
-      assertCheck(sent.authorization === "Bearer contract-token", "Authorization bearer present", `bad Authorization: ${sent.authorization}`, report);
+      assertCheck(sent.authorization === `Bearer ${hookToken}`, "Authorization bearer present", `bad Authorization: ${sent.authorization}`, report);
       assertCheck(Array.isArray(sent.bodyJson?.messages) && sent.bodyJson.messages.length === 2, "incremental messages captured", "capture did not send 2 messages", report);
       assertCheck(sent.bodyJson?.sessionId === "sess-contract-2", "sessionId included", "missing sessionId", report);
       assertCheck(sent.bodyJson?.path === "/tmp/contract-project", "path included", "missing path", report);
@@ -462,7 +463,7 @@ async function main() {
 
       assertCheck(run.code === 0, "exit code 0", `non-zero exit code: ${run.code}`, report);
       assertCheck(run.stdout.trim() === "", "no hook output (expected)", `unexpected stdout: ${run.stdout.trim()}`, report);
-      assertCheck(sent.authorization === "Bearer contract-token", "Authorization bearer present", `bad Authorization: ${sent.authorization}`, report);
+      assertCheck(sent.authorization === `Bearer ${hookToken}`, "Authorization bearer present", `bad Authorization: ${sent.authorization}`, report);
       assertCheck(Array.isArray(sent.bodyJson?.messages) && sent.bodyJson.messages.length === 2, "messages included", "session-end did not send messages", report);
       assertCheck(typeof sent.bodyJson?.messageOffset === "number" && sent.bodyJson.messageOffset === 2, "messageOffset included", `bad messageOffset: ${sent.bodyJson?.messageOffset}`, report);
       assertCheck(sent.bodyJson?.terminationReason === sessionEndCase.reason, "terminationReason included", `bad terminationReason: ${sent.bodyJson?.terminationReason}`, report);

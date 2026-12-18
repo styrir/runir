@@ -343,18 +343,18 @@ def resolve_live_credential(
         effective = resolve_live_identity(ups_command, env_file_arg)
     user_id = effective.user_id  # None on missing or conflict
 
-    # (a) process env — same as adapter resolve_credential for keys
-    api_key = (os.environ.get("RUNIR_API_KEY") or "").strip() or None
-    if api_key:
-        return api_key, user_id, "process_env"
+    # (a) process env — same as adapter resolve_hook_token (scoped rhk_ only; never RUNIR_API_KEY)
+    raw_proc = (os.environ.get("RUNIR_HOOK_TOKEN") or "").strip()
+    if raw_proc and core.HOOK_TOKEN_RE.match(raw_proc):
+        return raw_proc, user_id, "process_env"
 
     # (b) same env-file as identity (installed wiring → ambient → --env-file)
     env_path = _identity_env_file(ups_command, env_file_arg)
     if env_path:
-        file_key = read_dotenv_value(env_path, "RUNIR_API_KEY")
-        if file_key:
-            return file_key, user_id, _key_source_for_env_path(env_path, ups_command)
-        # Identity-aligned file has no key: do not combine with a different file.
+        raw_file = read_dotenv_value(env_path, "RUNIR_HOOK_TOKEN")
+        if raw_file and core.HOOK_TOKEN_RE.match(raw_file):
+            return raw_file, user_id, _key_source_for_env_path(env_path, ups_command)
+        # Identity-aligned file has no valid scoped hook token: do not combine with another file.
         return None, user_id, "none"
 
     # Process-only identity (or no identity path): never invent DEFAULT_ENV_FILE.

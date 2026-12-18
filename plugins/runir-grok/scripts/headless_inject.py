@@ -38,6 +38,9 @@ import runir_core as core  # noqa: E402
 # (prompt-injection / --yolo tool exfil surface).
 _CHILD_STRIP_ENV = (
     "RUNIR_API_KEY",
+    "RUNIR_HOOK_TOKEN",
+    "RUNIR_STORE_TOKEN",
+    "RUNIR_CONTEXT_TOKEN",
     "RUNIR_ENV_FILE",
 )
 
@@ -225,7 +228,7 @@ def recall_with_retry(
                 user_agent=user_agent,
             )
         except Exception as exc:
-            print(f"warn: recall failed open: {exc}", file=sys.stderr)
+            print(f"warn: recall failed open: {core.redact_secrets(str(exc))}", file=sys.stderr)
             last = core.RecallResult()
         if last.context:
             return last
@@ -270,7 +273,7 @@ def run_inject(
             file=sys.stderr,
         )
         return 2
-    api_key = core.resolve_credential("RUNIR_API_KEY")
+    api_key = core.resolve_hook_token()
     client = os.environ.get("RUNIR_GROK_CLIENT", core.DEFAULT_CLIENT)
     user_agent = os.environ.get("RUNIR_GROK_USER_AGENT", core.DEFAULT_USER_AGENT)
     cwd = path or os.getcwd()

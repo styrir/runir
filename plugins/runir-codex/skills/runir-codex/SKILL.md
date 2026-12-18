@@ -12,7 +12,7 @@ Use this skill when the task is about making Codex itself dogfood Rúnir in this
 - The packaged Codex skill surface under `skills/`
 - Hook handler scripts under `hooks/`
 - Companion activation and verification helpers under `scripts/`
-- MCP adapter: `.mcp.json` + bundled `mcp/runir-mcp.mjs` (`runir_store` for explicit remember; requires `RUNIR_USER_ID` + `RUNIR_API_KEY` in the environment)
+- MCP adapter: `.mcp.json` + bundled `mcp/runir-mcp.mjs` (`runir_store` for explicit remember via scoped `RUNIR_STORE_TOKEN`; optional exact-project `runir_context` via separate `RUNIR_CONTEXT_TOKEN`; requires `RUNIR_USER_ID` in the environment)
 
 ## Mechanism
 
@@ -25,18 +25,26 @@ The plugin package and the hook configuration are separate surfaces.
 - `plugins/runir-codex/scripts/verify_companion_hooks.py` reports which scope is active and which target path is in use
 - Codex `hooks.json` supports only the root `hooks` object. Hook trust state belongs in `config.toml` under `[hooks.state]`; a root `state` object makes Codex reject the hook config.
 
-## Explicit remember (MCP)
+## Explicit remember and opt-in context (MCP)
 
 After plugin install, MCP exposes **`runir_store`** from the bundled
-`mcp/runir-mcp.mjs` (see `.mcp.json`). Requires `RUNIR_USER_ID` and
-`RUNIR_API_KEY` in the environment (no credentials in the plugin config).
+`mcp/runir-mcp.mjs` (see `.mcp.json`). Requires `RUNIR_USER_ID` and scoped
+`RUNIR_STORE_TOKEN` (`rst_<64-hex>`) in the environment or an explicit
+`RUNIR_ENV_FILE` (no credentials in the plugin config; never falls back to
+owner `RUNIR_API_KEY`). Opt-in **`runir_context`** separately requires
+`RUNIR_MCP_CONTEXT_ENABLED=1`, loopback `RUNIR_CONTEXT_BASE`, and
+`RUNIR_CONTEXT_TOKEN` (`rctx_<64-hex>`).
 Companion hooks remain a **separate** activation surface; MCP store works without them.
 
 ## Required environment
 
 - `RUNIR_BASE`
 - `RUNIR_USER_ID`
-- `RUNIR_API_KEY` (for MCP store and authenticated hooks)
+- `RUNIR_HOOK_TOKEN` (`rhk_<64-hex>`, for companion lifecycle hooks `/hooks/recall` and `/hooks/capture`; process env overrides explicit `RUNIR_ENV_FILE`; never falls back to `RUNIR_API_KEY`)
+- `RUNIR_STORE_TOKEN` (`rst_<64-hex>`, for MCP `runir_store` explicit saves and `replaces` corrections)
+- Optional `RUNIR_ENV_FILE` (explicit scoped dotenv path only; never point at the owner service `.env`)
+- Optional `RUNIR_MCP_CONTEXT_ENABLED=1`, `RUNIR_CONTEXT_BASE`, `RUNIR_CONTEXT_TOKEN` (`rctx_<64-hex>`) for exact-project `runir_context`
+- Keep owner `RUNIR_API_KEY` strictly outside Codex environments, `config.toml`, and readable files. Seatbelt sandboxing isolates files and loopback network, **but inherited process environment variables remain visible inside sandboxed shells** — never export `RUNIR_API_KEY` into Codex, and keep restricted passage/session/capture delivery off until host env isolation is proven.
 - Codex hooks enabled in `~/.codex/config.toml` with the canonical feature key:
 
 ```toml

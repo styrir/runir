@@ -322,12 +322,12 @@ def gate_hooks_recall(
             expectedMemoryId=expected_id,
         )
 
-    # API key: process-first then RUNIR_ENV_FILE (never DEFAULT_ENV_FILE invent).
+    # Scoped hook token: process-first then explicit RUNIR_ENV_FILE (never RUNIR_API_KEY or DEFAULT_ENV_FILE).
     source = os.environ if env is None else env
     if api_key is not None:
         resolved_key = (api_key or "").strip() or None
     else:
-        resolved_key = core.resolve_credential("RUNIR_API_KEY", env=dict(source))
+        resolved_key = core.resolve_hook_token(env=dict(source))
 
     client_pref = (
         preferred_client

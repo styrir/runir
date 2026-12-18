@@ -21,7 +21,8 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const PORT = server.address().port;
 
 process.env.RUNIR_BASE = `http://127.0.0.1:${PORT}`;
-process.env.RUNIR_API_KEY = "harness-key";
+process.env.RUNIR_PI_OWNER_ID_READ = "1";
+process.env.RUNIR_API_KEY = "harness-owner-key";
 process.env.RUNIR_ENV_FILE = "/nonexistent-env-file";
 process.env.RUNIR_USER_ID = "harness user"; // space → must be URL-encoded
 process.env.RUNIR_OM_RECALL_TIMEOUT_MS = "800";
@@ -170,7 +171,7 @@ await test("5xx throws for the tool, fail-soft for the command", async () => {
   assert.ok(rig.messages.at(-1).content.includes("Rúnir recall failed"), "command threw instead of fail-soft");
 });
 
-// 9. missing API key → tool throws (R1)
+// 9. missing API key or disabled opt-in → tool throws (R1)
 await test("missing key throws for the tool", async () => {
   const rig = makeRig();
   behavior = routeMap(GET_OK, LINEAGE_OK);
@@ -180,8 +181,15 @@ await test("missing key throws for the tool", async () => {
       rig.tools.get("runir_recall").execute("t1", { id: "abc-123" }, undefined, undefined, rig.ctx),
       /RUNIR_API_KEY missing/,
     );
+    process.env.RUNIR_API_KEY = "harness-owner-key";
+    delete process.env.RUNIR_PI_OWNER_ID_READ;
+    await assert.rejects(
+      rig.tools.get("runir_recall").execute("t1", { id: "abc-123" }, undefined, undefined, rig.ctx),
+      /disabled by default/,
+    );
   } finally {
-    process.env.RUNIR_API_KEY = "harness-key";
+    process.env.RUNIR_PI_OWNER_ID_READ = "1";
+    process.env.RUNIR_API_KEY = "harness-owner-key";
   }
 });
 

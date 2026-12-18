@@ -6,9 +6,10 @@
 #
 # Configuration (set in ~/.claude/settings.json "env" block — shared with other hooks):
 #   RUNIR_USER_ID        — your runir userId (required; hook skips silently if unset)
-#   RUNIR_API_KEY        — bearer token for the configured Rúnir service. If unset the hook still
-#                          runs but the server will 401 — check
-#                          ~/.claude/state/runir/opener-debug.log for status=401.
+#   RUNIR_HOOK_TOKEN     — scoped hook bearer token (`rhk_<64-hex>`), from env or
+#                          explicit RUNIR_ENV_FILE (never falls back to RUNIR_API_KEY).
+#                          If unset the hook still runs and the server returns 401 —
+#                          check ~/.claude/state/runir/opener-debug.log for status=401.
 #   RUNIR_BASE           — service base URL (default: http://127.0.0.1:7700)
 #   RUNIR_OPENER_URL     — full endpoint URL (default: $RUNIR_BASE/hooks/recall)
 #   RUNIR_CLIENT         — client identity tag sent to server (default: claudecode)

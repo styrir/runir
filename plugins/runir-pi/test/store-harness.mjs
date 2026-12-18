@@ -36,8 +36,10 @@ const server = createServer((req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const PORT = server.address().port;
 
+const STORE_TOKEN = `rst_${"c".repeat(64)}`;
 process.env.RUNIR_BASE = `http://127.0.0.1:${PORT}`;
-process.env.RUNIR_API_KEY = "harness-key";
+process.env.RUNIR_STORE_TOKEN = STORE_TOKEN;
+delete process.env.RUNIR_API_KEY;
 process.env.RUNIR_ENV_FILE = "/nonexistent-env-file";
 process.env.RUNIR_USER_ID = "harness-user";
 process.env.RUNIR_STORE_TIMEOUT_MS = "800";
@@ -80,7 +82,8 @@ async function test(name, fn) {
   requests.length = 0;
   behavior = () => ({ status: 404, json: { error: "no route" } });
   // Restore env defaults each test (some tests mutate).
-  process.env.RUNIR_API_KEY = "harness-key";
+  process.env.RUNIR_STORE_TOKEN = STORE_TOKEN;
+  delete process.env.RUNIR_API_KEY;
   process.env.RUNIR_USER_ID = "harness-user";
   process.env.RUNIR_ENV_FILE = "/nonexistent-env-file";
   try {
@@ -201,16 +204,17 @@ await test("missing RUNIR_USER_ID refuses before HTTP", async () => {
   assert.equal(requests.length, 0);
 });
 
-await test("missing RUNIR_API_KEY refuses before HTTP", async () => {
+await test("missing RUNIR_STORE_TOKEN refuses before HTTP (no RUNIR_API_KEY fallback)", async () => {
   const rig = makeRig();
-  delete process.env.RUNIR_API_KEY;
+  delete process.env.RUNIR_STORE_TOKEN;
+  process.env.RUNIR_API_KEY = "owner-general-key";
   behavior = storeOk();
   await assert.rejects(
     () =>
       rig.tools
         .get("runir_store")
         .execute("t1", { text: "x" }, undefined, undefined, rig.ctx),
-    /RUNIR_API_KEY missing/,
+    /RUNIR_STORE_TOKEN missing/,
   );
   assert.equal(requests.length, 0);
 });
@@ -432,7 +436,7 @@ await test("Authorization bearer is sent", async () => {
   await rig.tools
     .get("runir_store")
     .execute("t1", { text: "auth check" }, undefined, undefined, rig.ctx);
-  assert.equal(requests[0].headers.authorization, "Bearer harness-key");
+  assert.equal(requests[0].headers.authorization, `Bearer ${STORE_TOKEN}`);
 });
 
 server.close();

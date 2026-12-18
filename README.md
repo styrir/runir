@@ -468,7 +468,7 @@ these three environment variables, then restart it:
 - `RUNIR_CONTEXT_BASE=http://127.0.0.1:7700` (use the actual trusted service
   port; only literal `127.0.0.1` or `[::1]` with an explicit port, no proxy)
 - `RUNIR_CONTEXT_TOKEN` from the recipient's secret store, separate from the
-  store API key. Keep it out of tool arguments, config committed to disk and logs.
+  scoped store token (`RUNIR_STORE_TOKEN`) and hook token (`RUNIR_HOOK_TOKEN`). Keep it out of tool arguments, config committed to disk and logs.
 
 Do not share this process across recipients. The adapter trusts the listener on
 that port; use only on a trusted host. It ignores `RUNIR_BASE` for context.
@@ -493,19 +493,21 @@ Supported clients:
 
 ### Claude Code — SUPPORTED
 
-Packaged plugin under `plugins/runir-claudecode/` (`.claude-plugin/marketplace.json` is the repo-local marketplace catalog; install truth is the Claude-installed plugin copy created by `claude plugin install`). Release gate: `npm run test:hooks:contract:local`.
+Packaged plugin under `plugins/runir-claudecode/` (`.claude-plugin/marketplace.json` is the repo-local marketplace catalog; install truth is the Claude-installed plugin copy created by `claude plugin install`). Lifecycle hooks authenticate with scoped `RUNIR_HOOK_TOKEN` (`rhk_<64-hex>`) rather than owner `RUNIR_API_KEY`. Release gate: `npm run test:hooks:contract:local`.
 
-The plugin also ships the `runir-search` skill — the agent-steered escalation path over `/memory/think`, `/memory/search`, and `/memory/lineage` — and a `runir_store` MCP server (`mcp/runir-mcp.mjs`, wired via the plugin's `.mcp.json`) for explicit "remember this" saves over `POST /memory/store`. Build the MCP bundle with `npm run build:runir-mcp`; smoke the installed copy with `npm run test:runir-mcp:installed`.
+The plugin also ships the scoped `runir-search` skill — guiding agents to use opt-in exact-project `runir_context` and explicit `runir_store` (never broad shell `curl` recipes with `RUNIR_API_KEY`) — and the `runir_store` / opt-in `runir_context` MCP server (`mcp/runir-mcp.mjs`, wired via `.mcp.json`), using separate scoped `RUNIR_STORE_TOKEN` (`rst_<64-hex>`) and `RUNIR_CONTEXT_TOKEN` (`rctx_<64-hex>`). See [docs/ops/scoped-service-permissions.md](docs/ops/scoped-service-permissions.md). Build both bundles together with `npm run build:runir-mcp`; smoke the installed copies with `npm run test:runir-mcp:installed`.
 
 ### Codex — SUPPORTED WITH SMOKE GATE
 
-Package under `plugins/runir-codex/`: `hooks/runir_user_prompt.py` calls `/hooks/recall` on `UserPromptSubmit`, `hooks/runir_stop_capture.py` calls `/hooks/capture` on `Stop`. It ships the same `runir_store` MCP adapter as the Claude Code plugin (`mcp/runir-mcp.mjs` is byte-identical across the two plugins; each stages its own `.mcp.json`). Plugin installation and companion-hook activation are separate steps (`scripts/activate_companion_hooks.py` / `verify_companion_hooks.py`). Gate at each cut: `npm run test:hooks:contract:codex:local`.
+Package under `plugins/runir-codex/`: `hooks/runir_session_start.py`, `hooks/runir_user_prompt.py`, and `hooks/runir_stop_capture.py` authenticate with scoped `RUNIR_HOOK_TOKEN` (`rhk_<64-hex>`). It ships the same `runir_store` / opt-in `runir_context` MCP adapter as the Claude Code plugin (`mcp/runir-mcp.mjs` is byte-identical across the two plugins; each stages its own `.mcp.json` and uses separate `RUNIR_STORE_TOKEN` / `RUNIR_CONTEXT_TOKEN`). Plugin installation and companion-hook activation are separate steps (`scripts/activate_companion_hooks.py` / `verify_companion_hooks.py`). Gate at each cut: `npm run test:hooks:contract:codex:local`.
 
 ### Other integrations
 
-The Pi integration (`plugins/runir-pi/`, including the `/runir remember` command and a native `runir_store` tool) exists in-repo but is not a supported client. Hermes and OpenClaw integrations are not part of this tree.
+The Pi integration (`plugins/runir-pi/`, using scoped `RUNIR_HOOK_TOKEN` for lifecycle/OM hooks, `RUNIR_STORE_TOKEN` for `/runir remember` and `runir_store`, and opt-in owner-only `RUNIR_PI_OWNER_ID_READ=1` for `runir_recall`) and Grok adapter (`plugins/runir-grok/`, using `RUNIR_HOOK_TOKEN` for Stop capture and `headless_inject.py`) exist in-repo with explicit-only `RUNIR_ENV_FILE` wiring. Hermes and OpenClaw integrations are not part of this tree.
 
-### Any HTTP client
+### Owner / operator HTTP clients (outside agent environments)
+
+Keep `RUNIR_API_KEY` strictly in owner terminals — never in agent environments, plugin configs, or agent-readable dotfiles:
 
 ```bash
 # Search

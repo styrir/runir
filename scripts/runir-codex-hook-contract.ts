@@ -356,11 +356,12 @@ async function main() {
   try {
     await waitForTcp(port);
 
+    const hookToken = `rhk_${"b".repeat(64)}`;
     const baseEnv = {
       HOME: tmpHome,
       RUNIR_BASE: `http://127.0.0.1:${port}`,
       RUNIR_USER_ID: "contract-user",
-      RUNIR_API_KEY: "contract-token",
+      RUNIR_HOOK_TOKEN: hookToken,
       RUNIR_CODEX_CLIENT: "codex-contract-test",
       RUNIR_CAPTURE_FOREGROUND: "1",
       RUNIR_DEBUG: "1",
@@ -469,7 +470,7 @@ async function main() {
       };
 
       assertCheck(run.code === 0, "exit code 0", `non-zero exit code: ${run.code}`, report);
-      assertCheck(sent.authorization === "Bearer contract-token", "Authorization bearer present", `bad Authorization: ${sent.authorization}`, report);
+      assertCheck(sent.authorization === `Bearer ${hookToken}`, "Authorization bearer present", `bad Authorization: ${sent.authorization}`, report);
       assertCheck(sent.contentType.toLowerCase() === "application/json", "Content-Type application/json", `bad Content-Type: ${sent.contentType}`, report);
       assertCheck(sent.bodyJson?.sessionKind === "opener", "sessionKind opener", "missing/invalid sessionKind", report);
       assertCheck(sent.bodyJson?.sessionId === "codex-sess-opener", "sessionId forwarded", "sessionId not forwarded", report);
@@ -503,7 +504,7 @@ async function main() {
       };
 
       assertCheck(run.code === 0, "exit code 0", `non-zero exit code: ${run.code}`, report);
-      assertCheck(sent.authorization === "Bearer contract-token", "Authorization bearer present", `bad Authorization: ${sent.authorization}`, report);
+      assertCheck(sent.authorization === `Bearer ${hookToken}`, "Authorization bearer present", `bad Authorization: ${sent.authorization}`, report);
       assertCheck(sent.contentType.toLowerCase() === "application/json", "Content-Type application/json", `bad Content-Type: ${sent.contentType}`, report);
       assertCheck(sent.bodyJson?.prompt === "What should I do next?", "prompt forwarded", "prompt not forwarded", report);
       assertCheck(sent.bodyJson?.sessionId === "codex-sess-1", "sessionId forwarded", "sessionId not forwarded", report);
@@ -538,7 +539,7 @@ async function main() {
 
       assertCheck(run.code === 0, "exit code 0", `non-zero exit code: ${run.code}`, report);
       assertCheck(run.stdout.trim() === "", "no hook output (expected)", `unexpected stdout: ${run.stdout.trim()}`, report);
-      assertCheck(sent.authorization === "Bearer contract-token", "Authorization bearer present", `bad Authorization: ${sent.authorization}`, report);
+      assertCheck(sent.authorization === `Bearer ${hookToken}`, "Authorization bearer present", `bad Authorization: ${sent.authorization}`, report);
       assertCheck(sent.contentType.toLowerCase() === "application/json", "Content-Type application/json", `bad Content-Type: ${sent.contentType}`, report);
       assertCheck(Array.isArray(sent.bodyJson?.messages) && sent.bodyJson.messages.length === 2, "messages forwarded", `expected 2 messages, got ${sent.bodyJson?.messages?.length}` , report);
       assertCheck(sent.bodyJson?.sessionId === "codex-sess-2", "sessionId forwarded", "sessionId not forwarded", report);

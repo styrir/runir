@@ -113,10 +113,12 @@ class TestIncrementalCapture:
         ])
 
         server, port = self._start_server()
+        hook_token = "rhk_" + "b" * 64
         try:
             monkeypatch.setenv("RUNIR_BASE", f"http://127.0.0.1:{port}")
             monkeypatch.setenv("RUNIR_USER_ID", "test-user")
-            monkeypatch.setenv("RUNIR_API_KEY", "secret-token")
+            monkeypatch.setenv("RUNIR_HOOK_TOKEN", hook_token)
+            monkeypatch.delenv("RUNIR_API_KEY", raising=False)
 
             event = {
                 "session_id": "sess-auth",
@@ -128,14 +130,14 @@ class TestIncrementalCapture:
             import runir_stop_capture
             monkeypatch.setattr(runir_stop_capture, "RUNIR_BASE", f"http://127.0.0.1:{port}")
             monkeypatch.setattr(runir_stop_capture, "RUNIR_USER_ID", "test-user")
-            monkeypatch.setattr(runir_stop_capture, "RUNIR_API_KEY", "secret-token")
+            monkeypatch.setattr(runir_stop_capture, "RUNIR_HOOK_TOKEN", hook_token)
 
             result = runir_stop_capture.main()
             assert result == 0
         finally:
             server.shutdown()
 
-        assert CaptureHandler.last_auth == "Bearer secret-token"
+        assert CaptureHandler.last_auth == f"Bearer {hook_token}"
 
     def test_second_capture_sends_only_new(self, tmp_path, monkeypatch):
         CaptureHandler.captured_body = None

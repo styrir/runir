@@ -23,11 +23,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import watermark
+from runir_auth import redact_secrets, resolve_hook_token
 from watermark import bump_epoch, load_epoch, load_fallback_hash, load_watermark, save_fallback_hash, save_watermark
 
 RUNIR_BASE = os.environ.get("RUNIR_BASE", "http://127.0.0.1:7700")
 RUNIR_USER_ID = os.environ.get("RUNIR_USER_ID")
-RUNIR_API_KEY = os.environ.get("RUNIR_API_KEY")
+RUNIR_HOOK_TOKEN = resolve_hook_token()
 RUNIR_CLIENT = os.environ.get("RUNIR_CODEX_CLIENT", "codex")
 RUNIR_USER_AGENT = os.environ.get("RUNIR_CODEX_USER_AGENT", "runir-codex-hook/0.2")
 RUNIR_DEBUG = os.environ.get("RUNIR_DEBUG") == "1"
@@ -52,7 +53,7 @@ KNOWN_TERMINAL_SKIP_REASONS = frozenset({
 
 def _debug(msg: str) -> None:
     if RUNIR_DEBUG:
-        print(f"[runir-capture] {msg}", file=sys.stderr)
+        print(f"[runir-capture] {redact_secrets(msg)}", file=sys.stderr)
 
 
 def read_messages(transcript_path: Optional[str], limit: int = -1) -> List[Dict[str, Any]]:
@@ -245,8 +246,9 @@ def _capture(event: Dict[str, Any]) -> int:
             "Accept": "application/json",
             "User-Agent": RUNIR_USER_AGENT,
         }
-    if RUNIR_API_KEY:
-        headers["Authorization"] = f"Bearer {RUNIR_API_KEY}"
+    hook_token = RUNIR_HOOK_TOKEN or resolve_hook_token()
+    if hook_token:
+        headers["Authorization"] = f"Bearer {hook_token}"
 
     req = urllib.request.Request(
         f"{RUNIR_BASE}/hooks/capture",
@@ -262,7 +264,8 @@ def _capture(event: Dict[str, Any]) -> int:
             try:
                 response_body = json.loads(raw)
             except (json.JSONDecodeError, ValueError):
-                _debug(f"malformed response body: {raw[:200]}")
+                snippet = redact_secrets(raw[:200].decode("utf-8", errors="replace"))
+                _debug(f"malformed response body: {snippet}")
                 return 0
     except Exception as exc:
         _debug(f"capture request failed: {exc}")

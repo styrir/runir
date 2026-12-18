@@ -22,7 +22,8 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const PORT = server.address().port;
 
 process.env.RUNIR_BASE = `http://127.0.0.1:${PORT}`;
-process.env.RUNIR_API_KEY = "harness-key";
+process.env.RUNIR_HOOK_TOKEN = `rhk_${"b".repeat(64)}`;
+delete process.env.RUNIR_API_KEY;
 process.env.RUNIR_ENV_FILE = "/nonexistent-env-file";
 process.env.RUNIR_USER_ID = "harness";
 process.env.RUNIR_OM_RECALL_TIMEOUT_MS = "800";

@@ -71,9 +71,11 @@ class TestRecallGuard:
         thread = Thread(target=server.handle_request, daemon=True)
         thread.start()
 
+        hook_token = "rhk_" + "a" * 64
         monkeypatch.setenv("RUNIR_BASE", f"http://127.0.0.1:{port}")
         monkeypatch.setenv("RUNIR_USER_ID", "testuser")
-        monkeypatch.setenv("RUNIR_API_KEY", "secret-token")
+        monkeypatch.setenv("RUNIR_HOOK_TOKEN", hook_token)
+        monkeypatch.delenv("RUNIR_API_KEY", raising=False)
 
         RecallHandler.called = False
         RecallHandler.last_auth = None
@@ -88,7 +90,7 @@ class TestRecallGuard:
 
         assert result == 0
         assert RecallHandler.called is True
-        assert RecallHandler.last_auth == "Bearer secret-token"
+        assert RecallHandler.last_auth == f"Bearer {hook_token}"
 
     def test_slash_command_skips(self, monkeypatch):
         monkeypatch.setenv("RUNIR_USER_ID", "testuser")

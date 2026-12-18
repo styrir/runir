@@ -25,7 +25,8 @@ const PORT = server.address().port;
 
 // env BEFORE import (module-level constants)
 process.env.RUNIR_BASE = `http://127.0.0.1:${PORT}`;
-process.env.RUNIR_API_KEY = "harness-key";
+process.env.RUNIR_HOOK_TOKEN = `rhk_${"a".repeat(64)}`;
+delete process.env.RUNIR_API_KEY;
 process.env.RUNIR_ENV_FILE = "/nonexistent-env-file";
 process.env.RUNIR_USER_ID = "harness";
 process.env.RUNIR_OM_RECALL_TIMEOUT_MS = "800";
@@ -265,12 +266,12 @@ await test("missing API key still injects staged", async () => {
   const ctx = makeCtx();
   behavior = projection("pre_compaction", "PRE-PROJECTION");
   await beforeCompact(rig, ctx);
-  delete process.env.RUNIR_API_KEY;
+  delete process.env.RUNIR_HOOK_TOKEN;
   try {
     const result = await agentStart(rig, ctx, "ok");
     assert.equal(result?.systemPrompt, `PRE-PROJECTION\n\n${SYS}`);
   } finally {
-    process.env.RUNIR_API_KEY = "harness-key";
+    process.env.RUNIR_HOOK_TOKEN = `rhk_${"a".repeat(64)}`;
   }
 });
 

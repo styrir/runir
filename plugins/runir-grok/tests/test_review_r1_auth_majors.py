@@ -114,17 +114,19 @@ def test_resolve_live_credential_prefers_process_env_over_wiring(
     User id process≠file is a conflict (Rúnir-pzt.1) — never silent process win.
     """
     env_path = tmp_path / "wired.env"
+    wired_tok = "rhk_" + "a" * 64
+    proc_tok = "rhk_" + "b" * 64
     env_path.write_text(
-        "RUNIR_API_KEY=from-wiring-file\nRUNIR_USER_ID=wired-user\n",
+        f"RUNIR_HOOK_TOKEN={wired_tok}\nRUNIR_USER_ID=wired-user\n",
         encoding="utf-8",
     )
     cmd = f'RUNIR_ENV_FILE={shlex.quote(str(env_path))} python3 "x.py"'
-    monkeypatch.setenv("RUNIR_API_KEY", "from-process-stale")
+    monkeypatch.setenv("RUNIR_HOOK_TOKEN", proc_tok)
     monkeypatch.setenv("RUNIR_USER_ID", "process-user")
     monkeypatch.delenv("RUNIR_ENV_FILE", raising=False)
     api_key, user_id, source = verify_mod.resolve_live_credential(cmd, None)
     assert source == "process_env"
-    assert api_key == "from-process-stale"
+    assert api_key == proc_tok
     # Identity conflict: process-user ≠ wired-user → None (fail loud).
     assert user_id is None
     effective = verify_mod.resolve_live_identity(cmd, None)
@@ -132,12 +134,12 @@ def test_resolve_live_credential_prefers_process_env_over_wiring(
 
     # Agreeing identities still return the shared id.
     env_path.write_text(
-        "RUNIR_API_KEY=from-wiring-file\nRUNIR_USER_ID=process-user\n",
+        f"RUNIR_HOOK_TOKEN={wired_tok}\nRUNIR_USER_ID=process-user\n",
         encoding="utf-8",
     )
     api_key2, user_id2, source2 = verify_mod.resolve_live_credential(cmd, None)
     assert source2 == "process_env"
-    assert api_key2 == "from-process-stale"
+    assert api_key2 == proc_tok
     assert user_id2 == "process-user"
 
 
@@ -145,14 +147,16 @@ def test_resolve_live_credential_falls_back_to_wiring_when_no_process_key(
     tmp_path, verify_mod, monkeypatch
 ):
     env_path = tmp_path / "wired.env"
+    wired_tok = "rhk_" + "c" * 64
     env_path.write_text(
-        "RUNIR_API_KEY=from-wiring-file\nRUNIR_USER_ID=wired-user\n",
+        f"RUNIR_HOOK_TOKEN={wired_tok}\nRUNIR_USER_ID=wired-user\n",
         encoding="utf-8",
     )
     cmd = f'RUNIR_ENV_FILE={shlex.quote(str(env_path))} python3 "x.py"'
+    monkeypatch.delenv("RUNIR_HOOK_TOKEN", raising=False)
     monkeypatch.delenv("RUNIR_API_KEY", raising=False)
     monkeypatch.delenv("RUNIR_USER_ID", raising=False)
     api_key, user_id, source = verify_mod.resolve_live_credential(cmd, None)
     assert source == "installed_wiring"
-    assert api_key == "from-wiring-file"
+    assert api_key == wired_tok
     assert user_id == "wired-user"

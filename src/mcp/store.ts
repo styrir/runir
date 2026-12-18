@@ -4,7 +4,12 @@
  * User-scope only (MCP has no reliable session id).
  */
 
-import { resolveStoreApiKey } from "./store-key.js";
+import {
+  readRawHookToken,
+  readRawStoreToken,
+  redactStoreSecrets,
+  resolveStoreToken,
+} from "./store-key.js";
 
 export const STORE_OUTCOMES = [
   "create",
@@ -31,11 +36,11 @@ export type StoreResult = {
 
 const OUTCOME_SET = new Set<string>(STORE_OUTCOMES);
 
-/** Bound error-body surface ("snippet", not full dump). */
+/** Bound and redact error-body surface ("snippet", not full dump). */
 export function httpBodySnippet(body: string, max = 200): string {
-  const trimmed = body.trim();
-  if (trimmed.length <= max) return trimmed;
-  return `${trimmed.slice(0, max)}…`;
+  const redacted = redactStoreSecrets(body).trim();
+  if (redacted.length <= max) return redacted;
+  return `${redacted.slice(0, max)}…`;
 }
 
 /** `detail` is the service's own account of the save: why, and which facts it touched. */
@@ -106,17 +111,20 @@ export function resolveStoreConfig(
     );
   }
 
-  const apiKey = resolveStoreApiKey(env);
-  if (!apiKey) {
+  const rawToken = readRawStoreToken(env);
+  if (!rawToken) {
     throw new Error(
       env.RUNIR_ENV_FILE?.trim()
-        ? "runir_store: RUNIR_API_KEY missing; checked process env and RUNIR_ENV_FILE"
-        : "runir_store: RUNIR_API_KEY is required",
+        ? "runir_store: RUNIR_STORE_TOKEN missing; checked process env and RUNIR_ENV_FILE (never falls back to RUNIR_API_KEY)"
+        : "runir_store: RUNIR_STORE_TOKEN is required (scoped rst_ credential; never falls back to RUNIR_API_KEY)",
     );
   }
-
-  if (apiKey === env.RUNIR_CONTEXT_TOKEN?.trim()) {
-    throw new Error("runir_store: configure a separate RUNIR_API_KEY");
+  if (rawToken === env.RUNIR_CONTEXT_TOKEN?.trim() || rawToken === readRawHookToken(env)) {
+    throw new Error("runir_store: configure a separate scoped RUNIR_STORE_TOKEN");
+  }
+  const apiKey = resolveStoreToken(env);
+  if (!apiKey) {
+    throw new Error("runir_store: RUNIR_STORE_TOKEN must be a valid scoped rst_ credential");
   }
 
   const baseUrl = (env.RUNIR_BASE ?? "http://127.0.0.1:7700").replace(/\/$/, "");

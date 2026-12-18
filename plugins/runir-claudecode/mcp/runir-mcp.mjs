@@ -8,13 +8,12 @@ import { request } from "node:http";
 
 // src/mcp/store-key.ts
 import { readFileSync } from "node:fs";
-function resolveStoreApiKey(env) {
-  const direct = env.RUNIR_API_KEY?.trim();
-  if (direct) return direct;
-  const filePath = env.RUNIR_ENV_FILE?.trim();
-  if (!filePath) return void 0;
+var STORE_TOKEN_RE = /^rst_[a-f0-9]{64}$/;
+var BEARER_RE = /\b(bearer)\s+[^\s"']+/gi;
+var SCOPED_TOKEN_LITERAL_RE = /\b(rhk|rst|rctx)_[a-f0-9]{64}\b/g;
+function readEnvFileKey(filePath, key) {
   try {
-    const prefix2 = "RUNIR_API_KEY=";
+    const prefix2 = `${key}=`;
     for (const line of readFileSync(filePath, "utf8").split(/\r?\n/)) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith("#") || !trimmed.startsWith(prefix2)) {
@@ -28,6 +27,27 @@ function resolveStoreApiKey(env) {
     return void 0;
   }
   return void 0;
+}
+function readRawStoreToken(env) {
+  const direct = env.RUNIR_STORE_TOKEN?.trim();
+  if (direct) return direct;
+  const filePath = env.RUNIR_ENV_FILE?.trim();
+  if (!filePath) return void 0;
+  return readEnvFileKey(filePath, "RUNIR_STORE_TOKEN");
+}
+function resolveStoreToken(env) {
+  const raw = readRawStoreToken(env);
+  return raw && STORE_TOKEN_RE.test(raw) ? raw : void 0;
+}
+function readRawHookToken(env) {
+  const direct = env.RUNIR_HOOK_TOKEN?.trim();
+  if (direct) return direct;
+  const filePath = env.RUNIR_ENV_FILE?.trim();
+  if (!filePath) return void 0;
+  return readEnvFileKey(filePath, "RUNIR_HOOK_TOKEN");
+}
+function redactStoreSecrets(text) {
+  return text.replace(BEARER_RE, "$1 [REDACTED]").replace(SCOPED_TOKEN_LITERAL_RE, "[REDACTED]");
 }
 
 // src/mcp/context.ts
@@ -50,7 +70,7 @@ var contextTool = {
 function resolveContextConfig(env = process.env) {
   const token = env.RUNIR_CONTEXT_TOKEN;
   const base = /^http:\/\/(127\.0\.0\.1|\[::1\]):([1-9]\d{0,4})\/?$/.exec(env.RUNIR_CONTEXT_BASE ?? "");
-  if (env.RUNIR_MCP_CONTEXT_ENABLED !== "1" || !base || Number(base[2]) > 65535 || !token || !/^rctx_[a-f0-9]{64}$/.test(token) || token === resolveStoreApiKey(env)) return;
+  if (env.RUNIR_MCP_CONTEXT_ENABLED !== "1" || !base || Number(base[2]) > 65535 || !token || !/^rctx_[a-f0-9]{64}$/.test(token) || token === readRawStoreToken(env) || token === readRawHookToken(env)) return;
   return { hostname: base[1] === "[::1]" ? "::1" : base[1], port: Number(base[2]), token };
 }
 var invalid = "context_invalid: supply only task, exact project and an integer token_budget (15\u201316384).";
@@ -115,9 +135,9 @@ var STORE_OUTCOMES = [
 ];
 var OUTCOME_SET = new Set(STORE_OUTCOMES);
 function httpBodySnippet(body, max = 200) {
-  const trimmed = body.trim();
-  if (trimmed.length <= max) return trimmed;
-  return `${trimmed.slice(0, max)}\u2026`;
+  const redacted = redactStoreSecrets(body).trim();
+  if (redacted.length <= max) return redacted;
+  return `${redacted.slice(0, max)}\u2026`;
 }
 function formatStoreOutcome(outcome, id, detail = {}) {
   const named = (value) => typeof value === "string" && value.trim() ? value.trim() : void 0;
@@ -171,14 +191,18 @@ function resolveStoreConfig(env = process.env) {
       "runir_store: RUNIR_USER_ID is required (no default tenant on the explicit-write path)"
     );
   }
-  const apiKey = resolveStoreApiKey(env);
-  if (!apiKey) {
+  const rawToken = readRawStoreToken(env);
+  if (!rawToken) {
     throw new Error(
-      env.RUNIR_ENV_FILE?.trim() ? "runir_store: RUNIR_API_KEY missing; checked process env and RUNIR_ENV_FILE" : "runir_store: RUNIR_API_KEY is required"
+      env.RUNIR_ENV_FILE?.trim() ? "runir_store: RUNIR_STORE_TOKEN missing; checked process env and RUNIR_ENV_FILE (never falls back to RUNIR_API_KEY)" : "runir_store: RUNIR_STORE_TOKEN is required (scoped rst_ credential; never falls back to RUNIR_API_KEY)"
     );
   }
-  if (apiKey === env.RUNIR_CONTEXT_TOKEN?.trim()) {
-    throw new Error("runir_store: configure a separate RUNIR_API_KEY");
+  if (rawToken === env.RUNIR_CONTEXT_TOKEN?.trim() || rawToken === readRawHookToken(env)) {
+    throw new Error("runir_store: configure a separate scoped RUNIR_STORE_TOKEN");
+  }
+  const apiKey = resolveStoreToken(env);
+  if (!apiKey) {
+    throw new Error("runir_store: RUNIR_STORE_TOKEN must be a valid scoped rst_ credential");
   }
   const baseUrl = (env.RUNIR_BASE ?? "http://127.0.0.1:7700").replace(/\/$/, "");
   const client = env.RUNIR_CLIENT?.trim() || "runir-mcp";

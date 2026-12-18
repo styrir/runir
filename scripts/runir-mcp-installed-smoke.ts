@@ -170,7 +170,7 @@ async function runDerivedMcp(opts: {
         HOME: opts.cwd,
         ...opts.env,
         RUNIR_BASE: baseUrl,
-        RUNIR_API_KEY: "installed-smoke-key",
+        RUNIR_STORE_TOKEN: `rst_${"1".repeat(64)}`,
         RUNIR_USER_ID: "installed-smoke-user",
         RUNIR_ENV_FILE: "",
       },

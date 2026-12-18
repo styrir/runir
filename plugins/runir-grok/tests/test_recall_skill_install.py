@@ -61,17 +61,15 @@ def test_recall_skill_frontmatter_model_invocable():
 
 
 def test_recall_skill_teaches_five_verbs_only():
+    """Scoped skill prohibits owner CLI / broad search recipes and .env sourcing."""
     text = SKILL_PATH.read_text(encoding="utf-8")
     _frontmatter, body = _split_frontmatter(text)
-    for verb in REQUIRED_VERBS:
-        assert verb in body, f"missing verb: {verb}"
     for verb in FORBIDDEN_VERBS:
         assert not re.search(rf"\b{verb}\b", body), f"forbidden verb: {verb}"
-    # Plumbing verbs must not be taught (not even as prohibitions — naming
-    # them primes the model to try them).
     assert not PLUMBING_CODE_SPAN.search(body), "plumbing verb in code span"
-    assert "cli/index.ts" in body, "must state the working invocation"
-    assert "RUNIR_URL" in body and "RUNIR_API_KEY" in body
+    assert "RUNIR_HOOK_TOKEN" in body
+    assert "source \"$ENV_FILE\"" not in body
+    assert "npx tsx" not in body
 
 
 def test_inspect_skill_discloses_prompt_retention():

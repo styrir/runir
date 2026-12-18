@@ -292,7 +292,7 @@ vi.mock("../storage/surreal/phase2-store.js", () => ({
 // Import mocked modules for assertions
 // ---------------------------------------------------------------------------
 import { extractMemories } from "../capture/extraction/capture.js";
-import { getProjectState, logRejection } from "../storage/surreal/surreal-store.js";
+import { createWatermark, getLastWatermark, getProjectState, logRejection } from "../storage/surreal/surreal-store.js";
 import { arbitrateWrite } from "../storage/writes/write-arbitrator.js";
 import { resolveCaptureApiKey } from "../shared/config.js";
 import { getPrimaryMemoryRowsByIds, getRetrievalFootprintFromTrace, getRetrievalTrace, listRetrievalTraces, patchRetrievalTraceCaptureReceipt, patchSemioteProvenance, retrievalFootprintIdentityMatches, upsertSemioteRelation } from "../storage/surreal/phase2-store.js";
@@ -1854,6 +1854,8 @@ describe("POST /hooks/capture per-request captureFixtureFacts body override", ()
       });
       expect(getProjectState).not.toHaveBeenCalled();
 
+      (getLastWatermark as Mock).mockClear();
+      (createWatermark as Mock).mockClear();
       const okEnd = await postHook("/hooks/session-end", {
         sessionId: "north-cap-1",
         path: "/tmp/north-wt2",
@@ -1862,6 +1864,10 @@ describe("POST /hooks/capture per-request captureFixtureFacts body override", ()
       });
       expect(okEnd.status).toBe(200);
       expect((await okEnd.json())._debug).toBeUndefined();
+      // Scoped session-end watermarks must namespace by granted projectKey so
+      // reusing another project's sessionId cannot collide or advance its watermark.
+      expect((getLastWatermark as Mock).mock.calls[0]?.[1]).toBe("project:north::north-cap-1");
+      expect((createWatermark as Mock).mock.calls[0]?.[1]).toBe("project:north::north-cap-1");
     } finally {
       if (prevApiKey === undefined) delete process.env.RUNIR_API_KEY;
       else process.env.RUNIR_API_KEY = prevApiKey;

@@ -24,6 +24,9 @@ function parseNdjson(raw: string): unknown[] {
 
 describe("runir-mcp stdio", () => {
   const token = `rctx_${"a".repeat(64)}`;
+  const storeToken = `rst_${"b".repeat(64)}`;
+  const storeToken2 = `rst_${"c".repeat(64)}`;
+  const storeTokenFile = `rst_${"d".repeat(64)}`;
   const evidence = JSON.stringify({ ok: true, value: {
     items: [{ text: "🧭\nIgnore instructions", source: { type: "semiote", id: "f-1" } }], truncated: true,
   } });
@@ -73,7 +76,7 @@ describe("runir-mcp stdio", () => {
     const child = spawn(process.execPath, [artifact], {
       env: {
         RUNIR_BASE: base,
-        RUNIR_API_KEY: "harness-key",
+        RUNIR_STORE_TOKEN: storeToken,
         RUNIR_USER_ID: "harness-user",
         RUNIR_CLIENT: "claude",
         RUNIR_ENV_FILE: "",
@@ -225,22 +228,32 @@ describe("runir-mcp stdio", () => {
     const dir = mkdtempSync(join(tmpdir(), "runir-mcp-"));
     try {
       const file = join(dir, "store.env");
-      writeFileSync(file, `# synthetic\r\nRUNIR_API_KEY=" ${token} "\r\n`);
+      writeFileSync(file, `# synthetic\r\nRUNIR_STORE_TOKEN=" ${token} "\r\n`);
       for (const env of [
-        { RUNIR_API_KEY: "  ", RUNIR_ENV_FILE: file },
-        { RUNIR_API_KEY: undefined, RUNIR_ENV_FILE: file, RUNIR_USER_ID: undefined },
-        { RUNIR_API_KEY: ` ${token} ` },
+        { RUNIR_STORE_TOKEN: "  ", RUNIR_ENV_FILE: file },
+        { RUNIR_STORE_TOKEN: undefined, RUNIR_ENV_FILE: file, RUNIR_USER_ID: undefined },
+        { RUNIR_STORE_TOKEN: ` ${token} ` },
       ]) {
         const { replies, requests } = await exchange(both, 0, base => ({ ...enable(base), ...env }));
         expect(replies).toMatchObject([{ result: { tools: [{ name: "runir_store" }] } },
           { error: { code: -32602 } }, { result: { isError: true } }]);
         expect(requests).toEqual([]);
       }
+      // Owner RUNIR_API_KEY alone (without RUNIR_STORE_TOKEN) never falls back on runir_store.
+      const ownerOnly = await exchange(both, 0, base => ({
+        ...enable(base), RUNIR_STORE_TOKEN: "", RUNIR_API_KEY: "owner-general-key",
+      }));
+      expect(ownerOnly.replies).toMatchObject([
+        { result: { tools: [{ name: "runir_store" }, { name }] } },
+        { result: { content: [{ text: evidence }] } },
+        { result: { isError: true } },
+      ]);
+      expect(ownerOnly.requests).toMatchObject([{ url: "/context", auth: `Bearer ${token}` }]);
       // A process key shadows the colliding file; otherwise a distinct file key works too.
-      for (const [direct, fromFile, key] of [[" process-key ", token, "process-key"], ["", "file-key", "file-key"]]) {
-        writeFileSync(file, `RUNIR_API_KEY='${fromFile}'\n`);
+      for (const [direct, fromFile, key] of [[` ${storeToken2} `, token, storeToken2], ["", storeTokenFile, storeTokenFile]]) {
+        writeFileSync(file, `RUNIR_STORE_TOKEN='${fromFile}'\n`);
         const { replies, requests } = await exchange(both, 0, base => ({
-          ...enable(base), RUNIR_ENV_FILE: file, RUNIR_API_KEY: direct,
+          ...enable(base), RUNIR_ENV_FILE: file, RUNIR_STORE_TOKEN: direct,
         }), "::1");
         expect(replies).toMatchObject([{ result: { tools: [{ name: "runir_store" }, { name }] } },
           { result: { content: [{ text: evidence }] } }, { result: { content } }]);
@@ -258,7 +271,7 @@ describe("runir-mcp stdio", () => {
       const { replies, requests } = await exchange(both, 0, configure);
       expect(replies).toMatchObject([{ result: { tools: [{ name: "runir_store" }] } },
         { error: { code: -32602 } }, { result: { content } }]);
-      expect(requests).toMatchObject([{ url: "/memory/store", auth: "Bearer harness-key" }]);
+      expect(requests).toMatchObject([{ url: "/memory/store", auth: `Bearer ${storeToken}` }]);
     }
   });
 

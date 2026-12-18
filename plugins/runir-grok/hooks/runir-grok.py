@@ -50,8 +50,10 @@ from runir_core import (  # noqa: E402
     normalize_content,
     read_dotenv_value as read_dotenv_value,
     read_json,
+    redact_secrets,
     resolve_credential,
     resolve_effective_user_id,
+    resolve_hook_token,
     unwrap_user_query,
     write_json_atomic,
 )
@@ -63,12 +65,13 @@ from runir_core import RECALL_FEEDBACK_PREFIX, content_hash, selection_id  # noq
 def post_json(
     url: str, payload: dict[str, Any], timeout: float
 ) -> tuple[int, dict[str, Any]] | None:
-    """Hook-local wrapper: passes module RUNIR_API_KEY so monkeypatches still work."""
+    """Hook-local wrapper: passes scoped hook token (never falls back to RUNIR_API_KEY)."""
+    token = RUNIR_HOOK_TOKEN or resolve_hook_token()
     result = _core.post_json(
         url,
         payload,
         timeout,
-        api_key=RUNIR_API_KEY,
+        api_key=token,
         user_agent=RUNIR_USER_AGENT,
     )
     if result is None:
@@ -81,8 +84,9 @@ _EFFECTIVE_USER = resolve_effective_user_id()
 RUNIR_USER_ID = _EFFECTIVE_USER.user_id
 RUNIR_USER_ID_SOURCE = _EFFECTIVE_USER.source
 RUNIR_USER_ID_CONFLICT = _EFFECTIVE_USER.conflict
-# API keys stay process-first without conflict detection (key freshness).
-RUNIR_API_KEY = resolve_credential("RUNIR_API_KEY")
+# Scoped hook token (`rhk_<64-hex>`): process env first, then explicit RUNIR_ENV_FILE.
+# Never falls back to owner RUNIR_API_KEY.
+RUNIR_HOOK_TOKEN = resolve_hook_token()
 RUNIR_CLIENT = os.environ.get("RUNIR_GROK_CLIENT", "grok")
 RUNIR_USER_AGENT = os.environ.get("RUNIR_GROK_USER_AGENT", "runir-grok-hook/0.1")
 RUNIR_RECALL_URL = os.environ.get("RUNIR_RECALL_URL", f"{RUNIR_BASE}/hooks/recall")
@@ -105,7 +109,7 @@ TRACE_LIMIT = 100
 
 def debug(message: str) -> None:
     if RUNIR_DEBUG:
-        print(f"[runir-grok] {message}", file=sys.stderr)
+        print(f"[runir-grok] {redact_secrets(message)}", file=sys.stderr)
 
 
 def resolved_state_dir() -> Path:
@@ -746,12 +750,14 @@ def claim_bridge_sync(session_id: str) -> bool:
 
 
 def spawn_bridge_sync() -> None:
-    """Run memory_bridge.py --sync detached; never blocks the awaited hook."""
+    """Run memory_bridge.py --sync detached; never blocks the awaited hook.
+
+    Never passes scoped RUNIR_HOOK_TOKEN to memory_bridge (/memory/list is owner-only;
+    without owner RUNIR_API_KEY, memory_bridge fails closed and preserves MEMORY.md).
+    """
     env = dict(os.environ)
     if RUNIR_USER_ID:
         env.setdefault("RUNIR_USER_ID", RUNIR_USER_ID)
-    if RUNIR_API_KEY:
-        env.setdefault("RUNIR_API_KEY", RUNIR_API_KEY)
     gh = (os.environ.get("GROK_HOME") or "").strip()
     if gh:
         env["GROK_HOME"] = gh
@@ -789,7 +795,7 @@ def native_publish_or_spawn(event: dict[str, Any]) -> None:
                     memory_root=grok_home() / "memory",
                     runir_base=RUNIR_BASE,
                     user_id=RUNIR_USER_ID,
-                    api_key=RUNIR_API_KEY,
+                    api_key=None,
                     canary=False,
                     timeout=timeout,
                     state_dir=resolved_state_dir(),

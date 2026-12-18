@@ -870,14 +870,15 @@ def test_g1_fail_loud_process_env_file_identity_conflict(
 def test_g3_passes_resolved_api_key_without_logging(
     tmp_path, preflight_mod, monkeypatch
 ):
-    """Major 2: G3 resolves RUNIR_API_KEY (process→env file) and passes it; never logs."""
+    """Major 2: G3 resolves scoped RUNIR_HOOK_TOKEN (process→env file) and passes it; never logs."""
     kit = tmp_path / "kit-pzt5-g3-auth"
     _clean_kit_for_preflight(kit)
     env_path = tmp_path / "runir.env"
-    secret = "sk-test-secret-key-DO-NOT-LOG"
-    env_path.write_text(f"RUNIR_API_KEY={secret}\n", encoding="utf-8")
+    secret = "rhk_" + "9" * 64
+    env_path.write_text(f"RUNIR_HOOK_TOKEN={secret}\n", encoding="utf-8")
     env = {"RUNIR_ENV_FILE": str(env_path)}
-    # No process key — must fall back to env file
+    # No process key — must fall back to env file (never RUNIR_API_KEY)
+    monkeypatch.delenv("RUNIR_HOOK_TOKEN", raising=False)
     monkeypatch.delenv("RUNIR_API_KEY", raising=False)
 
     captured: dict[str, Any] = {}
@@ -915,7 +916,7 @@ def test_g3_passes_resolved_api_key_without_logging(
     # Receipt / public gate surface must never embed the secret
     blob = json.dumps(receipt)
     _assert_secret_absent(blob, secret, label="g3-receipt-secret-absent")
-    _assert_secret_absent(blob, "sk-test-secret", label="g3-receipt-prefix-absent")
+    _assert_secret_absent(blob, "rhk_9999", label="g3-receipt-prefix-absent")
     assert receipt.get("redacted") is True
 
 

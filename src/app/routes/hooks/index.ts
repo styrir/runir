@@ -645,27 +645,39 @@ function resolveBodyHexisContext(
   options?: {
     persistHint?: boolean;
     allowHintRichCacheRead?: boolean;
+    scopedProject?: string;
   },
 ): Promise<HexisState | null> {
   if (shouldDisableHexis(body)) {
     return Promise.resolve(null);
   }
-  const contextIdentity = resolveBodyCanonicalContext(body, userId, path, sessionId);
   const hexisHint = resolveHexisHint(body.hexis);
-  const projectId = contextIdentity.raw.projectId;
-  const agentId = contextIdentity.raw.agentId;
+  const scopedProject = options?.scopedProject;
+  let projectId: string | undefined;
+  let agentId: string | undefined;
+  let effectivePath = path;
+  let effectiveSessionId = sessionId;
+  if (scopedProject) {
+    projectId = scopedProject;
+    effectivePath = undefined;
+    effectiveSessionId = sessionId ? `${scopedProject}::${sessionId}` : undefined;
+  } else {
+    const contextIdentity = resolveBodyCanonicalContext(body, userId, path, sessionId);
+    projectId = contextIdentity.raw.projectId;
+    agentId = contextIdentity.raw.agentId;
+  }
   return resolveActiveHexisCached({
     userId,
-    sessionId,
-    path,
+    sessionId: effectiveSessionId,
+    path: effectivePath,
     projectId,
     agentId,
     hexisHint,
     allowHintRichCacheRead: options?.allowHintRichCacheRead,
   }, () => resolveHexisContext({
     userId,
-    sessionId,
-    path,
+    sessionId: effectiveSessionId,
+    path: effectivePath,
     projectId,
     agentId,
     hexisHint,
@@ -1281,7 +1293,9 @@ export function registerHookRoutes(app: Hono) {
       if (scopedAuth && !scopedAuth.checkActive()) return c.json({ error: "forbidden" }, 403);
       if (!captureReceiptRequested) {
         runirSession = await resolveBodyRunirSession(body, uid, contextIdentity, capturePath, body.sessionId, scopedAuth?.client);
-        activeHexis = await resolveBodyHexisContext(body, uid, capturePath, body.sessionId);
+        activeHexis = await resolveBodyHexisContext(body, uid, capturePath, body.sessionId, {
+          scopedProject: scopedAuth?.project ?? undefined,
+        });
         timer.mark("resolve_session_hexis");
       }
       const retrievalTraceId = typeof body.retrievalTraceId === "string" && body.retrievalTraceId.trim()
@@ -1333,7 +1347,9 @@ export function registerHookRoutes(app: Hono) {
         // Session and Hexis resolution may persist state. Receipt-enabled
         // requests must establish their exact binding first.
         runirSession = await resolveBodyRunirSession(body, uid, contextIdentity, capturePath, body.sessionId, scopedAuth?.client);
-        activeHexis = await resolveBodyHexisContext(body, uid, capturePath, body.sessionId);
+        activeHexis = await resolveBodyHexisContext(body, uid, capturePath, body.sessionId, {
+          scopedProject: scopedAuth?.project ?? undefined,
+        });
         timer.mark("resolve_session_hexis");
       }
       if (!runirSession || activeHexis === undefined) {
@@ -1369,10 +1385,13 @@ export function registerHookRoutes(app: Hono) {
               !part || typeof part !== "object" || (part as Record<string, unknown>).type !== "text")) {
               throw new Error("non-text source block");
             }
+            const rawTurnSessionId = typeof body.sessionId === "string" && body.sessionId ? body.sessionId : runirSession.id;
             const turn = prepareSourceTurn({
               userId: uid,
               client: captureClient ?? "unknown",
-              sessionId: typeof body.sessionId === "string" && body.sessionId ? body.sessionId : runirSession.id,
+              sessionId: scopedAuth?.project && typeof body.sessionId === "string" && body.sessionId
+                ? `${scopedAuth.project}::${body.sessionId}`
+                : rawTurnSessionId,
               sessionEpoch: typeof raw.sessionEpoch === "string" ? raw.sessionEpoch : undefined,
               turnKey: typeof raw.turnKey === "string" ? raw.turnKey : undefined,
               turnIndex: Number.isSafeInteger(raw.turnIndex) ? raw.turnIndex as number : undefined,
@@ -1987,7 +2006,10 @@ export function registerHookRoutes(app: Hono) {
       };
 
       let messagesToProcess = messages;
-      const watermark = await getLastWatermark(runtime.db, sessionKey, uid);
+      // Scoped grants must isolate session_watermarks by granted project so a
+      // caller reusing another project's sessionId cannot advance its watermark.
+      const watermarkSessionKey = scopedAuth ? `${scopedAuth.project}::${sessionKey}` : sessionKey;
+      const watermark = await getLastWatermark(runtime.db, watermarkSessionKey, uid);
 
       if (watermark && watermark.message_count > 0) {
         if (watermark.message_count >= totalMessageCount) {
@@ -2019,7 +2041,7 @@ export function registerHookRoutes(app: Hono) {
       // eligibility gate keep working exactly as before. Deliberately AFTER
       // the "no normalizable messages" skip so that skip path still leaves
       // the watermark untouched (same semantics as pre-removal).
-      await createWatermark(runtime.db, sessionKey, uid, totalMessageCount);
+      await createWatermark(runtime.db, watermarkSessionKey, uid, totalMessageCount);
 
       // Close the runir_session row (shared closure — F2).
       const closedRunirSession = await closeRunirSession();

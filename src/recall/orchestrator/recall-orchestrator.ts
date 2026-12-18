@@ -413,27 +413,39 @@ function resolveBodyHexisContext(
   options?: {
     persistHint?: boolean;
     allowHintRichCacheRead?: boolean;
+    scopedProject?: string;
   },
 ): Promise<HexisState | null> {
   if (shouldDisableHexis(body)) {
     return Promise.resolve(null);
   }
-  const contextIdentity = resolveBodyCanonicalContext(body, userId, path, sessionId);
   const hexisHint = resolveHexisHint(body.hexis);
-  const projectId = contextIdentity.raw.projectId;
-  const agentId = contextIdentity.raw.agentId;
+  const scopedProject = options?.scopedProject;
+  let projectId: string | undefined;
+  let agentId: string | undefined;
+  let effectivePath = path;
+  let effectiveSessionId = sessionId;
+  if (scopedProject) {
+    projectId = scopedProject;
+    effectivePath = undefined;
+    effectiveSessionId = sessionId ? `${scopedProject}::${sessionId}` : undefined;
+  } else {
+    const contextIdentity = resolveBodyCanonicalContext(body, userId, path, sessionId);
+    projectId = contextIdentity.raw.projectId;
+    agentId = contextIdentity.raw.agentId;
+  }
   return resolveActiveHexisCached({
     userId,
-    sessionId,
-    path,
+    sessionId: effectiveSessionId,
+    path: effectivePath,
     projectId,
     agentId,
     hexisHint,
     allowHintRichCacheRead: options?.allowHintRichCacheRead,
   }, () => resolveHexisContext(deps.resolveActiveHexis, {
     userId,
-    sessionId,
-    path,
+    sessionId: effectiveSessionId,
+    path: effectivePath,
     projectId,
     agentId,
     hexisHint,
@@ -615,6 +627,7 @@ export async function orchestrateRecall(
     const activeHexis = await resolveBodyHexisContext(deps, body, uid, reqPath, body.sessionId, {
       persistHint: false,
       allowHintRichCacheRead: true,
+      scopedProject,
     });
     if (scopedAuth && !scopedAuth.checkActive()) return forbidden();
     const runirSession = await resolveBodyRunirSession(

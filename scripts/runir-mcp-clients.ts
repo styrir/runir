@@ -7,6 +7,7 @@ import { createProjectContextService } from "../src/app/project-context.js";
 
 const legacy = "2024-11-05", modern = "2026-07-28";
 const token = `rctx_${"a".repeat(64)}`;
+const storeToken = `rst_${"b".repeat(64)}`;
 const input = { project: "project:alpha", task: "resume", token_budget: 128 };
 const fact = { text: "🧭 fixture", source: { type: "semiote", id: "north" } };
 const envelope = (truncated: boolean) => JSON.stringify({ ok: true, value: { items: truncated ? [] : [fact], truncated } });
@@ -40,7 +41,7 @@ export async function qualifyClients(host: string, inv: Invocation, home: string
     for await (const chunk of req.setEncoding("utf8")) raw += chunk;
     const body = JSON.parse(raw);
     const context = req.url === "/context";
-    const authorized = req.headers.authorization === `Bearer ${context ? token : "store-fixture"}`;
+    const authorized = req.headers.authorization === `Bearer ${context ? token : storeToken}`;
     receipts.push([req.method, req.url, authorized, body]);
     if (!authorized) return res.writeHead(403).end();
     if (context && body.task === "offline") return req.socket.destroy();
@@ -56,7 +57,7 @@ export async function qualifyClients(host: string, inv: Invocation, home: string
     const base = `http://127.0.0.1:${address.port}`;
     const config = (enabled: boolean) => ({
       command: process.execPath, args: inv.args, cwd: inv.cwd,
-      env: { ...inv.env, HOME: home, RUNIR_BASE: base, RUNIR_API_KEY: "store-fixture", RUNIR_USER_ID: principal.userId,
+      env: { ...inv.env, HOME: home, RUNIR_BASE: base, RUNIR_STORE_TOKEN: storeToken, RUNIR_USER_ID: principal.userId,
         RUNIR_CONTEXT_BASE: base, RUNIR_CONTEXT_TOKEN: token, RUNIR_MCP_CONTEXT_ENABLED: enabled ? "1" : "0" },
     });
     async function exercise(call: Call, enabled: boolean) {

@@ -86,16 +86,33 @@ describe("runir mcp store", () => {
   });
 
   it("resolveStoreConfig refuses missing tenant/key", () => {
+    const validStore = `rst_${"b".repeat(64)}`;
+    const hookTok = `rhk_${"c".repeat(64)}`;
+    const ctxTok = `rctx_${"d".repeat(64)}`;
     expect(() => resolveStoreConfig({})).toThrow(/RUNIR_USER_ID is required/);
     expect(() =>
       resolveStoreConfig({ RUNIR_USER_ID: "u" }),
-    ).toThrow(/RUNIR_API_KEY is required/);
+    ).toThrow(/RUNIR_STORE_TOKEN is required/);
+    // Never falls back to owner RUNIR_API_KEY or accepts non-store token kinds.
+    expect(() =>
+      resolveStoreConfig({ RUNIR_USER_ID: "u", RUNIR_API_KEY: "owner-secret-key" }),
+    ).toThrow(/RUNIR_STORE_TOKEN is required/);
+    expect(() =>
+      resolveStoreConfig({ RUNIR_USER_ID: "u", RUNIR_STORE_TOKEN: hookTok }),
+    ).toThrow(/scoped rst_ credential/);
+    expect(() =>
+      resolveStoreConfig({ RUNIR_USER_ID: "u", RUNIR_STORE_TOKEN: ctxTok, RUNIR_CONTEXT_TOKEN: ctxTok }),
+    ).toThrow(/separate scoped RUNIR_STORE_TOKEN/);
+    expect(() =>
+      resolveStoreConfig({ RUNIR_USER_ID: "u", RUNIR_STORE_TOKEN: "plain-owner-key" }),
+    ).toThrow(/scoped rst_ credential/);
     const cfg = resolveStoreConfig({
       RUNIR_USER_ID: "u",
-      RUNIR_API_KEY: "k",
+      RUNIR_STORE_TOKEN: validStore,
       RUNIR_BASE: "http://example:9/",
       RUNIR_CLIENT: "codex",
     });
+    expect(cfg.apiKey).toBe(validStore);
     expect(cfg.baseUrl).toBe("http://example:9");
     expect(cfg.client).toBe("codex");
   });
@@ -104,6 +121,10 @@ describe("runir mcp store", () => {
     const s = httpBodySnippet("E".repeat(500), 200);
     expect(s.endsWith("…")).toBe(true);
     expect(s.length).toBe(201);
+    const tok = `rst_${"f".repeat(64)}`;
+    const redacted = httpBodySnippet(`Authorization: Bearer ${tok} echoed ${tok}`);
+    expect(redacted).not.toContain(tok);
+    expect(redacted).toContain("[REDACTED]");
   });
 
   it("storeMemory posts exact body and formats create", async () => {

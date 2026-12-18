@@ -24,8 +24,8 @@ if str(_LIB) not in sys.path:
     sys.path.insert(0, str(_LIB))
 from runir_core import read_dotenv_value  # noqa: E402
 
-# Default path only — never hardcode credential values.
-DEFAULT_ENV_FILE = Path.home() / "Code" / "runir" / ".env"
+# Never default --env-file to an owner checkout .env; require explicit scoped path.
+DEFAULT_ENV_FILE: Path | None = None
 
 
 def plugin_root() -> Path:
@@ -59,8 +59,9 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         default=DEFAULT_ENV_FILE,
         help=(
-            "Path to dotenv file wired as RUNIR_ENV_FILE into hook commands "
-            f"(default: {DEFAULT_ENV_FILE}). Path only — never embeds secrets."
+            "Optional explicit path to a scoped dotenv file wired as RUNIR_ENV_FILE "
+            "into hook commands (default: none — process env only; never points at "
+            "an owner service .env and never embeds secrets)."
         ),
     )
     parser.add_argument(
@@ -82,8 +83,8 @@ def load_json(path: Path) -> dict[str, Any] | None:
 
 
 def resolve_env_file(args: argparse.Namespace) -> Path | None:
-    """Return absolute env-file path, or None when wiring is disabled."""
-    if args.no_env_file:
+    """Return absolute env-file path, or None when wiring is disabled/omitted."""
+    if args.no_env_file or args.env_file is None:
         return None
     return args.env_file.expanduser().resolve()
 
