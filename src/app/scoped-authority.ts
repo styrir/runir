@@ -82,8 +82,8 @@ const HOOK_OPERATIONS = new Set<ScopedServiceOperation>([
 ]);
 const STORE_OPERATIONS = new Set<ScopedServiceOperation>(["memory:store"]);
 const SCOPED_TOKEN_RE = /^(rhk|rst)_([0-9a-f]{64})$/;
-const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
-const ALLOWED_GRANT_KEYS = new Set([
+export const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
+export const ALLOWED_GRANT_KEYS = new Set([
   "tokenSha256",
   "userId",
   "client",
@@ -122,7 +122,7 @@ export function isScopedTokenFormat(token: string): boolean {
   return SCOPED_TOKEN_RE.test(token);
 }
 
-function identifier(value: unknown): value is string {
+export function isGrantIdentifier(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 256 && value.trim() === value;
 }
 
@@ -160,18 +160,20 @@ export function extractGrantHashesFromEnvJson(raw: string | undefined): { ok: tr
   }
 }
 
-export type GrantFamily = "scoped" | "context" | "passage";
+export type GrantFamily = "scoped" | "context" | "passage" | "claude_http_hook";
 
 const GRANT_FAMILY_ENV: Record<GrantFamily, { grantsKey: string; enabledKey: string }> = {
   scoped: { grantsKey: "RUNIR_SCOPED_GRANTS", enabledKey: "RUNIR_SCOPED_AUTH_ENABLED" },
   context: { grantsKey: "RUNIR_CONTEXT_GRANTS", enabledKey: "RUNIR_CONTEXT_ENABLED" },
   passage: { grantsKey: "RUNIR_PASSAGE_GRANTS", enabledKey: "RUNIR_PASSAGE_ENABLED" },
+  claude_http_hook: { grantsKey: "RUNIR_CLAUDE_HTTP_HOOK_GRANTS", enabledKey: "RUNIR_CLAUDE_HTTP_HOOK_ENABLED" },
 };
 
 /**
  * Collects all forbidden credential digests for `self` grant family: static owner/admin
  * secrets plus every peer grant family's token hashes. Returns null fail-closed when any
- * peer family's grants JSON is malformed (strict for scoped; enabled-gated for peers).
+ * peer family's grants JSON is malformed (strict for scoped except optional disabled
+ * claude_http_hook; enabled-gated for other peers).
  */
 export function collectForbiddenGrantHashes(
   self: GrantFamily,
@@ -184,12 +186,12 @@ export function collectForbiddenGrantHashes(
       if (secret !== secret.trim()) forbidden.add(sha256Hex(secret));
     }
   }
-  for (const family of ["scoped", "context", "passage"] as const) {
+  for (const family of ["scoped", "context", "passage", "claude_http_hook"] as const) {
     if (family === self) continue;
     const { grantsKey, enabledKey } = GRANT_FAMILY_ENV[family];
     const parsed = extractGrantHashesFromEnvJson(env[grantsKey]);
     if (!parsed.ok) {
-      if (self === "scoped" || env[enabledKey] === "1") return null;
+      if ((self === "scoped" && family !== "claude_http_hook") || env[enabledKey] === "1") return null;
       continue;
     }
     for (const hash of parsed.hashes) forbidden.add(hash);
@@ -216,7 +218,7 @@ function parseGrantRow(
   const { tokenSha256, userId, client, provider, project, operations, expiresAtMs, locality } = record;
   if (typeof tokenSha256 !== "string" || !SHA256_HEX_RE.test(tokenSha256)) return null;
   if (forbiddenHashes.has(tokenSha256) || seenHashes.has(tokenSha256)) return null;
-  if (!identifier(userId) || !identifier(client) || !identifier(provider)) return null;
+  if (!isGrantIdentifier(userId) || !isGrantIdentifier(client) || !isGrantIdentifier(provider)) return null;
   if (!Number.isSafeInteger(expiresAtMs) || (expiresAtMs as number) <= 0) return null;
 
   let resolvedLocality: ScopedLocality = "cloud";
@@ -252,7 +254,7 @@ function parseGrantRow(
   if (project === null) {
     if (tokenKind !== "store") return null;
     resolvedProject = null;
-  } else if (identifier(project)) {
+  } else if (isGrantIdentifier(project)) {
     resolvedProject = project;
   } else {
     return null;

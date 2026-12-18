@@ -7,6 +7,7 @@ import {
   timingSafeSecretEqual,
   type ScopedServicePolicy,
 } from "./scoped-authority.js";
+import { isClaudeHttpHookTokenFormat } from "./claude-http-hook.js";
 
 // Unauthenticated health probes.
 const HEALTH_PATHS = new Set([
@@ -16,9 +17,9 @@ const HEALTH_PATHS = new Set([
 
 // Paths exempt from the RUNIR_API_KEY bearer middleware because each enforces
 // its own dedicated secret (MAINTENANCE_SECRET or RUNIR_EVIDENCE_SECRET) inside
-// the handler. Scoped hook/store tokens are still rejected fail-closed here so
-// they can never reach maintenance or evidence routes even if optional secrets
-// are unset.
+// the handler. Scoped hook/store tokens (`rhk_*`/`rst_*`) and Claude HTTP hook
+// tokens (`rhh_*`) are still rejected fail-closed here so they can never reach
+// maintenance or evidence routes even if optional secrets are unset.
 const DEDICATED_SECRET_PATHS = new Set([
   "/hooks/maintenance",
   "/hooks/entity-repair",
@@ -71,7 +72,7 @@ export function createApiAuthMiddleware(options?: ApiAuthMiddlewareOptions): Mid
     const presented = readBearerToken(c.req.header("Authorization"));
 
     if (DEDICATED_SECRET_PATHS.has(c.req.path)) {
-      if (presented && isScopedTokenFormat(presented)) {
+      if (presented && (isScopedTokenFormat(presented) || isClaudeHttpHookTokenFormat(presented))) {
         c.header("Cache-Control", "no-store");
         return c.json({ error: "forbidden" }, 403);
       }

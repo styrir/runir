@@ -483,7 +483,6 @@ it("disables context on ambiguous startup policy, nonlocal binding or rollback w
       expiresAtMs,
     }]));
     expect((await post(createApp())).status).toBe(404);
-
     // Independent passage startup fail-closed, bidirectional collision isolation, and rollback.
     vi.stubEnv("RUNIR_SCOPED_AUTH_ENABLED", undefined);
     vi.stubEnv("RUNIR_SCOPED_GRANTS", undefined);
@@ -509,6 +508,41 @@ it("disables context on ambiguous startup policy, nonlocal binding or rollback w
     for (const path of ["/hooks/recall", "/memory/store"]) {
       expect((await rolledBack.request(path, { method: "POST", headers: { authorization: `Bearer ${passageToken("a")}` } })).status).toBe(401);
     }
+
+    // Bidirectional collision check: /context and /context/passage reject any snapshot colliding with
+    // RUNIR_CLAUDE_HTTP_HOOK_GRANTS and never accept a Claude HTTP hook token (`rhh_*`).
+    vi.stubEnv("RUNIR_PASSAGE_ENABLED", "1");
+    vi.stubEnv("RUNIR_PASSAGE_GRANTS", JSON.stringify(passageGrants));
+    vi.stubEnv("RUNIR_CLAUDE_HTTP_HOOK_ENABLED", "1");
+    vi.stubEnv("RUNIR_CLAUDE_HTTP_HOOK_GRANTS", JSON.stringify([{
+      tokenSha256: grants[0].tokenSha256,
+      userId: "u",
+      client: "claudecode",
+      provider: "anthropic",
+      project,
+      operations: ["hook:claude_user_prompt_submit"],
+      expiresAtMs,
+    }]));
+    expect((await post(createApp())).status).toBe(404);
+    vi.stubEnv("RUNIR_CLAUDE_HTTP_HOOK_GRANTS", JSON.stringify([{
+      tokenSha256: passageGrants[0].tokenSha256,
+      userId: "u",
+      client: "claudecode",
+      provider: "anthropic",
+      project,
+      operations: ["hook:claude_user_prompt_submit"],
+      expiresAtMs,
+    }]));
+    expect((await postPassage(createApp())).status).toBe(404);
+    // Disabled malformed RUNIR_CLAUDE_HTTP_HOOK_GRANTS must not break /context or /context/passage (403 on owner key proves policy stayed active).
+    vi.stubEnv("RUNIR_CLAUDE_HTTP_HOOK_ENABLED", "0");
+    vi.stubEnv("RUNIR_CLAUDE_HTTP_HOOK_GRANTS", "{malformed");
+    expect((await post(createApp(), token("c"))).status).toBe(403);
+    expect((await postPassage(createApp(), token("c"))).status).toBe(403);
+    vi.stubEnv("RUNIR_CLAUDE_HTTP_HOOK_GRANTS", undefined);
+    vi.stubEnv("RUNIR_CLAUDE_HTTP_HOOK_ENABLED", undefined);
+    expect((await post(createApp(), `rhh_${"a".repeat(64)}`)).status).toBe(403);
+    expect((await postPassage(createApp(), `rhh_${"a".repeat(64)}`)).status).toBe(403);
   } finally {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();

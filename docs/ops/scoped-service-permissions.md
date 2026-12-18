@@ -20,7 +20,7 @@ Scoped service permissions are **disabled by default**. To enable them on a loop
 | `expiresAtMs` | Positive safe integer epoch timestamp in milliseconds. |
 | `locality` *(optional)* | `"cloud"` (default) or `"same_device"`. |
 
-Startup validation is **fail-closed**: any malformed JSON, empty list, unknown key, unknown or mixed operation, projectless hook grant, non-positive expiry, duplicate `tokenSha256`, non-loopback `RUNIR_HOST`, unset `RUNIR_API_KEY`, or hash collision with `RUNIR_API_KEY`, `MAINTENANCE_SECRET`, `RUNIR_EVIDENCE_SECRET`, `RUNIR_CONTEXT_GRANTS`, or `RUNIR_PASSAGE_GRANTS` rejects the entire snapshot without loading a partial map or logging secrets. `/context` and `/context/passage` policy loaders symmetrically reject collisions across all credential classes.
+Startup validation is **fail-closed**: any malformed JSON, empty list, unknown key, unknown or mixed operation, projectless hook grant, non-positive expiry, duplicate `tokenSha256`, non-loopback `RUNIR_HOST`, unset `RUNIR_API_KEY`, or hash collision with `RUNIR_API_KEY`, `MAINTENANCE_SECRET`, `RUNIR_EVIDENCE_SECRET`, `RUNIR_CONTEXT_GRANTS`, `RUNIR_PASSAGE_GRANTS`, or `RUNIR_CLAUDE_HTTP_HOOK_GRANTS` rejects the entire snapshot without loading a partial map or logging secrets. `/context`, `/context/passage`, and `POST /hooks/claude/user-prompt-submit` (`rhh_*`, disabled by default; see [`docs/ops/claude-http-hook.md`](claude-http-hook.md)) policy loaders symmetrically reject collisions across all credential classes.
 
 **Rollback:** Unset `RUNIR_SCOPED_AUTH_ENABLED` (or set it to `0`) and restart the service. All `rhk_*` and `rst_*` tokens immediately fail with `401`, while owner `RUNIR_API_KEY` workflows and `POST /context` (`rctx_*`) continue unchanged.
 

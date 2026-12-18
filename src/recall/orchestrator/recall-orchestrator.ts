@@ -106,7 +106,7 @@ export interface RecallOrchestratorDeps {
   overlayRegistry: typeof Runtime.overlayRegistry;
   cfg: typeof Runtime.cfg;
   debugLogger: typeof Runtime.debugLogger;
-  retrievalStats: typeof Runtime.retrievalStats;
+  retrievalStats: Pick<typeof Runtime.retrievalStats, "recordQuery">;
   // Hexis resolution lives in runtime.js (it touches the persistence layer); it
   // is the cache-miss callback for resolveActiveHexisCached. Injected (not
   // imported) so the orchestrator does not capture a runtime singleton.
@@ -118,6 +118,8 @@ export interface RecallOrchestratorRequest {
   prompt: string;
   uid: string;
   scopedAuth?: ScopedServiceAuth;
+  /** When true, omit raw query-derived entity misses from persisted retrieval_trace rows. */
+  suppressEntityMissPersistence?: boolean;
 }
 
 /**
@@ -680,7 +682,7 @@ export async function orchestrateRecall(
         canonicalIdentity: toRetrievalFootprintIdentitySnapshot(identity),
         accessTrackedIds,
         retrievalAudit,
-        entityMisses: capturedEntityMisses,
+        entityMisses: request.suppressEntityMissPersistence ? undefined : capturedEntityMisses,
         prependContext: undefined,
         items: selected.map((hit) => ({
           id: hit.id,

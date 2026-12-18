@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { createApiAuthMiddleware } from "../app/auth.js";
 import {
   getRequestAuth,
   loadScopedServicePolicy,
 } from "../app/scoped-authority.js";
+import { loadClaudeHttpHookPolicy } from "../app/claude-http-hook.js";
 
 const ORIGINAL_ENV = {
   NODE_ENV: process.env.NODE_ENV,
@@ -15,6 +16,8 @@ const ORIGINAL_ENV = {
   RUNIR_SCOPED_AUTH_ENABLED: process.env.RUNIR_SCOPED_AUTH_ENABLED,
   RUNIR_SCOPED_GRANTS: process.env.RUNIR_SCOPED_GRANTS,
   RUNIR_CONTEXT_GRANTS: process.env.RUNIR_CONTEXT_GRANTS,
+  RUNIR_CLAUDE_HTTP_HOOK_ENABLED: process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED,
+  RUNIR_CLAUDE_HTTP_HOOK_GRANTS: process.env.RUNIR_CLAUDE_HTTP_HOOK_GRANTS,
   MAINTENANCE_SECRET: process.env.MAINTENANCE_SECRET,
   RUNIR_EVIDENCE_SECRET: process.env.RUNIR_EVIDENCE_SECRET,
 };
@@ -23,6 +26,7 @@ const sha = (value: string) => createHash("sha256").update(value).digest("hex");
 const hookToken = (ch: string) => `rhk_${ch.repeat(64)}`;
 const storeToken = (ch: string) => `rst_${ch.repeat(64)}`;
 const ctxToken = (ch: string) => `rctx_${ch.repeat(64)}`;
+const claudeHttpToken = (ch: string) => `rhh_${ch.repeat(64)}`;
 const LOOPBACK_PEER = { incoming: { socket: { remoteAddress: "127.0.0.1" } } };
 const FUTURE_EXPIRY = Date.now() + 3_600_000;
 
@@ -61,6 +65,8 @@ describe("api auth middleware", () => {
     delete process.env.RUNIR_SCOPED_AUTH_ENABLED;
     delete process.env.RUNIR_SCOPED_GRANTS;
     delete process.env.RUNIR_CONTEXT_GRANTS;
+    delete process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED;
+    delete process.env.RUNIR_CLAUDE_HTTP_HOOK_GRANTS;
     delete process.env.MAINTENANCE_SECRET;
     delete process.env.RUNIR_EVIDENCE_SECRET;
     process.env.NODE_ENV = "test";
@@ -224,6 +230,124 @@ describe("api auth middleware", () => {
     // Context token never authorizes general/hook/store routes.
     expect((await call("POST", "/hooks/recall", ctxToken("9"))).status).toBe(401);
     expect((await call("POST", "/memory/store", ctxToken("9"))).status).toBe(401);
+
+    // Claude HTTP hook token (`rhh_*`) never authorizes general, hook, store, or dedicated-secret routes.
+    for (const [method, path] of [
+      ["POST", "/hooks/recall"],
+      ["POST", "/hooks/capture"],
+      ["POST", "/hooks/session-end"],
+      ["POST", "/memory/store"],
+      ["POST", "/memory/search"],
+      ["GET", "/admin/retrieval-stats"],
+    ]) {
+      expect((await call(method, path, claudeHttpToken("8"))).status, `rhh->${method} ${path}`).toBe(401);
+    }
+    expect((await call("POST", "/hooks/maintenance", claudeHttpToken("8"))).status).toBe(403);
+
+    // Claude HTTP hook startup policy is disabled by default and fail-closed on invalid/colliding snapshots.
+    expect(loadClaudeHttpHookPolicy()).toBeNull();
+    process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED = "1";
+    const validHttpGrant = {
+      tokenSha256: sha(claudeHttpToken("8")),
+      userId: "u-north",
+      client: "claudecode",
+      provider: "anthropic",
+      project: "project:north",
+      operations: ["hook:claude_user_prompt_submit"],
+      expiresAtMs: FUTURE_EXPIRY,
+      locality: "cloud",
+    };
+    for (const badGrants of [
+      "",
+      "{",
+      "[]",
+      JSON.stringify([{ ...validHttpGrant, client: "codex" }]),
+      JSON.stringify([{ ...validHttpGrant, operations: ["hook:recall"] }]),
+      JSON.stringify([{ ...validHttpGrant, project: null }]),
+      JSON.stringify([{ ...validHttpGrant, expiresAtMs: 0 }]),
+      JSON.stringify([{ ...validHttpGrant, extra: true }]),
+      JSON.stringify([validHttpGrant, validHttpGrant]),
+      JSON.stringify([{ ...validHttpGrant, tokenSha256: sha("top-secret") }]),
+      JSON.stringify([{ ...validHttpGrant, tokenSha256: sha(hookToken("1")) }]),
+      JSON.stringify([{ ...validHttpGrant, tokenSha256: sha(ctxToken("9")) }]),
+    ]) {
+      const prevCtxGrants = process.env.RUNIR_CONTEXT_GRANTS;
+      process.env.RUNIR_CONTEXT_GRANTS = JSON.stringify([{
+        tokenSha256: sha(ctxToken("9")),
+        userId: "u-north",
+        client: "codex",
+        provider: "openai",
+        project: "project:north",
+        expiresAtMs: FUTURE_EXPIRY,
+      }]);
+      try {
+        process.env.RUNIR_CLAUDE_HTTP_HOOK_GRANTS = badGrants;
+        expect(loadClaudeHttpHookPolicy(), badGrants.slice(0, 80)).toBeNull();
+      } finally {
+        if (prevCtxGrants === undefined) delete process.env.RUNIR_CONTEXT_GRANTS;
+        else process.env.RUNIR_CONTEXT_GRANTS = prevCtxGrants;
+      }
+    }
+    process.env.RUNIR_CLAUDE_HTTP_HOOK_GRANTS = JSON.stringify([validHttpGrant]);
+    process.env.RUNIR_HOST = "0.0.0.0";
+    expect(loadClaudeHttpHookPolicy()).toBeNull();
+    process.env.RUNIR_HOST = "127.0.0.1";
+    const httpPolicy = loadClaudeHttpHookPolicy();
+    expect(httpPolicy).not.toBeNull();
+    // Non-rhh tokens, non-loopback peers, and proxy headers fail closed.
+    expect(httpPolicy!.authenticate(hookToken("1"), "127.0.0.1", {})).toEqual({
+      ok: false, status: 401, error: "unauthorized", reason: "invalid_token_format",
+    });
+    expect(httpPolicy!.authenticate(claudeHttpToken("8"), "192.0.2.5", {})).toEqual({
+      ok: false, status: 403, error: "forbidden", reason: "non_loopback_or_proxied",
+    });
+    expect(httpPolicy!.authenticate(claudeHttpToken("8"), "127.0.0.1", { xForwardedFor: "127.0.0.1" })).toEqual({
+      ok: false, status: 403, error: "forbidden", reason: "non_loopback_or_proxied",
+    });
+    const httpOk = httpPolicy!.authenticate(claudeHttpToken("8"), "127.0.0.1", {});
+    expect(httpOk.ok).toBe(true);
+    if (httpOk.ok) {
+      expect(httpOk.grant).toMatchObject({
+        userId: "u-north",
+        client: "claudecode",
+        provider: "anthropic",
+        project: "project:north",
+        operation: "hook:claude_user_prompt_submit",
+      });
+    }
+    expect(httpPolicy!.revoke(sha(claudeHttpToken("8")))).toBe(true);
+    expect(httpPolicy!.authenticate(claudeHttpToken("8"), "127.0.0.1", {})).toEqual({
+      ok: false, status: 401, error: "unauthorized", reason: "unknown_or_revoked_token",
+    });
+    // Bidirectional collision check: scoped service policy rejects any hash shared with RUNIR_CLAUDE_HTTP_HOOK_GRANTS
+    // when enabled, while ignoring malformed RUNIR_CLAUDE_HTTP_HOOK_GRANTS when the HTTP hook is disabled.
+    process.env.RUNIR_CLAUDE_HTTP_HOOK_GRANTS = JSON.stringify([{ ...validHttpGrant, tokenSha256: sha(hookToken("1")) }]);
+    expect(loadScopedServicePolicy()).toBeNull();
+    process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED = "0";
+    process.env.RUNIR_CLAUDE_HTTP_HOOK_GRANTS = "{malformed";
+    expect(loadScopedServicePolicy()).not.toBeNull();
+    // Expired token rejected using stubbed clock (never wall-clock drift).
+    const clockSpy = vi.spyOn(Date, "now").mockReturnValue(FUTURE_EXPIRY + 1);
+    try {
+      expect(httpPolicy!.authenticate(claudeHttpToken("8"), "127.0.0.1", {})).toEqual({
+        ok: false, status: 401, error: "unauthorized", reason: "unknown_or_revoked_token",
+      });
+      process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED = "1";
+      process.env.RUNIR_CLAUDE_HTTP_HOOK_GRANTS = JSON.stringify([validHttpGrant]);
+      const expiringPolicy = loadClaudeHttpHookPolicy();
+      expect(expiringPolicy).not.toBeNull();
+      expect(expiringPolicy!.authenticate(claudeHttpToken("8"), "127.0.0.1", {})).toEqual({
+        ok: false,
+        status: 401,
+        error: "unauthorized",
+        reason: "expired_token",
+        principalRef: "claude-http:0",
+      });
+    } finally {
+      clockSpy.mockRestore();
+    }
+    delete process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED;
+    delete process.env.RUNIR_CLAUDE_HTTP_HOOK_GRANTS;
 
     // Non-loopback peer, missing peer, Forwarded / X-Forwarded-For rejected.
     expect((await call("POST", "/hooks/recall", hookToken("1"), { incoming: { socket: { remoteAddress: "192.0.2.5" } } })).status).toBe(403);

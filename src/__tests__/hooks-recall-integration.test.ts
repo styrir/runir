@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { loadScopedServicePolicy } from "../app/scoped-authority.js";
+import { loadClaudeHttpHookPolicy } from "../app/claude-http-hook.js";
 
 // ---------------------------------------------------------------------------
 // Mock all side-effect modules BEFORE importing the app
@@ -1330,6 +1331,307 @@ describe("POST /hooks/recall — sessionKind=opener bypass (Stage 4 T4s)", () =>
       const revokedRes = await pending;
       expect(revokedRes.status).toBe(403);
       expect(await revokedRes.json()).toEqual({ error: "forbidden" });
+
+      // Optional Claude Code UserPromptSubmit HTTP hook (`POST /hooks/claude/user-prompt-submit`):
+      // disabled by default (404), and when enabled maps Claude event JSON -> exact additionalContext & skips.
+      const prevHttpEnabled = process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED;
+      const prevHttpGrants = process.env.RUNIR_CLAUDE_HTTP_HOOK_GRANTS;
+      try {
+        delete process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED;
+        delete process.env.RUNIR_CLAUDE_HTTP_HOOK_GRANTS;
+        const disabledApp = createApp();
+        const disabledRes = await disabledApp.request("/hooks/claude/user-prompt-submit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: "Why did we pause?", hook_event_name: "UserPromptSubmit" }),
+        }, localPeer);
+        expect(disabledRes.status).toBe(404);
+        expect(disabledRes.headers.get("Cache-Control")).toBe("no-store");
+
+        const claudeHttpTok = `rhh_${"d".repeat(64)}`;
+        process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED = "1";
+        process.env.RUNIR_CLAUDE_HTTP_HOOK_GRANTS = JSON.stringify([{
+          tokenSha256: sha(claudeHttpTok),
+          userId: "u-north",
+          client: "claudecode",
+          provider: "anthropic",
+          project: "project:north",
+          operations: ["hook:claude_user_prompt_submit"],
+          expiresAtMs: Date.now() + 3_600_000,
+          locality: "cloud",
+        }]);
+        const httpPolicy = loadClaudeHttpHookPolicy();
+        expect(httpPolicy).not.toBeNull();
+        const httpWarnings: string[] = [];
+        const httpApp = createApp({
+          claudeHttpHookPolicy: httpPolicy,
+          claudeHttpHookWarn: (msg: string) => { httpWarnings.push(msg); },
+        });
+        const postClaudeHttp = (rawBody: string, token = claudeHttpTok, peer: unknown = localPeer, extraHeaders: Record<string, string> = {}) =>
+          httpApp.request("/hooks/claude/user-prompt-submit", {
+            method: "POST",
+            headers: {
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+              "Content-Type": "application/json",
+              ...extraHeaders,
+            },
+            body: rawBody,
+          }, peer);
+
+        // Positive recall with native Claude event JSON (including transcript_path basename fallback when session_id is absent).
+        (runHybridQueryWithEvidenceTable as Mock).mockClear();
+        (runtime.db.query as Mock).mockClear();
+        (runHybridQueryWithEvidenceTable as Mock).mockResolvedValueOnce([
+          { id: "n1", text: "North migration paused for customer A on 3.2", score: 0.92, client: "claudecode" },
+        ]);
+        const httpOkRes = await postClaudeHttp(JSON.stringify({
+          prompt: "Why did we pause the North v2 migration?",
+          transcript_path: "/tmp/disposable/sess-fallback-42.jsonl",
+          cwd: "/workspace/north-wt2",
+          prompt_id: "prompt-uuid-1",
+          permission_mode: "bypassPermissions",
+          hook_event_name: "UserPromptSubmit",
+        }));
+        expect(httpOkRes.status).toBe(200);
+        expect(httpOkRes.headers.get("Cache-Control")).toBe("no-store");
+        const httpOkJson = await httpOkRes.json() as any;
+        expect(httpOkJson).toEqual({
+          hookSpecificOutput: {
+            hookEventName: "UserPromptSubmit",
+            additionalContext: okJson.prependContext,
+          },
+        });
+        const httpHybridCall = (runHybridQueryWithEvidenceTable as Mock).mock.calls[0][0];
+        expect(httpHybridCall.userId).toBe("u-north");
+        expect(httpHybridCall.scopeFilter.vars.grantedProject).toBe("project:north");
+        const httpHexisKeys = (runtime.db.query as Mock).mock.calls
+          .filter(([sql]) => typeof sql === "string" && sql.includes("FROM hexis") && sql.includes("scope_key"))
+          .map(([, vars]) => (vars as Record<string, unknown> | undefined)?.scopeKey as string | undefined)
+          .filter((k): k is string => Boolean(k));
+        expect(httpHexisKeys).toContain("u-north::session::project:north::sess-fallback-42");
+        const httpRunirSessionUpsert = (runtime.db.query as Mock).mock.calls
+          .find(([sql]) => typeof sql === "string" && sql.includes("UPSERT type::record('runir_session'"));
+        expect(httpRunirSessionUpsert).toBeDefined();
+        expect(httpRunirSessionUpsert?.[1]).toMatchObject({
+          userId: "u-north",
+          projectKey: "project:north",
+          clientKind: "claudecode",
+          nativeSessionId: "sess-fallback-42",
+          workspacePath: "/workspace/north-wt2",
+        });
+
+        // Adaptive skip & empty prompt return {} with zero retrieval calls (using real shouldSkipRetrieval).
+        const actualAdaptive = await vi.importActual<typeof import("../recall/intent/adaptive-retrieval.js")>("../recall/intent/adaptive-retrieval.js");
+        (shouldSkipRetrieval as Mock).mockImplementation(actualAdaptive.shouldSkipRetrieval);
+        (runHybridQueryWithEvidenceTable as Mock).mockClear();
+        for (const skipPrompt of ["", "ok", "/help"]) {
+          const skipRes = await postClaudeHttp(JSON.stringify({
+            prompt: skipPrompt,
+            session_id: "sess-skip-1",
+            cwd: "/workspace/north",
+            hook_event_name: "UserPromptSubmit",
+          }));
+          expect(skipRes.status).toBe(200);
+          expect(await skipRes.json()).toEqual({});
+        }
+        expect(runHybridQueryWithEvidenceTable).not.toHaveBeenCalled();
+
+        // Forged overrides, missing/wrong event name, malformed JSON, non-string fields, control chars, non-loopback/proxy, and oversized prompt fail closed.
+        for (const [label, bodyStr, status, peer, headers] of [
+          ["forged userId", JSON.stringify({ prompt: "Why did North pause?", userId: "u-other", hook_event_name: "UserPromptSubmit" }), 403, localPeer, {}],
+          ["forged client", JSON.stringify({ prompt: "Why did North pause?", client: "codex", hook_event_name: "UserPromptSubmit" }), 403, localPeer, {}],
+          ["forged project", JSON.stringify({ prompt: "Why did North pause?", project: "project:south", hook_event_name: "UserPromptSubmit" }), 403, localPeer, {}],
+          ["forged sessionKind", JSON.stringify({ prompt: "Why did North pause?", sessionKind: "opener", hook_event_name: "UserPromptSubmit" }), 403, localPeer, {}],
+          ["forged hexisDebug", JSON.stringify({ prompt: "Why did North pause?", hexisDebug: true, hook_event_name: "UserPromptSubmit" }), 403, localPeer, {}],
+          ["missing hook_event_name", JSON.stringify({ prompt: "Why did North pause?" }), 400, localPeer, {}],
+          ["wrong hook_event_name", JSON.stringify({ prompt: "Why did North pause?", hook_event_name: "SessionStart" }), 400, localPeer, {}],
+          ["malformed json", "{{{", 400, localPeer, {}],
+          ["json null", "null", 400, localPeer, {}],
+          ["non-string prompt", JSON.stringify({ prompt: 42, hook_event_name: "UserPromptSubmit" }), 400, localPeer, {}],
+          ["non-string transcript_path", JSON.stringify({ prompt: "Why did North pause?", transcript_path: 99, hook_event_name: "UserPromptSubmit" }), 400, localPeer, {}],
+          ["control-char session_id", JSON.stringify({ prompt: "Why did North pause?", session_id: "bad\nid", hook_event_name: "UserPromptSubmit" }), 400, localPeer, {}],
+          ["leading control-char session_id", JSON.stringify({ prompt: "Why did North pause?", session_id: "\nvalid-id", hook_event_name: "UserPromptSubmit" }), 400, localPeer, {}],
+          ["control-char cwd", JSON.stringify({ prompt: "Why did North pause?", cwd: "/tmp/bad\x00dir", hook_event_name: "UserPromptSubmit" }), 400, localPeer, {}],
+          ["oversized utf8 prompt (>16 KiB)", JSON.stringify({ prompt: "🧭".repeat(5_000), hook_event_name: "UserPromptSubmit" }), 413, localPeer, {}],
+          ["non-loopback peer", JSON.stringify({ prompt: "Why did North pause?", hook_event_name: "UserPromptSubmit" }), 403, { incoming: { socket: { remoteAddress: "192.0.2.9" } } }, {}],
+          ["x-forwarded-for", JSON.stringify({ prompt: "Why did North pause?", hook_event_name: "UserPromptSubmit" }), 403, localPeer, { "X-Forwarded-For": "127.0.0.1" }],
+        ] as const) {
+          const r = await postClaudeHttp(bodyStr, claudeHttpTok, peer, headers);
+          expect(r.status, label).toBe(status);
+          expect(r.headers.get("Cache-Control"), label).toBe("no-store");
+        }
+        // Streamed chunked request body > 64 KiB without Content-Length fails closed with 413 payload_too_large.
+        const oversizedStream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            const encoder = new TextEncoder();
+            controller.enqueue(encoder.encode('{"hook_event_name":"UserPromptSubmit","prompt":"'));
+            for (let i = 0; i < 8; i++) controller.enqueue(encoder.encode("a".repeat(9_000)));
+            controller.enqueue(encoder.encode('"}'));
+            controller.close();
+          },
+        });
+        const chunkedRes = await httpApp.request("/hooks/claude/user-prompt-submit", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${claudeHttpTok}`, "Content-Type": "application/json" },
+          body: oversizedStream,
+          duplex: "half",
+        } as RequestInit, localPeer);
+        expect(chunkedRes.status).toBe(413);
+        expect(await chunkedRes.json()).toEqual({ error: "payload_too_large" });
+        expect(runHybridQueryWithEvidenceTable).not.toHaveBeenCalled();
+
+        // Redacted auth warning on wrong/owner/hook token: returns 401 with warning, zero token or prompt leakage.
+        const canaryPrompt = "CANARY-PROMPT-DO-NOT-RETAIN-98172";
+        const wrongTok = `rhh_${"e".repeat(64)}`;
+        httpWarnings.length = 0;
+        for (const badTok of ["", "owner-key-recall-test", codexHookTok, wrongTok]) {
+          const unauthRes = await postClaudeHttp(
+            JSON.stringify({ prompt: canaryPrompt, hook_event_name: "UserPromptSubmit" }),
+            badTok,
+          );
+          expect(unauthRes.status).toBe(401);
+          const unauthText = await unauthRes.text();
+          expect(unauthText).toContain("RUNIR_CLAUDE_HTTP_HOOK_TOKEN");
+          if (badTok) expect(unauthText).not.toContain(badTok);
+          expect(unauthText).not.toContain(canaryPrompt);
+        }
+        expect(httpWarnings.length).toBe(4);
+        for (const w of httpWarnings) {
+          expect(w).not.toContain(wrongTok);
+          expect(w).not.toContain(codexHookTok);
+          expect(w).not.toContain("owner-key-recall-test");
+          expect(w).not.toContain(canaryPrompt);
+        }
+
+        // Bounded retention & error sanitization: raw prompt never leaks into debugLogger,
+        // retrievalStats, retrieval_trace.entityMisses, warnings, or 503 errors (including embed_error).
+        const prevRunirDebug = process.env.RUNIR_DEBUG;
+        process.env.RUNIR_DEBUG = "1";
+        const debugRecallSpy = vi.spyOn(runtime.debugLogger, "recallResults");
+        const recordQuerySpy = vi.spyOn(runtime.retrievalStats, "recordQuery");
+        try {
+          // Paired /hooks/recall control proves input.tuning.onEntityTrace actually wires into entityMisses
+          // when suppressEntityMissPersistence is NOT set (non-vacuous control).
+          (createRetrievalTrace as Mock).mockClear();
+          (runHybridQueryWithEvidenceTable as Mock).mockImplementationOnce(async (input: any) => {
+            input.tuning?.onEntityTrace?.([{ queryMention: canaryPrompt, normalizedMention: canaryPrompt.toLowerCase(), ignoredReason: "not_found" }]);
+            return [{ id: "n1", text: "North migration paused for customer A on 3.2", score: 0.92, client: "claudecode" }];
+          });
+          const legacyCanaryRes = await httpApp.request("/hooks/recall", {
+            method: "POST",
+            headers: { Authorization: "Bearer owner-key-recall-test", "Content-Type": "application/json" },
+            body: JSON.stringify({
+              userId: "u-north",
+              projectId: "north",
+              prompt: `Why did North pause? ${canaryPrompt}`,
+              sessionId: "sess-canary-legacy",
+            }),
+          }, localPeer);
+          expect(legacyCanaryRes.status).toBe(200);
+          expect(createRetrievalTrace).toHaveBeenCalledTimes(1);
+          expect((createRetrievalTrace as Mock).mock.calls[0][1].entityMisses).toEqual([
+            { mention: canaryPrompt, normalized: canaryPrompt.toLowerCase(), reason: "not_found" },
+          ]);
+
+          // Claude HTTP hook suppresses entityMisses and never forwards canaryPrompt into debugLogger or retrievalStats.
+          debugRecallSpy.mockClear();
+          recordQuerySpy.mockClear();
+          (createRetrievalTrace as Mock).mockClear();
+          (runHybridQueryWithEvidenceTable as Mock).mockImplementationOnce(async (input: any) => {
+            input.tuning?.onEntityTrace?.([{ queryMention: canaryPrompt, normalizedMention: canaryPrompt.toLowerCase(), ignoredReason: "not_found" }]);
+            return [{ id: "n1", text: "North migration paused for customer A on 3.2", score: 0.92, client: "claudecode" }];
+          });
+          const canaryOkRes = await postClaudeHttp(JSON.stringify({
+            prompt: `Why did North pause? ${canaryPrompt}`,
+            session_id: "sess-canary-1",
+            cwd: "/workspace/north",
+            hook_event_name: "UserPromptSubmit",
+          }));
+          expect(canaryOkRes.status).toBe(200);
+          expect(debugRecallSpy).toHaveBeenCalledTimes(1);
+          expect(debugRecallSpy.mock.calls[0][0].query).toBe("");
+          for (const [trace] of recordQuerySpy.mock.calls) {
+            expect(trace.query).toBe("");
+            expect(JSON.stringify(trace)).not.toContain(canaryPrompt);
+          }
+          expect(createRetrievalTrace).toHaveBeenCalledTimes(1);
+          const traceArg = (createRetrievalTrace as Mock).mock.calls[0][1];
+          expect(traceArg.prompt).toBe("");
+          expect(traceArg.entityMisses).toBeUndefined();
+          expect(JSON.stringify(traceArg)).not.toContain(canaryPrompt);
+        } finally {
+          debugRecallSpy.mockRestore();
+          recordQuerySpy.mockRestore();
+          if (prevRunirDebug === undefined) delete process.env.RUNIR_DEBUG;
+          else process.env.RUNIR_DEBUG = prevRunirDebug;
+        }
+
+        // Embedder failure (embed_error) returns 503 recall_unavailable + redacted warning (never silent 200 {}).
+        httpWarnings.length = 0;
+        const embedSpy = vi.spyOn(runtime.provider, "embedQuery").mockRejectedValueOnce(new Error(`embed fail ${canaryPrompt}`));
+        const embedErrRes = await postClaudeHttp(JSON.stringify({
+          prompt: `Why did North pause? ${canaryPrompt}`,
+          session_id: "sess-embed-err",
+          hook_event_name: "UserPromptSubmit",
+        }));
+        embedSpy.mockRestore();
+        expect(embedErrRes.status).toBe(503);
+        expect(await embedErrRes.text()).toBe(JSON.stringify({ error: "recall_unavailable" }));
+        expect(httpWarnings.length).toBe(1);
+        expect(httpWarnings[0]).not.toContain(canaryPrompt);
+
+        // Retrieval error never echoes raw error message / prompt text.
+        httpWarnings.length = 0;
+        (runHybridQueryWithEvidenceTable as Mock).mockRejectedValueOnce(new Error(`boom ${canaryPrompt}`));
+        const errRes = await postClaudeHttp(JSON.stringify({
+          prompt: `Why did North pause? ${canaryPrompt}`,
+          session_id: "sess-err-1",
+          hook_event_name: "UserPromptSubmit",
+        }));
+        expect(errRes.status).toBe(503);
+        const errText = await errRes.text();
+        expect(errText).toBe(JSON.stringify({ error: "recall_unavailable" }));
+        expect(errText).not.toContain(canaryPrompt);
+        for (const w of httpWarnings) expect(w).not.toContain(canaryPrompt);
+
+        // Mid-flight revocation during retrieval withholds additionalContext with 401 + redacted warning.
+        httpWarnings.length = 0;
+        const httpStarted = Promise.withResolvers<void>();
+        const httpGate = Promise.withResolvers<any[]>();
+        (runHybridQueryWithEvidenceTable as Mock).mockImplementationOnce(() => {
+          httpStarted.resolve();
+          return httpGate.promise;
+        });
+        const httpPending = postClaudeHttp(JSON.stringify({
+          prompt: "Why did we pause the North v2 migration?",
+          session_id: "sess-revoke-midflight",
+          hook_event_name: "UserPromptSubmit",
+        }));
+        await httpStarted.promise;
+        httpPolicy!.revoke(sha(claudeHttpTok));
+        httpGate.resolve([{ id: "n1", text: "Secret North fact", score: 0.95 }]);
+        const httpRevokedRes = await httpPending;
+        expect(httpRevokedRes.status).toBe(401);
+        const httpRevokedJson = await httpRevokedRes.json() as any;
+        expect(httpRevokedJson.hookSpecificOutput).toBeUndefined();
+        expect(httpRevokedJson.warning).toContain("RUNIR_CLAUDE_HTTP_HOOK_TOKEN");
+        expect(httpWarnings.some((w) => w.includes("revoked_or_expired_in_flight"))).toBe(true);
+
+        // Rollback (RUNIR_CLAUDE_HTTP_HOOK_ENABLED=0): HTTP route returns 404 while legacy /hooks/recall stays untouched.
+        process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED = "0";
+        const rolledBackHttpApp = createApp();
+        expect((await rolledBackHttpApp.request("/hooks/claude/user-prompt-submit", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${claudeHttpTok}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: "Why did North pause?" }),
+        }, localPeer)).status).toBe(404);
+      } finally {
+        (shouldSkipRetrieval as Mock).mockReturnValue(false);
+        if (prevHttpEnabled === undefined) delete process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED;
+        else process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED = prevHttpEnabled;
+        if (prevHttpGrants === undefined) delete process.env.RUNIR_CLAUDE_HTTP_HOOK_GRANTS;
+        else process.env.RUNIR_CLAUDE_HTTP_HOOK_GRANTS = prevHttpGrants;
+      }
     } finally {
       if (prevApiKey === undefined) delete process.env.RUNIR_API_KEY;
       else process.env.RUNIR_API_KEY = prevApiKey;
