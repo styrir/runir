@@ -1,10 +1,13 @@
+import { randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdir, open, stat, truncate } from "node:fs/promises";
+import { mkdir, open, readdir, rename, rm, stat, truncate } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isProvenSourceTurn, type SourceTurn } from "./source-turn-identity.js";
 import { redactSourceTurn } from "../shared/source-redaction.js";
+
+const COMPACT_FILE_PREFIX = "turns.jsonl.compact.";
 
 type SpoolEntry = { op: "put"; turn: SourceTurn; queuedAt?: string }
   | { op: "done" | "forget"; id: string }
@@ -27,17 +30,24 @@ export type SourceSpoolCounters = {
 /** Fsynced journal with bounded resident turn bodies. Pending metadata points to
  * journal offsets; drain reads one body at a time, up to its 1,000 / 64 MiB window. */
 export class SourceTurnSpool {
+  private readonly dir: string;
   private readonly file: string;
   private readonly pending = new Map<string, Pending>();
   private readonly knownIds = new Set<string>();
   private knownIdsSeeded = false;
   private readonly forgotten = new Set<string>();
+  private readonly forgetting = new Map<string, number>();
+  /** Tracks scope metadata for turns erased by rename when a subsequent dir fsync fails, so scope retry returns them. */
+  private readonly unacknowledgedForgotten = new Map<string, { userId: string; sessionId: string }>();
   private readonly extracted = new Map<string, { userId: string; sessionId: string; hmac: string; keyFingerprint: string }>();
   private readonly inFlight = new Map<string, Promise<unknown>>();
+  private readonly activeReads = new Set<Promise<unknown>>();
   private serial: Promise<unknown> = Promise.resolve();
   private appendQueue: Array<{ turns: SourceTurn[]; resolve: (result: AppendResult) => void }> = [];
   private appendWriter: Promise<void> | undefined;
   private syncs = 0;
+  private compactSequence = 0;
+  private pendingDirSync = false;
   private rollbackFailed = false;
   private initialized = false;
   private readonly counts = { appended: 0, replayed: 0, appendFailures: 0, persistFailures: 0, conflicts: 0 };
@@ -45,7 +55,24 @@ export class SourceTurnSpool {
   constructor(directory = process.env.RUNIR_SOURCE_SPOOL_DIR
     ?? join(homedir(), "Library", "Application Support", "Runir", "source-spool"),
     private readonly syncFile: (handle: FileHandle) => Promise<void> = (handle) => handle.sync()) {
+    this.dir = directory;
     this.file = join(directory, "turns.jsonl");
+  }
+
+  private isForgottenOrForgetting(id: string): boolean {
+    return this.forgotten.has(id) || this.forgetting.has(id);
+  }
+
+  private markForgetting(ids: Iterable<string>): void {
+    for (const id of ids) this.forgetting.set(id, (this.forgetting.get(id) ?? 0) + 1);
+  }
+
+  private unmarkForgetting(ids: Iterable<string>): void {
+    for (const id of ids) {
+      const remaining = (this.forgetting.get(id) ?? 0) - 1;
+      if (remaining > 0) this.forgetting.set(id, remaining);
+      else this.forgetting.delete(id);
+    }
   }
 
   syncCount(): number { return this.syncs; }
@@ -58,6 +85,7 @@ export class SourceTurnSpool {
   async extractedBatch(turns: SourceTurn[]): Promise<boolean[]> {
     await this.initialize();
     return this.sequence(async () => turns.map((turn) => {
+      if (this.isForgottenOrForgetting(turn.id)) return false;
       const marker = this.extracted.get(turn.id);
       return marker?.userId === turn.userId && marker.hmac === turn.contentHmac
         && marker.keyFingerprint === turn.keyFingerprint;
@@ -80,9 +108,10 @@ export class SourceTurnSpool {
   async seenCandidates(turns: SourceTurn[]): Promise<Array<{ known: boolean; extracted: boolean; forgotten: boolean }>> {
     await this.initialize();
     return this.sequence(async () => turns.map((turn) => {
+      const forgotten = this.isForgottenOrForgetting(turn.id);
       const marker = this.extracted.get(turn.id);
-      return { known: !this.knownIdsSeeded || this.knownIds.has(turn.id), forgotten: this.forgotten.has(turn.id),
-        extracted: !this.forgotten.has(turn.id)
+      return { known: !this.knownIdsSeeded || this.knownIds.has(turn.id), forgotten,
+        extracted: !forgotten
         && marker?.userId === turn.userId && marker.hmac === turn.contentHmac
         && marker.keyFingerprint === turn.keyFingerprint };
     }));
@@ -93,7 +122,7 @@ export class SourceTurnSpool {
     await this.initialize();
     return this.sequence(async () => {
       const accepted = turns.map((turn) => {
-        if (this.forgotten.has(turn.id)) return false;
+        if (this.isForgottenOrForgetting(turn.id)) return false;
         return true;
       });
       return { accepted, fresh: turns.map((turn, index) => accepted[index]!
@@ -108,12 +137,12 @@ export class SourceTurnSpool {
     try { await this.sequence(async () => {
       const staged = new Map<string, SourceTurn>();
       for (const turn of turns) {
-        if (this.forgotten.has(turn.id)) continue;
+        if (this.isForgottenOrForgetting(turn.id)) continue;
         const prior = this.pending.get(turn.id)?.hmac ?? staged.get(turn.id)?.contentHmac;
         if (!prior || prior !== turn.contentHmac) staged.set(turn.id, turn);
       }
       const puts = [...staged.values()];
-      const markers = completed.filter((turn) => !this.forgotten.has(turn.id));
+      const markers = completed.filter((turn) => !this.isForgottenOrForgetting(turn.id));
       if (!puts.length && !markers.length) return;
       const queuedAt = new Date().toISOString();
       const positions = await this.appendLines([
@@ -141,7 +170,7 @@ export class SourceTurnSpool {
     if (!turns.length) return;
     await this.initialize();
     await this.sequence(async () => {
-      const fresh = turns.filter((turn) => !this.forgotten.has(turn.id) &&
+      const fresh = turns.filter((turn) => !this.isForgottenOrForgetting(turn.id) &&
         (this.extracted.get(turn.id)?.hmac !== turn.contentHmac
           || this.extracted.get(turn.id)?.userId !== turn.userId
           || this.extracted.get(turn.id)?.keyFingerprint !== turn.keyFingerprint));
@@ -163,6 +192,7 @@ export class SourceTurnSpool {
 
   private async appendLines(lines: Iterable<string>): Promise<Array<{ offset: number; length: number }>> {
     if (this.rollbackFailed) throw new Error("source spool rollback failed");
+    await this.flushDirSyncLocked();
     const handle = await open(this.file, "a", 0o600);
     let synced = false;
     let initialOffset: number | undefined;
@@ -201,45 +231,40 @@ export class SourceTurnSpool {
     if (this.initialized) return;
     await this.sequence(async () => {
       if (this.initialized) return;
-      const dir = this.file.slice(0, this.file.lastIndexOf("/"));
-      await mkdir(dir, { recursive: true, mode: 0o700 });
-      let size = 0;
-      try { size = (await stat(this.file)).size; }
-      catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-      let offset = 0;
-      let remainder = Buffer.alloc(0);
-      if (size) {
-        for await (const chunk of createReadStream(this.file) as AsyncIterable<Buffer>) {
-          const data = Buffer.concat([remainder, chunk]);
-          let start = 0;
-          for (let end = data.indexOf(10, start); end >= 0; end = data.indexOf(10, start)) {
-            const length = end - start + 1;
-            const entry = JSON.parse(data.subarray(start, end).toString("utf8")) as SpoolEntry;
-            if (entry.op === "put" && !this.forgotten.has(entry.turn.id)) {
-              this.knownIds.add(entry.turn.id);
-              this.pending.set(entry.turn.id, {
-                offset, length, queuedAt: entry.queuedAt ?? entry.turn.occurredAt,
-                bytes: Buffer.byteLength(entry.turn.content), userId: entry.turn.userId,
-                sessionId: entry.turn.sessionId, hmac: entry.turn.contentHmac,
-              });
-            } else if (entry.op === "extracted") {
-              this.knownIds.add(entry.id);
-              if (!this.forgotten.has(entry.id)) this.extracted.set(entry.id, {
-                userId: entry.userId, sessionId: entry.sessionId, hmac: entry.hmac, keyFingerprint: entry.keyFingerprint,
-              });
-            } else if (entry.op !== "put") {
-              this.knownIds.add(entry.id);
-              if (entry.op === "forget") this.forgotten.add(entry.id);
-              this.pending.delete(entry.id);
-              if (entry.op === "forget") this.extracted.delete(entry.id);
-            }
-            offset += length;
-            start = end + 1;
+      await mkdir(this.dir, { recursive: true, mode: 0o700 });
+      await this.cleanupCompactFilesLocked();
+      const retainedRecordIds = new Set<string>();
+      const { offset, remainderLength } = await this.forEachJournalLine((entry, rawLine, lineOffset) => {
+        const length = rawLine.length;
+        if (entry.op === "put") {
+          retainedRecordIds.add(entry.turn.id);
+          if (!this.forgotten.has(entry.turn.id)) {
+            this.knownIds.add(entry.turn.id);
+            this.pending.set(entry.turn.id, {
+              offset: lineOffset, length, queuedAt: entry.queuedAt ?? entry.turn.occurredAt,
+              bytes: Buffer.byteLength(entry.turn.content), userId: entry.turn.userId,
+              sessionId: entry.turn.sessionId, hmac: entry.turn.contentHmac,
+            });
           }
-          remainder = data.subarray(start);
+        } else if (entry.op === "extracted") {
+          retainedRecordIds.add(entry.id);
+          this.knownIds.add(entry.id);
+          if (!this.forgotten.has(entry.id)) this.extracted.set(entry.id, {
+            userId: entry.userId, sessionId: entry.sessionId, hmac: entry.hmac, keyFingerprint: entry.keyFingerprint,
+          });
+        } else {
+          if (entry.op === "done") retainedRecordIds.add(entry.id);
+          this.knownIds.add(entry.id);
+          if (entry.op === "forget") this.forgotten.add(entry.id);
+          this.pending.delete(entry.id);
+          if (entry.op === "forget") this.extracted.delete(entry.id);
         }
-        if (remainder.length) await truncate(this.file, offset);
+      });
+      if (remainderLength) await truncate(this.file, offset);
+      if ([...this.forgotten].some((id) => retainedRecordIds.has(id))) {
+        await this.compactJournalLocked([]);
       }
+      await this.flushDirSyncLocked();
       this.counts.replayed += this.pending.size;
       this.initialized = true;
     });
@@ -293,7 +318,7 @@ export class SourceTurnSpool {
             const fresh: boolean[] = [];
             freshByRequest.push(fresh);
             return turns.map((turn, turnIndex) => {
-            if (this.forgotten.has(turn.id)) { fresh[turnIndex] = false; return false; }
+            if (this.isForgottenOrForgetting(turn.id)) { fresh[turnIndex] = false; return false; }
             const priorHmac = this.pending.get(turn.id)?.hmac ?? staged.get(turn.id)?.contentHmac;
             if (priorHmac && priorHmac !== turn.contentHmac) {
               this.counts.conflicts++;
@@ -345,6 +370,146 @@ export class SourceTurnSpool {
     } finally { await handle.close(); }
   }
 
+  private async writeBuffer(handle: FileHandle, data: Buffer): Promise<void> {
+    let written = 0;
+    while (written < data.length) {
+      const result = await handle.write(data, written, data.length - written);
+      written += result.bytesWritten;
+    }
+  }
+
+  private async syncDirectory(): Promise<void> {
+    let dirHandle: FileHandle | undefined;
+    try {
+      dirHandle = await open(this.dir, "r");
+      await dirHandle.sync();
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      const winPermUnsupported = process.platform === "win32" && code === "EPERM";
+      if (code !== "EISDIR" && code !== "EINVAL" && !winPermUnsupported) throw error;
+    } finally {
+      await dirHandle?.close().catch(() => undefined);
+    }
+  }
+
+  private async cleanupCompactFilesLocked(): Promise<void> {
+    for (const name of await readdir(this.dir)) {
+      if (!name.startsWith(COMPACT_FILE_PREFIX)) continue;
+      await rm(join(this.dir, name), { force: true });
+      this.pendingDirSync = true;
+    }
+  }
+
+  private async flushDirSyncLocked(): Promise<void> {
+    if (!this.pendingDirSync) return;
+    await this.syncDirectory();
+    this.pendingDirSync = false;
+  }
+
+  private async forEachJournalLine(
+    visit: (entry: SpoolEntry, rawLine: Buffer, offset: number) => Promise<void> | void,
+  ): Promise<{ offset: number; remainderLength: number }> {
+    let existingSize = 0;
+    try { existingSize = (await stat(this.file)).size; }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+    if (!existingSize) return { offset: 0, remainderLength: 0 };
+    let offset = 0;
+    let remainder = Buffer.alloc(0);
+    for await (const chunk of createReadStream(this.file) as AsyncIterable<Buffer>) {
+      const data = Buffer.concat([remainder, chunk]);
+      let start = 0;
+      for (let end = data.indexOf(10, start); end >= 0; end = data.indexOf(10, start)) {
+        const rawLine = data.subarray(start, end + 1);
+        const entry = JSON.parse(data.subarray(start, end).toString("utf8")) as SpoolEntry;
+        await visit(entry, rawLine, offset);
+        offset += rawLine.length;
+        start = end + 1;
+      }
+      remainder = data.subarray(start);
+    }
+    return { offset, remainderLength: remainder.length };
+  }
+
+  private async compactJournalLocked(targetIds: Iterable<string>, trackUnacknowledged = false): Promise<void> {
+    if (this.rollbackFailed) throw new Error("source spool rollback failed");
+    const allForgotten = new Set<string>(this.forgotten);
+    for (const id of targetIds) allForgotten.add(id);
+    const erasedScopeMeta = new Map<string, { userId: string; sessionId: string }>();
+    if (trackUnacknowledged) {
+      for (const id of targetIds) {
+        const meta = this.pending.get(id) ?? this.extracted.get(id);
+        if (meta) erasedScopeMeta.set(id, { userId: meta.userId, sessionId: meta.sessionId });
+      }
+    }
+    const compactPath = join(
+      this.dir,
+      `${COMPACT_FILE_PREFIX}${process.pid}.${++this.compactSequence}.${randomBytes(6).toString("hex")}.tmp`,
+    );
+    const keptPendingOffsets = new Map<string, { offset: number; length: number }>();
+    let compactHandle: FileHandle | undefined;
+    let renamed = false;
+    try {
+      compactHandle = await open(compactPath, "wx", 0o600);
+      let nextOffset = 0;
+      await this.forEachJournalLine(async (entry, rawLine) => {
+        if (entry.op === "forget") {
+          allForgotten.add(entry.id);
+        } else if (entry.op === "put") {
+          if (allForgotten.has(entry.turn.id)) {
+            if (trackUnacknowledged && !erasedScopeMeta.has(entry.turn.id)) {
+              erasedScopeMeta.set(entry.turn.id, { userId: entry.turn.userId, sessionId: entry.turn.sessionId });
+            }
+          } else {
+            await this.writeBuffer(compactHandle!, rawLine);
+            if (this.pending.has(entry.turn.id)) {
+              keptPendingOffsets.set(entry.turn.id, { offset: nextOffset, length: rawLine.length });
+            }
+            nextOffset += rawLine.length;
+          }
+        } else if (allForgotten.has(entry.id)) {
+          if (trackUnacknowledged && entry.op === "extracted" && !erasedScopeMeta.has(entry.id)) {
+            erasedScopeMeta.set(entry.id, { userId: entry.userId, sessionId: entry.sessionId });
+          }
+        } else {
+          await this.writeBuffer(compactHandle!, rawLine);
+          nextOffset += rawLine.length;
+        }
+      });
+      if (allForgotten.size > 0) {
+        const tombstones = Buffer.from(
+          [...allForgotten].map((id) => `${JSON.stringify({ op: "forget", id })}\n`).join(""),
+          "utf8",
+        );
+        await this.writeBuffer(compactHandle, tombstones);
+      }
+      await this.syncFile(compactHandle);
+      this.syncs++;
+      await compactHandle.close();
+      compactHandle = undefined;
+      await rename(compactPath, this.file);
+      renamed = true;
+      this.pendingDirSync = true;
+      for (const [id, meta] of erasedScopeMeta.entries()) {
+        this.unacknowledgedForgotten.set(id, meta);
+      }
+      for (const id of allForgotten) {
+        this.knownIds.add(id);
+        this.forgotten.add(id);
+        this.pending.delete(id);
+        this.extracted.delete(id);
+      }
+      for (const [id, entry] of this.pending.entries()) {
+        const updated = keptPendingOffsets.get(id);
+        if (updated) this.pending.set(id, { ...entry, offset: updated.offset, length: updated.length });
+      }
+      await this.cleanupCompactFilesLocked();
+      await this.flushDirSyncLocked();
+    } finally {
+      if (compactHandle) await compactHandle.close().catch(() => undefined);
+      if (!renamed) await rm(compactPath, { force: true }).catch(() => undefined);
+    }
+  }
+
   async drain(write: (turn: SourceTurn) => Promise<unknown>, maxTurns = 1_000): Promise<void> {
     await this.initialize();
     const window = [...this.pending.entries()];
@@ -358,14 +523,25 @@ export class SourceTurnSpool {
       bytes += entry.bytes;
       let resolve!: () => void;
       const registered = new Promise<void>((done) => { resolve = done; });
+      let readDone!: () => void;
+      const reading = new Promise<void>((done) => { readDone = done; });
+      let currentEntry: Pending | undefined;
       const eligible = await this.sequence(async () => {
-        if (!this.pending.has(id) || this.forgotten.has(id)) return false;
+        currentEntry = this.pending.get(id);
+        if (!currentEntry || this.isForgottenOrForgetting(id)) return false;
         this.inFlight.set(id, registered);
+        this.activeReads.add(reading);
         return true;
       });
-      if (!eligible) continue;
+      if (!eligible || !currentEntry) continue;
+      let turn: SourceTurn;
       try {
-        const turn = await this.readTurn(entry);
+        try {
+          turn = await this.readTurn(currentEntry);
+        } finally {
+          readDone();
+          this.activeReads.delete(reading);
+        }
         await write(turn);
         done.push(id);
       } catch (error) {
@@ -377,7 +553,7 @@ export class SourceTurnSpool {
     }
     try {
       await this.sequence(async () => {
-        const eligible = done.filter((id) => this.pending.has(id) && !this.forgotten.has(id));
+        const eligible = done.filter((id) => this.pending.has(id) && !this.isForgottenOrForgetting(id));
         if (eligible.length) {
           await this.appendLines(eligible.map((id) => `${JSON.stringify({ op: "done", id })}\n`));
           eligible.forEach((id) => this.pending.delete(id));
@@ -387,35 +563,92 @@ export class SourceTurnSpool {
     finally { releases.forEach((release) => release()); }
   }
 
-  async forget(ids: string[]): Promise<void> {
+  private async quiesceAndForget(
+    resolveTargetsLocked: () => Promise<string[]>,
+    trackUnacknowledged = false,
+  ): Promise<string[]> {
     await this.initialize();
     await this.appendWriter;
-    const writes = await this.sequence(async () => {
-      if (ids.length) await this.appendLines(ids.map((id) => `${JSON.stringify({ op: "forget", id })}\n`));
-      for (const id of ids) { this.knownIds.add(id); this.forgotten.add(id); this.pending.delete(id); this.extracted.delete(id); }
-      return ids.map((id) => this.inFlight.get(id));
+    const marked = new Set<string>();
+    try {
+      while (true) {
+        const step = await this.sequence(async () => {
+          if (this.rollbackFailed) throw new Error("source spool rollback failed");
+          const matched = await resolveTargetsLocked();
+          const newlyMarked: string[] = [];
+          for (const id of matched) {
+            if (!marked.has(id)) {
+              marked.add(id);
+              newlyMarked.push(id);
+            }
+          }
+          if (newlyMarked.length) this.markForgetting(newlyMarked);
+          if (marked.size) {
+            const waits: Promise<unknown>[] = [];
+            for (const id of marked) {
+              const flight = this.inFlight.get(id);
+              if (flight) waits.push(flight);
+            }
+            for (const read of this.activeReads) waits.push(read);
+            if (waits.length) return { done: false as const, waits };
+          }
+          if (marked.size && [...marked].some((id) => !this.forgotten.has(id))) {
+            await this.compactJournalLocked(marked, trackUnacknowledged);
+          } else {
+            await this.cleanupCompactFilesLocked();
+            await this.flushDirSyncLocked();
+          }
+          if (trackUnacknowledged) {
+            for (const id of marked) this.unacknowledgedForgotten.delete(id);
+          }
+          return { done: true as const, waits: [] as Promise<unknown>[] };
+        });
+        if (step.done) break;
+        await Promise.all(step.waits.map((waiting) => waiting.catch(() => undefined)));
+      }
+      return [...marked];
+    } finally {
+      if (marked.size) this.unmarkForgetting(marked);
+    }
+  }
+
+  async forget(ids: string[]): Promise<void> {
+    const uniqueIds = [...new Set(ids.filter(Boolean))];
+    await this.quiesceAndForget(async () => uniqueIds);
+  }
+
+  private async findScopeIdsLocked(
+    matches: (meta: { userId: string; sessionId: string }) => boolean,
+  ): Promise<string[]> {
+    const found = new Set<string>();
+    for (const [id, entry] of this.unacknowledgedForgotten.entries()) {
+      if (matches(entry)) found.add(id);
+    }
+    for (const [id, entry] of this.pending.entries()) {
+      if (matches(entry)) found.add(id);
+    }
+    for (const [id, entry] of this.extracted.entries()) {
+      if (matches(entry)) found.add(id);
+    }
+    await this.forEachJournalLine((entry) => {
+      if (entry.op === "put" && matches(entry.turn)) found.add(entry.turn.id);
+      else if (entry.op === "extracted" && matches(entry)) found.add(entry.id);
     });
-    await Promise.all(writes.map((writing) => writing?.catch(() => undefined)));
+    return [...found];
   }
 
   async forgetSession(userId: string, sessionId: string): Promise<string[]> {
-    await this.initialize();
-    const ids = [...new Set([
-      ...[...this.pending.entries()].filter(([, entry]) => entry.userId === userId && entry.sessionId === sessionId).map(([id]) => id),
-      ...[...this.extracted.entries()].filter(([, entry]) => entry.userId === userId && entry.sessionId === sessionId).map(([id]) => id),
-    ])];
-    await this.forget(ids);
-    return ids;
+    return this.quiesceAndForget(
+      () => this.findScopeIdsLocked((entry) => entry.userId === userId && entry.sessionId === sessionId),
+      true,
+    );
   }
 
   async forgetUser(userId: string): Promise<string[]> {
-    await this.initialize();
-    const ids = [...new Set([
-      ...[...this.pending.entries()].filter(([, entry]) => entry.userId === userId).map(([id]) => id),
-      ...[...this.extracted.entries()].filter(([, entry]) => entry.userId === userId).map(([id]) => id),
-    ])];
-    await this.forget(ids);
-    return ids;
+    return this.quiesceAndForget(
+      () => this.findScopeIdsLocked((entry) => entry.userId === userId),
+      true,
+    );
   }
 
   snapshot(): SourceSpoolCounters {
