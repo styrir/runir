@@ -1752,6 +1752,121 @@ describe("POST /hooks/recall — sessionKind=opener bypass (Stage 4 T4s)", () =>
           expect(legacyAfterRollback.status, `rollback turn ${turn}`).toBe(200);
           expect((await legacyAfterRollback.json() as any).prependContext).toBe(okJson.prependContext);
         }
+
+        // Deliberate POST /memory/think MUST NOT be silenced by the automatic-hook mid-band lexical gate,
+        // while automatic POST /hooks/recall and POST /hooks/claude/user-prompt-submit drop mid-band off-topic P6
+        // when RUNIR_RECALL_RELEVANCE_FLOOR=0.55.
+        const prevFloor = process.env.RUNIR_RECALL_RELEVANCE_FLOOR;
+        const prevPostProcessImpl = (postProcessRecallResults as Mock).getMockImplementation();
+        process.env.RUNIR_RECALL_RELEVANCE_FLOOR = "0.55";
+        const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              choices: [{
+                message: {
+                  content: JSON.stringify({
+                    answer: "Paused because customer A still runs client 3.2.",
+                    claims: [{ text: "Customer A runs client 3.2", citations: ["n1"] }],
+                    citations: ["n1"],
+                    gaps: [],
+                  }),
+                },
+              }],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+        try {
+          (postProcessRecallResults as Mock).mockImplementation((hits: any[], opts: any) => ({
+            selected: hits.slice(0, opts.topK),
+            renderedText: hits.slice(0, opts.topK).map((h: any) => h.text),
+            accessTrackedIds: hits.slice(0, opts.topK).map((h: any) => h.id).filter(Boolean),
+            dropped: hits.slice(opts.topK),
+          }));
+          const midBandNorthHit = {
+            id: "n1",
+            text: "The North v2 migration is paused because customer A still runs older client 3.2.",
+            score: 0.64,
+            tags: ["project:north"],
+            scoreStages: { reranker: { score: 0.64, threshold: 0 } },
+          };
+          (runHybridQueryWithEvidenceTable as Mock).mockReset();
+          (runHybridQueryWithEvidenceTable as Mock).mockResolvedValueOnce([midBandNorthHit]);
+          const thinkRes = await rolledBackHttpApp.request("/memory/think", {
+            method: "POST",
+            headers: { Authorization: "Bearer owner-key-recall-test", "Content-Type": "application/json" },
+            body: JSON.stringify({
+              userId: "u-think-midband",
+              projectId: "north",
+              question: "Why did we hold off on shipping?",
+            }),
+          }, localPeer);
+          expect(thinkRes.status).toBe(200);
+          const thinkJson = await thinkRes.json() as any;
+          expect(thinkJson.evidenceCount).toBe(1);
+          expect(thinkJson.evidence?.[0]?.id).toBe("n1");
+          expect(thinkJson.retrieval?.synthesisSkipped).toBe(false);
+
+          (runHybridQueryWithEvidenceTable as Mock).mockReset();
+          (runHybridQueryWithEvidenceTable as Mock).mockResolvedValueOnce([midBandNorthHit]);
+          const hookP6Res = await rolledBackHttpApp.request("/hooks/recall", {
+            method: "POST",
+            headers: { Authorization: "Bearer owner-key-recall-test", "Content-Type": "application/json" },
+            body: JSON.stringify({
+              userId: "u-think-midband",
+              projectId: "north",
+              prompt: "Rename the local helper variable `tmp` to `formatted` inside north/fmt.ts.",
+              sessionId: "sess-hook-midband-p6",
+            }),
+          }, localPeer);
+          expect(hookP6Res.status).toBe(200);
+          const hookP6Json = await hookP6Res.json() as any;
+          expect(hookP6Json.count).toBe(0);
+          expect(hookP6Json.prependContext).toBeNull();
+
+          // Claude HTTP hook route (/hooks/claude/user-prompt-submit) also passes callerKind: "auto_hook"
+          const claudeMidbandTok = "rch_midband_route_test_token";
+          const claudeMidbandApp = createApp({
+            claudeHttpHookPolicy: {
+              enabled: true,
+              authenticate: () => ({
+                ok: true,
+                grant: {
+                  principalRef: "claude-http:midband",
+                  tokenSha256: sha(claudeMidbandTok),
+                  userId: "u-think-midband",
+                  project: "north",
+                  allowedClients: ["claudecode"],
+                  checkActive: () => true,
+                },
+              }),
+              revoke: () => false,
+            } as any,
+          });
+          (runHybridQueryWithEvidenceTable as Mock).mockReset();
+          (runHybridQueryWithEvidenceTable as Mock).mockResolvedValueOnce([midBandNorthHit]);
+          const claudeP6Res = await claudeMidbandApp.request("/hooks/claude/user-prompt-submit", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${claudeMidbandTok}`, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              prompt: "Rename the local helper variable `tmp` to `formatted` inside north/fmt.ts.",
+              session_id: "sess-claude-http-midband-p6",
+              hook_event_name: "UserPromptSubmit",
+            }),
+          }, localPeer);
+          expect(claudeP6Res.status).toBe(200);
+          const claudeP6Json = await claudeP6Res.json() as any;
+          expect(claudeP6Json.hookSpecificOutput).toBeUndefined();
+        } finally {
+          fetchSpy.mockRestore();
+          if (prevPostProcessImpl) {
+            (postProcessRecallResults as Mock).mockImplementation(prevPostProcessImpl);
+          } else {
+            (postProcessRecallResults as Mock).mockReset();
+          }
+          if (prevFloor === undefined) delete process.env.RUNIR_RECALL_RELEVANCE_FLOOR;
+          else process.env.RUNIR_RECALL_RELEVANCE_FLOOR = prevFloor;
+        }
       } finally {
         (shouldSkipRetrieval as Mock).mockReturnValue(false);
         if (prevHttpEnabled === undefined) delete process.env.RUNIR_CLAUDE_HTTP_HOOK_ENABLED;

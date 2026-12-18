@@ -1,9 +1,16 @@
 import type { ScoreStageAttribution } from "../../domain/memory/retrieval.js";
 
-/** Bounded-float env read in [0,1] with a safe fallback (non-numeric/out-of-range → fallback). */
+/** Bounded-float env read in [0,1] with a safe fallback (non-numeric/blank/out-of-range → fallback). */
 function boundedFloatEnv(name: string, fallback: number): number {
-  const n = Number(process.env[name]);
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const n = Number(raw);
   return Number.isFinite(n) && n >= 0 && n <= 1 ? n : fallback;
+}
+
+/** Resolve the active recall relevance floor dynamically from env, falling back to RECALL_RELEVANCE_FLOOR. */
+export function resolveRecallRelevanceFloor(fallback = RECALL_RELEVANCE_FLOOR): number {
+  return boundedFloatEnv("RUNIR_RECALL_RELEVANCE_FLOOR", fallback);
 }
 
 /**
@@ -40,26 +47,30 @@ const CONTINUITY_EXEMPT_INTENTS = new Set([
 const MID_BAND_SEMANTIC_OFFSET = 0.15;
 const MID_BAND_STRONG_FLOOR = 0.70;
 
-/** Standard English stop words and generic verbs excluded from mid-band topical grounding. */
+/**
+ * Closed-class English function words (articles, pronouns, prepositions, conjunctions,
+ * auxiliaries, and basic determiners/adverbs) excluded from mid-band topical grounding.
+ * Deliberately contains no domain verbs or fixture-specific words.
+ */
 const RELEVANCE_STOP_WORDS = new Set([
-  "a", "about", "add", "added", "after", "all", "an", "and", "any", "are", "as", "at", "be",
-  "because", "been", "before", "being", "between", "both", "but", "by", "can", "check", "could",
-  "did", "do", "does", "doing", "done", "find", "fix", "fixed", "for", "from", "get", "give",
-  "got", "had", "has", "have", "having", "here", "how", "i", "if", "in", "inside", "into", "is",
-  "it", "its", "just", "keep", "let", "look", "make", "me", "more", "most", "my", "need", "needs",
-  "new", "newer", "no", "not", "now", "of", "off", "old", "older", "on", "one", "only", "or",
-  "other", "our", "out", "over", "put", "remain", "remaining", "remains", "remov", "remove",
-  "removed", "removes", "removing", "right", "run", "running", "runs", "same", "set", "should",
-  "show", "so", "some", "still", "such", "take", "than", "that", "the", "their", "them", "then",
-  "there", "these", "they", "this", "those", "through", "to", "too", "under", "up", "us", "use",
-  "used", "using", "very", "was", "we", "were", "what", "when", "where", "which", "while", "who",
-  "why", "will", "with", "work", "works", "would", "yet", "you", "your",
+  "a", "about", "after", "all", "an", "and", "any", "are", "as", "at", "be", "because",
+  "been", "before", "being", "between", "both", "but", "by", "can", "could", "did", "do",
+  "does", "doing", "done", "for", "from", "had", "has", "have", "having", "here", "how",
+  "i", "if", "in", "into", "is", "it", "its", "just", "me", "more", "most", "my", "no",
+  "not", "now", "of", "off", "on", "one", "only", "or", "other", "our", "out", "over",
+  "same", "should", "so", "some", "still", "such", "than", "that", "the", "their", "them",
+  "then", "there", "these", "they", "this", "those", "through", "to", "too", "under",
+  "up", "us", "very", "was", "we", "were", "what", "when", "where", "which", "while",
+  "who", "why", "will", "with", "would", "yet", "you", "your",
 ]);
 
 /** System/meta tags that do not represent topical domain overlap on their own. */
 const META_TAGS = new Set(["update", "supersedes_prior", "invalidation", "no_longer_true"]);
 
+export type RecallCallerKind = "auto_hook" | "deliberate";
+
 export interface RelevanceGateContext {
+  callerKind?: RecallCallerKind;
   prompt?: string;
   selected?: ReadonlyArray<{ text: string; tags?: string[] }>;
   projectKey?: string;
@@ -161,11 +172,13 @@ function extractHitTopicalStems(
  *   4. the top hit carries a POST-RERANK COSINE score (`scoreStages.reranker.score`) — never the
  *      uncalibrated RRF fallback (which has no reranker stage), AND either:
  *      (a) that score is strictly below `floor`, OR
- *      (b) when `context` supplies the prompt and selected hits, the intent is not a broad
- *          continuity/status intent, the score is in the ambiguous mid-band below
- *          `strongSemanticFloor = max(floor + 0.15, 0.70)`, and the prompt shares ZERO
- *          non-project topical stems with any selected hit (preventing anisotropic bi-encoder
- *          bleed on unrelated same-project code edits whose only shared word is the project slug).
+ *      (b) when `context.callerKind === "auto_hook"` (automatic hook turns ONLY — never deliberate
+ *          agent-steered routes such as `/memory/think`) and `context` supplies the prompt and
+ *          selected hits, the intent is not a broad continuity/status intent, the score is in the
+ *          ambiguous mid-band below `strongSemanticFloor = max(floor + 0.15, 0.70)`, and the prompt
+ *          shares ZERO non-project topical stems with any selected hit (preventing anisotropic
+ *          bi-encoder bleed on unrelated same-project code edits whose only shared word is the
+ *          project slug).
  */
 export function relevanceGateDrops(
   topHit: { scoreStages?: ScoreStageAttribution } | undefined,
@@ -178,7 +191,12 @@ export function relevanceGateDrops(
   if (topCosine === undefined) return false;
   if (topCosine < floor) return true;
 
-  if (!context?.prompt || !context.selected?.length || CONTINUITY_EXEMPT_INTENTS.has(intentLabel)) {
+  if (
+    context?.callerKind !== "auto_hook" ||
+    !context.prompt ||
+    !context.selected?.length ||
+    CONTINUITY_EXEMPT_INTENTS.has(intentLabel)
+  ) {
     return false;
   }
   const strongSemanticFloor = Math.max(floor + MID_BAND_SEMANTIC_OFFSET, MID_BAND_STRONG_FLOOR);

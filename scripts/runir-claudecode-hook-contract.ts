@@ -333,7 +333,6 @@ async function main() {
         cwd: "/tmp/contract-project",
         source: "startup",
       }, baseEnv);
-      await new Promise((resolve) => setTimeout(resolve, 100));
 
       const report: HookReport = {
         hook: "SessionStart/opener (startup)",
@@ -448,6 +447,35 @@ async function main() {
       await waitForRequestCount(mock.requests, beforeCount + 4);
       const afterZeroWindowCount = mock.requests.length;
 
+      // Interrupted turn (no Stop): same prompt suppressed inside window, recalls cleanly after latch ts_ms expires
+      const intEnv = { ...baseEnv, RUNIR_RECALL_DEDUP_WINDOW_MS: "15000" };
+      const intRun1 = await runHook(recallHook, {
+        prompt: "Interrupted turn check.",
+        session_id: "sess-contract-interrupt",
+        transcript_path: transcriptPath,
+        cwd: "/tmp/contract-project",
+      }, intEnv);
+      await waitForRequestCount(mock.requests, beforeCount + 5);
+      const intDupRun = await runHook(recallHook, {
+        prompt: "Interrupted turn check.",
+        session_id: "sess-contract-interrupt",
+        transcript_path: transcriptPath,
+        cwd: "/tmp/contract-project",
+      }, intEnv);
+      const afterInterruptDupCount = mock.requests.length;
+      const recallStatePath = path.join(tmpStateDir, "recall-turn-state.json");
+      const recallState = JSON.parse(await readFile(recallStatePath, "utf8"));
+      recallState.sessions["sess-contract-interrupt"].ts_ms -= 20_000;
+      await writeFile(recallStatePath, JSON.stringify(recallState), "utf8");
+      const intRun2 = await runHook(recallHook, {
+        prompt: "Interrupted turn check.",
+        session_id: "sess-contract-interrupt",
+        transcript_path: transcriptPath,
+        cwd: "/tmp/contract-project",
+      }, intEnv);
+      await waitForRequestCount(mock.requests, beforeCount + 6);
+      const afterInterruptExpiryCount = mock.requests.length;
+
       const report: HookReport = {
         hook: "UserPromptSubmit/recall",
         sentPayload: sent.bodyJson,
@@ -487,6 +515,18 @@ async function main() {
         zeroWindowRun.code === 0 && afterZeroWindowCount === beforeCount + 4,
         "RUNIR_RECALL_DEDUP_WINDOW_MS=0 disables dedup cleanly",
         `expected request count ${beforeCount + 4} with window=0, got ${afterZeroWindowCount}`,
+        report,
+      );
+      assertCheck(
+        intDupRun.code === 0 && intDupRun.stdout.trim() === "" && afterInterruptDupCount === beforeCount + 5,
+        "interrupted turn (no Stop) suppresses duplicate inside active window",
+        `expected request count ${beforeCount + 5} inside interrupt window, got ${afterInterruptDupCount}`,
+        report,
+      );
+      assertCheck(
+        intRun1.code === 0 && intRun2.code === 0 && intRun2.stdout.includes("hello") && afterInterruptExpiryCount === beforeCount + 6,
+        "interrupted turn (no Stop) recalls same prompt after dedup window expires",
+        `expected request count ${beforeCount + 6} after interrupt window expiry, got ${afterInterruptExpiryCount}`,
         report,
       );
 

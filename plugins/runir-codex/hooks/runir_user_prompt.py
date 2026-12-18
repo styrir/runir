@@ -12,7 +12,7 @@ import urllib.request
 
 from recall_filter import should_skip_client_recall
 from runir_auth import redact_secrets, resolve_hook_token
-from watermark import claim_recall_turn, clear_recall_turn
+from watermark import claim_recall_turn, clear_recall_turn, resolve_session_id
 
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -39,12 +39,8 @@ def main() -> int:
         return 0
 
     prompt = event.get("prompt", "")
-    session_id = event.get("session_id")
-    transcript_path = event.get("transcript_path")
+    session_id = resolve_session_id(event)
     cwd = event.get("cwd")
-
-    if not session_id and isinstance(transcript_path, str) and transcript_path:
-        session_id = os.path.splitext(os.path.basename(transcript_path))[0]
 
     if not isinstance(prompt, str) or not prompt.strip():
         return 0

@@ -26,6 +26,7 @@ describe("relevanceGateDrops (Rúnir-2i8k)", () => {
     expect(relevanceGateDrops(cosineHit(0.1), 0, "turn")).toBe(false);
     expect(
       relevanceGateDrops(cosineHit(0.6458), 0, "unknown_mixed", {
+        callerKind: "auto_hook",
         prompt: "Rename the local helper variable `tmp` to `formatted` inside north/fmt.ts.",
         selected: NORTH_HITS,
         projectKey: "project:north",
@@ -35,9 +36,10 @@ describe("relevanceGateDrops (Rúnir-2i8k)", () => {
 
   it("DROPS when the top rerank-cosine score is below the floor (off-topic query)", () => {
     expect(relevanceGateDrops(cosineHit(0.47), 0.55, "turn")).toBe(true);
-    // Mid-band cosine with zero non-project topical overlap (same-project code edit P6, README typo, generic verbs)
+    // Mid-band cosine with zero non-project topical overlap on automatic hook turns (P6, README typo, same-project unrelated)
     expect(
       relevanceGateDrops(cosineHit(0.6458), 0.55, "unknown_mixed", {
+        callerKind: "auto_hook",
         prompt: "Rename the local helper variable `tmp` to `formatted` inside north/fmt.ts.",
         selected: NORTH_HITS,
         projectKey: "project:north",
@@ -46,6 +48,7 @@ describe("relevanceGateDrops (Rúnir-2i8k)", () => {
     ).toBe(true);
     expect(
       relevanceGateDrops(cosineHit(0.5832), 0.55, "unknown_mixed", {
+        callerKind: "auto_hook",
         prompt: "Fix the typo in README formatting.",
         selected: NORTH_HITS,
         projectKey: "project:north",
@@ -53,14 +56,8 @@ describe("relevanceGateDrops (Rúnir-2i8k)", () => {
     ).toBe(true);
     expect(
       relevanceGateDrops(cosineHit(0.61), 0.55, "unknown_mixed", {
-        prompt: "Run prettier on north/fmt.ts.",
-        selected: NORTH_HITS,
-        projectKey: "project:north",
-      }),
-    ).toBe(true);
-    expect(
-      relevanceGateDrops(cosineHit(0.62), 0.55, "unknown_mixed", {
-        prompt: "Removing unused tmp variable in north/fmt.ts.",
+        callerKind: "auto_hook",
+        prompt: "Sort helper imports alphabetically in north/fmt.ts.",
         selected: NORTH_HITS,
         projectKey: "project:north",
       }),
@@ -68,6 +65,7 @@ describe("relevanceGateDrops (Rúnir-2i8k)", () => {
     // 3+ char alphanumeric acronyms must not truncate to 2-char prefixes (b2b != b2c)
     expect(
       relevanceGateDrops(cosineHit(0.62), 0.55, "unknown_mixed", {
+        callerKind: "auto_hook",
         prompt: "Refactor b2c button spacing.",
         selected: [{ text: "Frozen b2b contract pricing terms.", tags: ["project:north"] }],
         projectKey: "project:north",
@@ -77,9 +75,20 @@ describe("relevanceGateDrops (Rúnir-2i8k)", () => {
 
   it("KEEPS when the top rerank-cosine score clears the floor (strong primary)", () => {
     expect(relevanceGateDrops(cosineHit(0.99), 0.55, "turn")).toBe(false);
+    // Deliberate caller (/memory/think) is NEVER dropped by the automatic-hook mid-band lexical gate,
+    // even for a mid-band no-stem-overlap paraphrase (below 0.70)
+    expect(
+      relevanceGateDrops(cosineHit(0.64), 0.55, "unknown_mixed", {
+        callerKind: "deliberate",
+        prompt: "Why did we hold off on shipping?",
+        selected: NORTH_HITS,
+        projectKey: "project:north",
+      }),
+    ).toBe(false);
     // Mid-band relevant queries with non-project topical overlap (including silent-e / -ies stems and 2-char v2)
     expect(
       relevanceGateDrops(cosineHit(0.6843), 0.55, "unknown_mixed", {
+        callerKind: "auto_hook",
         prompt: "Can we resume the North migration in production?",
         selected: NORTH_HITS,
         projectKey: "project:north",
@@ -87,6 +96,7 @@ describe("relevanceGateDrops (Rúnir-2i8k)", () => {
     ).toBe(false);
     expect(
       relevanceGateDrops(cosineHit(0.64), 0.55, "decision", {
+        callerKind: "auto_hook",
         prompt: "Why did we pause North?",
         selected: NORTH_HITS,
         projectKey: "project:north",
@@ -94,6 +104,7 @@ describe("relevanceGateDrops (Rúnir-2i8k)", () => {
     ).toBe(false);
     expect(
       relevanceGateDrops(cosineHit(0.62), 0.55, "unknown_mixed", {
+        callerKind: "auto_hook",
         prompt: "Is North v2 safe to ship?",
         selected: NORTH_HITS,
         projectKey: "project:north",
@@ -101,6 +112,7 @@ describe("relevanceGateDrops (Rúnir-2i8k)", () => {
     ).toBe(false);
     expect(
       relevanceGateDrops(cosineHit(0.63), 0.55, "unknown_mixed", {
+        callerKind: "auto_hook",
         prompt: "Can we retry this write?",
         selected: [{ text: "Rejected unconditional retries for batch writes.", tags: ["project:north"] }],
         projectKey: "project:north",
@@ -108,6 +120,7 @@ describe("relevanceGateDrops (Rúnir-2i8k)", () => {
     ).toBe(false);
     expect(
       relevanceGateDrops(cosineHit(0.62), 0.55, "unknown_mixed", {
+        callerKind: "auto_hook",
         prompt: "What is blocking the migration?",
         selected: NORTH_HITS,
         requestedPath: "/workspace/north-migration",
@@ -115,6 +128,7 @@ describe("relevanceGateDrops (Rúnir-2i8k)", () => {
     ).toBe(false);
     expect(
       relevanceGateDrops(cosineHit(0.604), 0.55, "unknown_mixed", {
+        callerKind: "auto_hook",
         prompt: "Are there any customer blockers holding up the release?",
         selected: NORTH_HITS,
         projectKey: "project:north",
@@ -122,7 +136,18 @@ describe("relevanceGateDrops (Rúnir-2i8k)", () => {
     ).toBe(false);
     expect(
       relevanceGateDrops(cosineHit(0.6227), 0.55, "unknown_mixed", {
+        callerKind: "auto_hook",
         prompt: "What version is staging on vs prod?",
+        selected: NORTH_HITS,
+        projectKey: "project:north",
+      }),
+    ).toBe(false);
+    // Known lexical-overlap boundary (documented, no fixture-specific domain-noun stop list):
+    // a same-project prompt sharing a genuine hit noun ("client") clears the general lexical check
+    expect(
+      relevanceGateDrops(cosineHit(0.62), 0.55, "unknown_mixed", {
+        callerKind: "auto_hook",
+        prompt: "Rename the client variable inside north/fmt.ts.",
         selected: NORTH_HITS,
         projectKey: "project:north",
       }),
@@ -130,6 +155,7 @@ describe("relevanceGateDrops (Rúnir-2i8k)", () => {
     // Strong pure-semantic match (>= 0.70) or explicit continuity/status intent stays kept even without lexical overlap
     expect(
       relevanceGateDrops(cosineHit(0.7144), 0.55, "unknown_mixed", {
+        callerKind: "auto_hook",
         prompt: "Why did we hold off on shipping?",
         selected: NORTH_HITS,
         projectKey: "project:north",
@@ -137,6 +163,7 @@ describe("relevanceGateDrops (Rúnir-2i8k)", () => {
     ).toBe(false);
     expect(
       relevanceGateDrops(cosineHit(0.59), 0.55, "current_status", {
+        callerKind: "auto_hook",
         prompt: "What are we working on right now?",
         selected: NORTH_HITS,
         projectKey: "project:north",

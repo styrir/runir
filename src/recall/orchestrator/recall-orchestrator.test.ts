@@ -84,6 +84,7 @@ vi.mock("../selection/recall-selection.js", () => ({
 }));
 vi.mock("../selection/relevance-gate.js", () => ({
   relevanceGateDrops: mocks.relevanceGateDrops,
+  resolveRecallRelevanceFloor: (fallback = 0.55) => fallback,
   RECALL_RELEVANCE_FLOOR: 0.55,
 }));
 vi.mock("../selection/retrieval-trace.js", () => ({
@@ -304,6 +305,33 @@ describe("orchestrateRecall", () => {
     const updateCalls = (deps.db as any).query.mock.calls.filter((c: unknown[]) =>
       typeof c[0] === "string" && (c[0] as string).includes("accessCount"));
     expect(updateCalls).toHaveLength(0);
+
+    // Scoped grant isolation: client body.path MUST NOT be forwarded into requestedPath slug exclusion,
+    // and callerKind must propagate cleanly to relevanceGateDrops.
+    mocks.relevanceGateDrops.mockClear();
+    await orchestrateRecall(deps, {
+      body: { sessionId: "sess-scoped-path", path: "/tmp/migration" },
+      prompt: "Rename the local helper variable tmp to formatted inside north/fmt.ts.",
+      uid: "u-north",
+      callerKind: "auto_hook",
+      scopedAuth: {
+        kind: "hook",
+        tokenId: "tok-north-hook",
+        userId: "u-north",
+        project: "north",
+        checkActive: () => true,
+      } as any,
+    });
+    expect(mocks.relevanceGateDrops).toHaveBeenCalledWith(
+      CANNED_HITS[0],
+      0.55,
+      "recall",
+      expect.objectContaining({
+        callerKind: "auto_hook",
+        projectKey: "north",
+        requestedPath: undefined,
+      }),
+    );
   });
 
   it("OM-1 no-refill guard (Rúnir-tfxt.1): budget-emptied deterministic recall returns empty, never refills from hybrid", async () => {

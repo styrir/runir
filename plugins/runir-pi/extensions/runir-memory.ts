@@ -38,26 +38,16 @@ const OM_DISABLED = process.env.RUNIR_OM_DISABLED === "1";
 // Non-finite/non-positive values would throw at AbortSignal.timeout, unbound
 // the server-side budget fit, or make the TTL expiry check false forever —
 // fall back to the default instead.
-function positiveIntEnv(name: string, fallback: number): number {
+function intEnv(name: string, fallback: number, min: number): number {
   const raw = process.env[name];
   if (raw === undefined || raw.trim() === "") return fallback;
   const value = Number(raw);
-  if (Number.isFinite(value) && value > 0) return Math.floor(value);
+  if (Number.isFinite(value) && value >= min) return Math.floor(value);
   console.warn(`runir: invalid ${name}=${raw}; using default ${fallback}`);
   return fallback;
 }
-function nonNegativeIntEnv(name: string, fallback: number): number {
-  const raw = process.env[name];
-  if (raw === undefined || raw.trim() === "") return fallback;
-  const value = Number(raw);
-  if (Number.isFinite(value) && value >= 0) return Math.floor(value);
-  console.warn(`runir: invalid ${name}=${raw}; using default ${fallback}`);
-  return fallback;
-}
-const RECALL_DEDUP_WINDOW_MS = nonNegativeIntEnv(
-  "RUNIR_RECALL_DEDUP_WINDOW_MS",
-  15_000,
-);
+const positiveIntEnv = (name: string, fallback: number): number => intEnv(name, fallback, 1);
+const RECALL_DEDUP_WINDOW_MS = intEnv("RUNIR_RECALL_DEDUP_WINDOW_MS", 15_000, 0);
 const OM_PRE_BUDGET_TOKENS = positiveIntEnv("RUNIR_OM_PRE_BUDGET_TOKENS", 1_000);
 const OM_POST_BUDGET_TOKENS = positiveIntEnv("RUNIR_OM_POST_BUDGET_TOKENS", 500);
 const OM_RECALL_TIMEOUT_MS = positiveIntEnv("RUNIR_OM_RECALL_TIMEOUT_MS", 4_000);

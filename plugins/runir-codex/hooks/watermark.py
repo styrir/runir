@@ -12,7 +12,7 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 
 WATERMARK_DIR = os.path.join(os.path.expanduser("~"), ".codex", "runir")
 _WATERMARK_FILENAME = "capture-watermarks.json"
@@ -120,6 +120,15 @@ def save_fallback_hash(session_id: str, fallback_hash: str) -> None:
     _write_all(data)
 
 
+def resolve_session_id(event: Dict[str, Any]) -> Optional[str]:
+    """Return session_id from hook event, falling back to transcript basename."""
+    session_id = event.get("session_id")
+    transcript_path = event.get("transcript_path")
+    if not session_id and isinstance(transcript_path, str) and transcript_path:
+        session_id = os.path.splitext(os.path.basename(transcript_path))[0]
+    return session_id if isinstance(session_id, str) and session_id else None
+
+
 def _recall_state_dir() -> Path:
     codex_home = (os.environ.get("CODEX_HOME") or "").strip()
     if codex_home:
@@ -127,7 +136,7 @@ def _recall_state_dir() -> Path:
     return Path(WATERMARK_DIR)
 
 
-def claim_recall_turn(session_id: Optional[str], prompt: str, window_ms: Optional[int] = None) -> bool:
+def claim_recall_turn(session_id: Optional[str], prompt: str) -> bool:
     """Claim a (session_id, normalized prompt) recall turn.
 
     Returns True if recall should proceed, False if the exact normalized prompt
@@ -136,8 +145,7 @@ def claim_recall_turn(session_id: Optional[str], prompt: str, window_ms: Optiona
     """
     if not session_id:
         return True
-    if window_ms is None:
-        window_ms = _safe_int(os.environ.get("RUNIR_RECALL_DEDUP_WINDOW_MS", "15000"), 15000)
+    window_ms = _safe_int(os.environ.get("RUNIR_RECALL_DEDUP_WINDOW_MS", "15000"), 15000)
     if window_ms <= 0:
         return True
     norm = " ".join(prompt.split())

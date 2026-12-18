@@ -1033,7 +1033,7 @@ export function registerHookRoutes(app: Hono) {
         retrievalStats,
         resolveActiveHexis,
       },
-      { body, prompt: prompt ?? "", uid, scopedAuth },
+      { body, prompt: prompt ?? "", uid, scopedAuth, callerKind: "auto_hook" },
     );
     if (scopedAuth && !scopedAuth.checkActive()) {
       return c.json({ error: "forbidden" }, 403);
@@ -1064,6 +1064,7 @@ export function registerHookRoutes(app: Hono) {
           body: { ...body, prompt: question, hexisDebug: false, sourceExcerptsDisabled: true },
           prompt: question,
           uid: userId,
+          callerKind: "deliberate",
         },
       ),
     resolveApiKey: () => resolveCaptureApiKey(cfg),

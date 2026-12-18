@@ -24,7 +24,7 @@ from typing import Any, Dict, List, Optional
 
 import watermark
 from runir_auth import redact_secrets, resolve_hook_token
-from watermark import bump_epoch, clear_recall_turn, load_epoch, load_fallback_hash, load_watermark, save_fallback_hash, save_watermark
+from watermark import bump_epoch, clear_recall_turn, load_epoch, load_fallback_hash, load_watermark, resolve_session_id, save_fallback_hash, save_watermark
 
 RUNIR_BASE = os.environ.get("RUNIR_BASE", "http://127.0.0.1:7700")
 RUNIR_USER_ID = os.environ.get("RUNIR_USER_ID")
@@ -159,10 +159,7 @@ def main() -> int:
     except Exception:
         return 0
 
-    session_id = event.get("session_id")
-    transcript_path = event.get("transcript_path")
-    if not session_id and isinstance(transcript_path, str) and transcript_path:
-        session_id = os.path.splitext(os.path.basename(transcript_path))[0]
+    session_id = resolve_session_id(event)
     # Only clear here in foreground mode; detached --worker already cleared synchronously in detach().
     if "--worker" not in sys.argv:
         clear_recall_turn(session_id)
@@ -299,10 +296,7 @@ def detach() -> int:
         event = json.load(sys.stdin)
     except Exception:
         return 0
-    session_id = event.get("session_id")
-    transcript_path = event.get("transcript_path")
-    if not session_id and isinstance(transcript_path, str) and transcript_path:
-        session_id = os.path.splitext(os.path.basename(transcript_path))[0]
+    session_id = resolve_session_id(event)
     clear_recall_turn(session_id)
     # The worker may wait its turn. It must not read past the turn that just ended.
     try:

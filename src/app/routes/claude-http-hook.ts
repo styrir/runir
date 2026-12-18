@@ -296,6 +296,7 @@ export function registerClaudeHttpHookRoute(app: Hono, options?: RegisterClaudeH
             prompt: event.prompt,
             uid: grant.userId,
             scopedAuth: toScopedRecallAuth(grant),
+            callerKind: "auto_hook",
             suppressEntityMissPersistence: true,
           },
         );

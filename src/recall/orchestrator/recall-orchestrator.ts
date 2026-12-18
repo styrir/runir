@@ -61,7 +61,12 @@ import {
   formatRecallInjectionFromRendered,
   postProcessRecallResults,
 } from "../selection/recall-selection.js";
-import { relevanceGateDrops, RECALL_RELEVANCE_FLOOR } from "../selection/relevance-gate.js";
+import {
+  relevanceGateDrops,
+  resolveRecallRelevanceFloor,
+  RECALL_RELEVANCE_FLOOR,
+  type RecallCallerKind,
+} from "../selection/relevance-gate.js";
 import { annotateSelectedFacts, sourceRecallMode } from "../source-excerpts.js";
 import { markRecordedChanges } from "../recorded-change.js";
 import { TraceCollector } from "../selection/retrieval-trace.js";
@@ -118,6 +123,8 @@ export interface RecallOrchestratorRequest {
   prompt: string;
   uid: string;
   scopedAuth?: ScopedServiceAuth;
+  /** Distinguishes automatic hook turns from deliberate agent-steered routes such as /memory/think. */
+  callerKind?: RecallCallerKind;
   /** When true, omit raw query-derived entity misses from persisted retrieval_trace rows. */
   suppressEntityMissPersistence?: boolean;
 }
@@ -1233,8 +1240,10 @@ export async function orchestrateRecall(
     // DEFAULT floor 0 = OFF (no behavior change). The dropped hits are NOT access-tracked (nothing
     // was shown to the agent). See src/recall/selection/relevance-gate.ts (RECALL_RELEVANCE_FLOOR).
     let relevanceGate: { floor: number; topScore: number; droppedIds: string[] } | undefined;
+    const effectiveRelevanceFloor = resolveRecallRelevanceFloor(RECALL_RELEVANCE_FLOOR);
     if (
-      relevanceGateDrops(selected[0], RECALL_RELEVANCE_FLOOR, intent.label, {
+      relevanceGateDrops(selected[0], effectiveRelevanceFloor, intent.label, {
+        callerKind: request.callerKind,
         prompt,
         selected,
         projectKey: scopedProject ?? contextIdentity.projectKey,
@@ -1242,7 +1251,7 @@ export async function orchestrateRecall(
       })
     ) {
       relevanceGate = {
-        floor: RECALL_RELEVANCE_FLOOR,
+        floor: effectiveRelevanceFloor,
         topScore: selected[0].scoreStages?.reranker?.score ?? selected[0].score,
         droppedIds: selected.map((h) => h.id),
       };

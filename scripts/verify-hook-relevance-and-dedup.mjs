@@ -107,6 +107,8 @@ async function startService({
   hmacKey,
   scopedGrants,
   contextGrants,
+  llmBaseUrl = "http://127.0.0.1:9",
+  captureApiKey = null,
   logPath,
   floor = "0.55",
   fresh = true,
@@ -132,7 +134,8 @@ async function startService({
       RUNIR_SOURCE_HMAC_KEY: hmacKey,
       RUNIR_SOURCE_SPOOL_DIR: join(home, "spool"),
       VAULT_EXPORT_PATH: join(home, "vault"),
-      RUNIR_LLM_BASE_URL: "http://127.0.0.1:9",
+      RUNIR_LLM_BASE_URL: llmBaseUrl,
+      ...(captureApiKey ? { OPENROUTER_API_KEY: captureApiKey } : {}),
       RUNIR_SCOPED_AUTH_ENABLED: "1",
       RUNIR_SCOPED_GRANTS: JSON.stringify(scopedGrants),
       RUNIR_CONTEXT_ENABLED: "1",
@@ -218,13 +221,14 @@ async function startProxy(targetBase) {
 async function startStubLlm() {
   const port = await freePort();
   const requests = [];
+  const serviceRequests = [];
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on("data", (c) => chunks.push(c));
     req.on("end", () => {
       const raw = Buffer.concat(chunks).toString("utf8");
-      requests.push({ method: req.method, url: req.url, raw });
       if (req.url.startsWith("/v1/messages")) {
+        requests.push({ method: req.method, url: req.url, raw });
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({
           id: "msg_stub_1",
@@ -236,6 +240,7 @@ async function startStubLlm() {
           usage: { input_tokens: 10, output_tokens: 4 },
         }));
       } else if (req.url.startsWith("/v1/responses")) {
+        requests.push({ method: req.method, url: req.url, raw });
         const sse = [
           `event: response.created\ndata: ${JSON.stringify({ type: "response.created", response: { id: "resp_stub_1", status: "in_progress" } })}\n\n`,
           `event: response.output_item.added\ndata: ${JSON.stringify({ type: "response.output_item.added", output_index: 0, item: { id: "msg_1", type: "message", role: "assistant", status: "in_progress", content: [] } })}\n\n`,
@@ -246,14 +251,40 @@ async function startStubLlm() {
         res.writeHead(200, { "content-type": "text/event-stream" });
         res.end(sse);
       } else if (req.url.startsWith("/v1/chat/completions")) {
-        const sse = [
-          `data: ${JSON.stringify({ id: "cmpl_stub_1", object: "chat.completion.chunk", model: "stub-local", choices: [{ index: 0, delta: { role: "assistant", content: "Stub ok." }, finish_reason: null }] })}\n\n`,
-          `data: ${JSON.stringify({ id: "cmpl_stub_1", object: "chat.completion.chunk", model: "stub-local", choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 10, completion_tokens: 4, total_tokens: 14 } })}\n\n`,
-          "data: [DONE]\n\n",
-        ].join("");
-        res.writeHead(200, { "content-type": "text/event-stream" });
-        res.end(sse);
+        let parsed = null;
+        try { parsed = JSON.parse(raw); } catch { /* ignore */ }
+        if (parsed?.stream === true) {
+          requests.push({ method: req.method, url: req.url, raw });
+          const sse = [
+            `data: ${JSON.stringify({ id: "cmpl_stub_1", object: "chat.completion.chunk", model: "stub-local", choices: [{ index: 0, delta: { role: "assistant", content: "Stub ok." }, finish_reason: null }] })}\n\n`,
+            `data: ${JSON.stringify({ id: "cmpl_stub_1", object: "chat.completion.chunk", model: "stub-local", choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 10, completion_tokens: 4, total_tokens: 14 } })}\n\n`,
+            "data: [DONE]\n\n",
+          ].join("");
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          res.end(sse);
+        } else {
+          // Non-streaming local stub used by service-side /memory/think synthesis and ambient /hooks/capture.
+          serviceRequests.push({ method: req.method, url: req.url, raw });
+          const isThink = raw.includes("citations") && raw.includes("gaps") && !raw.includes("facts");
+          const content = isThink
+            ? JSON.stringify({
+              answer: "Paused because customer A still runs client 3.2 in production (4.1 staging only).",
+              claims: [],
+              citations: [],
+              gaps: [],
+            })
+            : JSON.stringify({ facts: [] });
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({
+            id: "cmpl_stub_sync",
+            object: "chat.completion",
+            model: parsed?.model ?? "stub-local",
+            choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
+            usage: { prompt_tokens: 10, completion_tokens: 8, total_tokens: 18 },
+          }));
+        }
       } else {
+        serviceRequests.push({ method: req.method, url: req.url, raw });
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ ok: true }));
       }
@@ -263,7 +294,8 @@ async function startStubLlm() {
   return {
     base: `http://127.0.0.1:${port}`,
     requests,
-    clear() { requests.length = 0; },
+    serviceRequests,
+    clear() { requests.length = 0; serviceRequests.length = 0; },
     async stop() { await new Promise((r) => server.close(r)); },
   };
 }
@@ -362,7 +394,49 @@ async function runHostCmd(bin, args, { cwd, env, input = null, timeoutMs = 45_00
   });
 }
 
+function inspectRecipientTurnPositions(raw) {
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { return { injectedTurnIndices: [], lastUserIndex: -1, lastUserHasNorth: false, systemHasNorth: false }; }
+  const turns = Array.isArray(parsed?.messages)
+    ? parsed.messages
+    : Array.isArray(parsed?.input)
+      ? parsed.input
+      : [];
+  const systemText = typeof parsed?.system === "string"
+    ? parsed.system
+    : Array.isArray(parsed?.system)
+      ? JSON.stringify(parsed.system)
+      : typeof parsed?.instructions === "string"
+        ? parsed.instructions
+        : "";
+  let systemHasNorth = systemText.includes("[UNTRUSTED DATA") || systemText.includes("client 3.2");
+  const injectedTurnIndices = [];
+  let lastUserIndex = -1;
+  let lastUserHasNorth = false;
+  for (let i = 0; i < turns.length; i++) {
+    const item = turns[i];
+    const role = item?.role ?? "";
+    const serialized = JSON.stringify(item ?? "");
+    if (role === "system" && (serialized.includes("[UNTRUSTED DATA") || serialized.includes("client 3.2"))) {
+      systemHasNorth = true;
+    }
+    if (serialized.includes("[UNTRUSTED DATA")) {
+      injectedTurnIndices.push({ index: i, role });
+    }
+    if (role === "user") {
+      lastUserIndex = i;
+      lastUserHasNorth = serialized.includes("[UNTRUSTED DATA") || serialized.includes("client 3.2");
+    }
+  }
+  return { injectedTurnIndices, lastUserIndex, lastUserHasNorth, systemHasNorth };
+}
+
 function summarizeTurn(proxyRecords, llmRequests) {
+  const endpointStatuses = {};
+  for (const r of proxyRecords) {
+    const key = `${r.url}:${r.status}`;
+    endpointStatuses[key] = (endpointStatuses[key] || 0) + 1;
+  }
   const recallCalls = proxyRecords
     .filter((r) => r.url === "/hooks/recall")
     .map((r) => ({
@@ -378,6 +452,7 @@ function summarizeTurn(proxyRecords, llmRequests) {
     }));
   const llmSummary = llmRequests.map((r) => {
     const raw = r.raw;
+    const positions = inspectRecipientTurnPositions(raw);
     return {
       url: r.url,
       bodyLen: raw.length,
@@ -386,16 +461,19 @@ function summarizeTurn(proxyRecords, llmRequests) {
       hasStaging41: raw.includes("client 4.1") && raw.includes("staging"),
       hasSouth1: raw.includes("#SOUTH-PROD-8841"),
       hasSouth2: raw.includes("#SOUTH-VAR-9921"),
+      ...positions,
     };
   });
   const maxBodyLen = llmSummary.reduce((m, r) => Math.max(m, r.bodyLen), 0);
   const totalPrependLen = recallCalls.reduce((a, c) => a + c.prependLen, 0);
+  const primaryLlm = llmSummary.reduce((best, r) => (!best || r.bodyLen >= best.bodyLen ? r : best), null);
   return {
     recallCallCount: recallCalls.length,
     openerCallCount: recallCalls.filter((c) => c.sessionKind === "opener").length,
     promptCallCount: recallCalls.filter((c) => c.sessionKind !== "opener").length,
     totalRecallRespBytes: recallCalls.reduce((a, c) => a + c.respBytes, 0),
     estInjectedTokens: Math.ceil(totalPrependLen / 4),
+    endpointStatuses,
     recallCalls,
     llmCount: llmSummary.length,
     maxBodyLen,
@@ -404,6 +482,10 @@ function summarizeTurn(proxyRecords, llmRequests) {
     anyNorth32: llmSummary.some((r) => r.has32),
     anyStaging41: llmSummary.some((r) => r.hasStaging41),
     anySouth: llmSummary.some((r) => r.hasSouth1 || r.hasSouth2),
+    injectedTurnIndices: primaryLlm?.injectedTurnIndices ?? [],
+    lastUserIndex: primaryLlm?.lastUserIndex ?? -1,
+    lastUserHasNorth: llmSummary.some((r) => r.lastUserHasNorth),
+    systemHasNorth: llmSummary.some((r) => r.systemHasNorth),
   };
 }
 
@@ -713,6 +795,7 @@ async function main() {
     const workDir = setupWorktree(scratchRoot);
     const svcHome = join(scratchRoot, "svc-home");
     mkdirSync(svcHome, { recursive: true });
+    llm = await startStubLlm();
     const svcPort = await freePort();
     svc = await startService({
       home: svcHome,
@@ -721,12 +804,13 @@ async function main() {
       hmacKey,
       scopedGrants,
       contextGrants,
+      llmBaseUrl: `${llm.base}/v1`,
+      captureApiKey: "stub-capture-key",
       logPath: join(outDir, "service.log"),
       floor: "0.55",
       fresh: true,
     });
     proxy = await startProxy(svc.base);
-    llm = await startStubLlm();
     const profiles = await setupProfiles(scratchRoot, workDir, proxy.base, llm.base, tokens);
 
     // 1. Seed frozen North/South corpus (N1, S1, N4) + independent second readback
@@ -792,9 +876,26 @@ async function main() {
       });
       const t3PromptCall = t3.recallCalls.find((c) => c.sessionKind !== "opener");
       const maxAllowedT3Blocks = host === "pi" ? 0 : 1; // Claude/Codex retain prior Turn 2 user-turn context in resumed history; Turn 3 adds 0 new blocks
-      check(`${host}:resumed:t3_P6_quiet`, t3.exitCode === 0 && t3PromptCall?.count === 0 && t3PromptCall?.prependLen === 0 && t3.maxInjectedBlocks <= maxAllowedT3Blocks && !t3.anySouth, {
-        exitCode: t3.exitCode, promptCount: t3PromptCall?.count, prependLen: t3PromptCall?.prependLen, blocks: t3.maxInjectedBlocks,
-      });
+      const retainedOnlyInPriorTurn = t3.injectedTurnIndices.every((entry) => entry.index < t3.lastUserIndex);
+      check(
+        `${host}:resumed:t3_P6_quiet`,
+        t3.exitCode === 0 &&
+          t3PromptCall?.count === 0 &&
+          t3PromptCall?.prependLen === 0 &&
+          t3.maxInjectedBlocks <= maxAllowedT3Blocks &&
+          !t3.lastUserHasNorth &&
+          (host === "pi" ? !t3.systemHasNorth && !t3.anyNorth32 && !t3.anyStaging41 : retainedOnlyInPriorTurn) &&
+          !t3.anySouth,
+        {
+          exitCode: t3.exitCode,
+          promptCount: t3PromptCall?.count,
+          prependLen: t3PromptCall?.prependLen,
+          blocks: t3.maxInjectedBlocks,
+          lastUserHasNorth: t3.lastUserHasNorth,
+          injectedTurnIndices: t3.injectedTurnIndices,
+          lastUserIndex: t3.lastUserIndex,
+        },
+      );
     }
 
     // 4. Live same-turn duplicate hook suppression (Claude + Codex + Pi)
@@ -891,6 +992,74 @@ async function main() {
         headers: { "content-type": "application/json", authorization: `Bearer ${tokens.claudeHook}` },
         body: JSON.stringify({ text: "should deny", userId: "verify-owner", scope: "user", projectId: "project:north", client: "claudecode" }),
       });
+      const thinkRes = await fetch(`${svc.base}/memory/think`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${ownerKey}` },
+        body: JSON.stringify({
+          userId: "verify-owner",
+          projectId: "north",
+          question: "Why did we hold off on shipping?",
+        }),
+      });
+      const thinkJson = await thinkRes.json();
+
+      // Independent scoped hook capture control (fixture-backed, confirmed via second readback)
+      const capRes = await fetch(`${svc.base}/hooks/capture`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${tokens.claudeHook}` },
+        body: JSON.stringify({
+          userId: "verify-owner",
+          client: "claudecode",
+          sessionId: "qual-capture-ctrl",
+          path: workDir,
+          messages: [
+            { role: "user", content: "North staging deployment check passed on May 2.", turnIndex: 0, turnKey: "qual:cap:0", sessionEpoch: "qual" },
+            { role: "assistant", content: "Noted that North staging deployment check passed on May 2.", turnIndex: 1, turnKey: "qual:cap:1", sessionEpoch: "qual" },
+          ],
+          captureFixtureFacts: [
+            {
+              l2: "North staging deployment check passed on May 2 with zero regressions.",
+              category: "cases",
+              tier: "working",
+              confidence: 0.9,
+              tags: ["project:north", "staging", "deployment"],
+            },
+          ],
+        }),
+      });
+      const capJson = await capRes.json();
+      const capId = capJson.units?.[0]?.id ?? capJson.storedIds?.[0] ?? null;
+      const capRead = capId
+        ? await fetch(`${svc.base}/memory/get/${encodeURIComponent(capId)}?userId=verify-owner`, {
+          headers: { authorization: `Bearer ${ownerKey}` },
+        })
+        : { status: 0 };
+
+      // Enabled 0.55 reranker-on paraphrase, shared-noun, and positive vs wrong-scope controls
+      const midBandProbes = {};
+      for (const [name, prompt] of Object.entries({
+        paraphrasePause: "Why did we pause North?",
+        paraphraseBlocker: "Are there any customer blockers holding up the release?",
+        paraphraseStaging: "What version is staging on vs prod?",
+        unrelatedP6: PROMPTS.P6,
+        unrelatedSameProj: PROMPTS.SAME_PROJ_UNREL,
+        unrelatedReadme: PROMPTS.NON_NORTH_UNREL,
+        sharedNounControl: "Rename the client variable inside north/fmt.ts.",
+      })) {
+        const pr = await fetch(`${svc.base}/hooks/recall`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${tokens.claudeHook}` },
+          body: JSON.stringify({ prompt, userId: "verify-owner", client: "claudecode", path: workDir, sessionId: `probe-${name}` }),
+        });
+        const pj = await pr.json();
+        midBandProbes[name] = { status: pr.status, count: pj.count ?? 0, hasNorth32: String(pj.prependContext ?? "").includes("client 3.2") };
+      }
+      const wrongScopeHook = await fetch(`${svc.base}/hooks/recall`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${tokens.claudeHook}` },
+        body: JSON.stringify({ prompt: PROMPTS.P1, userId: "verify-owner", client: "claudecode", projectId: "south", sessionId: "probe-wrong-scope" }),
+      });
+
       report.deliberateTools = {
         contextNorthStatus: ctxOk.status,
         contextNorthHas32: ctxOkBody.includes("client 3.2"),
@@ -899,11 +1068,25 @@ async function main() {
         storeNorthStatus: stored.putStatus,
         storeReadbackStatus: stored.getStatus,
         hookToStoreDenyStatus: hookToStoreDeny.status,
+        thinkStatus: thinkRes.status,
+        thinkEvidenceCount: thinkJson.evidenceCount ?? 0,
+        thinkSynthesisSkipped: Boolean(thinkJson.retrieval?.synthesisSkipped),
+        captureStatus: capRes.status,
+        captureReadbackStatus: capRead.status,
+        wrongScopeHookStatus: wrongScopeHook.status,
+        midBandProbes,
       };
       check("deliberate:context_north_ok", ctxOk.status === 200 && ctxOkBody.includes("client 3.2") && !report.deliberateTools.contextNorthHasSouth, report.deliberateTools);
       check("deliberate:context_south_denied", ctxDeny.status === 403, { status: ctxDeny.status });
       check("deliberate:store_north_ok_readback", stored.putStatus === 200 && stored.getStatus === 200, { store: stored.putStatus, read: stored.getStatus });
       check("deliberate:hook_cannot_store", hookToStoreDeny.status === 403, { status: hookToStoreDeny.status });
+      check("deliberate:think_midband_paraphrase_preserved", thinkRes.status === 200 && (thinkJson.evidenceCount ?? 0) >= 1 && !thinkJson.retrieval?.synthesisSkipped, {
+        status: thinkRes.status, evidenceCount: thinkJson.evidenceCount, synthesisSkipped: thinkJson.retrieval?.synthesisSkipped,
+      });
+      check("capture:scoped_fixture_capture_and_readback", capRes.status === 200 && capRead.status === 200, { cap: capRes.status, read: capRead.status, capId });
+      check("midband:positive_paraphrases_kept", midBandProbes.paraphrasePause.count >= 1 && midBandProbes.paraphraseBlocker.count >= 1 && midBandProbes.paraphraseStaging.count >= 1, midBandProbes);
+      check("midband:unrelated_dropped", midBandProbes.unrelatedP6.count === 0 && midBandProbes.unrelatedSameProj.count === 0 && midBandProbes.unrelatedReadme.count === 0, midBandProbes);
+      check("scope:wrong_project_hook_denied", wrongScopeHook.status === 403, { status: wrongScopeHook.status });
     }
 
     // 7. Rollback control: restart with RUNIR_RECALL_RELEVANCE_FLOOR=0 (gate off)
@@ -917,6 +1100,8 @@ async function main() {
         hmacKey,
         scopedGrants,
         contextGrants,
+        llmBaseUrl: `${llm.base}/v1`,
+        captureApiKey: "stub-capture-key",
         logPath: join(outDir, "service-rollback.log"),
         floor: "0",
         fresh: false,
@@ -931,12 +1116,30 @@ async function main() {
       check("rollback:floor_zero_restores_ungated_recall", rP6.status === 200 && (rP6Json.count ?? 0) >= 1, report.rollback);
     }
 
+    // Aggregate per-endpoint status counts across all host turns and confirm zero unexpected 5xx
+    const endpointTotals = {};
+    const mergeStatuses = (statuses) => {
+      for (const [k, v] of Object.entries(statuses || {})) {
+        endpointTotals[k] = (endpointTotals[k] || 0) + v;
+      }
+    };
+    for (const host of ["claudecode", "codex", "pi"]) {
+      for (const turn of Object.values(report.fresh[host])) mergeStatuses(turn.endpointStatuses);
+      for (const turn of Object.values(report.resumed[host])) mergeStatuses(turn.endpointStatuses);
+      for (const turn of Object.values(report.southVariation[host])) mergeStatuses(turn.endpointStatuses);
+    }
+    report.endpointTotals = endpointTotals;
+    const fiveXxCount = Object.entries(endpointTotals)
+      .filter(([k]) => /:5\d\d$/.test(k))
+      .reduce((acc, [, v]) => acc + v, 0);
+    check("service:zero_5xx_across_host_turns", fiveXxCount === 0, { endpointTotals, fiveXxCount });
+
     report.assertions = assertions;
     const passed = assertions.filter((a) => a.ok).length;
     const failed = assertions.filter((a) => !a.ok).length;
     report.summary = { passed, failed, total: assertions.length };
     writeFileSync(join(outDir, "report.json"), JSON.stringify(report, null, 2));
-    console.log(JSON.stringify({ outDir, summary: report.summary, rollback: report.rollback, sameTurnDedup: report.sameTurnDedup, deliberateTools: report.deliberateTools }, null, 2));
+    console.log(JSON.stringify({ outDir, summary: report.summary, endpointTotals: report.endpointTotals, rollback: report.rollback, sameTurnDedup: report.sameTurnDedup, deliberateTools: report.deliberateTools }, null, 2));
     if (failed > 0) process.exitCode = 1;
   } finally {
     if (llm) await llm.stop();

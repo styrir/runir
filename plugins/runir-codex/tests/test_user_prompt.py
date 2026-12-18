@@ -296,6 +296,37 @@ class TestRecallGuard:
             })))
             assert recall_main() == 0
             assert "additionalContext" in capsys.readouterr().out
+
+            # Interrupted turn (no Stop): suppressed inside window, recalls cleanly after injected clock passes window
+            import watermark as wm_mod
+            fake_now = [1_700_000_000.0]
+            monkeypatch.setattr(wm_mod.time, "time", lambda: fake_now[0])
+            monkeypatch.setenv("RUNIR_RECALL_DEDUP_WINDOW_MS", "15000")
+            monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps({
+                "prompt": "Interrupted turn retry?",
+                "session_id": "s-int",
+                "cwd": "/test",
+            })))
+            assert recall_main() == 0
+            assert "additionalContext" in capsys.readouterr().out
+            # Still inside window without Stop -> suppressed
+            fake_now[0] += 5.0
+            monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps({
+                "prompt": "Interrupted turn retry?",
+                "session_id": "s-int",
+                "cwd": "/test",
+            })))
+            assert recall_main() == 0
+            assert capsys.readouterr().out.strip() == ""
+            # Past 15 s window without Stop -> latch expires and recall proceeds
+            fake_now[0] += 11.0
+            monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps({
+                "prompt": "Interrupted turn retry?",
+                "session_id": "s-int",
+                "cwd": "/test",
+            })))
+            assert recall_main() == 0
+            assert "additionalContext" in capsys.readouterr().out
         finally:
             server.shutdown()
             server.server_close()
