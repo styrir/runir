@@ -10,19 +10,21 @@
  * real Mac adapters & `ActivityStore`, T3 deduplication, qualification recovery beyond snippet
  * truncation, exact `cl100k_base` full-envelope budgeting, multibyte truncation, masking,
  * forged delimiters, changed revision/text, wrong recipient, omitted/reassigned project,
- * guessed/malformed/path/bare-ID refs, grant expiry during read, revocation during read,
- * Forget then rebuild, independent server & adapter rollback, and Mac binary/dependency checks.
+ * guessed/malformed/path/bare-ID refs, real wall-clock grant expiry, live trusted-config
+ * grant withdrawal, Forget then rebuild, independent server & adapter rollback, and Mac binary/dependency checks.
  *
  * Never touches port 7700, port 39410, real user profiles, or ~/Library/Application Support/.
  * Writes redacted JSON evidence under `.styrir/runs/mcp-session-read-qualification/` (ignored).
  */
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -343,11 +345,17 @@ async function mcpExchange(inv, messages, extraEnv, homeDir) {
   return { code, replies, stderr };
 }
 
+function atomicWriteConfig(cfgPath, configObj) {
+  const tmpPath = `${cfgPath}.${randomBytes(6).toString("hex")}.tmp`;
+  writeFileSync(tmpPath, JSON.stringify(configObj, null, 2), { mode: 0o600 });
+  renameSync(tmpPath, cfgPath);
+}
+
 async function startDaemon(binPath, configObj, workDir, label, env) {
   const cfgPath = join(workDir, `daemon-${label}.json`);
-  const ctrlPath = join(workDir, `ctrl-${label}.json`);
-  writeFileSync(cfgPath, JSON.stringify(configObj, null, 2));
-  const child = spawn(binPath, ["--config", cfgPath, "--control-file", ctrlPath, "--host", "127.0.0.1", "--port", "0"], {
+  let currentCfg = configObj;
+  atomicWriteConfig(cfgPath, currentCfg);
+  const child = spawn(binPath, ["--config", cfgPath, "--host", "127.0.0.1", "--port", "0"], {
     env,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -373,7 +381,12 @@ async function startDaemon(binPath, configObj, workDir, label, env) {
   });
   return {
     baseUrl,
-    ctrlPath,
+    cfgPath,
+    getConfig: () => currentCfg,
+    updateConfig: (patch) => {
+      currentCfg = { ...currentCfg, ...patch };
+      atomicWriteConfig(cfgPath, currentCfg);
+    },
     getLogs: () => logs,
     stop: async () => {
       if (child.exitCode === null) {
@@ -402,6 +415,7 @@ async function main() {
   mkdirSync(corpusDir, { recursive: true });
   mkdirSync(isoHome, { recursive: true });
   mkdirSync(isoTmp, { recursive: true });
+  chmodSync(workDir, 0o700);
 
   const isoEnv = {
     ...process.env,
@@ -480,62 +494,83 @@ async function main() {
     check("corpus_seeded_via_real_adapters", seedOut.includes("SEEDED_OK"));
     const corpusMeta = JSON.parse(readFileSync(join(corpusDir, "corpus-meta.json"), "utf8"));
     const storeDir = join(corpusDir, "store");
+    writeFileSync(join(storeDir, "background-checks-allowed"), "", { mode: 0o600 });
 
-    // 5. Start live loopback runir-session-searchd with invented grants (cloud, same-device, south, expiring, revocable).
+    // 5. Start live loopback runir-session-searchd with invented grants (cloud, same-device, south, search-only, revocable).
     const storeToken = `rst_${randHex(32)}`;
     const cloudToken = `rses_${randHex(32)}`;
     const localToken = `rses_${randHex(32)}`;
     const southToken = `rses_${randHex(32)}`;
+    const searchOnlyToken = `rses_${randHex(32)}`;
     const expToken = `rses_${randHex(32)}`;
     const revToken = `rses_${randHex(32)}`;
     const nowMs = Date.now();
     const farFuture = nowMs + 3_600_000;
     const allSources = ["claude-code", "codex", "pi", "grok-build"];
+    const refSecretHex = randHex(32);
 
     const daemon = await startDaemon(daemonBin, {
       storeDirectory: storeDir,
-      refSecretHex: randHex(32),
+      refSecretHex,
       enabled: true,
       readEnabled: true,
-      checksAllowed: true,
       readerAvailable: true,
       grants: [
         {
           grantID: "g-north-cloud", tokenSha256: sha256(cloudToken), userID: "u-owner",
           client: "claude", provider: "anthropic", locality: "cloud",
           logicalProject: "project:north", macProjectID: corpusMeta.northID,
-          allowedSources: allSources, expiresAtMs: farFuture, ownerEmails: ["owner@me.test"],
+          allowedSources: allSources, expiresAtMs: farFuture, ownerEmails: ["owner@me.test"], allowRead: true,
         },
         {
           grantID: "g-north-local", tokenSha256: sha256(localToken), userID: "u-owner",
           client: "codex", provider: "ollama", locality: "same_device",
           logicalProject: "project:north", macProjectID: corpusMeta.northID,
-          allowedSources: allSources, expiresAtMs: farFuture, ownerEmails: ["owner@me.test"],
+          allowedSources: allSources, expiresAtMs: farFuture, ownerEmails: ["owner@me.test"], allowRead: true,
         },
         {
           grantID: "g-south-cloud", tokenSha256: sha256(southToken), userID: "u-owner",
           client: "claude", provider: "anthropic", locality: "cloud",
           logicalProject: "project:south", macProjectID: corpusMeta.southID,
-          allowedSources: allSources, expiresAtMs: farFuture,
+          allowedSources: allSources, expiresAtMs: farFuture, allowRead: true,
         },
         {
-          grantID: "g-north-exp", tokenSha256: sha256(expToken), userID: "u-owner",
+          // Omitting `allowRead` MUST fail closed (`false`) so search-only grants never gain read access.
+          grantID: "g-north-search-only", tokenSha256: sha256(searchOnlyToken), userID: "u-owner",
           client: "claude", provider: "anthropic", locality: "cloud",
           logicalProject: "project:north", macProjectID: corpusMeta.northID,
-          allowedSources: allSources, expiresAtMs: nowMs + 500,
+          allowedSources: allSources, expiresAtMs: farFuture, allowSearch: true,
         },
         {
           grantID: "g-north-rev", tokenSha256: sha256(revToken), userID: "u-owner",
           client: "claude", provider: "anthropic", locality: "cloud",
           logicalProject: "project:north", macProjectID: corpusMeta.northID,
-          allowedSources: allSources, expiresAtMs: farFuture,
+          allowedSources: allSources, expiresAtMs: farFuture, allowRead: true,
         },
       ],
     }, workDir, "main", isoEnv);
     daemons.push(daemon);
 
+    // Production daemon MUST actively refuse `--control-file` and simulated-clock keys in `--config`.
+    const ctrlProbePath = join(workDir, "ctrl-refuse.json");
+    atomicWriteConfig(ctrlProbePath, { nowMs: 100 });
+    const ctrlRefused = spawnSync(daemonBin, ["--config", daemon.cfgPath, "--control-file", ctrlProbePath, "--host", "127.0.0.1", "--port", "0"], {
+      env: isoEnv,
+      encoding: "utf8",
+      timeout: 5_000,
+    });
+    check("daemon_refuses_control_file_flag", ctrlRefused.status === 2, `status=${ctrlRefused.status}`);
+    const clockCfgPath = join(workDir, "bad-clock.json");
+    atomicWriteConfig(clockCfgPath, { ...daemon.getConfig(), nowMs: 100 });
+    const clockRefused = spawnSync(daemonBin, ["--config", clockCfgPath, "--host", "127.0.0.1", "--port", "0"], {
+      env: isoEnv,
+      encoding: "utf8",
+      timeout: 5_000,
+    });
+    check("daemon_refuses_simulated_clock_in_config", clockRefused.status === 1, `status=${clockRefused.status}`);
+
     const secretLiterals = [
-      storeToken, cloudToken, localToken, southToken, expToken, revToken,
+      storeToken, cloudToken, localToken, southToken, searchOnlyToken, expToken, revToken,
       "sk-ant-SYNTHETIC9876543210", "SYNTHETICBEARERTOKEN12345",
     ];
     const assertNoSecrets = (text, label) => {
@@ -702,36 +737,101 @@ async function main() {
     const localVal = JSON.parse(localRead.replies[2].result.content[0].text).value;
     check("same_device_masks_creds_keeps_contact", localVal.text.includes("[masked:anthropic-key]") && !localVal.text.includes("SYNTHETIC9876543210") && localVal.text.includes("bob@vendor.example"));
 
-    // 8. Grant expiry DURING read (pre-load valid at nowMs, delivery clock jumps past expiresAtMs).
-    writeFileSync(daemon.ctrlPath, JSON.stringify({ nowMs: nowMs + 100 }));
-    const expSearch = await callTool(hosts[0], "modern", expToken, "runir_session_search", {
+    // 7b. Separate search/read grant: search-only grant succeeds on search, denied on read even when daemon readEnabled=true.
+    const sOnlySearch = await callTool(hosts[0], "modern", searchOnlyToken, "runir_session_search", {
       project: "project:north", query: "surviving", token_budget: 512,
     });
-    const expRef = JSON.parse(expSearch.replies[2].result.content[0].text).value.hits[0].ref;
-    writeFileSync(daemon.ctrlPath, JSON.stringify({ nowMs: nowMs + 100, beforeDeliveryNowMs: nowMs + 2_000 }));
-    const expRead = await callTool(hosts[0], "modern", expToken, "runir_session_read", { ref: expRef, token_budget: 256 });
-    check("grant_expiry_during_read_denied", expRead.replies[2].result.isError && expRead.replies[2].result.content[0].text.includes("session_read_denied"));
-    writeFileSync(daemon.ctrlPath, JSON.stringify({}));
+    const sOnlyRef = JSON.parse(sOnlySearch.replies[2].result.content[0].text).value.hits[0].ref;
+    const sOnlyRead = await callTool(hosts[0], "modern", searchOnlyToken, "runir_session_read", { ref: sOnlyRef, token_budget: 256 });
+    check("search_only_grant_denied_on_read", sOnlyRead.replies[2].result.isError && sOnlyRead.replies[2].result.content[0].text.includes("session_read_denied"));
 
-    // 9. In-flight revocation during read AND permanent post-revocation denial.
+    // 8. Real wall-clock expiry (zero simulated clock!) on dedicated short-TTL daemon:
+    // succeeds before expiresAtMs, denied on both search and stale ref read after real wall clock passes expiresAtMs.
+    const shortExpMs = Date.now() + 2_500;
+    const expDaemon = await startDaemon(daemonBin, {
+      storeDirectory: storeDir,
+      refSecretHex,
+      enabled: true,
+      readEnabled: true,
+      readerAvailable: true,
+      grants: [
+        {
+          grantID: "g-north-exp", tokenSha256: sha256(expToken), userID: "u-owner",
+          client: "claude", provider: "anthropic", locality: "cloud",
+          logicalProject: "project:north", macProjectID: corpusMeta.northID,
+          allowedSources: allSources, expiresAtMs: shortExpMs, allowRead: true,
+        },
+      ],
+    }, workDir, "expiry", isoEnv);
+    daemons.push(expDaemon);
+    const expSearch = await callTool(hosts[0], "modern", expToken, "runir_session_search", {
+      project: "project:north", query: "surviving", token_budget: 512,
+    }, { RUNIR_SESSION_SEARCH_BASE: expDaemon.baseUrl });
+    check("real_ttl_grant_succeeds_before_expiry", !expSearch.replies[2].result.isError);
+    const expRef = JSON.parse(expSearch.replies[2].result.content[0].text).value.hits[0].ref;
+    const expReadBefore = await callTool(hosts[0], "modern", expToken, "runir_session_read", {
+      ref: expRef, token_budget: 256,
+    }, { RUNIR_SESSION_SEARCH_BASE: expDaemon.baseUrl });
+    check("real_ttl_grant_read_succeeds_before_expiry", !expReadBefore.replies[2].result.isError);
+    const waitMs = (shortExpMs + 150) - Date.now();
+    if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
+    const expReadAfter = await callTool(hosts[0], "modern", expToken, "runir_session_read", {
+      ref: expRef, token_budget: 256,
+    }, { RUNIR_SESSION_SEARCH_BASE: expDaemon.baseUrl });
+    const expSearchAfter = await callTool(hosts[0], "modern", expToken, "runir_session_search", {
+      project: "project:north", query: "surviving", token_budget: 512,
+    }, { RUNIR_SESSION_SEARCH_BASE: expDaemon.baseUrl });
+    check("real_wall_clock_expiry_denies_stale_read", expReadAfter.replies[2].result.isError && expReadAfter.replies[2].result.content[0].text.includes("session_read_denied"));
+    check("real_wall_clock_expiry_denies_search", expSearchAfter.replies[2].result.isError && expSearchAfter.replies[2].result.content[0].text.includes("session_search_denied"));
+
+    // 9. Live trusted-config withdrawal (NO restart, NO control-file):
+    // first withdraw only `allowRead` (keeping search), then withdraw entire grant (denying both + stale ref),
+    // and verify monotonic non-widening (re-adding withdrawn grant without restart does NOT revive it).
     const revSearch = await callTool(hosts[0], "modern", revToken, "runir_session_search", {
       project: "project:north", query: "surviving", token_budget: 512,
     });
     const revRef = JSON.parse(revSearch.replies[2].result.content[0].text).value.hits[0].ref;
-    writeFileSync(daemon.ctrlPath, JSON.stringify({ revokeBeforeDeliveryGrantIDs: ["g-north-rev"] }));
-    const revInFlight = await callTool(hosts[0], "modern", revToken, "runir_session_read", { ref: revRef, token_budget: 256 });
-    check("inflight_revocation_denied", revInFlight.replies[2].result.isError && revInFlight.replies[2].result.content[0].text.includes("session_read_denied"));
-    writeFileSync(daemon.ctrlPath, JSON.stringify({}));
-    const revAfter = await callTool(hosts[0], "modern", revToken, "runir_session_read", { ref: revRef, token_budget: 256 });
-    check("post_revocation_old_ref_denied", revAfter.replies[2].result.isError && revAfter.replies[2].result.content[0].text.includes("session_read_denied"));
+    const revReadInitial = await callTool(hosts[0], "modern", revToken, "runir_session_read", { ref: revRef, token_budget: 256 });
+    check("revocable_grant_initially_reads_ok", !revReadInitial.replies[2].result.isError);
 
-    // 10. Server-side independent read rollback: readEnabled=false -> read unavailable, search stays ok, then recover.
-    writeFileSync(daemon.ctrlPath, JSON.stringify({ readEnabled: false }));
+    const origGrants = daemon.getConfig().grants;
+    daemon.updateConfig({
+      grants: origGrants.map((g) => (g.grantID === "g-north-rev" ? { ...g, allowRead: false } : g)),
+    });
+    const revReadOnlyWithdrawn = await callTool(hosts[0], "modern", revToken, "runir_session_read", { ref: revRef, token_budget: 256 });
+    const revSearchStillOk = await callTool(hosts[0], "modern", revToken, "runir_session_search", {
+      project: "project:north", query: "surviving", token_budget: 512,
+    });
+    check("live_config_allowRead_withdrawal_denies_read", revReadOnlyWithdrawn.replies[2].result.isError && revReadOnlyWithdrawn.replies[2].result.content[0].text.includes("session_read_denied"));
+    check("live_config_allowRead_withdrawal_keeps_search", !revSearchStillOk.replies[2].result.isError);
+
+    daemon.updateConfig({
+      grants: origGrants.filter((g) => g.grantID !== "g-north-rev"),
+      revokedGrantIDs: ["g-north-rev"],
+    });
+    const revAfterRead = await callTool(hosts[0], "modern", revToken, "runir_session_read", { ref: revRef, token_budget: 256 });
+    const revAfterSearch = await callTool(hosts[0], "modern", revToken, "runir_session_search", {
+      project: "project:north", query: "surviving", token_budget: 512,
+    });
+    check("live_config_full_withdrawal_denies_stale_ref", revAfterRead.replies[2].result.isError && revAfterRead.replies[2].result.content[0].text.includes("session_read_denied"));
+    check("live_config_full_withdrawal_denies_search", revAfterSearch.replies[2].result.isError && revAfterSearch.replies[2].result.content[0].text.includes("session_search_denied"));
+
+    // Non-widening monotonic reload: re-adding g-north-rev without restart MUST NOT revive it!
+    daemon.updateConfig({ grants: origGrants, revokedGrantIDs: [] });
+    const revReviveRead = await callTool(hosts[0], "modern", revToken, "runir_session_read", { ref: revRef, token_budget: 256 });
+    const revReviveSearch = await callTool(hosts[0], "modern", revToken, "runir_session_search", {
+      project: "project:north", query: "surviving", token_budget: 512,
+    });
+    check("live_config_revive_attempt_stays_denied",
+      revReviveRead.replies[2].result.isError && revReviveSearch.replies[2].result.isError);
+
+    // 10. Server-side independent read rollback via trusted config: readEnabled=false -> read unavailable, search stays ok, then recover.
+    daemon.updateConfig({ readEnabled: false });
     const srvReadOff = await callTool(hosts[0], "modern", cloudToken, "runir_session_read", { ref: savedRefs.claudeSurviving, token_budget: 256 });
     check("server_read_rollback_unavailable", srvReadOff.replies[2].result.isError && srvReadOff.replies[2].result.content[0].text.includes("session_read_unavailable"));
     const srvSearchStillOn = await callTool(hosts[0], "modern", cloudToken, "runir_session_search", { project: "project:north", query: "surviving", token_budget: 512 });
     check("server_search_unaffected_during_read_rollback", !srvSearchStillOn.replies[2].result.isError && JSON.parse(srvSearchStillOn.replies[2].result.content[0].text).value.hits.length === 1);
-    writeFileSync(daemon.ctrlPath, JSON.stringify({ readEnabled: true }));
+    daemon.updateConfig({ readEnabled: true });
     const srvReadRecovered = await callTool(hosts[0], "modern", cloudToken, "runir_session_read", { ref: savedRefs.claudeSurviving, token_budget: 256 });
     check("server_read_recovers_after_reenable", !srvReadRecovered.replies[2].result.isError);
 

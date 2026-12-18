@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Testing
 import RunirSources
@@ -11,8 +12,76 @@ struct AuthorizedSessionSearchTests {
             FileManager.default.temporaryDirectory
                 .appendingPathComponent("runir-session-search-test-\(UUID().uuidString)", isDirectory: true)
         )
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         return dir
+    }
+
+    private static func makeGrantDict(
+        id: String,
+        token: String,
+        macProjectID: String,
+        allowSearch: Bool? = true,
+        allowRead: Bool? = true,
+        allowedSources: [String] = ["claude-code"],
+        expiresAtMs: Int64
+    ) -> [String: Any] {
+        var obj: [String: Any] = [
+            "grantID": id,
+            "tokenSha256": SessionGrantPolicy.sha256Hex(token),
+            "userID": "u-owner",
+            "client": "claude",
+            "provider": "anthropic",
+            "locality": "cloud",
+            "logicalProject": "project:north",
+            "macProjectID": macProjectID,
+            "allowedSources": allowedSources,
+            "expiresAtMs": expiresAtMs,
+            "ownerEmails": ["owner@me.test"],
+        ]
+        if let allowSearch { obj["allowSearch"] = allowSearch }
+        if let allowRead { obj["allowRead"] = allowRead }
+        return obj
+    }
+
+    private static func atomicWriteJSON(_ obj: [String: Any], to url: URL, mode: Int = 0o600) throws {
+        let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+        let data = try JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys])
+        try data.write(to: tmp, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: tmp.path)
+        _ = try FileManager.default.replaceItemAt(url, withItemAt: tmp)
+    }
+
+    private static func firstHitRef(fromJSON json: String) throws -> String {
+        let root = try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        let value = try #require(root["value"] as? [String: Any])
+        let hits = try #require(value["hits"] as? [[String: Any]])
+        return try #require(hits.first?["ref"] as? String)
+    }
+
+    private static func postJSON(_ url: URL, body: [String: Any], bearer: String) async throws -> (Int, String) {
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let http = try #require(resp as? HTTPURLResponse)
+        return (http.statusCode, String(decoding: data, as: UTF8.self))
+    }
+
+    private static func makeIsolatedEnv(under dir: URL) throws -> [String: String] {
+        let home = dir.appendingPathComponent("iso-home", isDirectory: true)
+        let tmp = dir.appendingPathComponent("iso-tmp", isDirectory: true)
+        let minni = dir.appendingPathComponent("iso-minni", isDirectory: true)
+        for sub in [home, tmp, minni] {
+            try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        }
+        return [
+            "PATH": "/usr/bin:/bin",
+            "HOME": home.path,
+            "TMPDIR": tmp.path,
+            "MINNI_DATA_DIR": minni.path,
+        ]
     }
 
     private func makeRecord(
@@ -1020,7 +1089,7 @@ struct AuthorizedSessionSearchTests {
             userID: "u-owner", client: "claude", provider: "anthropic", locality: .cloud,
             logicalProject: "project:north", macProjectID: northID,
             allowedSources: ["claude-code", "codex", "pi", "grok-build"],
-            expiresAtMs: baseNow + 60_000, ownerEmails: ["owner@me.test"]
+            expiresAtMs: baseNow + 60_000, ownerEmails: ["owner@me.test"], allowRead: true
         )
         let localGrant = SessionSearchGrant(
             grantID: "g-read-local",
@@ -1028,7 +1097,7 @@ struct AuthorizedSessionSearchTests {
             userID: "u-owner", client: "codex", provider: "ollama", locality: .sameDevice,
             logicalProject: "project:north", macProjectID: northID,
             allowedSources: ["claude-code", "codex", "pi", "grok-build"],
-            expiresAtMs: baseNow + 60_000, ownerEmails: ["owner@me.test"]
+            expiresAtMs: baseNow + 60_000, ownerEmails: ["owner@me.test"], allowRead: true
         )
         let southGrant = SessionSearchGrant(
             grantID: "g-read-south",
@@ -1036,7 +1105,7 @@ struct AuthorizedSessionSearchTests {
             userID: "u-owner", client: "claude", provider: "anthropic", locality: .cloud,
             logicalProject: "project:south", macProjectID: southID,
             allowedSources: ["claude-code", "codex", "pi", "grok-build"],
-            expiresAtMs: baseNow + 60_000
+            expiresAtMs: baseNow + 60_000, allowRead: true
         )
         let expGrant = SessionSearchGrant(
             grantID: "g-read-exp",
@@ -1044,7 +1113,7 @@ struct AuthorizedSessionSearchTests {
             userID: "u-owner", client: "claude", provider: "anthropic", locality: .cloud,
             logicalProject: "project:north", macProjectID: northID,
             allowedSources: ["claude-code", "codex", "pi", "grok-build"],
-            expiresAtMs: baseNow + 100
+            expiresAtMs: baseNow + 100, allowRead: true
         )
 
         let policy = try SessionGrantPolicy(grants: [cloudGrant, localGrant, southGrant, expGrant])
@@ -1207,7 +1276,7 @@ struct AuthorizedSessionSearchTests {
             userID: "u-owner", client: "claude", provider: "anthropic", locality: .cloud,
             logicalProject: "project:north", macProjectID: northID,
             allowedSources: ["claude-code", "codex", "pi", "grok-build"],
-            expiresAtMs: baseNow + 100
+            expiresAtMs: baseNow + 100, allowRead: true
         )
         let expPolicy = try SessionGrantPolicy(grants: [exp2Grant])
         let expService = SessionSearchService(storeDirectory: storeDir, policy: expPolicy, cipher: cipher, enabled: true, readEnabled: true)
@@ -1327,7 +1396,8 @@ struct AuthorizedSessionSearchTests {
             userID: "u-owner", client: "claude", provider: "anthropic", locality: .cloud,
             logicalProject: "project:north", macProjectID: northID,
             allowedSources: ["claude-code", "codex"],
-            expiresAtMs: Int64(Date().timeIntervalSince1970 * 1000) + 3_600_000
+            expiresAtMs: Int64(Date().timeIntervalSince1970 * 1000) + 3_600_000,
+            allowRead: true
         )
         let policy = try SessionGrantPolicy(grants: [grant])
         let cipher = try SessionReferenceCipher(secretHex: String(repeating: "99", count: 32))
@@ -1403,5 +1473,740 @@ struct AuthorizedSessionSearchTests {
         let joinedLogs = stateLock.withLock { logs.joined(separator: "\n") }
         #expect(joinedLogs.contains("POST /session/read status=200"))
         #expect(!joinedLogs.contains(token) && !joinedLogs.contains(ref) && !joinedLogs.contains("client 3.2"))
+    }
+
+    /// Slice 1: Separate per-grant search/read capabilities, live non-widening reload,
+    /// persistent monotonic narrowing across `failClosed()`, permanent withdrawal (including empty grants
+    /// and stale refs), symmetric `allowSearch` withdrawal, and pre-delivery 403-before-400 ordering.
+    @Test func separateSearchReadCapabilitiesAndNonWideningPolicyReload() throws {
+        let dir = try makeTempDir()
+        let storeDir = dir.appendingPathComponent("store", isDirectory: true)
+        try FileManager.default.createDirectory(at: storeDir, withIntermediateDirectories: true)
+
+        let northID = "proj-north-reload"
+        let writer = try ActivityStore(directory: storeDir)
+        try writer.save(Project(id: northID, name: "North", rootFolder: "/tmp/north"))
+        let recClaude = try makeRecord(
+            source: "claude-code", ref: "r-c1", kind: .ownerTurn, startMs: 1_000,
+            promptOrigin: .typed,
+            text: "North claude passage: legacy client 3.2 constraint."
+        )
+        let recCodex = try makeRecord(
+            source: "codex", ref: "r-x1", kind: .agentTurn, startMs: 2_000,
+            promptOrigin: nil,
+            text: "North codex passage: legacy client 3.2 staging note."
+        )
+        try writer.ingest([recClaude, recCodex])
+        try writer.attribute(ProjectAttribution(projectID: northID, confidence: 1.0, rule: .git), toRecordIDs: [recClaude.id, recCodex.id])
+
+        let searchOnlyToken = "rses_" + String(repeating: "1", count: 64)
+        let fullToken = "rses_" + String(repeating: "2", count: 64)
+        let withdrawToken = "rses_" + String(repeating: "3", count: 64)
+        let newUnknownToken = "rses_" + String(repeating: "4", count: 64)
+        let nowMs: Int64 = 100_000
+
+        let searchOnlyGrant = SessionSearchGrant(
+            grantID: "g-search-only",
+            tokenSha256: SessionGrantPolicy.sha256Hex(searchOnlyToken),
+            userID: "u-owner", client: "claude", provider: "anthropic", locality: .cloud,
+            logicalProject: "project:north", macProjectID: northID,
+            allowedSources: ["claude-code", "codex"],
+            expiresAtMs: 500_000,
+            ownerEmails: ["owner@me.test"],
+            allowSearch: true,
+            allowRead: false
+        )
+        let fullGrant = SessionSearchGrant(
+            grantID: "g-full",
+            tokenSha256: SessionGrantPolicy.sha256Hex(fullToken),
+            userID: "u-owner", client: "codex", provider: "local-mlx", locality: .sameDevice,
+            logicalProject: "project:north", macProjectID: northID,
+            allowedSources: ["claude-code", "codex"],
+            expiresAtMs: 500_000,
+            ownerEmails: ["owner@me.test"],
+            allowSearch: true,
+            allowRead: true
+        )
+        let withdrawGrant = SessionSearchGrant(
+            grantID: "g-withdraw",
+            tokenSha256: SessionGrantPolicy.sha256Hex(withdrawToken),
+            userID: "u-owner", client: "claude", provider: "anthropic", locality: .cloud,
+            logicalProject: "project:north", macProjectID: northID,
+            allowedSources: ["claude-code"],
+            expiresAtMs: 500_000,
+            ownerEmails: ["owner@me.test"],
+            allowSearch: true,
+            allowRead: true
+        )
+        let unknownGrant = SessionSearchGrant(
+            grantID: "g-added-later",
+            tokenSha256: SessionGrantPolicy.sha256Hex(newUnknownToken),
+            userID: "u-owner", client: "claude", provider: "anthropic", locality: .cloud,
+            logicalProject: "project:north", macProjectID: northID,
+            allowedSources: ["claude-code"],
+            expiresAtMs: 500_000,
+            allowSearch: true,
+            allowRead: true
+        )
+
+        let policy = try SessionGrantPolicy(grants: [searchOnlyGrant, fullGrant, withdrawGrant])
+        let cipher = try SessionReferenceCipher(secretHex: String(repeating: "7a", count: 32))
+        let service = SessionSearchService(storeDirectory: storeDir, policy: policy, cipher: cipher, enabled: true, readEnabled: true)
+
+        func extractFirstRef(_ outcome: SessionSearchOutcome) throws -> String {
+            guard case .ok(let json) = outcome,
+                  let root = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+                  let val = root["value"] as? [String: Any],
+                  let hits = val["hits"] as? [[String: Any]],
+                  let ref = hits.first?["ref"] as? String else {
+                Issue.record("expected hit ref")
+                return ""
+            }
+            return ref
+        }
+
+        // 1. Search-only grant can search, CANNOT read its own minted ref even when daemon readEnabled=true.
+        let sOnlyOut = service.search(
+            bearerToken: searchOnlyToken,
+            request: SessionSearchRequest(project: "project:north", query: "client 3.2", tokenBudget: 512),
+            nowMs: nowMs
+        )
+        let sOnlyRef = try extractFirstRef(sOnlyOut)
+        #expect(sOnlyRef.hasPrefix("sref_"))
+        #expect(service.read(bearerToken: searchOnlyToken, request: SessionReadRequest(ref: sOnlyRef, tokenBudget: 256), nowMs: nowMs) == .error(status: 403, code: .denied))
+
+        // 2. Full grant can search & read; withdraw grant can search & read.
+        let fullRef = try extractFirstRef(service.search(
+            bearerToken: fullToken,
+            request: SessionSearchRequest(project: "project:north", query: "codex", tokenBudget: 512),
+            nowMs: nowMs
+        ))
+        let withdrawRef = try extractFirstRef(service.search(
+            bearerToken: withdrawToken,
+            request: SessionSearchRequest(project: "project:north", query: "claude", tokenBudget: 512),
+            nowMs: nowMs
+        ))
+        if case .ok = service.read(bearerToken: fullToken, request: SessionReadRequest(ref: fullRef, tokenBudget: 256), nowMs: nowMs) {} else {
+            Issue.record("expected fullGrant read to succeed")
+        }
+
+        // 3. Reload: withdraw `allowRead` on g-full (keeping allowSearch), remove g-withdraw, attempt to add g-added-later,
+        // and attempt to widen g-search-only (`allowRead: true` + longer expiresAtMs).
+        let fullSearchOnly = SessionSearchGrant(
+            grantID: "g-full",
+            tokenSha256: fullGrant.tokenSha256,
+            userID: fullGrant.userID, client: fullGrant.client, provider: fullGrant.provider, locality: .sameDevice,
+            logicalProject: fullGrant.logicalProject, macProjectID: fullGrant.macProjectID,
+            allowedSources: ["claude-code", "codex"],
+            expiresAtMs: 500_000,
+            ownerEmails: ["owner@me.test"],
+            allowSearch: true,
+            allowRead: false
+        )
+        let widenedSearchOnly = SessionSearchGrant(
+            grantID: "g-search-only",
+            tokenSha256: searchOnlyGrant.tokenSha256,
+            userID: searchOnlyGrant.userID, client: searchOnlyGrant.client, provider: searchOnlyGrant.provider, locality: .sameDevice,
+            logicalProject: searchOnlyGrant.logicalProject, macProjectID: searchOnlyGrant.macProjectID,
+            allowedSources: ["claude-code", "codex", "pi"],
+            expiresAtMs: 900_000,
+            ownerEmails: ["owner@me.test"],
+            allowSearch: true,
+            allowRead: true
+        )
+        #expect(policy.applyReload(grants: [fullSearchOnly, widenedSearchOnly, unknownGrant], revokedGrantIDs: [], forbiddenTokenHashes: []))
+
+        // g-full search still succeeds, but its previously minted ref is now denied on read!
+        if case .ok = service.search(bearerToken: fullToken, request: SessionSearchRequest(project: "project:north", query: "codex", tokenBudget: 512), nowMs: nowMs) {} else {
+            Issue.record("expected g-full search to keep working after allowRead withdrawn")
+        }
+        #expect(service.read(bearerToken: fullToken, request: SessionReadRequest(ref: fullRef, tokenBudget: 256), nowMs: nowMs) == .error(status: 403, code: .denied))
+
+        // g-withdraw removed -> denied for both search and stale ref read!
+        #expect(service.search(bearerToken: withdrawToken, request: SessionSearchRequest(project: "project:north", query: "claude", tokenBudget: 512), nowMs: nowMs) == .error(status: 403, code: .denied))
+        #expect(service.read(bearerToken: withdrawToken, request: SessionReadRequest(ref: withdrawRef, tokenBudget: 256), nowMs: nowMs) == .error(status: 403, code: .denied))
+
+        // Unknown brand-new grant NOT admitted on reload!
+        #expect(service.search(bearerToken: newUnknownToken, request: SessionSearchRequest(project: "project:north", query: "claude", tokenBudget: 512), nowMs: nowMs) == .error(status: 403, code: .denied))
+
+        // Attempted widening of g-search-only fails closed (denied, never widened)!
+        #expect(service.search(bearerToken: searchOnlyToken, request: SessionSearchRequest(project: "project:north", query: "claude", tokenBudget: 512), nowMs: nowMs) == .error(status: 403, code: .denied))
+        #expect(service.read(bearerToken: searchOnlyToken, request: SessionReadRequest(ref: sOnlyRef, tokenBudget: 256), nowMs: nowMs) == .error(status: 403, code: .denied))
+
+        // 4. Attempting to revive withdrawn g-withdraw or flip g-full allowRead back to true fails (monotonic)!
+        #expect(policy.applyReload(grants: [fullGrant, withdrawGrant], revokedGrantIDs: [], forbiddenTokenHashes: []))
+        #expect(service.search(bearerToken: withdrawToken, request: SessionSearchRequest(project: "project:north", query: "claude", tokenBudget: 512), nowMs: nowMs) == .error(status: 403, code: .denied))
+        #expect(service.read(bearerToken: fullToken, request: SessionReadRequest(ref: fullRef, tokenBudget: 256), nowMs: nowMs) == .error(status: 403, code: .denied))
+
+        // 5. Mid-call narrowing of allowedSources during search denies delivery (even if budget would overflow -> 403 before 400)!
+        let narrowedFull = SessionSearchGrant(
+            grantID: "g-full",
+            tokenSha256: fullGrant.tokenSha256,
+            userID: fullGrant.userID, client: fullGrant.client, provider: fullGrant.provider, locality: .sameDevice,
+            logicalProject: fullGrant.logicalProject, macProjectID: fullGrant.macProjectID,
+            allowedSources: ["claude-code"],
+            expiresAtMs: 500_000,
+            ownerEmails: ["owner@me.test"],
+            allowSearch: true,
+            allowRead: false
+        )
+        let midNarrowOut = service.search(
+            bearerToken: fullToken,
+            request: SessionSearchRequest(project: "project:north", query: "codex", tokenBudget: 512),
+            nowMs: nowMs,
+            onBeforeDelivery: {
+                _ = policy.applyReload(grants: [narrowedFull], revokedGrantIDs: [], forbiddenTokenHashes: [])
+            }
+        )
+        #expect(midNarrowOut == .error(status: 403, code: .denied))
+
+        // 5b. Transient failClosed() MUST NOT erase persistent monotonic narrowing bounds (g-full cannot re-widen allowRead/allowedSources).
+        policy.failClosed()
+        #expect(service.search(bearerToken: fullToken, request: SessionSearchRequest(project: "project:north", query: "claude", tokenBudget: 512), nowMs: nowMs) == .error(status: 403, code: .denied))
+        // Attempting to restore startup fullGrant after failClosed() fails closed permanently because it attempts to widen beyond narrowedFull!
+        #expect(policy.applyReload(grants: [fullGrant], revokedGrantIDs: [], forbiddenTokenHashes: []))
+        #expect(service.search(bearerToken: fullToken, request: SessionSearchRequest(project: "project:north", query: "claude", tokenBudget: 512), nowMs: nowMs) == .error(status: 403, code: .denied))
+        #expect(service.read(bearerToken: fullToken, request: SessionReadRequest(ref: fullRef, tokenBudget: 256), nowMs: nowMs) == .error(status: 403, code: .denied))
+
+        // 5c. Symmetric capability withdrawal: withdraw `allowSearch` while preserving `allowRead` for a previously minted ref,
+        // AND verify search pre-delivery 403 runs before 400 budget overflow on tight budget!
+        let symToken = "rses_" + String(repeating: "5", count: 64)
+        let symGrant = SessionSearchGrant(
+            grantID: "g-sym",
+            tokenSha256: SessionGrantPolicy.sha256Hex(symToken),
+            userID: "u-owner", client: "claude", provider: "anthropic", locality: .cloud,
+            logicalProject: "project:north", macProjectID: northID,
+            allowedSources: ["claude-code", "codex", "pi", "grok-build"],
+            expiresAtMs: 500_000,
+            allowSearch: true,
+            allowRead: true
+        )
+        let symPolicy = try SessionGrantPolicy(grants: [symGrant])
+        let symService = SessionSearchService(storeDirectory: storeDir, policy: symPolicy, cipher: cipher, enabled: true, readEnabled: true)
+        let symRef = try extractFirstRef(symService.search(
+            bearerToken: symToken,
+            request: SessionSearchRequest(project: "project:north", query: "claude", tokenBudget: 512),
+            nowMs: nowMs
+        ))
+        // Tight budget (100 with 4 sources + authorized_newest_ms overflows base envelope -> 400 unless revoked mid-call -> 403!).
+        let oracleOut = symService.search(
+            bearerToken: symToken,
+            request: SessionSearchRequest(project: "project:north", query: "claude", tokenBudget: 100),
+            nowMs: nowMs,
+            onBeforeDelivery: {
+                _ = symPolicy.applyReload(grants: [
+                    SessionSearchGrant(
+                        grantID: "g-sym",
+                        tokenSha256: symGrant.tokenSha256,
+                        userID: symGrant.userID, client: symGrant.client, provider: symGrant.provider, locality: .cloud,
+                        logicalProject: symGrant.logicalProject, macProjectID: symGrant.macProjectID,
+                        allowedSources: symGrant.allowedSources,
+                        expiresAtMs: symGrant.expiresAtMs,
+                        allowSearch: false,
+                        allowRead: true
+                    ),
+                ], revokedGrantIDs: [], forbiddenTokenHashes: [])
+            }
+        )
+        #expect(oracleOut == .error(status: 403, code: .denied))
+        // Search is now denied while previously minted ref remains readable under `allowRead: true`!
+        #expect(symService.search(bearerToken: symToken, request: SessionSearchRequest(project: "project:north", query: "claude", tokenBudget: 512), nowMs: nowMs) == .error(status: 403, code: .denied))
+        if case .ok = symService.read(bearerToken: symToken, request: SessionReadRequest(ref: symRef, tokenBudget: 256), nowMs: nowMs) {} else {
+            Issue.record("expected g-sym read to remain authorized after allowSearch-only withdrawal")
+        }
+
+        // 6. Empty grant list on reload withdraws all remaining grants cleanly!
+        #expect(symPolicy.applyReload(grants: [], revokedGrantIDs: [], forbiddenTokenHashes: []))
+        #expect(symService.read(bearerToken: symToken, request: SessionReadRequest(ref: symRef, tokenBudget: 256), nowMs: nowMs) == .error(status: 403, code: .denied))
+    }
+
+    /// Slice 2: TrustedSessionConfigLoader live reload over loopback HTTP —
+    /// between-call & mid-call withdrawal via real config.json (zero control-file), stale refs,
+    /// non-widening ceilings (enabled/readEnabled/transient corruption), fail-closed JSON allowRead,
+    /// simulated-clock/unknown-key rejection, FIFO/symlink/0660/0640/corruption fail-closed,
+    /// and real filesystem `background-checks-allowed` enforcement.
+    @Test func trustedConfigLiveWithdrawalMidCallAndNonWideningHTTP() async throws {
+        let dir = try makeTempDir()
+        let storeDir = dir.appendingPathComponent("store", isDirectory: true)
+        try FileManager.default.createDirectory(at: storeDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+
+        let northID = "proj-north-trusted-cfg"
+        let writer = try ActivityStore(directory: storeDir)
+        try writer.save(Project(id: northID, name: "North", rootFolder: "/tmp/north"))
+        let rec = try makeRecord(
+            source: "claude-code", ref: "tc1", kind: .ownerTurn, startMs: 2_000,
+            promptOrigin: .typed,
+            text: "North trusted config withdrawal test: client 3.2 qualification hold."
+        )
+        try writer.ingest([rec])
+        try writer.attribute(ProjectAttribution(projectID: northID, confidence: 1.0, rule: .git), toRecordIDs: [rec.id])
+
+        let tokenA = "rses_" + String(repeating: "a", count: 64)
+        let tokenB = "rses_" + String(repeating: "b", count: 64)
+        let tokenC = "rses_" + String(repeating: "c", count: 64)
+        let futureExp = Int64(Date().timeIntervalSince1970 * 1000) + 3_600_000
+        let secretHex = String(repeating: "55", count: 32)
+
+        // 1. Startup rejects simulated-clock keys, symlinks, 0660/0640/0644/0666 permissions, and FIFOs without hanging.
+        let badClockURL = dir.appendingPathComponent("bad-clock.json")
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "nowMs": 100,
+            "grants": [Self.makeGrantDict(id: "g-a", token: tokenA, macProjectID: northID, expiresAtMs: futureExp)],
+        ], to: badClockURL)
+        #expect(throws: TrustedSessionConfigError.self) {
+            _ = try TrustedSessionConfigLoader(configURL: badClockURL)
+        }
+
+        let symlinkURL = dir.appendingPathComponent("symlink-cfg.json")
+        try FileManager.default.createSymbolicLink(at: symlinkURL, withDestinationURL: badClockURL)
+        #expect(throws: TrustedSessionConfigError.self) {
+            _ = try TrustedSessionConfigLoader(configURL: symlinkURL)
+        }
+
+        for badMode in [0o666, 0o660, 0o640, 0o644] {
+            let badPermURL = dir.appendingPathComponent("perm-\(badMode).json")
+            try Self.atomicWriteJSON([
+                "storeDirectory": storeDir.path,
+                "refSecretHex": secretHex,
+                "grants": [Self.makeGrantDict(id: "g-a", token: tokenA, macProjectID: northID, expiresAtMs: futureExp)],
+            ], to: badPermURL, mode: badMode)
+            #expect(throws: TrustedSessionConfigError.self) {
+                _ = try TrustedSessionConfigLoader(configURL: badPermURL)
+            }
+        }
+
+        let fifoURL = dir.appendingPathComponent("fifo-cfg.json")
+        #expect(mkfifo(fifoURL.path, 0o600) == 0)
+        #expect(throws: TrustedSessionConfigError.self) {
+            _ = try TrustedSessionConfigLoader(configURL: fifoURL)
+        }
+
+        // 2. Startup ceilings:
+        // (a) `readEnabled: false` cannot be widened to `true` on reload;
+        // (b) `enabled: false` cannot be widened to `true` on reload;
+        // (c) omitting `"allowRead"` in JSON fails closed (`false`) even when daemon `readEnabled: true`.
+        let searchOnlyCfgURL = dir.appendingPathComponent("search-only-cfg.json")
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "enabled": true,
+            "readEnabled": false,
+            "grants": [Self.makeGrantDict(id: "g-a", token: tokenA, macProjectID: northID, expiresAtMs: futureExp)],
+        ], to: searchOnlyCfgURL)
+        let searchOnlyLoader = try TrustedSessionConfigLoader(configURL: searchOnlyCfgURL)
+        let searchOnlyService = searchOnlyLoader.makeService()
+        guard case .ok(let sJson) = searchOnlyService.search(bearerToken: tokenA, request: SessionSearchRequest(project: "project:north", query: "client 3.2", tokenBudget: 512)) else {
+            Issue.record("expected searchOnly search ok")
+            return
+        }
+        let sRef = try Self.firstHitRef(fromJSON: sJson)
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "enabled": true,
+            "readEnabled": true,
+            "grants": [Self.makeGrantDict(id: "g-a", token: tokenA, macProjectID: northID, expiresAtMs: futureExp)],
+        ], to: searchOnlyCfgURL)
+        #expect(searchOnlyService.read(bearerToken: tokenA, request: SessionReadRequest(ref: sRef, tokenBudget: 256)) == .error(status: 404, code: .unavailable))
+
+        let disabledCfgURL = dir.appendingPathComponent("disabled-cfg.json")
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "enabled": false,
+            "readEnabled": false,
+            "grants": [Self.makeGrantDict(id: "g-a", token: tokenA, macProjectID: northID, expiresAtMs: futureExp)],
+        ], to: disabledCfgURL)
+        let disabledLoader = try TrustedSessionConfigLoader(configURL: disabledCfgURL)
+        let disabledService = disabledLoader.makeService()
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "enabled": true,
+            "readEnabled": true,
+            "grants": [Self.makeGrantDict(id: "g-a", token: tokenA, macProjectID: northID, expiresAtMs: futureExp)],
+        ], to: disabledCfgURL)
+        #expect(disabledService.search(bearerToken: tokenA, request: SessionSearchRequest(project: "project:north", query: "client 3.2", tokenBudget: 512)) == .error(status: 404, code: .unavailable))
+
+        let omittedReadCfgURL = dir.appendingPathComponent("omitted-read-cfg.json")
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "enabled": true,
+            "readEnabled": true,
+            "grants": [Self.makeGrantDict(id: "g-a", token: tokenA, macProjectID: northID, allowRead: nil, expiresAtMs: futureExp)],
+        ], to: omittedReadCfgURL)
+        let omittedReadLoader = try TrustedSessionConfigLoader(configURL: omittedReadCfgURL)
+        let omittedReadSvc = omittedReadLoader.makeService()
+        guard case .ok(let omJson) = omittedReadSvc.search(bearerToken: tokenA, request: SessionSearchRequest(project: "project:north", query: "client 3.2", tokenBudget: 512)) else {
+            Issue.record("expected omitted-allowRead search ok")
+            return
+        }
+        let omRef = try Self.firstHitRef(fromJSON: omJson)
+        #expect(omittedReadSvc.read(bearerToken: tokenA, request: SessionReadRequest(ref: omRef, tokenBudget: 256)) == .error(status: 403, code: .denied))
+
+        // 3. Full live HTTP server backed by real TrustedSessionConfigLoader (zero control-file).
+        let cfgURL = dir.appendingPathComponent("live-cfg.json")
+        let grantA = Self.makeGrantDict(id: "g-a", token: tokenA, macProjectID: northID, expiresAtMs: futureExp)
+        let grantB = Self.makeGrantDict(id: "g-b", token: tokenB, macProjectID: northID, expiresAtMs: futureExp)
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "enabled": true,
+            "readEnabled": true,
+            "checksAllowed": true, // MUST NOT bypass missing `background-checks-allowed` file!
+            "readerAvailable": true,
+            "grants": [grantA, grantB],
+        ], to: cfgURL)
+
+        let loader = try TrustedSessionConfigLoader(configURL: cfgURL)
+        let service = loader.makeService()
+
+        let hookLock = NSLock()
+        nonisolated(unsafe) var midCallAction: (@Sendable () -> Void)? = nil
+
+        let server = try SessionSearchHTTPServer(
+            service: service,
+            host: "127.0.0.1",
+            onBeforeRequest: { loader.reload() },
+            readerContextProvider: { loader.currentReaderContext() },
+            beforeDeliveryHook: {
+                let action = hookLock.withLock { () -> (@Sendable () -> Void)? in
+                    let current = midCallAction
+                    midCallAction = nil
+                    return current
+                }
+                action?()
+            }
+        )
+        let port = try server.start(port: 0)
+        defer { server.stop() }
+
+        let searchURL = URL(string: "http://127.0.0.1:\(port)/session/search")!
+        let readURL = URL(string: "http://127.0.0.1:\(port)/session/read")!
+
+        // 3a. Even with `"checksAllowed": true` in config.json, missing `background-checks-allowed` MUST report `checks_not_allowed`!
+        let (stBg0, bodyBg0) = try await Self.postJSON(searchURL, body: ["project": "project:north", "query": "client 3.2", "token_budget": 512], bearer: tokenA)
+        #expect(stBg0 == 200 && bodyBg0.contains("\"checks_not_allowed\""))
+        #expect(FileManager.default.createFile(atPath: storeDir.appendingPathComponent("background-checks-allowed").path, contents: Data(), attributes: [.posixPermissions: 0o600]))
+        let (stBg1, bodyBg1) = try await Self.postJSON(searchURL, body: ["project": "project:north", "query": "client 3.2", "token_budget": 512], bearer: tokenA)
+        #expect(stBg1 == 200 && bodyBg1.contains("\"indexed\""))
+
+        let refA = try Self.firstHitRef(fromJSON: bodyBg1)
+        let (stReadA, bodyReadA) = try await Self.postJSON(readURL, body: ["ref": refA, "token_budget": 256], bearer: tokenA)
+        #expect(stReadA == 200 && bodyReadA.contains("qualification hold"))
+
+        let (stSB, bodySB) = try await Self.postJSON(searchURL, body: ["project": "project:north", "query": "client 3.2", "token_budget": 512], bearer: tokenB)
+        #expect(stSB == 200)
+        let refB = try Self.firstHitRef(fromJSON: bodySB)
+
+        // 3b. MID-CALL withdrawal during POST /session/search (config.json atomically rewrites removing g-a right before delivery).
+        hookLock.withLock {
+            midCallAction = {
+                try? Self.atomicWriteJSON([
+                    "storeDirectory": storeDir.path,
+                    "refSecretHex": secretHex,
+                    "enabled": true,
+                    "readEnabled": true,
+                    "readerAvailable": true,
+                    "grants": [Self.makeGrantDict(id: "g-b", token: tokenB, macProjectID: northID, expiresAtMs: futureExp)],
+                ], to: cfgURL)
+            }
+        }
+        let (stMidSearch, bodyMidSearch) = try await Self.postJSON(searchURL, body: ["project": "project:north", "query": "client 3.2", "token_budget": 512], bearer: tokenA)
+        #expect(stMidSearch == 403 && bodyMidSearch == "{\"ok\":false,\"code\":\"session_search_denied\"}")
+        let (stStaleA, bodyStaleA) = try await Self.postJSON(readURL, body: ["ref": refA, "token_budget": 256], bearer: tokenA)
+        #expect(stStaleA == 403 && bodyStaleA == "{\"ok\":false,\"code\":\"session_read_denied\"}")
+
+        // 3c. MID-CALL withdrawal during POST /session/read (config.json adds g-b to revokedGrantIDs right before delivery).
+        hookLock.withLock {
+            midCallAction = {
+                try? Self.atomicWriteJSON([
+                    "storeDirectory": storeDir.path,
+                    "refSecretHex": secretHex,
+                    "enabled": true,
+                    "readEnabled": true,
+                    "readerAvailable": true,
+                    "grants": [Self.makeGrantDict(id: "g-b", token: tokenB, macProjectID: northID, expiresAtMs: futureExp)],
+                    "revokedGrantIDs": ["g-b"],
+                ], to: cfgURL)
+            }
+        }
+        let (stMidRead, bodyMidRead) = try await Self.postJSON(readURL, body: ["ref": refB, "token_budget": 256], bearer: tokenB)
+        #expect(stMidRead == 403 && bodyMidRead == "{\"ok\":false,\"code\":\"session_read_denied\"}")
+        let (stAfterRevB, bodyAfterRevB) = try await Self.postJSON(searchURL, body: ["project": "project:north", "query": "client 3.2", "token_budget": 512], bearer: tokenB)
+        #expect(stAfterRevB == 403 && bodyAfterRevB == "{\"ok\":false,\"code\":\"session_search_denied\"}")
+
+        // 3d. Re-adding g-a or adding new g-c in config.json without restart does NOT revive or widen.
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "enabled": true,
+            "readEnabled": true,
+            "readerAvailable": true,
+            "grants": [
+                Self.makeGrantDict(id: "g-a", token: tokenA, macProjectID: northID, expiresAtMs: futureExp),
+                Self.makeGrantDict(id: "g-c", token: tokenC, macProjectID: northID, expiresAtMs: futureExp),
+            ],
+        ], to: cfgURL)
+        let (stReviveA, _) = try await Self.postJSON(searchURL, body: ["project": "project:north", "query": "client 3.2", "token_budget": 512], bearer: tokenA)
+        let (stNewC, _) = try await Self.postJSON(searchURL, body: ["project": "project:north", "query": "client 3.2", "token_budget": 512], bearer: tokenC)
+        #expect(stReviveA == 403 && stNewC == 403)
+
+        // 3e. Live config rollback omitting `"enabled"` stays disabled, and live corruption / injected `nowMs` fails closed
+        // without resetting previously narrowed grant bounds on recovery!
+        let cfgURL2 = dir.appendingPathComponent("live-cfg-2.json")
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "enabled": true,
+            "readEnabled": true,
+            "readerAvailable": true,
+            "grants": [Self.makeGrantDict(id: "g-a", token: tokenA, macProjectID: northID, allowRead: true, expiresAtMs: futureExp)],
+        ], to: cfgURL2)
+        let loader2 = try TrustedSessionConfigLoader(configURL: cfgURL2)
+        let svc2 = loader2.makeService()
+        guard case .ok(let svc2Json) = svc2.search(bearerToken: tokenA, request: SessionSearchRequest(project: "project:north", query: "client 3.2", tokenBudget: 512)) else {
+            Issue.record("expected svc2 initial search ok")
+            return
+        }
+        let svc2Ref = try Self.firstHitRef(fromJSON: svc2Json)
+        // Narrow allowRead -> false, then rollback enabled -> false, then omit "enabled" -> stays disabled!
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "enabled": false,
+            "readEnabled": true,
+            "grants": [Self.makeGrantDict(id: "g-a", token: tokenA, macProjectID: northID, allowRead: false, expiresAtMs: futureExp)],
+        ], to: cfgURL2)
+        #expect(svc2.search(bearerToken: tokenA, request: SessionSearchRequest(project: "project:north", query: "client 3.2", tokenBudget: 512)) == .error(status: 404, code: .unavailable))
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "readEnabled": true,
+            "grants": [Self.makeGrantDict(id: "g-a", token: tokenA, macProjectID: northID, allowRead: false, expiresAtMs: futureExp)],
+        ], to: cfgURL2)
+        #expect(svc2.search(bearerToken: tokenA, request: SessionSearchRequest(project: "project:north", query: "client 3.2", tokenBudget: 512)) == .error(status: 404, code: .unavailable))
+        // Re-enable explicitly with valid config -> search recovers within startup ceiling while allowRead stays false!
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "enabled": true,
+            "readEnabled": true,
+            "grants": [Self.makeGrantDict(id: "g-a", token: tokenA, macProjectID: northID, allowRead: false, expiresAtMs: futureExp)],
+        ], to: cfgURL2)
+        if case .ok = svc2.search(bearerToken: tokenA, request: SessionSearchRequest(project: "project:north", query: "client 3.2", tokenBudget: 512)) {} else {
+            Issue.record("expected svc2 search to recover on explicit enabled: true")
+        }
+        #expect(svc2.read(bearerToken: tokenA, request: SessionReadRequest(ref: svc2Ref, tokenBudget: 256)) == .error(status: 403, code: .denied))
+        // Inject simulated clock key `nowMs` -> fails closed (`403 denied`)!
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "enabled": true,
+            "readEnabled": true,
+            "nowMs": 100,
+            "grants": [Self.makeGrantDict(id: "g-a", token: tokenA, macProjectID: northID, allowRead: false, expiresAtMs: futureExp)],
+        ], to: cfgURL2)
+        #expect(svc2.search(bearerToken: tokenA, request: SessionSearchRequest(project: "project:north", query: "client 3.2", tokenBudget: 512)) == .error(status: 403, code: .denied))
+        // Recover valid config attempting to restore allowRead=true after transient failClosed() -> monotonic bound MUST block re-widening!
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "enabled": true,
+            "readEnabled": true,
+            "grants": [Self.makeGrantDict(id: "g-a", token: tokenA, macProjectID: northID, allowRead: true, expiresAtMs: futureExp)],
+        ], to: cfgURL2)
+        #expect(svc2.read(bearerToken: tokenA, request: SessionReadRequest(ref: svc2Ref, tokenBudget: 256)) == .error(status: 403, code: .denied))
+        // Delete live config -> fails closed immediately!
+        try FileManager.default.removeItem(at: cfgURL2)
+        #expect(svc2.search(bearerToken: tokenA, request: SessionSearchRequest(project: "project:north", query: "client 3.2", tokenBudget: 512)) == .error(status: 403, code: .denied))
+    }
+
+    /// Slice 3: Production `runir-session-searchd` subprocess rejects `--control-file`,
+    /// unknown/clock CLI flags, and clock-override keys in `--config`, and honors live atomic
+    /// config withdrawal, stale-ref invalidation, rollback, and real wall-clock expiry without restart.
+    @Test func productionDaemonRejectsControlFileAndHonorsLiveConfigWithdrawal() async throws {
+        let dir = try makeTempDir()
+        let isoEnv = try Self.makeIsolatedEnv(under: dir)
+        let storeDir = dir.appendingPathComponent("store", isDirectory: true)
+        try FileManager.default.createDirectory(at: storeDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        #expect(FileManager.default.createFile(atPath: storeDir.appendingPathComponent("background-checks-allowed").path, contents: Data(), attributes: [.posixPermissions: 0o600]))
+
+        let northID = "proj-north-proc"
+        let writer = try ActivityStore(directory: storeDir)
+        try writer.save(Project(id: northID, name: "North", rootFolder: "/tmp/north"))
+        let rec = try makeRecord(
+            source: "claude-code", ref: "p1", kind: .ownerTurn, startMs: 2_000,
+            promptOrigin: .typed,
+            text: "North daemon live withdrawal check: customer A runs legacy client 3.2."
+        )
+        try writer.ingest([rec])
+        try writer.attribute(ProjectAttribution(projectID: northID, confidence: 1.0, rule: .git), toRecordIDs: [rec.id])
+
+        // Locate built `runir-session-searchd` beside the test bundle (same pattern as BundledSQLiteTests).
+        final class BundleAnchor {}
+        let daemonBin = Bundle(for: BundleAnchor.self).bundleURL
+            .deletingLastPathComponent()
+            .appendingPathComponent("runir-session-searchd")
+        #expect(FileManager.default.isExecutableFile(atPath: daemonBin.path))
+
+        let tokenLive = "rses_" + String(repeating: "a", count: 64)
+        let tokenExp = "rses_" + String(repeating: "b", count: 64)
+        let secretHex = String(repeating: "66", count: 32)
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+
+        let cfgURL = dir.appendingPathComponent("daemon.json")
+        let ctrlURL = dir.appendingPathComponent("ctrl.json")
+        try Self.atomicWriteJSON(["nowMs": 100], to: ctrlURL)
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "enabled": true,
+            "readEnabled": true,
+            "readerAvailable": true,
+            "grants": [
+                Self.makeGrantDict(id: "g-live", token: tokenLive, macProjectID: northID, expiresAtMs: nowMs + 3_600_000),
+            ],
+        ], to: cfgURL)
+
+        func runExpectingImmediateExit(_ args: [String]) async throws -> Int32? {
+            let p = childProcess()
+            p.executableURL = daemonBin
+            p.arguments = args
+            p.environment = isoEnv
+            let outPipe = Pipe()
+            let errPipe = Pipe()
+            p.standardOutput = outPipe
+            p.standardError = errPipe
+            try p.run()
+            let deadline = Date().addingTimeInterval(2.0)
+            while p.isRunning && Date() < deadline {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            if p.isRunning {
+                p.terminate()
+                p.waitUntilExit()
+                return nil
+            }
+            return p.terminationStatus
+        }
+
+        // 1. `--control-file` MUST be rejected with exit code 2 (no listener started).
+        let ctrlStatus = try await runExpectingImmediateExit(["--config", cfgURL.path, "--control-file", ctrlURL.path, "--host", "127.0.0.1", "--port", "0"])
+        #expect(ctrlStatus == 2)
+
+        // 2. `--config` containing `nowMs` MUST be rejected at startup.
+        let badCfgURL = dir.appendingPathComponent("bad-clock-daemon.json")
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "nowMs": 100,
+            "grants": [Self.makeGrantDict(id: "g-live", token: tokenLive, macProjectID: northID, expiresAtMs: nowMs + 3_600_000)],
+        ], to: badCfgURL)
+        let clockStatus = try await runExpectingImmediateExit(["--config", badCfgURL.path, "--host", "127.0.0.1", "--port", "0"])
+        #expect(clockStatus != nil && clockStatus != 0)
+
+        // 3. Start production daemon with ONLY `--config` (zero `--control-file`, isolated env, bounded readiness).
+        let liveNowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let shortExpMs = liveNowMs + 2_500
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "enabled": true,
+            "readEnabled": true,
+            "readerAvailable": true,
+            "grants": [
+                Self.makeGrantDict(id: "g-live", token: tokenLive, macProjectID: northID, expiresAtMs: liveNowMs + 3_600_000),
+                Self.makeGrantDict(id: "g-short", token: tokenExp, macProjectID: northID, expiresAtMs: shortExpMs),
+            ],
+        ], to: cfgURL)
+
+        let proc = childProcess()
+        proc.executableURL = daemonBin
+        proc.arguments = ["--config", cfgURL.path, "--host", "127.0.0.1", "--port", "0"]
+        proc.environment = isoEnv
+        let stdoutPipe = Pipe()
+        let stderrPipe = Pipe()
+        proc.standardOutput = stdoutPipe
+        proc.standardError = stderrPipe
+        let outLock = NSLock()
+        nonisolated(unsafe) var outBuf = Data()
+        stdoutPipe.fileHandleForReading.readabilityHandler = { fh in
+            let chunk = fh.availableData
+            if chunk.isEmpty {
+                fh.readabilityHandler = nil
+            } else {
+                outLock.withLock { outBuf.append(chunk) }
+            }
+        }
+        stderrPipe.fileHandleForReading.readabilityHandler = { fh in
+            if fh.availableData.isEmpty {
+                fh.readabilityHandler = nil
+            }
+        }
+        try proc.run()
+        defer {
+            stdoutPipe.fileHandleForReading.readabilityHandler = nil
+            stderrPipe.fileHandleForReading.readabilityHandler = nil
+            if proc.isRunning {
+                proc.terminate()
+                proc.waitUntilExit()
+            }
+        }
+
+        // Bounded readiness wait (<= 5s) for `LISTENING http://127.0.0.1:<port>\n`.
+        let readyDeadline = Date().addingTimeInterval(5.0)
+        var listenLine = ""
+        while Date() < readyDeadline {
+            let text = outLock.withLock { String(decoding: outBuf, as: UTF8.self) }
+            if let nl = text.firstIndex(of: "\n") {
+                listenLine = String(text[..<nl])
+                break
+            }
+            if !proc.isRunning { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(listenLine.hasPrefix("LISTENING http://127.0.0.1:"))
+        let baseStr = String(listenLine.dropFirst("LISTENING ".count))
+        let searchURL = try #require(URL(string: "\(baseStr)/session/search"))
+        let readURL = try #require(URL(string: "\(baseStr)/session/read"))
+
+        // 3a. Initial search + read succeed for both grants.
+        let (st1, b1) = try await Self.postJSON(searchURL, body: ["project": "project:north", "query": "client 3.2", "token_budget": 512], bearer: tokenLive)
+        #expect(st1 == 200)
+        let refLive = try Self.firstHitRef(fromJSON: b1)
+        let (stR1, bR1) = try await Self.postJSON(readURL, body: ["ref": refLive, "token_budget": 256], bearer: tokenLive)
+        #expect(stR1 == 200 && bR1.contains("legacy client 3.2"))
+
+        // 3b. Real wall-clock expiry on `g-short` (no simulated clock!): works before expiry, denied after expiry.
+        let (stExpBefore, bExpBefore) = try await Self.postJSON(searchURL, body: ["project": "project:north", "query": "client 3.2", "token_budget": 512], bearer: tokenExp)
+        #expect(stExpBefore == 200)
+        let refExp = try Self.firstHitRef(fromJSON: bExpBefore)
+
+        // 3c. Live trusted-config withdrawal of `g-live` WITHOUT restart -> search and stale ref read immediately denied!
+        try Self.atomicWriteJSON([
+            "storeDirectory": storeDir.path,
+            "refSecretHex": secretHex,
+            "enabled": true,
+            "readEnabled": true,
+            "readerAvailable": true,
+            "grants": [Self.makeGrantDict(id: "g-short", token: tokenExp, macProjectID: northID, expiresAtMs: shortExpMs)],
+        ], to: cfgURL)
+        let (stAfterS, bAfterS) = try await Self.postJSON(searchURL, body: ["project": "project:north", "query": "client 3.2", "token_budget": 512], bearer: tokenLive)
+        let (stAfterR, bAfterR) = try await Self.postJSON(readURL, body: ["ref": refLive, "token_budget": 256], bearer: tokenLive)
+        #expect(stAfterS == 403 && bAfterS == "{\"ok\":false,\"code\":\"session_search_denied\"}")
+        #expect(stAfterR == 403 && bAfterR == "{\"ok\":false,\"code\":\"session_read_denied\"}")
+
+        // Wait until real wall clock passes `shortExpMs` for `g-short` expiry check.
+        let remainingMs = (shortExpMs + 100) - Int64(Date().timeIntervalSince1970 * 1000)
+        if remainingMs > 0 {
+            try await Task.sleep(for: .milliseconds(Int(remainingMs)))
+        }
+        let (stExpAfterS, _) = try await Self.postJSON(searchURL, body: ["project": "project:north", "query": "client 3.2", "token_budget": 512], bearer: tokenExp)
+        let (stExpAfterR, _) = try await Self.postJSON(readURL, body: ["ref": refExp, "token_budget": 256], bearer: tokenExp)
+        #expect(stExpAfterS == 403 && stExpAfterR == 403)
     }
 }
