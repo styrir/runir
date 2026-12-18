@@ -1,5 +1,45 @@
+import Darwin
 import Foundation
 import CryptoKit
+
+/// Reads a regular file atomically without following symlinks or blocking on FIFOs.
+/// Returns `nil` only when the path does not exist (`ENOENT`); throws on symlinks, non-regular files, or read errors.
+func readRegularFileIfPresent(at url: URL, maxBytes: Int = 4 * 1024 * 1024) throws -> Data? {
+    let fd = Darwin.open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+    if fd < 0 {
+        let code = errno
+        if code == ENOENT { return nil }
+        throw MinniError.invalid("Cannot open regular file \(url.lastPathComponent) (errno \(code))")
+    }
+    defer { Darwin.close(fd) }
+    var info = stat()
+    guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else {
+        throw MinniError.invalid("\(url.lastPathComponent) is not a regular file")
+    }
+    guard info.st_size >= 0, info.st_size <= off_t(maxBytes) else {
+        throw MinniError.invalid("\(url.lastPathComponent) exceeds allowed size")
+    }
+    var result = Data()
+    result.reserveCapacity(Int(info.st_size))
+    var buffer = [UInt8](repeating: 0, count: 16 * 1024)
+    while true {
+        let count = buffer.withUnsafeMutableBytes { ptr in
+            Darwin.read(fd, ptr.baseAddress, ptr.count)
+        }
+        if count > 0 {
+            result.append(buffer, count: count)
+            if result.count > maxBytes {
+                throw MinniError.invalid("\(url.lastPathComponent) exceeds allowed size")
+            }
+        } else if count == 0 {
+            return result
+        } else {
+            let code = errno
+            if code == EINTR { continue }
+            throw MinniError.invalid("Cannot read \(url.lastPathComponent) (errno \(code))")
+        }
+    }
+}
 
 public struct Consumer: Codable, Sendable {
     public let id: String; public let client: String; public let provider: String; public let local: Bool
@@ -36,40 +76,73 @@ public final class ConsumerRegistry: @unchecked Sendable {
     }
     public func list() throws -> [Consumer] {
         lock.lock(); defer { lock.unlock() }
-        if isReadOnly, !FileManager.default.fileExists(atPath: url.path) { return [] }
-        return try JSONDecoder().decode([Consumer].self, from: Data(contentsOf: url))
+        guard let data = try readRegularFileIfPresent(at: url) else {
+            if isReadOnly { return [] }
+            throw MinniError.invalid("Consumer registry file is missing")
+        }
+        return try JSONDecoder().decode([Consumer].self, from: data)
     }
     public func add(client: String, provider: String, tiers: [String], local: Bool, termsNote: String, reviewBy: String, approvedAt: String = Clock.iso(Clock.milliseconds())) throws -> (Consumer,String) {
         try requireWritable()
-        guard !client.isEmpty, !provider.isEmpty, tiers.contains("summaries"), Set(tiers).isSubset(of: ["summaries","raw"]), !termsNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw MinniError.invalid("Client, provider, approved tiers and reviewed terms note required") }
-        let review = try Clock.parse(reviewBy); let approval = try Clock.parse(approvedAt)
-        guard review > approval else { throw MinniError.invalid("Review date must follow approval") }
-        let clientKey = client.lowercased(), providerKey = provider.lowercased()
-        if local {
-            guard ["ollama", "on-device", "local"].contains(providerKey) else { throw MinniError.invalid("Local consumer needs an on-device provider") }
-            guard try clientKey == "hermes" || approvedOnThisMac(clientKey, provider: nil) else { throw MinniError.invalid("Local consumer is not approved") }
-        } else {
-            var allowed = (clientKey == "claude-code" && providerKey == "anthropic") ||
-                (clientKey == "codex" && providerKey == "openai") ||
-                (clientKey == "grok" && providerKey == "xai") ||
-                (clientKey == "cursor" && providerKey == "cursor")
-            // pi and hermes keep their own raw-tier rule below; the local file cannot widen it.
-            if !allowed, !["pi", "hermes"].contains(clientKey) { allowed = try approvedOnThisMac(clientKey, provider: providerKey) }
-            guard allowed || clientKey == "pi" || clientKey == "hermes" else { throw MinniError.invalid("Cloud provider and client are not approved") }
-            guard !tiers.contains("raw") || allowed || (clientKey == "pi" && ["openai", "xai", "anthropic"].contains(providerKey)) else { throw MinniError.invalid("Cloud raw tier is not approved for this provider and client") }
-        }
+        try validateRegistration(client: client, provider: provider, tiers: tiers, local: local, termsNote: termsNote, reviewBy: reviewBy, approvedAt: approvedAt, policyBasis: "minni-consumer-policy/v1")
         let token = (0..<32).map { _ in UInt8.random(in: .min ... .max) }.map { String(format: "%02x", $0) }.joined()
         let consumer = Consumer(id:UUID().uuidString,client:client,provider:provider,local:local,tiers:tiers,approvedAt:approvedAt,reviewBy:reviewBy,termsNote:termsNote,policyBasis:"minni-consumer-policy/v1",tokenHash:Self.hash(token))
         lock.lock(); defer { lock.unlock() }
-        var existing = try JSONDecoder().decode([Consumer].self, from: Data(contentsOf: url))
+        guard let data = try readRegularFileIfPresent(at: url) else { throw MinniError.invalid("Consumer registry file is missing") }
+        var existing = try JSONDecoder().decode([Consumer].self, from: data)
         existing.append(consumer)
         try save(existing)
         return (consumer,token)
     }
-    /// No file approves nothing; an unreadable file throws, so the registration is refused.
+    private func validateRegistration(client: String, provider: String, tiers: [String], local: Bool, termsNote: String, reviewBy: String, approvedAt: String, policyBasis: String) throws {
+        if let reason = try policyViolation(
+            client: client, provider: provider, tiers: tiers, local: local,
+            termsNote: termsNote, reviewBy: reviewBy, approvedAt: approvedAt, policyBasis: policyBasis
+        ) {
+            throw MinniError.invalid(reason)
+        }
+    }
+    private func isPolicyAuthorized(_ consumer: Consumer) throws -> Bool {
+        try policyViolation(
+            client: consumer.client, provider: consumer.provider, tiers: consumer.tiers, local: consumer.local,
+            termsNote: consumer.termsNote, reviewBy: consumer.reviewBy, approvedAt: consumer.approvedAt, policyBasis: consumer.policyBasis
+        ) == nil
+    }
+    /// Returns `nil` when the consumer satisfies current policy, a denial reason on mismatch,
+    /// and rethrows file/decode errors from `approved-clients.json` so policy evaluation fails closed.
+    private func policyViolation(client: String, provider: String, tiers: [String], local: Bool, termsNote: String, reviewBy: String, approvedAt: String, policyBasis: String) throws -> String? {
+        guard policyBasis == "minni-consumer-policy/v1" else { return "Consumer policy basis is not supported" }
+        guard !client.isEmpty, !provider.isEmpty, tiers.contains("summaries"), Set(tiers).isSubset(of: ["summaries","raw"]), !termsNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return "Client, provider, approved tiers and reviewed terms note required"
+        }
+        guard let review = try? Clock.parse(reviewBy), let approval = try? Clock.parse(approvedAt) else {
+            return "Invalid approval or review timestamp"
+        }
+        guard review > approval else { return "Review date must follow approval" }
+        let clientKey = client.lowercased(), providerKey = provider.lowercased()
+        if local {
+            guard ["ollama", "on-device", "local"].contains(providerKey) else { return "Local consumer needs an on-device provider" }
+            guard try clientKey == "hermes" || approvedOnThisMac(clientKey, provider: nil) else { return "Local consumer is not approved" }
+            return nil
+        }
+        var allowed = (clientKey == "claude-code" && providerKey == "anthropic") ||
+            (clientKey == "codex" && providerKey == "openai") ||
+            (clientKey == "grok" && providerKey == "xai") ||
+            (clientKey == "cursor" && providerKey == "cursor")
+        // pi and hermes keep their own raw-tier rule below; the local file cannot widen it.
+        if !allowed, !["pi", "hermes"].contains(clientKey) {
+            allowed = try approvedOnThisMac(clientKey, provider: providerKey)
+        }
+        guard allowed || clientKey == "pi" || clientKey == "hermes" else { return "Cloud provider and client are not approved" }
+        guard !tiers.contains("raw") || allowed || (clientKey == "pi" && ["openai", "xai", "anthropic"].contains(providerKey)) else {
+            return "Cloud raw tier is not approved for this provider and client"
+        }
+        return nil
+    }
+    /// No file approves nothing; an unreadable or symlinked file throws, so the registration is refused.
     private func approvedOnThisMac(_ client: String, provider: String?) throws -> Bool {
-        guard FileManager.default.fileExists(atPath: approvedClientsURL.path) else { return false }
-        return try JSONDecoder().decode([LocalClientApproval].self, from: Data(contentsOf: approvedClientsURL)).contains {
+        guard let data = try readRegularFileIfPresent(at: approvedClientsURL) else { return false }
+        return try JSONDecoder().decode([LocalClientApproval].self, from: data).contains {
             $0.client.lowercased() == client && (provider == nil ? $0.local : !$0.local && $0.provider?.lowercased() == provider)
         }
     }
@@ -79,14 +152,24 @@ public final class ConsumerRegistry: @unchecked Sendable {
     public func revoke(_ id: String) throws {
         try requireWritable()
         lock.lock(); defer { lock.unlock() }
-        var existing = try JSONDecoder().decode([Consumer].self, from: Data(contentsOf: url))
+        guard let data = try readRegularFileIfPresent(at: url) else { throw MinniError.invalid("Consumer registry file is missing") }
+        var existing = try JSONDecoder().decode([Consumer].self, from: data)
         let before = existing.count; existing.removeAll { $0.id == id }
         guard existing.count < before else { throw MinniError.invalid("Consumer not found") }
         try save(existing)
     }
     public func authenticate(_ token: String) throws -> Consumer? {
         let digest = Self.hash(token)
-        return try list().first { $0.tokenHash == digest && (try? Clock.parse($0.reviewBy)) ?? 0 > Clock.milliseconds() }
+        let matches = try list().filter { $0.tokenHash == digest }
+        guard matches.count == 1, let consumer = matches.first else { return nil }
+        guard (try? Clock.parse(consumer.reviewBy)) ?? 0 > Clock.milliseconds() else { return nil }
+        return try isPolicyAuthorized(consumer) ? consumer : nil
+    }
+    func currentRegistration(for consumer: Consumer) throws -> Consumer? {
+        let matches = try list().filter { $0.id == consumer.id && $0.tokenHash == consumer.tokenHash }
+        guard matches.count == 1, let live = matches.first else { return nil }
+        guard (try? Clock.parse(live.reviewBy)) ?? 0 > Clock.milliseconds() else { return nil }
+        return try isPolicyAuthorized(live) ? live : nil
     }
     private func save(_ consumers: [Consumer]) throws {
         try JSONEncoder().encode(consumers).write(to: url, options: .atomic)
@@ -98,9 +181,139 @@ public final class ConsumerRegistry: @unchecked Sendable {
 public struct HTTPReply: Sendable { public let status: Int; public let body: Data
     public init(status: Int, body: Data) { self.status=status; self.body=body }
 }
+private enum DeliveryAuthorityError: Error {
+    case unauthorized
+    case authorityChanged
+    case configUnavailable
+
+    var httpStatus: Int {
+        switch self {
+        case .unauthorized: return 401
+        case .authorityChanged, .configUnavailable: return 403
+        }
+    }
+
+    var errorMessage: String {
+        switch self {
+        case .unauthorized: return "unauthorized"
+        case .authorityChanged: return "authority changed"
+        case .configUnavailable: return "config unavailable"
+        }
+    }
+}
+
 public final class MCPHandler: @unchecked Sendable {
-    private let store: EventStore; private let registry: ConsumerRegistry; private let config: MinniConfig
-    public init(store: EventStore, registry: ConsumerRegistry, config: MinniConfig) { self.store=store; self.registry=registry; self.config=config }
+    private let store: EventStore
+    private let registry: ConsumerRegistry
+    private let fallbackConfig: MinniConfig?
+    private let requireDiskConfig: Bool
+    private let initialConfigData: Data?
+    private let stateLock = NSLock()
+    private var diskConfigObserved: Bool
+    private var diskConfigMutated = false
+    private var _beforeDeliveryHook: (@Sendable () -> Void)?
+    /// Test-only hook invoked after response/cursor assembly and immediately before releasing data.
+    var beforeDeliveryHook: (@Sendable () -> Void)? {
+        get { stateLock.withLock { _beforeDeliveryHook } }
+        set { stateLock.withLock { _beforeDeliveryHook = newValue } }
+    }
+    public init(store: EventStore, registry: ConsumerRegistry, config: MinniConfig? = nil) {
+        self.store = store
+        self.registry = registry
+        self.fallbackConfig = config
+        self.requireDiskConfig = (config == nil)
+        let configURL = store.directory.appendingPathComponent("config.json")
+        do {
+            if let data = try readRegularFileIfPresent(at: configURL) {
+                self.initialConfigData = data
+                self.diskConfigObserved = true
+            } else {
+                self.initialConfigData = nil
+                self.diskConfigObserved = false
+            }
+        } catch {
+            // Non-ENOENT error (unreadable, symlink, non-regular): record that disk config was present/broken so we never fall back.
+            self.initialConfigData = nil
+            self.diskConfigObserved = true
+        }
+    }
+    private func loadCurrentConfig() throws -> MinniConfig {
+        let configURL = store.directory.appendingPathComponent("config.json")
+        let data: Data?
+        do {
+            data = try readRegularFileIfPresent(at: configURL)
+        } catch {
+            stateLock.withLock { diskConfigObserved = true }
+            throw DeliveryAuthorityError.configUnavailable
+        }
+        guard let data else {
+            let observed = stateLock.withLock { diskConfigObserved }
+            if requireDiskConfig || observed {
+                throw DeliveryAuthorityError.configUnavailable
+            }
+            guard let fallbackConfig else { throw DeliveryAuthorityError.configUnavailable }
+            return fallbackConfig
+        }
+        let decoded: MinniConfig
+        do {
+            decoded = try JSONDecoder().decode(MinniConfig.self, from: data)
+        } catch {
+            stateLock.withLock { diskConfigObserved = true; diskConfigMutated = true }
+            throw DeliveryAuthorityError.configUnavailable
+        }
+        let useFallback: Bool = stateLock.withLock {
+            diskConfigObserved = true
+            if initialConfigData == nil || data != initialConfigData {
+                diskConfigMutated = true
+                return false
+            }
+            return !requireDiskConfig && fallbackConfig != nil && !diskConfigMutated
+        }
+        if useFallback, let fallbackConfig {
+            return fallbackConfig
+        }
+        return decoded
+    }
+    private func verifyPreDeliveryAuthority(bearerToken: String?, admittedConsumer: Consumer, admittedConfig: MinniConfig) throws {
+        let currentConsumer: Consumer?
+        if let bearerToken {
+            currentConsumer = try? registry.authenticate(bearerToken)
+        } else {
+            currentConsumer = try? registry.currentRegistration(for: admittedConsumer)
+        }
+        guard let currentConsumer else {
+            throw DeliveryAuthorityError.unauthorized
+        }
+        let currentConfig = try loadCurrentConfig()
+        guard currentConsumer.id == admittedConsumer.id,
+              currentConsumer.client == admittedConsumer.client,
+              currentConsumer.provider == admittedConsumer.provider,
+              currentConsumer.local == admittedConsumer.local,
+              currentConsumer.policyBasis == admittedConsumer.policyBasis,
+              Set(currentConsumer.tiers) == Set(admittedConsumer.tiers) else {
+            throw DeliveryAuthorityError.authorityChanged
+        }
+        if !admittedConsumer.local {
+            let admittedOwnerEmails = Set(admittedConfig.ownerEmails.map { $0.lowercased() })
+            let currentOwnerEmails = Set(currentConfig.ownerEmails.map { $0.lowercased() })
+            guard admittedOwnerEmails.isSubset(of: currentOwnerEmails) else {
+                throw DeliveryAuthorityError.authorityChanged
+            }
+        }
+    }
+    private struct PendingAccessLog {
+        let consumerID: String
+        let tool: String
+        let start: Int64?
+        let end: Int64?
+        let count: Int
+        let withheld: Int
+    }
+    private func commitLogs(_ logs: [PendingAccessLog]) {
+        for entry in logs {
+            try? store.log(consumer: entry.consumerID, tool: entry.tool, start: entry.start, end: entry.end, count: entry.count, withheld: entry.withheld)
+        }
+    }
     private func reply(_ status: Int, _ object: Any) -> HTTPReply {
         HTTPReply(status: status, body: (try? JSONSerialization.data(withJSONObject: object, options: [.fragmentsAllowed])) ?? Data("{}".utf8))
     }
@@ -112,31 +325,60 @@ public final class MCPHandler: @unchecked Sendable {
         guard path == "/mcp" else { return reply(404,["error":"not found"]) }
         if method == "GET" { return HTTPReply(status:405,body:Data()) }
         guard method == "POST", headers["content-type"]?.lowercased().hasPrefix("application/json") == true else { return reply(404,["error":"not found"]) }
-        guard let header = headers["authorization"], header.hasPrefix("Bearer "), let consumer = try? registry.authenticate(String(header.dropFirst(7))) else { return reply(401,["error":"unauthorized"]) }
-        guard let input = try? JSONSerialization.jsonObject(with: body) else { return reply(400,Self.rpcError(id:NSNull(),code:-32700,message:"Parse error")) }
-        if let batch = input as? [Any] {
-            guard !batch.isEmpty else { return reply(400,Self.rpcError(id:NSNull(),code:-32600,message:"Invalid Request")) }
-            let responses = batch.compactMap { message in self.process(message, consumer:consumer) }
-            return responses.isEmpty ? HTTPReply(status:202,body:Data()) : reply(200,responses)
+        guard let header = headers["authorization"], header.hasPrefix("Bearer ") else { return reply(401,["error":"unauthorized"]) }
+        let token = String(header.dropFirst(7))
+        guard let consumer = try? registry.authenticate(token) else { return reply(401,["error":"unauthorized"]) }
+        let activeConfig: MinniConfig
+        do {
+            activeConfig = try loadCurrentConfig()
+        } catch let failure as DeliveryAuthorityError {
+            return reply(failure.httpStatus, ["error": failure.errorMessage])
+        } catch {
+            return reply(403, ["error": "config unavailable"])
         }
-        guard let request = input as? [String:Any] else { return reply(400,Self.rpcError(id:NSNull(),code:-32600,message:"Invalid Request")) }
-        guard let response = process(request,consumer:consumer) else { return HTTPReply(status:202,body:Data()) }
-        return reply(200,response)
+        guard let input = try? JSONSerialization.jsonObject(with: body) else { return reply(400,Self.rpcError(id:NSNull(),code:-32700,message:"Parse error")) }
+        do {
+            if let batch = input as? [Any] {
+                guard !batch.isEmpty else { return reply(400,Self.rpcError(id:NSNull(),code:-32600,message:"Invalid Request")) }
+                var responses: [[String:Any]] = []
+                var pendingLogs: [PendingAccessLog] = []
+                for message in batch {
+                    try verifyPreDeliveryAuthority(bearerToken: token, admittedConsumer: consumer, admittedConfig: activeConfig)
+                    let outcome = try self.process(message, bearerToken: token, consumer: consumer, config: activeConfig)
+                    if let log = outcome.log { pendingLogs.append(log) }
+                    if let response = outcome.response { responses.append(response) }
+                }
+                if !responses.isEmpty {
+                    try verifyPreDeliveryAuthority(bearerToken: token, admittedConsumer: consumer, admittedConfig: activeConfig)
+                }
+                commitLogs(pendingLogs)
+                return responses.isEmpty ? HTTPReply(status:202,body:Data()) : reply(200,responses)
+            }
+            guard let request = input as? [String:Any] else { return reply(400,Self.rpcError(id:NSNull(),code:-32600,message:"Invalid Request")) }
+            let outcome = try process(request, bearerToken: token, consumer: consumer, config: activeConfig)
+            if let log = outcome.log { commitLogs([log]) }
+            guard let response = outcome.response else { return HTTPReply(status:202,body:Data()) }
+            return reply(200,response)
+        } catch let failure as DeliveryAuthorityError {
+            return reply(failure.httpStatus, ["error": failure.errorMessage])
+        } catch {
+            return reply(403, ["error": "authority changed"])
+        }
     }
     private static func rpcError(id: Any, code: Int, message: String) -> [String:Any] {
         ["jsonrpc":"2.0","id":id,"error":["code":code,"message":message]]
     }
-    private func process(_ message: Any, consumer: Consumer) -> [String:Any]? {
+    private func process(_ message: Any, bearerToken: String, consumer: Consumer, config: MinniConfig) throws -> (response: [String:Any]?, log: PendingAccessLog?) {
         guard let request = message as? [String:Any], request["jsonrpc"] as? String == "2.0" else {
-            return Self.rpcError(id:NSNull(),code:-32600,message:"Invalid Request")
+            return (Self.rpcError(id:NSNull(),code:-32600,message:"Invalid Request"), nil)
         }
         guard let method = request["method"] as? String else {
-            if request["result"] != nil || request["error"] != nil { return nil } // Client response.
-            return Self.rpcError(id:NSNull(),code:-32600,message:"Invalid Request")
+            if request["result"] != nil || request["error"] != nil { return (nil, nil) } // Client response.
+            return (Self.rpcError(id:NSNull(),code:-32600,message:"Invalid Request"), nil)
         }
-        guard let id = request["id"] else { return nil } // Notification, including unknown methods.
+        guard let id = request["id"] else { return (nil, nil) } // Notification, including unknown methods.
         guard id is String || id is NSNumber, !(id is NSNull) else {
-            return Self.rpcError(id:NSNull(),code:-32600,message:"Invalid Request")
+            return (Self.rpcError(id:NSNull(),code:-32600,message:"Invalid Request"), nil)
         }
         func success(_ result: Any) -> [String:Any] { ["jsonrpc":"2.0","id":id,"result":result] }
         func failure(_ code: Int, _ message: String) -> [String:Any] { Self.rpcError(id:id,code:code,message:message) }
@@ -144,24 +386,48 @@ public final class MCPHandler: @unchecked Sendable {
         case "initialize":
             let requested = (request["params"] as? [String:Any])?["protocolVersion"] as? String
             let version = requested.flatMap { ["2025-06-18","2025-03-26"].contains($0) ? $0 : nil } ?? "2025-06-18"
-            return success(["protocolVersion":version,"capabilities":["tools":[:]],"serverInfo":["name":"minni","version":"0.2.0"]])
-        case "ping": return success([:])
-        case "tools/list": return success(["tools":consumer.canReadRaw ? Self.tools : Self.tools.filter { ["timeline","search"].contains($0["name"] as? String ?? "") }])
+            return (success(["protocolVersion":version,"capabilities":["tools":[:]],"serverInfo":["name":"minni","version":"0.2.0"]]), nil)
+        case "ping": return (success([:]), nil)
+        case "tools/list":
+            let listedTools = consumer.canReadRaw ? Self.tools : Self.tools.filter { ["timeline","search"].contains($0["name"] as? String ?? "") }
+            beforeDeliveryHook?()
+            try verifyPreDeliveryAuthority(bearerToken: bearerToken, admittedConsumer: consumer, admittedConfig: config)
+            return (success(["tools": listedTools]), nil)
         case "tools/call":
-            guard let params = request["params"] as? [String:Any], let tool = params["name"] as? String else { return failure(-32602,"tool name required") }
+            guard let params = request["params"] as? [String:Any], let tool = params["name"] as? String else { return (failure(-32602,"tool name required"), nil) }
             let args = params["arguments"] as? [String:Any] ?? [:]
             do {
-                let result = try call(tool, args: args, consumer: consumer)
+                let (result, pendingLog) = try executeCall(tool, args: args, bearerToken: bearerToken, consumer: consumer, config: config)
                 let data = try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
-                return success(["content":[["type":"text","text":String(decoding:data,as:UTF8.self)]],"isError":false])
+                return (success(["content":[["type":"text","text":String(decoding:data,as:UTF8.self)]],"isError":false]), pendingLog)
+            } catch let failure as DeliveryAuthorityError {
+                throw failure
             } catch {
-                try? store.log(consumer:consumer.id,tool:tool,start:(args["start"] as? String).flatMap { try? Clock.parse($0) },end:(args["end"] as? String).flatMap { try? Clock.parse($0) },count:0,withheld:0)
-                return failure(-32602,String(describing:error))
+                try verifyPreDeliveryAuthority(bearerToken: bearerToken, admittedConsumer: consumer, admittedConfig: config)
+                let errLog = PendingAccessLog(consumerID: consumer.id, tool: tool, start: (args["start"] as? String).flatMap { try? Clock.parse($0) }, end: (args["end"] as? String).flatMap { try? Clock.parse($0) }, count: 0, withheld: 0)
+                return (failure(-32602,String(describing:error)), errLog)
             }
-        default: return failure(-32601,"Method not found")
+        default: return (failure(-32601,"Method not found"), nil)
         }
     }
     public func call(_ tool: String, args: [String:Any], consumer: Consumer) throws -> [String:Any] {
+        guard let liveConsumer = try? registry.currentRegistration(for: consumer) else {
+            throw DeliveryAuthorityError.unauthorized
+        }
+        let activeConfig = try loadCurrentConfig()
+        guard liveConsumer.id == consumer.id,
+              liveConsumer.client == consumer.client,
+              liveConsumer.provider == consumer.provider,
+              liveConsumer.local == consumer.local,
+              liveConsumer.policyBasis == consumer.policyBasis,
+              Set(liveConsumer.tiers) == Set(consumer.tiers) else {
+            throw DeliveryAuthorityError.authorityChanged
+        }
+        let (response, pendingLog) = try executeCall(tool, args: args, bearerToken: nil, consumer: liveConsumer, config: activeConfig)
+        try store.log(consumer: pendingLog.consumerID, tool: pendingLog.tool, start: pendingLog.start, end: pendingLog.end, count: pendingLog.count, withheld: pendingLog.withheld)
+        return response
+    }
+    private func executeCall(_ tool: String, args: [String:Any], bearerToken: String?, consumer: Consumer, config: MinniConfig) throws -> (response: [String:Any], log: PendingAccessLog) {
         var start: Int64?; var end: Int64?
         var resultCount = 0; var withheld = 0
         if let value = args["start"] as? String { start = try Clock.parse(value) }
@@ -238,7 +504,7 @@ public final class MCPHandler: @unchecked Sendable {
             return payload
         }
         resultCount = rendered.count
-        try store.log(consumer:consumer.id,tool:tool,start:start,end:end,count:resultCount,withheld:withheld)
+        let pendingLog = PendingAccessLog(consumerID: consumer.id, tool: tool, start: start, end: end, count: resultCount, withheld: withheld)
         var response: [String:Any] = ["items":rendered,"localOnlyWithheld":withheld]
         if tool == "timeline", let last = lastReturned, TextMask.credentials(last.id) == last.id {
             response["nextCursor"] = Data("\(try Clock.parse(last.ts))|\(last.id)".utf8).base64EncodedString()
@@ -249,7 +515,9 @@ public final class MCPHandler: @unchecked Sendable {
         if tool == "get_conversation", let last = lastReturned {
             response["nextCursor"] = Data("\(try Clock.parse(last.ts))|\(last.id)".utf8).base64EncodedString()
         }
-        return response
+        beforeDeliveryHook?()
+        try verifyPreDeliveryAuthority(bearerToken: bearerToken, admittedConsumer: consumer, admittedConfig: config)
+        return (response, pendingLog)
     }
     private func recallObservationPayload(eventID: String) -> [String: Any]? {
         do {
