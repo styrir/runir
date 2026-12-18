@@ -923,6 +923,19 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
     sourceForgotten.add(id);
     expect(await (await post()).json()).toMatchObject({ skipped: true, reason: "already captured" });
     expect((extractMemories as Mock).mock.calls.length).toBe(calls);
+
+    // Content-only turns (no turnKey/sessionEpoch/turnIndex) also must not resurrect via extraction once forgotten.
+    const postContentOnly = () => app.request("/hooks/capture", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: "test-user",
+        sessionId: "forget-content-only", client: "claudecode", messages: [{ role: "user",
+          content: "Synthetic content-only forgotten turn" }] }) });
+    expect((await postContentOnly()).status).toBe(200);
+    const contentOnlyId = (sourceAppend.mock.calls.at(-1)?.[0] as Array<{ id: string }>)[0]!.id;
+    const callsAfterContentOnly = (extractMemories as Mock).mock.calls.length;
+    sourceExtracted.delete(contentOnlyId);
+    sourceForgotten.add(contentOnlyId);
+    expect(await (await postContentOnly()).json()).toMatchObject({ skipped: true, reason: "already captured" });
+    expect((extractMemories as Mock).mock.calls.length).toBe(callsAfterContentOnly);
   });
 
   it.each([403, 402])("retries a real HTTP %s extraction failure without completing its source", async (status) => {

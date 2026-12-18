@@ -208,43 +208,123 @@ export async function suppressUnsupportedDerivedFacts(
   return suppressed;
 }
 
-/** Erase bypasses both retention clocks. Tombstone the local spool first so
- * a queued replay cannot recreate a forgotten turn after the DB deletion.
+type PendingSessionCleanup = {
+  turnIds: Set<string>;
+  factIds: Set<string>;
+};
+
+const pendingSessionDbCleanup = new WeakMap<object, Map<string, PendingSessionCleanup>>();
+
+function getOrCreatePendingCleanup(spool: object, scopeKey: string): PendingSessionCleanup {
+  let byScope = pendingSessionDbCleanup.get(spool);
+  if (!byScope) {
+    byScope = new Map<string, PendingSessionCleanup>();
+    pendingSessionDbCleanup.set(spool, byScope);
+  }
+  let entry = byScope.get(scopeKey);
+  if (!entry) {
+    entry = { turnIds: new Set<string>(), factIds: new Set<string>() };
+    byScope.set(scopeKey, entry);
+  }
+  return entry;
+}
+
+function getPendingCleanup(spool: object, scopeKey: string): { turnIds: string[]; factIds: string[] } {
+  const entry = pendingSessionDbCleanup.get(spool)?.get(scopeKey);
+  return {
+    turnIds: entry ? [...entry.turnIds] : [],
+    factIds: entry ? [...entry.factIds] : [],
+  };
+}
+
+function recordPendingCleanup(
+  spool: object,
+  scopeKey: string,
+  turnIds: readonly string[],
+  factIds: readonly string[],
+): void {
+  if (!turnIds.length && !factIds.length) return;
+  const entry = getOrCreatePendingCleanup(spool, scopeKey);
+  for (const id of turnIds) if (id) entry.turnIds.add(id);
+  for (const id of factIds) if (id) entry.factIds.add(id);
+}
+
+function clearPendingCleanup(
+  spool: object,
+  scopeKey: string,
+  turnIds: readonly string[],
+  factIds: readonly string[],
+): void {
+  const byScope = pendingSessionDbCleanup.get(spool);
+  const entry = byScope?.get(scopeKey);
+  if (!entry) return;
+  for (const id of turnIds) entry.turnIds.delete(id);
+  for (const id of factIds) entry.factIds.delete(id);
+  if (entry.turnIds.size === 0 && entry.factIds.size === 0) byScope?.delete(scopeKey);
+}
+
+/** Erase bypasses both retention clocks. Tombstone and compact the local spool
+ * first so a queued replay cannot recreate a forgotten turn after the DB deletion.
  * Matches only the exact `sessionId` (never wildcards across projects) and
- * suppresses derived semiote facts (including pending spool-only links)
- * whose sole supporting source turn was erased. */
+ * permanently deletes matching source turns, chunks, evidence, directly-backed
+ * semiote facts, and sole-supported derived facts (while preserving dual-supported
+ * and neighboring records). */
 export async function forgetSourceSession(
   db: SurrealClient, userId: string, sessionId: string,
   spool: Pick<SourceTurnSpool, "forgetSession" | "forget">,
   nowIso = new Date().toISOString(),
 ): Promise<{ forgottenTurns: number; suppressedFacts: string[] }> {
+  const scopeKey = JSON.stringify([userId, sessionId]);
   const spooledIds = (await spool.forgetSession(userId, sessionId)) ?? [];
+  recordPendingCleanup(spool, scopeKey, spooledIds, []);
+  const pendingBeforeDb = getPendingCleanup(spool, scopeKey);
   const rows = await db.query<any>(
     "SELECT VALUE record::id(id) FROM session_turn WHERE user_id = $userId AND session_id = $sessionId;",
     { userId, sessionId },
   );
   const dbIds = (rows[0] ?? []) as string[];
   await spool.forget(dbIds);
-  const allTurnIds = [...new Set([...dbIds, ...spooledIds].filter(Boolean))];
-  if (!allTurnIds.length) return { forgottenTurns: 0, suppressedFacts: [] };
-  const affectedFactRows = await db.query<string>(
-    "SELECT VALUE record::id(id) FROM semiote WHERE user_id = $userId AND source_turn_id IN $turnIds;",
-    { userId, turnIds: allTurnIds },
-  );
-  const directlySuppressed = [...new Set((affectedFactRows[0] ?? []).filter((id): id is string => typeof id === "string" && !!id))];
-  const params: Record<string, unknown> = { userId, now: nowIso };
-  const statements = allTurnIds.map((id, i) => {
+  const allTurnIds = [...new Set([...dbIds, ...spooledIds, ...pendingBeforeDb.turnIds].filter(Boolean))];
+  const affectedFactRows = allTurnIds.length
+    ? await db.query<string>(
+      "SELECT VALUE record::id(id) FROM semiote WHERE user_id = $userId AND source_turn_id IN $turnIds;",
+      { userId, turnIds: allTurnIds },
+    )
+    : [[]];
+  const dbDirectlySuppressed = [...new Set((affectedFactRows[0] ?? []).filter((id): id is string => typeof id === "string" && !!id))];
+  recordPendingCleanup(spool, scopeKey, dbIds, dbDirectlySuppressed);
+  const seedFactIds = [...new Set([...dbDirectlySuppressed, ...pendingBeforeDb.factIds].filter(Boolean))];
+  if (!allTurnIds.length && !seedFactIds.length) return { forgottenTurns: 0, suppressedFacts: [] };
+  // Compute sole-supported derived dependents BEFORE deleting seed semiote rows so relation edges stay traversable.
+  const cascaded = seedFactIds.length
+    ? await suppressUnsupportedDerivedFacts(db, userId, seedFactIds, nowIso)
+    : [];
+  recordPendingCleanup(spool, scopeKey, [], cascaded);
+  const allFactIds = [...new Set([...seedFactIds, ...cascaded].filter(Boolean))];
+  if (allFactIds.length) {
+    try {
+      await db.query(
+        "DELETE semiote_relations WHERE user_id = $userId AND (in IN $factRecords OR out IN $factRecords);",
+        { userId, factRecords: allFactIds.map((id) => new RecordId("semiote", id)) },
+      );
+    } catch (err: unknown) {
+      if (!String(err).includes("does not exist")) throw err;
+    }
+  }
+  const params: Record<string, unknown> = { userId };
+  const turnStatements = allTurnIds.map((id, i) => {
     params[`turn${i}`] = id;
-    return `UPDATE semiote SET source_turn_id = NONE, source_turn_hmac = NONE,
-      source_turn_link_state = 'revoked', ${SOURCE_REVOKED_FACT_UPDATE_SQL}
-      WHERE user_id = $userId AND source_turn_id = $turn${i};
-      DELETE source_turn_evidence WHERE user_id = $userId AND turn_id = $turn${i};
+    return `DELETE source_turn_evidence WHERE user_id = $userId AND turn_id = $turn${i};
       DELETE session_turn_chunk WHERE user_id = $userId AND turn_id = $turn${i};
       DELETE type::record('session_turn', $turn${i}) WHERE user_id = $userId;`;
   });
-  await db.query(`BEGIN TRANSACTION;\n${statements.join("\n")}\nCOMMIT TRANSACTION;`, params);
-  const cascaded = await suppressUnsupportedDerivedFacts(db, userId, directlySuppressed, nowIso);
-  return { forgottenTurns: allTurnIds.length, suppressedFacts: [...directlySuppressed, ...cascaded] };
+  const factStatements = allFactIds.map((id, i) => {
+    params[`fact${i}`] = id;
+    return `DELETE type::record('semiote', $fact${i}) WHERE user_id = $userId;`;
+  });
+  await db.query(`BEGIN TRANSACTION;\n${[...turnStatements, ...factStatements].join("\n")}\nCOMMIT TRANSACTION;`, params);
+  clearPendingCleanup(spool, scopeKey, allTurnIds, allFactIds);
+  return { forgottenTurns: allTurnIds.length, suppressedFacts: allFactIds };
 }
 
 export async function forgetSourceUser(

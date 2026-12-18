@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Rúnir-pn1l Q4 U0 (2026-07-07) — SPOOF REGRESSION.
@@ -295,7 +298,8 @@ import { loadScopedServicePolicy } from "../app/scoped-authority.js";
 // tests in this file, otherwise test 2's write can be caught by test 1's
 // exact-normalized-duplicate skip band (recentWrites persists across `it()`
 // blocks within the same test file/module graph).
-import { recentWrites } from "../app/runtime.js";
+import { bm25StatsCache, overlayRegistry, recentWrites, runtime } from "../app/runtime.js";
+import { prepareSourceTurn } from "../capture/source-turn-identity.js";
 import { getMemoryById, getMemoryLineage } from "../storage/surreal/surreal-store.js";
 import { ProducerPolicyRefusalError } from "../app/processing-policy/authority.js";
 
@@ -718,6 +722,180 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
       }, localPeer);
       expect(okMemForget.status).toBe(200);
       expect(await okMemForget.json()).toMatchObject({ success: true, suppressedDependents: [] });
+
+      // Owner-only POST /memory/forget exact sourceSessionId contract:
+      // Exercises real SourceTurnSpool compaction + overlayRegistry eviction + owner auth + validation.
+      const { SourceTurnSpool: RealSourceTurnSpool } =
+        await vi.importActual<typeof import("../capture/source-turn-spool.js")>("../capture/source-turn-spool.js");
+      const spoolDir = mkdtempSync(join(tmpdir(), "runir-forget-route-"));
+      try {
+        const realSpool = new RealSourceTurnSpool(spoolDir);
+        const hmacKey = "route-test-hmac-key";
+        const targetTurn = prepareSourceTurn({
+          userId: "u-north",
+          client: "claudecode",
+          sessionId: "project:north::sess-1",
+          turnIndex: 1,
+          role: "user",
+          content: "NORTH_SECRET_PLAINTEXT_TOKEN_ALPHA",
+          occurredAt: NOW,
+          scope: "user",
+          projectKey: "project:north",
+        }, hmacKey);
+        const prefixNeighborTurn = prepareSourceTurn({
+          userId: "u-north",
+          client: "claudecode",
+          sessionId: "project:north::sess-10",
+          turnIndex: 1,
+          role: "user",
+          content: "NORTH_PREFIX_NEIGHBOR_PLAINTEXT_BETA",
+          occurredAt: NOW,
+          scope: "user",
+          projectKey: "project:north",
+        }, hmacKey);
+        const southNeighborTurn = prepareSourceTurn({
+          userId: "u-north",
+          client: "claudecode",
+          sessionId: "project:south::sess-1",
+          turnIndex: 1,
+          role: "user",
+          content: "SOUTH_NEIGHBOR_PLAINTEXT_GAMMA",
+          occurredAt: NOW,
+          scope: "user",
+          projectKey: "project:south",
+        }, hmacKey);
+        await realSpool.appendBatch([targetTurn, prefixNeighborTurn, southNeighborTurn]);
+
+        const forgetApp = createApp({ scopedPolicy: policy, sourceTurnSpool: realSpool });
+        const postForget = (authHeader: string | null, rawBody: string | Record<string, unknown>) =>
+          forgetApp.request("/memory/forget", {
+            method: "POST",
+            headers: {
+              ...(authHeader ? { Authorization: authHeader } : {}),
+              "Content-Type": "application/json",
+            },
+            body: typeof rawBody === "string" ? rawBody : JSON.stringify(rawBody),
+          }, localPeer);
+
+        // Non-owner tokens and unauthenticated requests cannot invoke sourceSessionId forget.
+        expect((await postForget(`Bearer ${userPrefStoreTok}`, { userId: "u-north", sourceSessionId: "project:north::sess-1" })).status).toBe(403);
+        expect((await postForget(`Bearer ${northStoreTok}`, { userId: "u-north", sourceSessionId: "project:north::sess-1" })).status).toBe(401);
+        expect((await postForget(`Bearer rctx_${"c".repeat(64)}`, { userId: "u-north", sourceSessionId: "project:north::sess-1" })).status).toBe(401);
+        expect((await postForget(`Bearer rpsg_${"d".repeat(64)}`, { userId: "u-north", sourceSessionId: "project:north::sess-1" })).status).toBe(401);
+        expect((await postForget(null, { userId: "u-north", sourceSessionId: "project:north::sess-1" })).status).toBe(401);
+
+        // Invalid JSON, ambiguous selectors, bad sourceSessionId, or non-permanent hardDelete -> 400 (no spool mutation).
+        for (const badBody of [
+          "{not-json",
+          "[]",
+          { userId: "u-north" },
+          { userId: "u-north", sourceSessionId: "" },
+          { userId: "u-north", sourceSessionId: "   " },
+          { userId: "u-north", sourceSessionId: " project:north::sess-1" },
+          { userId: "u-north", sourceSessionId: "project:north::sess-1\n" },
+          { userId: "u-north", sourceSessionId: "a".repeat(513) },
+          { userId: "u-north", sourceSessionId: 42 },
+          { userId: "u-north", sourceSessionId: "project:north::sess-1", memoryId: "north-1" },
+          { userId: "u-north", sourceSessionId: "project:north::sess-1", query: "alpha" },
+          { userId: "u-north", sourceSessionId: "project:north::sess-1", hardDelete: false },
+          { userId: "u-north", sourceSessionId: "project:north::sess-1", hardDelete: "true" },
+        ]) {
+          const res = await postForget("Bearer owner-key-for-store-test", badBody as any);
+          expect(res.status, JSON.stringify(badBody)).toBe(400);
+        }
+        // Spool still holds target plaintext after rejected calls.
+        expect(readFileSync(join(spoolDir, "turns.jsonl"), "utf8")).toContain("NORTH_SECRET_PLAINTEXT_TOKEN_ALPHA");
+
+        // Seed overlay entries + bm25 cache to verify immediate in-memory eviction on forget.
+        const userOverlay = overlayRegistry.forUser("u-north");
+        userOverlay.put({ factKey: "fk-direct", continuitySubjectKey: "s-1" }, {
+          memoryId: "fact-direct-1",
+          text: "Derived from forgotten north turn",
+          lockKey: { factKey: "fk-direct", continuitySubjectKey: "s-1" },
+          userId: "u-north",
+          score: 0.9,
+          committedAtMs: Date.now(),
+          expiresAtMs: Date.now() + 60_000,
+          lastAccessedAtMs: Date.now(),
+          active: true,
+          outcome: "create",
+        });
+        userOverlay.put({ factKey: "fk-keep", continuitySubjectKey: "s-keep" }, {
+          memoryId: "fact-neighbor-keep",
+          text: "Independent south survivor",
+          lockKey: { factKey: "fk-keep", continuitySubjectKey: "s-keep" },
+          userId: "u-north",
+          score: 0.9,
+          committedAtMs: Date.now(),
+          expiresAtMs: Date.now() + 60_000,
+          lastAccessedAtMs: Date.now(),
+          active: true,
+          outcome: "create",
+        });
+        const overlayCountBeforeForget = userOverlay.snapshot().length;
+        expect(userOverlay.snapshot().map((e) => e.memoryId)).toContain("fact-direct-1");
+        bm25StatsCache.set("u-north", { docCount: 2, avgDocLen: 10, docFreqs: new Map(), computedAt: Date.now() } as any);
+
+        // Transient DB failure returns 500 (never falsely acknowledges), and retry completes erasure.
+        const dbQuerySpy = vi.mocked(runtime.db.query);
+        dbQuerySpy.mockReset();
+        dbQuerySpy.mockRejectedValueOnce(new Error("transient db offline"));
+        const failedRes = await postForget("Bearer owner-key-for-store-test", {
+          userId: "u-north",
+          sourceSessionId: "project:north::sess-1",
+        });
+        expect(failedRes.status).toBe(500);
+
+        // Retry succeeds: DB returns affected fact-direct-1, transaction succeeds, no further dependents.
+        dbQuerySpy.mockImplementation(async (sql: string) => {
+          if (sql.includes("FROM session_turn WHERE")) return [[]];
+          if (sql.includes("FROM semiote WHERE user_id = $userId AND source_turn_id IN")) return [["fact-direct-1"]];
+          return [[]];
+        });
+        const okSessionForget = await postForget("Bearer owner-key-for-store-test", {
+          userId: "u-north",
+          sourceSessionId: "project:north::sess-1",
+        });
+        expect(okSessionForget.status).toBe(200);
+        expect(okSessionForget.headers.get("cache-control")).toBe("no-store");
+        expect(await okSessionForget.json()).toMatchObject({
+          success: true,
+          sourceSessionId: "project:north::sess-1",
+          forgottenTurns: 1,
+          suppressedFacts: ["fact-direct-1"],
+        });
+
+        // Spool journal physically compacted: target plaintext gone, neighbors intact, no .compact temp files.
+        expect(readdirSync(spoolDir)).toEqual(["turns.jsonl"]);
+        const compacted = readFileSync(join(spoolDir, "turns.jsonl"), "utf8");
+        expect(compacted).not.toContain("NORTH_SECRET_PLAINTEXT_TOKEN_ALPHA");
+        expect(compacted).toContain("NORTH_PREFIX_NEIGHBOR_PLAINTEXT_BETA");
+        expect(compacted).toContain("SOUTH_NEIGHBOR_PLAINTEXT_GAMMA");
+        expect(compacted).toContain(`"op":"forget","id":"${targetTurn.id}"`);
+
+        // Overlay evicted only suppressed fact; neighbor and unrelated entries survived; bm25 cache cleared.
+        const remainingOverlayIds = userOverlay.snapshot().map((e) => e.memoryId);
+        expect(remainingOverlayIds).not.toContain("fact-direct-1");
+        expect(remainingOverlayIds).toContain("fact-neighbor-keep");
+        expect(remainingOverlayIds.length).toBe(overlayCountBeforeForget - 1);
+        expect(bm25StatsCache.size).toBe(0);
+
+        // Idempotent repeat returns 200 with zero turns/facts and preserves neighbors.
+        const repeatRes = await postForget("Bearer owner-key-for-store-test", {
+          userId: "u-north",
+          sourceSessionId: "project:north::sess-1",
+        });
+        expect(repeatRes.status).toBe(200);
+        expect(await repeatRes.json()).toMatchObject({
+          success: true,
+          sourceSessionId: "project:north::sess-1",
+          forgottenTurns: 0,
+          suppressedFacts: [],
+        });
+        dbQuerySpy.mockResolvedValue([[]]);
+      } finally {
+        rmSync(spoolDir, { recursive: true, force: true });
+      }
     } finally {
       if (prevApiKey === undefined) delete process.env.RUNIR_API_KEY;
       else process.env.RUNIR_API_KEY = prevApiKey;

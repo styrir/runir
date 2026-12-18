@@ -3,6 +3,8 @@ import { RecordId } from "surrealdb";
 import { describe, expect, it } from "vitest";
 import { sourceKeyFingerprint } from "../../capture/source-turn-identity.js";
 import { readVerifiedProjectPassage, readVerifiedSourceTurns, verifiedSourceEligible } from "./verified-source-turns.js";
+import { forgetSourceSession } from "./source-turn-link-store.js";
+import { restoreMemoryById } from "./memory-crud-store.js";
 import { sourceRecallMode } from "../../recall/source-excerpts.js";
 
 const key = "synthetic-test-key";
@@ -323,5 +325,81 @@ describe("verified primary source eligibility", () => {
     };
     expect(await readVerifiedProjectPassage(driftTurnDb as any, "north-fact", { userId: "user-A", project: "project:north" }, key))
       .toStrictEqual({ status: "denied" });
+
+    // 7. forgetSourceSession retry safety & physical semiote deletion:
+    // (a) transient failure before DB lookup preserves pending spool-only turn IDs on retry;
+    // (b) transient failure during derived-fact cascade preserves directlySuppressed fact IDs on retry;
+    // (c) final transaction physically deletes direct and sole-supported derived semiote rows.
+    let spoolCalls = 0;
+    let dbFailOnce = true;
+    let cascadeFailOnce = true;
+    let revokedTurnParam: unknown = null;
+    let txSql = "";
+    let deletedRelationsSql = "";
+    const deletedFactParams: unknown[] = [];
+    const retrySpool = {
+      forgetSession: async () => (++spoolCalls === 1 ? ["spool-only-turn-1"] : []),
+      forget: async () => {},
+    };
+    const retryDb = {
+      query: async (sql: string, params?: Record<string, unknown>) => {
+        if (sql.includes("FROM session_turn WHERE")) return [[]];
+        if (sql.includes("FROM semiote WHERE user_id = $userId AND source_turn_id IN")) {
+          if (dbFailOnce) {
+            dbFailOnce = false;
+            throw new Error("transient surreal disconnect");
+          }
+          // Return direct fact on attempt 2; on attempt 3 simulate empty DB match to prove pending fact IDs are retained.
+          return cascadeFailOnce ? [["pending-fact-1"]] : [[]];
+        }
+        if (sql.includes("SELECT VALUE record::id(in) FROM semiote_relations")) {
+          if (cascadeFailOnce) {
+            cascadeFailOnce = false;
+            throw new Error("transient cascade failure");
+          }
+          const targets = (params?.targets as any[]) ?? [];
+          return targets.some((t) => String(t).includes("pending-fact-1")) ? [["derived-sole-1"]] : [[]];
+        }
+        if (sql.includes("SELECT record::id(in) AS id")) {
+          return [[{ id: "derived-sole-1", supported: false }]];
+        }
+        if (sql.includes("DELETE semiote_relations")) {
+          deletedRelationsSql = sql;
+          return [[]];
+        }
+        if (sql.includes("BEGIN TRANSACTION")) {
+          txSql = sql;
+          revokedTurnParam = params?.turn0;
+          for (const [k, v] of Object.entries(params ?? {})) {
+            if (k.startsWith("fact")) deletedFactParams.push(v);
+          }
+          return [[]];
+        }
+        return [[]];
+      },
+    };
+    await expect(forgetSourceSession(retryDb as any, "user-A", "project:north::retry-sess", retrySpool))
+      .rejects.toThrow("transient surreal disconnect");
+    await expect(forgetSourceSession(retryDb as any, "user-A", "project:north::retry-sess", retrySpool))
+      .rejects.toThrow("transient cascade failure");
+    const retried = await forgetSourceSession(retryDb as any, "user-A", "project:north::retry-sess", retrySpool);
+    expect(retried).toStrictEqual({ forgottenTurns: 1, suppressedFacts: ["pending-fact-1", "derived-sole-1"] });
+    expect(revokedTurnParam).toBe("spool-only-turn-1");
+    expect(txSql).toContain("DELETE type::record('semiote'");
+    expect(deletedRelationsSql).toContain("DELETE semiote_relations");
+    expect(deletedFactParams).toEqual(expect.arrayContaining(["pending-fact-1", "derived-sole-1"]));
+
+    // 8. restoreMemoryById never reactivates permanently source-revoked facts.
+    let restoreSql = "";
+    const restoreDb = {
+      query: async (sql: string) => {
+        restoreSql = sql;
+        return [[]];
+      },
+    };
+    expect(await restoreMemoryById(restoreDb as any, "pending-fact-1", "user-A", "semiote")).toBe(false);
+    expect(restoreSql).toContain("inactive_reason != 'source_revoked'");
+    expect(restoreSql).toContain("payload.inactiveReason != 'source_revoked'");
+    expect(restoreSql).toContain("source_turn_link_state != 'revoked'");
   });
 });

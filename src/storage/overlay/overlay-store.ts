@@ -58,6 +58,7 @@ export interface OverlayRegistry {
   globalSize(): number;
   tenantCount(): number;
   evictExpired(now?: number): number;
+  evictMemoryIds(userId: string, memoryIds: readonly string[]): number;
 }
 
 export interface OverlayRegistryOptions {
@@ -209,6 +210,21 @@ class OverlayRegistryImpl implements OverlayRegistry {
     let total = 0;
     for (const store of this.tenants.values()) total += store.evictExpired();
     return total;
+  }
+
+  evictMemoryIds(userId: string, memoryIds: readonly string[]): number {
+    if (!memoryIds.length) return 0;
+    const store = this.tenants.get(userId);
+    if (!store) return 0;
+    const normalized = new Set(memoryIds.map((id) => id.replace(/^semiote:/, "")).filter(Boolean));
+    if (!normalized.size) return 0;
+    let evicted = 0;
+    for (const entry of store.snapshot()) {
+      if (normalized.has(entry.memoryId.replace(/^semiote:/, "")) && store.delete(entry.lockKey)) {
+        evicted += 1;
+      }
+    }
+    return evicted;
   }
 
   /** Combined-form eviction post-`put`. Both passes run unconditionally and

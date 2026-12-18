@@ -22,7 +22,7 @@ import { registerPassageRoute } from "./routes/passage.js";
 import { registerDebugRoutes } from "./routes/debug.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerHookRoutes } from "./routes/hooks/index.js";
-import { registerMemoryRoutes } from "./routes/memory/index.js";
+import { registerMemoryRoutes, type RegisterMemoryRouteOptions } from "./routes/memory/index.js";
 import { bm25StatsCache, cfg, db, HOST, noiseBank, PORT, provider, startStorage } from "./runtime.js";
 import { resolveUserId } from "./resolve-user-id.js";
 import { resolveCaptureApiKey } from "../shared/config.js";
@@ -37,7 +37,7 @@ let stopBackups: (() => void) | undefined;
 let stopConsolidation: (() => void) | undefined;
 let server: ReturnType<typeof serve> | undefined;
 
-export interface CreateAppOptions extends RegisterClaudeHttpHookOptions {
+export interface CreateAppOptions extends RegisterClaudeHttpHookOptions, RegisterMemoryRouteOptions {
   scopedPolicy?: ScopedServicePolicy | null;
 }
 
@@ -59,7 +59,7 @@ export function createApp(options?: CreateAppOptions) {
   });
 
   registerHealthRoutes(app);
-  registerMemoryRoutes(app);
+  registerMemoryRoutes(app, options);
   registerHookRoutes(app);
   registerDebugRoutes(app);
   registerAdminRoutes(app);

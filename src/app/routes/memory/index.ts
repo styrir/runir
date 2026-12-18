@@ -1,8 +1,11 @@
 import type { Hono } from "hono";
+import type { SourceTurnSpool } from "../../../capture/source-turn-spool.js";
 import {
+  forgetSourceSession,
   suppressUnsupportedDerivedFacts,
   unlinkFactSource,
 } from "../../../storage/surreal/source-turn-link-store.js";
+import { getSourceTurnSpool } from "../hooks/index.js";
 import { normalizeExtractedFact } from "../../../capture/extraction/capture.js";
 import { scoreHexisFit, type HexisHint } from "../../../hexis/runtime-hexis.js";
 import { findEntityByName, getSupportingMemoryIds } from "../../../entities/entity-store.js";
@@ -109,7 +112,45 @@ function stripClientSourceFields(value: unknown): unknown {
   return value;
 }
 
-export function registerMemoryRoutes(app: Hono) {
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function isValidSourceSessionId(value: unknown): value is string {
+  return typeof value === "string"
+    && value.length >= 1
+    && value.length <= 512
+    && value.trim() === value
+    && !hasControlChar(value);
+}
+
+function invalidateAfterForget(c: { header: (name: string, value: string) => void }, userId: string, memoryIds: readonly string[]): void {
+  runtime.overlayRegistry?.evictMemoryIds(userId, memoryIds);
+  bm25StatsCache.clear();
+  c.header("Cache-Control", "no-store");
+}
+
+async function forgetSingleMemory(
+  userId: string,
+  memoryId: string,
+  mode: "hard-delete" | "soft-inactivate",
+): Promise<string[]> {
+  // Suppress sole-supported derived dependents before record deletion so hard-delete cannot orphan edges.
+  const suppressedDependents = await suppressUnsupportedDerivedFacts(runtime.db, userId, [memoryId]);
+  await unlinkFactSource(runtime.db, userId, memoryId);
+  await deleteMemoryById(runtime.db, memoryId, userId, mode, "semiote");
+  return suppressedDependents;
+}
+
+export interface RegisterMemoryRouteOptions {
+  sourceTurnSpool?: Pick<SourceTurnSpool, "forgetSession" | "forget">;
+}
+
+export function registerMemoryRoutes(app: Hono, options?: RegisterMemoryRouteOptions) {
   app.post("/memory/search", async (c) => {
     const body = await c.req.json();
     let uid: string;
@@ -433,28 +474,69 @@ export function registerMemoryRoutes(app: Hono) {
   });
 
   app.post("/memory/forget", async (c) => {
-    const body = await c.req.json();
+    const reqAuth = getRequestAuth(c.req.raw);
+    if (reqAuth && reqAuth.kind !== "owner") {
+      c.header("Cache-Control", "no-store");
+      return c.json({ error: "forbidden" }, 403);
+    }
+    const parsedBody = await c.req.json<unknown>().catch(() => undefined);
+    if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
+      return c.json({ error: "Invalid JSON body" }, 400);
+    }
+    const body = parsedBody as Record<string, any>;
     let uid: string;
     try { uid = resolveUserId(body.userId, cfg); } catch { return c.json({ error: "unauthorized" }, 400); }
+
+    const hasMemoryId = body.memoryId !== undefined;
+    const hasSourceSessionId = body.sourceSessionId !== undefined;
+    const hasQuery = body.query !== undefined;
+    if (Number(hasMemoryId) + Number(hasSourceSessionId) + Number(hasQuery) > 1) {
+      return c.json({ error: "Provide only one of memoryId, sourceSessionId, or query" }, 400);
+    }
+
     const mode = body.hardDelete ? ("hard-delete" as const) : ("soft-inactivate" as const);
     const actionVerb = body.hardDelete ? "permanently deleted" : "inactivated";
 
     try {
-      if (body.memoryId) {
+      if (hasSourceSessionId) {
+        if (!isValidSourceSessionId(body.sourceSessionId)) {
+          return c.json({ error: "Invalid sourceSessionId format" }, 400);
+        }
+        if (body.hardDelete !== undefined && body.hardDelete !== true) {
+          return c.json(
+            { error: "sourceSessionId always performs permanent erasure; omit hardDelete or set hardDelete: true" },
+            400,
+          );
+        }
+        const spool = options?.sourceTurnSpool ?? getSourceTurnSpool();
+        const result = await forgetSourceSession(runtime.db, uid, body.sourceSessionId, spool);
+        invalidateAfterForget(c, uid, result.suppressedFacts);
+        return c.json({
+          success: true,
+          sourceSessionId: body.sourceSessionId,
+          forgottenTurns: result.forgottenTurns,
+          suppressedFacts: result.suppressedFacts,
+          message: `Source session ${body.sourceSessionId} permanently forgotten`,
+        });
+      }
+      if (hasMemoryId) {
+        if (typeof body.memoryId !== "string" || !body.memoryId.trim()) {
+          return c.json({ error: "Invalid memoryId format" }, 400);
+        }
         const simpleId = body.memoryId.trim().replace(/^(memories|semiote):/, "");
         if (!/^[A-Za-z0-9._-]{1,128}$/.test(simpleId)) return c.json({ error: "Invalid memoryId format" }, 400);
-        // Suppress sole-supported derived dependents before record deletion so hard-delete cannot orphan edges.
-        const suppressedDependents = await suppressUnsupportedDerivedFacts(runtime.db, uid, [simpleId]);
-        await unlinkFactSource(runtime.db, uid, simpleId);
-        await deleteMemoryById(runtime.db, simpleId, uid, mode, "semiote");
-        bm25StatsCache.clear();
+        const suppressedDependents = await forgetSingleMemory(uid, simpleId, mode);
+        invalidateAfterForget(c, uid, [simpleId, ...suppressedDependents]);
         return c.json({
           success: true,
           suppressedDependents,
           message: `Memory ${body.memoryId} ${actionVerb}`,
         });
       }
-      if (body.query) {
+      if (hasQuery) {
+        if (typeof body.query !== "string" || !body.query.trim()) {
+          return c.json({ error: "Invalid query" }, 400);
+        }
         const storedFpForget = await getEmbeddingFingerprint(runtime.db);
         if (storedFpForget !== null && storedFpForget !== provider.fingerprint()) {
           console.warn(
@@ -472,10 +554,8 @@ export function registerMemoryRoutes(app: Hono) {
         const hits = await vectorSearch(runtime.db, uid, embedding, 5, undefined, "semiote");
         if (hits.length === 0) return c.json({ success: false, message: "No matching memories found" });
         const topHit = hits[0]!;
-        const suppressedDependents = await suppressUnsupportedDerivedFacts(runtime.db, uid, [topHit.id]);
-        await unlinkFactSource(runtime.db, uid, topHit.id);
-        await deleteMemoryById(runtime.db, topHit.id, uid, mode, "semiote");
-        bm25StatsCache.clear();
+        const suppressedDependents = await forgetSingleMemory(uid, topHit.id, mode);
+        invalidateAfterForget(c, uid, [topHit.id, ...suppressedDependents]);
         return c.json({
           success: true,
           deletedId: topHit.id,
@@ -483,7 +563,7 @@ export function registerMemoryRoutes(app: Hono) {
           message: topHit.text.slice(0, 100),
         });
       }
-      return c.json({ error: "Provide memoryId or query" }, 400);
+      return c.json({ error: "Provide memoryId, sourceSessionId, or query" }, 400);
     } catch (err) {
       return c.json({ error: `Forget failed: ${String(err)}` }, 500);
     }

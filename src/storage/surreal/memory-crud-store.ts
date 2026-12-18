@@ -2989,7 +2989,10 @@ export async function restoreMemoryById(
        payload.inactiveReason = NONE,
        payload.updatedAt = $now,
        updated_at = <datetime>$now
-     WHERE payload.userId = $userId AND (active = false OR active = NONE);`,
+     WHERE payload.userId = $userId AND (active = false OR active = NONE)
+       AND (inactive_reason IS NONE OR inactive_reason != 'source_revoked')
+       AND (payload.inactiveReason IS NONE OR payload.inactiveReason != 'source_revoked')
+       AND (source_turn_link_state IS NONE OR source_turn_link_state != 'revoked');`,
     { id, userId, now },
   );
   const rows = results[0] ?? [];

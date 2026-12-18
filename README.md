@@ -406,8 +406,31 @@ Scope values: `session` (tied to sessionId) and `user` (default). `global` write
 
 // Hard delete (unrecoverable)
 { "memoryId": "abc123", "userId": "…", "hardDelete": true }
-// → {"success": true, "message": "Memory abc123 permanently deleted"}
+// → {"success": true, "suppressedDependents": [], "message": "Memory abc123 permanently deleted"}
+
+// Exact source session erasure (owner-only, permanent; never wildcards)
+{ "sourceSessionId": "project:north::sess-1", "userId": "…" }
+// → {"success": true, "sourceSessionId": "project:north::sess-1",
+//    "forgottenTurns": 2, "suppressedFacts": ["…"],
+//    "message": "Source session project:north::sess-1 permanently forgotten"}
 ```
+
+Provide exactly one selector (`memoryId`, `sourceSessionId`, or `query`).
+`sourceSessionId` is owner-only (`RUNIR_API_KEY`; active scoped hook/store
+tokens return `403`, while context, passage, revoked/expired, and missing
+tokens return `401`), always performs permanent erasure (rejecting
+`hardDelete: false`), physically compacts matching turns out of the local
+source spool (`turns.jsonl`), deletes matching `session_turn`,
+`session_turn_chunk`, `source_turn_evidence`, directly backed and
+sole-supported derived `semiote` rows and their `semiote_relations` edges
+(evicting them from the live in-memory overlay), and blocks resurrection via
+`POST /memory/restore` or resend replay (including `content_only` turns).
+Scoped hook (`rhk_*`) captures store `<project>::<sessionId>` as `session_id`,
+whereas owner captures store the raw `sessionId` (or `runirSession.id`); pass
+that exact stored `session_id`. Neighboring sessions, other users, and
+independently or dual-supported facts survive. See
+[`docs/ops/source-session-forget.md`](docs/ops/source-session-forget.md) for
+the full contract and rollback details.
 
 `POST /memory/graph` — entity lookup by `entityId` or `name` (optionally `kind`), with `includeMemories` for supporting-memory ids. **`includeNeighbors` is explicitly unsupported in this release**: entity-to-entity links are never populated, so an `includeNeighbors: true` request returns HTTP 200 with an explicit indicator instead of a silently empty success:
 

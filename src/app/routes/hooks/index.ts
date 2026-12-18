@@ -105,6 +105,9 @@ import {
 } from "../../runtime.js";
 
 const sourceTurnSpool = new SourceTurnSpool();
+export function getSourceTurnSpool(): SourceTurnSpool {
+  return sourceTurnSpool;
+}
 let captureExtractionInvocations = 0;
 const captureExtractionInputSizes: number[] = [];
 export function takeCaptureExtractionInvocationsForTesting(): number {
@@ -1433,12 +1436,13 @@ export function registerHookRoutes(app: Hono) {
           const row = stored.get(turn.id);
           const conflict = row && (row.user_id !== turn.userId || !row.content_hmac
             || row.content_hmac !== turn.contentHmac || row.key_fingerprint !== turn.keyFingerprint);
-          if (conflict || turn.identityQuality === "content_only") return false;
+          if (conflict) return false;
           if (candidates[position]?.forgotten && !row) {
             alreadyExtractedIndices.add(index);
             forgottenIndices.add(index);
             return true;
           }
+          if (turn.identityQuality === "content_only") return false;
           const complete = candidates[position]?.extracted ?? false;
           if (complete) alreadyExtractedIndices.add(index);
           return complete;
