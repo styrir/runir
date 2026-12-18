@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -124,6 +124,7 @@ describe("runir-mcp stdio", () => {
   const content = [{ type: "text", text: "Remembered (new): mcp-1" }];
 
   it("lists runir_store and stores via stub HTTP (NDJSON framing)", async () => {
+    expect(readFileSync(artifact)).toEqual(readFileSync(join(root, "plugins/runir-codex/mcp/runir-mcp.mjs")));
     for (const protocolVersion of ["2099-01-01", "2026-07-28", "2025-11-25"]) {
       const negotiation = await exchange([
         rpc(1, "initialize", { protocolVersion: 42 }),

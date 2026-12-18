@@ -105,19 +105,28 @@ export async function qualifyClients(host: string, inv: Invocation, home: string
           versionNegotiation: { mode: pinned ? { pin: modern } : "legacy" },
         });
         const transport = new StdioClientTransport(config(enabled));
+        // Observe wire payloads before connect() so legacy initialize and SDK fallbacks are captured.
+        let rawDiscovery: Record<string, unknown> | undefined;
+        const legacyReplies: Record<string, unknown>[] = [];
+        let handler = transport.onmessage;
+        Object.defineProperty(transport, "onmessage", {
+          configurable: true,
+          get: () => handler,
+          set: (fn: typeof handler) => {
+            handler = fn ? (msg, extra) => {
+              const res = (msg as { result?: Record<string, unknown> }).result;
+              if (res && "supportedVersions" in res) rawDiscovery = res;
+              if (!pinned && res) legacyReplies.push(res);
+              fn(msg, extra);
+            } : fn;
+          },
+        });
         try {
           await sdk.connect(transport);
           assert.equal(sdk.getNegotiatedProtocolVersion(), revision);
-          // Observe wire payloads before SDK schema fallbacks mask omitted fields.
-          const receive = transport.onmessage;
-          let rawDiscovery: Record<string, unknown> | undefined;
-          const legacyReplies: Record<string, unknown>[] = [];
-          transport.onmessage = (msg, extra) => {
-            const res = (msg as { result?: Record<string, unknown> }).result;
-            if (res && "supportedVersions" in res) rawDiscovery = res;
-            if (!pinned && res) legacyReplies.push(res);
-            receive?.(msg, extra);
-          };
+          if (!pinned) {
+            assert(legacyReplies.some((res) => res.protocolVersion === legacy), "missing legacy initialize wire reply");
+          }
           if (pinned) {
             const discovery = await sdk.discover();
             assert.deepEqual(discovery.supportedVersions, [modern, legacy]);
