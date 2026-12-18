@@ -281,6 +281,16 @@ describe("orchestrateRecall", () => {
     });
 
     // Load-bearing contract: gate fires → EMPTY agent-facing response (nothing irrelevant injected).
+    expect(mocks.relevanceGateDrops).toHaveBeenCalledWith(
+      CANNED_HITS[0],
+      0.55,
+      "recall",
+      expect.objectContaining({
+        prompt: "what is the unrelated thing nobody stored?",
+        selected: CANNED_HITS,
+        projectKey: "proj-1",
+      }),
+    );
     expect(result.kind).toBe("hybrid_debug");
     expect(result.body.prependContext).toBeNull();
     expect(result.body.count).toBe(0);

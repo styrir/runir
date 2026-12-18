@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Codex SessionStart hook — local Rúnir session opener recall."""
+"""Codex SessionStart hook — resume-only Rúnir session reactivation."""
 
 import json
 import os
@@ -7,6 +7,7 @@ import sys
 import urllib.request
 
 from runir_auth import redact_secrets, resolve_hook_token
+from watermark import clear_recall_turn
 
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -39,6 +40,13 @@ def main() -> int:
 
     if not session_id and isinstance(transcript_path, str) and transcript_path:
         session_id = os.path.splitext(os.path.basename(transcript_path))[0]
+
+    clear_recall_turn(session_id)
+
+    # The server-side session opener is retired and returns no injectable context;
+    # only resumed sessions need the ping to reactivate a previously closed session.
+    if source != "resume":
+        return 0
 
     payload = {
         "prompt": "",

@@ -27,7 +27,8 @@ class RecallHandler(BaseHTTPRequestHandler):
 
 
 class TestRecallGuard:
-    def test_ack_skips_http(self, monkeypatch, capsys):
+    def test_ack_skips_http(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.setenv("CODEX_HOME", str(tmp_path))
         monkeypatch.setenv("RUNIR_USER_ID", "testuser")
         event = {"prompt": "ok", "session_id": "s1", "cwd": "/test"}
         monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps(event)))
@@ -39,7 +40,8 @@ class TestRecallGuard:
         assert result == 0
         assert RecallHandler.called is False
 
-    def test_real_prompt_calls_server(self, monkeypatch, capsys):
+    def test_real_prompt_calls_server(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.setenv("CODEX_HOME", str(tmp_path))
         server = HTTPServer(("127.0.0.1", 0), RecallHandler)
         port = server.server_address[1]
         thread = Thread(target=server.handle_request, daemon=True)
@@ -65,7 +67,8 @@ class TestRecallGuard:
         assert "additionalContext" in output
         assert RecallHandler.last_auth is None
 
-    def test_api_key_adds_authorization_header(self, monkeypatch):
+    def test_api_key_adds_authorization_header(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("CODEX_HOME", str(tmp_path))
         server = HTTPServer(("127.0.0.1", 0), RecallHandler)
         port = server.server_address[1]
         thread = Thread(target=server.handle_request, daemon=True)
@@ -92,7 +95,8 @@ class TestRecallGuard:
         assert RecallHandler.called is True
         assert RecallHandler.last_auth == f"Bearer {hook_token}"
 
-    def test_slash_command_skips(self, monkeypatch):
+    def test_slash_command_skips(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("CODEX_HOME", str(tmp_path))
         monkeypatch.setenv("RUNIR_USER_ID", "testuser")
         event = {"prompt": "/help", "session_id": "s1", "cwd": "/test"}
         monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps(event)))
@@ -103,7 +107,8 @@ class TestRecallGuard:
 
         assert RecallHandler.called is False
 
-    def test_shell_command_skips(self, monkeypatch):
+    def test_shell_command_skips(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("CODEX_HOME", str(tmp_path))
         monkeypatch.setenv("RUNIR_USER_ID", "testuser")
         event = {"prompt": "git status", "session_id": "s1", "cwd": "/test"}
         monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps(event)))
@@ -114,7 +119,8 @@ class TestRecallGuard:
 
         assert RecallHandler.called is False
 
-    def test_continue_passes_through(self, monkeypatch):
+    def test_continue_passes_through(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("CODEX_HOME", str(tmp_path))
         server = HTTPServer(("127.0.0.1", 0), RecallHandler)
         port = server.server_address[1]
         thread = Thread(target=server.handle_request, daemon=True)
@@ -134,6 +140,166 @@ class TestRecallGuard:
         server.server_close()
 
         assert RecallHandler.called is True
+
+    def test_session_start_skips_startup_but_keeps_resume(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+        calls = []
+
+        class CountingHandler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", 0))
+                calls.append(json.loads(self.rfile.read(length).decode("utf-8")))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"prependContext": ""}).encode())
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), CountingHandler)
+        port = server.server_address[1]
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        monkeypatch.setenv("RUNIR_BASE", f"http://127.0.0.1:{port}")
+        monkeypatch.setenv("RUNIR_USER_ID", "testuser")
+
+        from runir_session_start import main as opener_main
+
+        try:
+            for src in ("startup", "clear", "compact"):
+                event = {"session_id": f"s-{src}", "cwd": "/test", "source": src}
+                monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps(event)))
+                assert opener_main() == 0
+                assert capsys.readouterr().out == ""
+            assert calls == []
+
+            resume_event = {"session_id": "s-resume", "cwd": "/test", "source": "resume"}
+            monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps(resume_event)))
+            assert opener_main() == 0
+            assert len(calls) == 1
+            assert calls[0]["sessionKind"] == "opener"
+            assert calls[0]["resumeReason"] == "resume"
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_same_turn_duplicate_recall_suppressed_until_stop(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+        import watermark
+        monkeypatch.setattr(watermark, "WATERMARK_DIR", str(tmp_path / "runir"))
+        calls = []
+        next_status = [200]
+
+        class CountingHandler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", 0))
+                calls.append((self.path, json.loads(self.rfile.read(length).decode("utf-8"))))
+                self.send_response(next_status[0])
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                body = {"prependContext": "<memory>test</memory>", "count": 1} if next_status[0] == 200 else {"error": "boom"}
+                self.wfile.write(json.dumps(body).encode())
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), CountingHandler)
+        port = server.server_address[1]
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        monkeypatch.setenv("RUNIR_BASE", f"http://127.0.0.1:{port}")
+        monkeypatch.setenv("RUNIR_USER_ID", "testuser")
+
+        from runir_user_prompt import main as recall_main
+        import runir_stop_capture
+
+        try:
+            # First fire recalls once
+            monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps({
+                "prompt": "What are we working on?",
+                "session_id": "s-dup",
+                "cwd": "/test",
+            })))
+            assert recall_main() == 0
+            assert "additionalContext" in capsys.readouterr().out
+            assert len(calls) == 1
+
+            # Same-turn duplicate (whitespace variant) sends 0 HTTP calls and empty stdout
+            monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps({
+                "prompt": "  What   are we working on? ",
+                "session_id": "s-dup",
+                "cwd": "/test",
+            })))
+            assert recall_main() == 0
+            assert capsys.readouterr().out == ""
+            assert len(calls) == 1
+
+            # Different prompt in same session still recalls
+            monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps({
+                "prompt": "Check staging schema status.",
+                "session_id": "s-dup",
+                "cwd": "/test",
+            })))
+            assert recall_main() == 0
+            assert "additionalContext" in capsys.readouterr().out
+            assert len(calls) == 2
+
+            # Stop clears turn latch so repeating the prompt on the next turn recalls cleanly
+            monkeypatch.setattr(runir_stop_capture, "RUNIR_USER_ID", "testuser")
+            monkeypatch.setattr(runir_stop_capture, "RUNIR_BASE", f"http://127.0.0.1:{port}")
+            monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps({
+                "session_id": "s-dup",
+                "cwd": "/test",
+                "transcript_path": str(tmp_path / "missing.jsonl"),
+            })))
+            assert runir_stop_capture.main() == 0
+
+            monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps({
+                "prompt": "Check staging schema status.",
+                "session_id": "s-dup",
+                "cwd": "/test",
+            })))
+            assert recall_main() == 0
+            assert "additionalContext" in capsys.readouterr().out
+            assert len([c for c in calls if c[0] == "/hooks/recall"]) == 3
+
+            # Failed recall (HTTP 500) clears latch so immediate retry proceeds
+            next_status[0] = 500
+            monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps({
+                "prompt": "Retry after transient error?",
+                "session_id": "s-err",
+                "cwd": "/test",
+            })))
+            assert recall_main() == 0
+            assert capsys.readouterr().out == ""
+            next_status[0] = 200
+            monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps({
+                "prompt": "Retry after transient error?",
+                "session_id": "s-err",
+                "cwd": "/test",
+            })))
+            assert recall_main() == 0
+            assert "additionalContext" in capsys.readouterr().out
+            assert len([c for c in calls if c[0] == "/hooks/recall"]) == 5
+
+            # Corrupt ts_ms in state file fails open without crashing
+            state_path = tmp_path / "runir" / "recall-turn-state.json"
+            state_path.write_text(json.dumps({"sessions": {"s-corrupt": {"prompt_hash": "x", "ts_ms": None}}}), encoding="utf-8")
+            monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps({
+                "prompt": "Corrupt state resilience check?",
+                "session_id": "s-corrupt",
+                "cwd": "/test",
+            })))
+            assert recall_main() == 0
+            assert "additionalContext" in capsys.readouterr().out
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
 
 
 class TestRunirAuthHelper:

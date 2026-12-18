@@ -96,3 +96,115 @@ data['sessions'] = kept
 print(json.dumps(data, indent=2))
 " "$STATE_FILE" > "${STATE_FILE}.tmp" && mv -f "${STATE_FILE}.tmp" "$STATE_FILE"
 }
+
+RECALL_TURN_STATE_FILE="${STATE_DIR}/recall-turn-state.json"
+RECALL_TURN_LOCK_FILE="${STATE_DIR}/recall-turn-state.lock"
+
+# Claim a (session_id, normalized prompt) turn before calling /hooks/recall.
+# Returns 0 if this turn should proceed, 2 if the exact same normalized prompt
+# was already recalled for this session in the active turn (before Stop/SessionEnd).
+# Fails open (returns 0) on invalid env values, corrupt state, or I/O errors so
+# recall is never silently disabled globally.
+claim_recall_turn() {
+  local session_id="$1"
+  local prompt="$2"
+  local window_ms="${RUNIR_RECALL_DEDUP_WINDOW_MS:-15000}"
+  [[ -z "$session_id" ]] && return 0
+  mkdir -p "$STATE_DIR" 2>/dev/null || return 0
+  python3 -c "
+import fcntl, hashlib, json, os, sys, time
+
+PRUNE_TTL_MS = 3600_000
+
+def safe_int(val, default):
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return default
+
+try:
+    state_path, lock_path, sid, prompt = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+    window_ms = safe_int(sys.argv[5], 15000)
+    if window_ms <= 0:
+        sys.exit(0)
+    norm = ' '.join(prompt.split())
+    digest = hashlib.sha256(norm.encode('utf-8')).hexdigest()
+    now_ms = int(time.time() * 1000)
+
+    with open(lock_path, 'a+', encoding='utf-8') as lockf:
+        fcntl.flock(lockf.fileno(), fcntl.LOCK_EX)
+        try:
+            with open(state_path, encoding='utf-8') as f:
+                data = json.load(f)
+            if not isinstance(data, dict):
+                data = {}
+        except Exception:
+            data = {}
+        sessions = data.get('sessions')
+        if not isinstance(sessions, dict):
+            sessions = {}
+        sessions = {
+            k: v for k, v in sessions.items()
+            if isinstance(v, dict) and now_ms - safe_int(v.get('ts_ms'), 0) < PRUNE_TTL_MS
+        }
+        prev = sessions.get(sid)
+        if (
+            isinstance(prev, dict)
+            and prev.get('prompt_hash') == digest
+            and now_ms - safe_int(prev.get('ts_ms'), 0) < window_ms
+        ):
+            sys.exit(2)
+        sessions[sid] = {'prompt_hash': digest, 'ts_ms': now_ms}
+        tmp = f'{state_path}.{os.getpid()}.tmp'
+        try:
+            with open(tmp, 'w', encoding='utf-8') as out:
+                json.dump({'sessions': sessions}, out)
+            os.replace(tmp, state_path)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+except SystemExit:
+    raise
+except Exception:
+    sys.exit(0)
+" "$RECALL_TURN_STATE_FILE" "$RECALL_TURN_LOCK_FILE" "$session_id" "$prompt" "$window_ms" 2>/dev/null
+}
+
+# Clear a session's active recall-turn latch (called on Stop, SessionStart,
+# SessionEnd, or non-2xx recall responses so next turns / retries proceed).
+clear_recall_turn() {
+  local session_id="$1"
+  [[ -z "$session_id" || ! -f "$RECALL_TURN_STATE_FILE" ]] && return 0
+  python3 -c "
+import fcntl, json, os, sys
+
+state_path, lock_path, sid = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    with open(lock_path, 'a+', encoding='utf-8') as lockf:
+        fcntl.flock(lockf.fileno(), fcntl.LOCK_EX)
+        try:
+            with open(state_path, encoding='utf-8') as f:
+                data = json.load(f)
+            sessions = data.get('sessions', {}) if isinstance(data, dict) else {}
+        except Exception:
+            sys.exit(0)
+        if sid in sessions:
+            del sessions[sid]
+            tmp = f'{state_path}.{os.getpid()}.tmp'
+            try:
+                with open(tmp, 'w', encoding='utf-8') as out:
+                    json.dump({'sessions': sessions}, out)
+                os.replace(tmp, state_path)
+            except Exception:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
+except Exception:
+    pass
+" "$RECALL_TURN_STATE_FILE" "$RECALL_TURN_LOCK_FILE" "$session_id" 2>/dev/null || true
+}

@@ -15,6 +15,7 @@
 set -euo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "${HOOK_DIR}/.." && pwd)}"
 PY="${HOOK_DIR}/runir_capture.py"
 
 # Skip silently if the Python script is missing (e.g. partial rollback).
@@ -23,6 +24,14 @@ if [ ! -f "$PY" ]; then exit 0; fi
 # Capture stdin once — we can't read it from the background subshell because Claude Code
 # closes stdin after the hook process exits.
 INPUT=$(cat)
+
+# Clear the active recall-turn latch synchronously before returning so an
+# immediate next turn with the same prompt is never suppressed.
+if [ -f "${PLUGIN_ROOT}/hooks/lib/state.sh" ]; then
+  source "${PLUGIN_ROOT}/hooks/lib/state.sh"
+  SESSION_ID=$(echo "$INPUT" | python3 -c "import os,sys,json; d=json.load(sys.stdin); sid=d.get('session_id') or ''; tp=d.get('transcript_path') or ''; print(sid or (os.path.splitext(os.path.basename(tp))[0] if tp else ''))" 2>/dev/null || echo "")
+  clear_recall_turn "$SESSION_ID"
+fi
 
 # Fire-and-forget: Python handles everything (transcript parse, watermark, POST, log).
 # The subshell + disown pattern matches runir-session-end.sh:246-270. No temp files.

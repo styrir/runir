@@ -48,6 +48,13 @@ if [[ -z "$session_id" && -n "$transcript_path" ]]; then
   session_id=$(basename "$transcript_path" .jsonl)
 fi
 
+# Clear the active recall-turn latch synchronously before handing off to the
+# background worker so a fast follow-up turn cannot race the async worker.
+if [[ -f "${PLUGIN_ROOT}/hooks/lib/state.sh" ]]; then
+  source "${PLUGIN_ROOT}/hooks/lib/state.sh"
+  clear_recall_turn "$session_id"
+fi
+
 session_log_id="${session_id:-unknown}"
 session_log_reason="${session_end_reason:-unknown}"
 session_run_id="se-$(date -u +%Y%m%dT%H%M%SZ)-$$"

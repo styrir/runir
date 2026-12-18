@@ -46,6 +46,18 @@ function positiveIntEnv(name: string, fallback: number): number {
   console.warn(`runir: invalid ${name}=${raw}; using default ${fallback}`);
   return fallback;
 }
+function nonNegativeIntEnv(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const value = Number(raw);
+  if (Number.isFinite(value) && value >= 0) return Math.floor(value);
+  console.warn(`runir: invalid ${name}=${raw}; using default ${fallback}`);
+  return fallback;
+}
+const RECALL_DEDUP_WINDOW_MS = nonNegativeIntEnv(
+  "RUNIR_RECALL_DEDUP_WINDOW_MS",
+  15_000,
+);
 const OM_PRE_BUDGET_TOKENS = positiveIntEnv("RUNIR_OM_PRE_BUDGET_TOKENS", 1_000);
 const OM_POST_BUDGET_TOKENS = positiveIntEnv("RUNIR_OM_POST_BUDGET_TOKENS", 500);
 const OM_RECALL_TIMEOUT_MS = positiveIntEnv("RUNIR_OM_RECALL_TIMEOUT_MS", 4_000);
@@ -246,6 +258,12 @@ type RunirState = {
    * epoch can never stage late into a consumed or superseded slot.
    */
   omEpoch: number;
+  /** Active (sessionId, normalized prompt) recall latch cleared on agent_end/session_start. */
+  activeRecallTurn?: {
+    sessionId: string;
+    prompt: string;
+    ts: number;
+  };
 };
 
 const HOOK_TOKEN_RE = /^rhk_[a-f0-9]{64}$/;
@@ -365,6 +383,13 @@ function looksLikeShellCommand(prompt: string): boolean {
   if (second.includes("/") || second.includes(".")) return true;
   if (COMMON_SUBCOMMANDS.has(second.toLowerCase())) return true;
   return false;
+}
+
+function hasInjectedMemoriesBlock(systemPrompt: unknown): boolean {
+  if (typeof systemPrompt !== "string") return false;
+  const openIdx = systemPrompt.indexOf("<relevant-memories>\n[UNTRUSTED DATA");
+  if (openIdx === -1) return false;
+  return systemPrompt.indexOf("</relevant-memories>", openIdx) > openIdx;
 }
 
 function shouldSkipRecall(prompt: string): boolean {
@@ -1586,6 +1611,7 @@ export default function runirMemory(pi: ExtensionAPI) {
     // session lifecycle; a new/resumed/forked/reloaded session invalidates
     // both, re-arms the bands, and releases the compact guard.
     state.stagedProjection = undefined;
+    state.activeRecallTurn = undefined;
     state.omEpoch++;
     resetBands();
     compactGuardSince = 0;
@@ -1601,6 +1627,12 @@ export default function runirMemory(pi: ExtensionAPI) {
       return;
     }
     setRunirStatus(ctx, state, "ᚱ ready", "accent");
+
+    // The server-side session opener is retired and returns no injectable context;
+    // only resumed sessions need the ping to reactivate a previously closed session.
+    if (event.reason !== "resume") {
+      return;
+    }
 
     try {
       const { data, durationMs } = await timedPostRunir(
@@ -1675,6 +1707,42 @@ export default function runirMemory(pi: ExtensionAPI) {
       return stagedResult(event.systemPrompt);
     }
 
+    const sessionId = getSessionId(ctx);
+    const normalizedPrompt = normalizePrompt(event.prompt ?? "");
+    const now = Date.now();
+    if (hasInjectedMemoriesBlock(event.systemPrompt)) {
+      recordTrace(state, {
+        kind: "skip",
+        sessionId,
+        path: ctx.cwd,
+        prompt: event.prompt,
+        status: "already injected in systemPrompt",
+      });
+      return stagedResult(event.systemPrompt);
+    }
+    if (
+      RECALL_DEDUP_WINDOW_MS > 0 &&
+      state.activeRecallTurn &&
+      state.activeRecallTurn.sessionId === sessionId &&
+      state.activeRecallTurn.prompt === normalizedPrompt &&
+      now - state.activeRecallTurn.ts < RECALL_DEDUP_WINDOW_MS
+    ) {
+      recordTrace(state, {
+        kind: "skip",
+        sessionId,
+        path: ctx.cwd,
+        prompt: event.prompt,
+        status: "same-turn duplicate",
+      });
+      return stagedResult(event.systemPrompt);
+    }
+    const turnEntry = {
+      sessionId,
+      prompt: normalizedPrompt,
+      ts: now,
+    };
+    state.activeRecallTurn = turnEntry;
+
     try {
       const { data, durationMs } = await timedPostRunir(
         "/hooks/recall",
@@ -1682,7 +1750,7 @@ export default function runirMemory(pi: ExtensionAPI) {
           prompt: event.prompt,
           userId: RUNIR_USER_ID,
           client: RUNIR_CLIENT,
-          sessionId: getSessionId(ctx),
+          sessionId,
           path: ctx.cwd,
         },
         RECALL_TIMEOUT_MS,
@@ -1691,7 +1759,7 @@ export default function runirMemory(pi: ExtensionAPI) {
       const count = asCount(data?.count);
       recordTrace(state, {
         kind: "recall",
-        sessionId: getSessionId(ctx),
+        sessionId,
         path: ctx.cwd,
         prompt: event.prompt,
         count,
@@ -1708,10 +1776,13 @@ export default function runirMemory(pi: ExtensionAPI) {
       const base = `${prepend}\n\n${event.systemPrompt}`;
       return stagedResult(base) ?? { systemPrompt: base };
     } catch (error) {
+      if (state.activeRecallTurn === turnEntry) {
+        state.activeRecallTurn = undefined;
+      }
       setRunirStatus(ctx, state, "ᚱ err /runir", "error");
       recordTrace(state, {
         kind: "error",
-        sessionId: getSessionId(ctx),
+        sessionId,
         path: ctx.cwd,
         prompt: event.prompt,
         status: "recall error",
@@ -1724,6 +1795,7 @@ export default function runirMemory(pi: ExtensionAPI) {
   });
 
   pi.on("agent_end", async (event, ctx) => {
+    state.activeRecallTurn = undefined;
     if (!hookToken()) return;
     const messages = extractMessages(event.messages ?? []);
     if (messages.length > 0) {

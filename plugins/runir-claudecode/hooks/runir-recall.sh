@@ -24,8 +24,9 @@ DEBUG_LOG="$HOME/.claude/state/runir/recall-debug.log"
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "${HOOK_DIR}/.." && pwd)}"
 
-# Shared HTTP + redaction helpers (runir_post_json, runir_redact_bearer).
+# Shared HTTP + redaction + state helpers.
 source "${PLUGIN_ROOT}/hooks/lib/http.sh"
+source "${PLUGIN_ROOT}/hooks/lib/state.sh"
 
 INPUT=$(cat)
 PROMPT=$(echo "$INPUT" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('prompt',''))" 2>/dev/null)
@@ -38,6 +39,15 @@ if [ -z "$SESSION_ID" ] && [ -n "$TRANSCRIPT_PATH" ]; then
 fi
 if [ -z "$PROMPT" ]; then exit 0; fi
 if [ -z "${RUNIR_USER_ID:-}" ]; then exit 0; fi
+
+# Prevent duplicate same-turn recall if the host re-fires UserPromptSubmit for
+# the same session and normalized prompt before Stop/SessionEnd clears the latch.
+# Only exit code 2 signals an active duplicate; any other status fails open.
+DEDUP_RC=0
+claim_recall_turn "$SESSION_ID" "$PROMPT" || DEDUP_RC=$?
+if [ "$DEDUP_RC" -eq 2 ]; then
+  exit 0
+fi
 
 # Build request payload using python so quotes/newlines/unicode in the prompt
 # and cwd are JSON-encoded safely (bash string splicing can't do this).
@@ -90,6 +100,9 @@ CONTEXT=""
 case "$STATUS" in
   2*)
     CONTEXT=$(python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('prependContext') or '')" < "$BODY" 2>/dev/null)
+    ;;
+  *)
+    clear_recall_turn "$SESSION_ID"
     ;;
 esac
 rm -f "$BODY"

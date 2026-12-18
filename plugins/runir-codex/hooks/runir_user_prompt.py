@@ -12,6 +12,7 @@ import urllib.request
 
 from recall_filter import should_skip_client_recall
 from runir_auth import redact_secrets, resolve_hook_token
+from watermark import claim_recall_turn, clear_recall_turn
 
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -39,13 +40,21 @@ def main() -> int:
 
     prompt = event.get("prompt", "")
     session_id = event.get("session_id")
+    transcript_path = event.get("transcript_path")
     cwd = event.get("cwd")
+
+    if not session_id and isinstance(transcript_path, str) and transcript_path:
+        session_id = os.path.splitext(os.path.basename(transcript_path))[0]
 
     if not isinstance(prompt, str) or not prompt.strip():
         return 0
 
     if should_skip_client_recall(prompt):
         _debug(f"skipped: {prompt[:60]}", debug)
+        return 0
+
+    if not claim_recall_turn(session_id, prompt):
+        _debug(f"duplicate turn suppressed: {prompt[:60]}", debug)
         return 0
 
     body = json.dumps({
@@ -75,6 +84,7 @@ def main() -> int:
         with OPENER.open(req, timeout=5) as resp:
             recall = json.load(resp)
     except Exception as exc:
+        clear_recall_turn(session_id)
         _debug(f"recall request failed: {exc}", debug)
         return 0
 

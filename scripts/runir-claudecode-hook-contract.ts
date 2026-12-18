@@ -324,20 +324,54 @@ async function main() {
 
     const reports: HookReport[] = [];
 
-    // 1) opener
+    // 1a) opener on fresh startup — skips redundant retired opener HTTP call
     {
+      const beforeCount = mock.requests.length;
       const run = await runHook(openerHook, {
-        session_id: "sess-contract-1",
+        session_id: "sess-contract-startup",
         transcript_path: transcriptPath,
         cwd: "/tmp/contract-project",
         source: "startup",
       }, baseEnv);
-      await waitForRequestCount(mock.requests, 1);
-      const sent = mock.requests[0]!;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      const report: HookReport = {
+        hook: "SessionStart/opener (startup)",
+        sentPayload: { requestDelta: mock.requests.length - beforeCount },
+        responseShape: { stdout: run.stdout.trim() },
+        pass: true,
+        checks: [],
+        errors: [],
+      };
+
+      assertCheck(run.code === 0, "exit code 0", `non-zero exit code: ${run.code}`, report);
+      assertCheck(run.stdout.trim() === "", "no hook output on startup", `unexpected stdout: ${run.stdout.trim()}`, report);
+      assertCheck(
+        mock.requests.length === beforeCount,
+        "fresh startup sends 0 /hooks/recall opener calls",
+        `expected 0 HTTP calls on startup, got ${mock.requests.length - beforeCount}`,
+        report,
+      );
+
+      report.pass = report.errors.length === 0;
+      reports.push(report);
+    }
+
+    // 1b) opener on resume — still reactivates closed session
+    {
+      const beforeCount = mock.requests.length;
+      const run = await runHook(openerHook, {
+        session_id: "sess-contract-1",
+        transcript_path: transcriptPath,
+        cwd: "/tmp/contract-project",
+        source: "resume",
+      }, baseEnv);
+      await waitForRequestCount(mock.requests, beforeCount + 1);
+      const sent = mock.requests[beforeCount]!;
       const response = parseJsonSafe(run.stdout.trim());
 
       const report: HookReport = {
-        hook: "SessionStart/opener",
+        hook: "SessionStart/opener (resume)",
         sentPayload: sent.bodyJson,
         responseShape: response,
         pass: true,
@@ -349,6 +383,7 @@ async function main() {
       assertCheck(sent.authorization === `Bearer ${hookToken}`, "Authorization bearer present", `bad Authorization: ${sent.authorization}`, report);
       assertCheck(sent.contentType.toLowerCase() === "application/json", "Content-Type application/json", `bad Content-Type: ${sent.contentType}`, report);
       assertCheck(sent.bodyJson?.sessionKind === "opener", "sessionKind opener", "missing/invalid sessionKind", report);
+      assertCheck(sent.bodyJson?.resumeReason === "resume", "resumeReason resume", `bad resumeReason: ${sent.bodyJson?.resumeReason}`, report);
       assertCheck(sent.bodyJson?.sessionId === "sess-contract-1", "sessionId included", "missing sessionId", report);
       assertCheck(sent.bodyJson?.path === "/tmp/contract-project", "path included", "missing path", report);
       assertCheck(response?.hookSpecificOutput?.hookEventName === "SessionStart", "SessionStart hook output shape", "bad SessionStart hook output", report);
@@ -364,17 +399,54 @@ async function main() {
       reports.push(report);
     }
 
-    // 2) recall
+    // 2) recall + same-turn duplicate suppression + next-turn reset after Stop
     {
+      const beforeCount = mock.requests.length;
       const run = await runHook(recallHook, {
         prompt: "What should I do next?",
         session_id: "sess-contract-1",
         transcript_path: transcriptPath,
         cwd: "/tmp/contract-project",
       }, baseEnv);
-      await waitForRequestCount(mock.requests, 2);
-      const sent = mock.requests[1]!;
+      await waitForRequestCount(mock.requests, beforeCount + 1);
+      const sent = mock.requests[beforeCount]!;
       const response = parseJsonSafe(run.stdout.trim());
+
+      // Same-turn duplicate fire (same session_id + normalized prompt before Stop) must send 0 extra calls and empty stdout
+      const dupRun = await runHook(recallHook, {
+        prompt: "  What   should I do next?  ",
+        session_id: "sess-contract-1",
+        transcript_path: transcriptPath,
+        cwd: "/tmp/contract-project",
+      }, baseEnv);
+      const afterDupCount = mock.requests.length;
+
+      // Distinct prompt in the same session still recalls normally
+      const diffRun = await runHook(recallHook, {
+        prompt: "Check staging deployment status.",
+        session_id: "sess-contract-1",
+        transcript_path: transcriptPath,
+        cwd: "/tmp/contract-project",
+      }, baseEnv);
+      await waitForRequestCount(mock.requests, beforeCount + 2);
+      const afterDiffCount = mock.requests.length;
+
+      // Invalid RUNIR_RECALL_DEDUP_WINDOW_MS fails open (never suppresses recall) and =0 disables dedup
+      const badEnvRun = await runHook(recallHook, {
+        prompt: "Fail-open recall check.",
+        session_id: "sess-contract-badenv",
+        transcript_path: transcriptPath,
+        cwd: "/tmp/contract-project",
+      }, { ...baseEnv, RUNIR_RECALL_DEDUP_WINDOW_MS: "invalid-window" });
+      await waitForRequestCount(mock.requests, beforeCount + 3);
+      const zeroWindowRun = await runHook(recallHook, {
+        prompt: "Check staging deployment status.",
+        session_id: "sess-contract-1",
+        transcript_path: transcriptPath,
+        cwd: "/tmp/contract-project",
+      }, { ...baseEnv, RUNIR_RECALL_DEDUP_WINDOW_MS: "0" });
+      await waitForRequestCount(mock.requests, beforeCount + 4);
+      const afterZeroWindowCount = mock.requests.length;
 
       const report: HookReport = {
         hook: "UserPromptSubmit/recall",
@@ -392,23 +464,59 @@ async function main() {
       assertCheck(sent.bodyJson?.path === "/tmp/contract-project", "path forwarded", `path not forwarded correctly: ${sent.bodyJson?.path}`, report);
       assertCheck(response?.hookSpecificOutput?.hookEventName === "UserPromptSubmit", "UserPromptSubmit hook output shape", "bad UserPromptSubmit hook output", report);
       assertCheck(response?.hookSpecificOutput?.additionalContext === "hello", "additionalContext injected", "missing additionalContext from recall", report);
+      assertCheck(dupRun.code === 0 && dupRun.stdout.trim() === "", "same-turn duplicate emits no duplicate payload", `duplicate stdout: ${dupRun.stdout.trim()}`, report);
+      assertCheck(
+        afterDupCount === beforeCount + 1,
+        "same-turn duplicate makes 0 redundant HTTP calls",
+        `expected request count ${beforeCount + 1} after duplicate, got ${afterDupCount}`,
+        report,
+      );
+      assertCheck(
+        diffRun.code === 0 && afterDiffCount === beforeCount + 2,
+        "distinct prompt in same session still recalls",
+        `expected request count ${beforeCount + 2} after distinct prompt, got ${afterDiffCount}`,
+        report,
+      );
+      assertCheck(
+        badEnvRun.code === 0 && badEnvRun.stdout.includes("hello"),
+        "invalid RUNIR_RECALL_DEDUP_WINDOW_MS fails open",
+        `bad env recall failed: ${badEnvRun.stdout}`,
+        report,
+      );
+      assertCheck(
+        zeroWindowRun.code === 0 && afterZeroWindowCount === beforeCount + 4,
+        "RUNIR_RECALL_DEDUP_WINDOW_MS=0 disables dedup cleanly",
+        `expected request count ${beforeCount + 4} with window=0, got ${afterZeroWindowCount}`,
+        report,
+      );
 
       report.pass = report.errors.length === 0;
       reports.push(report);
     }
 
-    // 3) capture (fire-and-forget)
+    // 3) capture (fire-and-forget) + clears same-turn latch so next turn can repeat a prompt
     {
+      const beforeCaptureCount = mock.requests.length;
       const run = await runHook(captureHook, {
-        session_id: "sess-contract-2",
+        session_id: "sess-contract-1",
         transcript_path: transcriptPath,
         cwd: "/tmp/contract-project",
         hook_event_name: "Stop",
         stop_hook_active: true,
         last_assistant_message: null,
       }, baseEnv);
-      await waitForRequestCount(mock.requests, 3);
-      const sent = mock.requests[2]!;
+      await waitForRequestCount(mock.requests, beforeCaptureCount + 1);
+      const sent = mock.requests[beforeCaptureCount]!;
+
+      // Repeat the exact last prompt of sess-contract-1 after Stop — must recall again
+      const afterStopBeforeRecall = mock.requests.length;
+      const repeatAfterStop = await runHook(recallHook, {
+        prompt: "Check staging deployment status.",
+        session_id: "sess-contract-1",
+        transcript_path: transcriptPath,
+        cwd: "/tmp/contract-project",
+      }, baseEnv);
+      await waitForRequestCount(mock.requests, afterStopBeforeRecall + 1);
 
       const report: HookReport = {
         hook: "Stop/capture",
@@ -423,8 +531,14 @@ async function main() {
       assertCheck(run.stdout.trim() === "", "no hook output (expected)", `unexpected stdout: ${run.stdout.trim()}`, report);
       assertCheck(sent.authorization === `Bearer ${hookToken}`, "Authorization bearer present", `bad Authorization: ${sent.authorization}`, report);
       assertCheck(Array.isArray(sent.bodyJson?.messages) && sent.bodyJson.messages.length === 2, "incremental messages captured", "capture did not send 2 messages", report);
-      assertCheck(sent.bodyJson?.sessionId === "sess-contract-2", "sessionId included", "missing sessionId", report);
+      assertCheck(sent.bodyJson?.sessionId === "sess-contract-1", "sessionId included", "missing sessionId", report);
       assertCheck(sent.bodyJson?.path === "/tmp/contract-project", "path included", "missing path", report);
+      assertCheck(
+        repeatAfterStop.code === 0 && mock.requests.length === afterStopBeforeRecall + 1,
+        "Stop clears turn latch so next turn recalls repeated prompt",
+        `expected recall after Stop, got request delta ${mock.requests.length - afterStopBeforeRecall}`,
+        report,
+      );
 
       report.pass = report.errors.length === 0;
       reports.push(report);

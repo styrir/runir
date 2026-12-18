@@ -26,6 +26,132 @@ function boundedFloatEnv(name: string, fallback: number): number {
  */
 export const RECALL_RELEVANCE_FLOOR = boundedFloatEnv("RUNIR_RECALL_RELEVANCE_FLOOR", 0);
 
+/** Intents that legitimately ask for broad project continuity without repeating a specific topic. */
+const CONTINUITY_EXEMPT_INTENTS = new Set([
+  "pre_compaction",
+  "post_compaction_validation",
+  "current_status",
+  "recent_work",
+  "latest_state",
+  "workflow_posture",
+]);
+
+/** Mid-band semantic confidence margin above `floor` and minimum pure-semantic ceiling. */
+const MID_BAND_SEMANTIC_OFFSET = 0.15;
+const MID_BAND_STRONG_FLOOR = 0.70;
+
+/** Standard English stop words and generic verbs excluded from mid-band topical grounding. */
+const RELEVANCE_STOP_WORDS = new Set([
+  "a", "about", "add", "added", "after", "all", "an", "and", "any", "are", "as", "at", "be",
+  "because", "been", "before", "being", "between", "both", "but", "by", "can", "check", "could",
+  "did", "do", "does", "doing", "done", "find", "fix", "fixed", "for", "from", "get", "give",
+  "got", "had", "has", "have", "having", "here", "how", "i", "if", "in", "inside", "into", "is",
+  "it", "its", "just", "keep", "let", "look", "make", "me", "more", "most", "my", "need", "needs",
+  "new", "newer", "no", "not", "now", "of", "off", "old", "older", "on", "one", "only", "or",
+  "other", "our", "out", "over", "put", "remain", "remaining", "remains", "remov", "remove",
+  "removed", "removes", "removing", "right", "run", "running", "runs", "same", "set", "should",
+  "show", "so", "some", "still", "such", "take", "than", "that", "the", "their", "them", "then",
+  "there", "these", "they", "this", "those", "through", "to", "too", "under", "up", "us", "use",
+  "used", "using", "very", "was", "we", "were", "what", "when", "where", "which", "while", "who",
+  "why", "will", "with", "work", "works", "would", "yet", "you", "your",
+]);
+
+/** System/meta tags that do not represent topical domain overlap on their own. */
+const META_TAGS = new Set(["update", "supersedes_prior", "invalidation", "no_longer_true"]);
+
+export interface RelevanceGateContext {
+  prompt?: string;
+  selected?: ReadonlyArray<{ text: string; tags?: string[] }>;
+  projectKey?: string;
+  requestedPath?: string;
+}
+
+function lightStem(token: string): string {
+  if (/^\d+(?:\.\d+)+$/.test(token) || /^[a-z]+\d+$/.test(token)) return token;
+  let stem = token;
+  if (stem.length > 4 && stem.endsWith("ies")) {
+    stem = `${stem.slice(0, -3)}y`;
+  } else if (stem.length > 5 && stem.endsWith("ing")) {
+    stem = stem.slice(0, -3);
+  } else if (stem.length > 4 && stem.endsWith("ed")) {
+    stem = stem.slice(0, -2);
+  } else if (stem.length > 4 && stem.endsWith("es")) {
+    stem = stem.slice(0, -2);
+  } else if (stem.length > 3 && stem.endsWith("s") && !stem.endsWith("ss")) {
+    stem = stem.slice(0, -1);
+  }
+  // Collapse doubled trailing consonant after -ed/-ing (e.g. stopped -> stop, running -> run).
+  if (stem.length >= 4 && stem[stem.length - 1] === stem[stem.length - 2] && /[bcdfghjklmnpqrstvwxz]/.test(stem[stem.length - 1]!)) {
+    stem = stem.slice(0, -1);
+  }
+  // Normalize trailing silent-e so pause/paused, upgrade/upgraded, write/writes, release/releases match.
+  if (stem.length > 4 && stem.endsWith("e")) {
+    stem = stem.slice(0, -1);
+  }
+  return stem;
+}
+
+function extractProjectSlugTokens(projectKey?: string, requestedPath?: string): Set<string> {
+  const slugs = new Set<string>();
+  const addSlug = (raw?: string) => {
+    if (!raw) return;
+    const stripped = raw.replace(/^project:/i, "").trim().toLowerCase();
+    if (!stripped) return;
+    slugs.add(stripped);
+    slugs.add(lightStem(stripped));
+    // Only split projectKey components (never multi-word directory basenames like north-migration
+    // where splitting would strip legitimate topical domain words such as "migration").
+    if (raw === projectKey) {
+      for (const part of stripped.split(/[^a-z0-9]+/)) {
+        if (part.length >= 2) {
+          slugs.add(part);
+          slugs.add(lightStem(part));
+        }
+      }
+    }
+  };
+  if (projectKey) {
+    addSlug(projectKey);
+  } else if (requestedPath) {
+    const base = requestedPath.replace(/\/+$/, "").split("/").pop();
+    if (base && /^[a-z0-9]+$/i.test(base)) {
+      addSlug(base);
+    }
+  }
+  return slugs;
+}
+
+function extractTopicalStems(text: string, excluded: ReadonlySet<string>): Set<string> {
+  const stems = new Set<string>();
+  const matches = text.toLowerCase().match(/\d+(?:\.\d+)+|[\p{L}\p{N}]{3,}|[a-z]+\d+/gu) ?? [];
+  for (const raw of matches) {
+    if (RELEVANCE_STOP_WORDS.has(raw) || excluded.has(raw)) continue;
+    const stemmed = lightStem(raw);
+    const minLen = /^[a-z]+\d+$/.test(stemmed) ? 2 : 3;
+    if (stemmed.length >= minLen && !RELEVANCE_STOP_WORDS.has(stemmed) && !excluded.has(stemmed)) {
+      stems.add(stemmed);
+    }
+  }
+  return stems;
+}
+
+function extractHitTopicalStems(
+  selected: ReadonlyArray<{ text: string; tags?: string[] }>,
+  excluded: ReadonlySet<string>,
+): Set<string> {
+  const stems = new Set<string>();
+  for (const hit of selected) {
+    for (const stem of extractTopicalStems(hit.text, excluded)) stems.add(stem);
+    for (const tag of hit.tags ?? []) {
+      const lower = tag.toLowerCase();
+      if (lower.startsWith("speaker:") || lower.startsWith("project:") || META_TAGS.has(lower)) continue;
+      const body = lower.includes(":") ? lower.slice(lower.indexOf(":") + 1) : lower;
+      for (const stem of extractTopicalStems(body, excluded)) stems.add(stem);
+    }
+  }
+  return stems;
+}
+
 /**
  * Relevance gate decision — should the TURN-path recall return EMPTY because the top hit is not
  * relevant enough? Pure + side-effect-free (unit-testable). True iff:
@@ -33,16 +159,37 @@ export const RECALL_RELEVANCE_FLOOR = boundedFloatEnv("RUNIR_RECALL_RELEVANCE_FL
  *   2. there is a top hit,
  *   3. it is NOT the (retired) opener intent (`session_opener`),
  *   4. the top hit carries a POST-RERANK COSINE score (`scoreStages.reranker.score`) — never the
- *      uncalibrated RRF fallback (which has no reranker stage), AND that score is below the floor.
- * Returning false on RRF-fallback hits is deliberate: the floor is calibrated on the rerank-cosine
- * scale only, so it must never be applied to an uncalibrated RRF score.
+ *      uncalibrated RRF fallback (which has no reranker stage), AND either:
+ *      (a) that score is strictly below `floor`, OR
+ *      (b) when `context` supplies the prompt and selected hits, the intent is not a broad
+ *          continuity/status intent, the score is in the ambiguous mid-band below
+ *          `strongSemanticFloor = max(floor + 0.15, 0.70)`, and the prompt shares ZERO
+ *          non-project topical stems with any selected hit (preventing anisotropic bi-encoder
+ *          bleed on unrelated same-project code edits whose only shared word is the project slug).
  */
 export function relevanceGateDrops(
   topHit: { scoreStages?: ScoreStageAttribution } | undefined,
   floor: number,
   intentLabel: string,
+  context?: RelevanceGateContext,
 ): boolean {
   if (floor <= 0 || !topHit || intentLabel === "session_opener") return false;
   const topCosine = topHit.scoreStages?.reranker?.score;
-  return topCosine !== undefined && topCosine < floor;
+  if (topCosine === undefined) return false;
+  if (topCosine < floor) return true;
+
+  if (!context?.prompt || !context.selected?.length || CONTINUITY_EXEMPT_INTENTS.has(intentLabel)) {
+    return false;
+  }
+  const strongSemanticFloor = Math.max(floor + MID_BAND_SEMANTIC_OFFSET, MID_BAND_STRONG_FLOOR);
+  if (topCosine >= strongSemanticFloor) return false;
+
+  const excluded = extractProjectSlugTokens(context.projectKey, context.requestedPath);
+  const promptStems = extractTopicalStems(context.prompt, excluded);
+  if (promptStems.size === 0) return false;
+  const hitStems = extractHitTopicalStems(context.selected, excluded);
+  for (const stem of promptStems) {
+    if (hitStems.has(stem)) return false;
+  }
+  return true;
 }

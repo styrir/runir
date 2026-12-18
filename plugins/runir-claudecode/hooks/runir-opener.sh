@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# SessionStart hook — fires once when Claude Code starts/resumes a session.
-# POSTs to /hooks/recall with sessionKind="opener" to retrieve the session-opener
-# payload (project state + continuity hits + next-steps summary) and injects it
-# into the session's initial context via additionalContext.
+# SessionStart hook — reactivates a previously closed Rúnir session on `resume`.
+# Fresh `startup`/`clear`/`compact` events clear any stale turn latch and exit
+# without posting a retired `opener` recall. On `resume`, POSTs to /hooks/recall
+# with sessionKind="opener" and injects additionalContext if the server returns any.
 #
 # Configuration (set in ~/.claude/settings.json "env" block — shared with other hooks):
 #   RUNIR_USER_ID        — your runir userId (required; hook skips silently if unset)
@@ -22,8 +22,9 @@ set -euo pipefail
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "${HOOK_DIR}/.." && pwd)}"
 
-# Shared HTTP + redaction helpers (runir_post_json, runir_redact_bearer).
+# Shared HTTP + redaction + state helpers.
 source "${PLUGIN_ROOT}/hooks/lib/http.sh"
+source "${PLUGIN_ROOT}/hooks/lib/state.sh"
 
 RUNIR_BASE="${RUNIR_BASE:-http://127.0.0.1:7700}"
 OPENER_URL="${RUNIR_OPENER_URL:-${RUNIR_BASE}/hooks/recall}"
@@ -47,6 +48,14 @@ SOURCE=$(echo "$INPUT" | python3 -c "import sys,json; print(json.load(sys.stdin)
 # Same pattern as Stage 1.5 fix in runir-recall.sh:29-31.
 if [ -z "$SESSION_ID" ] && [ -n "$TRANSCRIPT_PATH" ]; then
   SESSION_ID=$(basename "$TRANSCRIPT_PATH" .jsonl)
+fi
+
+clear_recall_turn "$SESSION_ID"
+
+# The server-side session opener is retired and returns no injectable context;
+# only resumed sessions need the ping to reactivate a previously closed session.
+if [ "$SOURCE" != "resume" ]; then
+  exit 0
 fi
 
 # Build request payload using python so quotes/newlines/unicode are JSON-encoded

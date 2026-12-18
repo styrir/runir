@@ -1233,7 +1233,14 @@ export async function orchestrateRecall(
     // DEFAULT floor 0 = OFF (no behavior change). The dropped hits are NOT access-tracked (nothing
     // was shown to the agent). See src/recall/selection/relevance-gate.ts (RECALL_RELEVANCE_FLOOR).
     let relevanceGate: { floor: number; topScore: number; droppedIds: string[] } | undefined;
-    if (relevanceGateDrops(selected[0], RECALL_RELEVANCE_FLOOR, intent.label)) {
+    if (
+      relevanceGateDrops(selected[0], RECALL_RELEVANCE_FLOOR, intent.label, {
+        prompt,
+        selected,
+        projectKey: scopedProject ?? contextIdentity.projectKey,
+        requestedPath: scopedProject ? undefined : reqPath,
+      })
+    ) {
       relevanceGate = {
         floor: RECALL_RELEVANCE_FLOOR,
         topScore: selected[0].scoreStages?.reranker?.score ?? selected[0].score,
