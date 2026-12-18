@@ -459,8 +459,25 @@ describe("runir-mcp stdio", () => {
       // Reciprocal collision between RUNIR_CONTEXT_TOKEN and RUNIR_SOURCE_TOKEN disables both.
       const ctxSrcCollision = await exchange([
         rpc(1, "tools/list", { _meta: meta }),
+        rpc(2, "tools/call", { _meta: meta, name, arguments: input }),
+        rpc(3, "tools/call", { _meta: meta, name: sourceName, arguments: sourceInput }),
       ], 0, base => ({ ...enable(base), ...enableSource(base), RUNIR_CONTEXT_TOKEN: sourceToken }));
-      expect(ctxSrcCollision.replies).toMatchObject([{ result: { tools: [{ name: "runir_store" }] } }]);
+      expect(ctxSrcCollision.replies).toMatchObject([
+        { result: { tools: [{ name: "runir_store" }] } },
+        { error: { code: -32602 } },
+        { error: { code: -32602 } },
+      ]);
+      expect(ctxSrcCollision.requests).toEqual([]);
+      // Reverse direction: a valid rctx_ token echoed into RUNIR_SOURCE_TOKEN disables runir_context too.
+      const srcIntoCtxCollision = await exchange([
+        rpc(1, "tools/list", { _meta: meta }),
+        rpc(2, "tools/call", { _meta: meta, name, arguments: input }),
+      ], 0, base => ({ ...enable(base), ...enableSource(base), RUNIR_SOURCE_TOKEN: token }));
+      expect(srcIntoCtxCollision.replies).toMatchObject([
+        { result: { tools: [{ name: "runir_store" }] } },
+        { error: { code: -32602 } },
+      ]);
+      expect(srcIntoCtxCollision.requests).toEqual([]);
     } finally {
       rmSync(srcDir, { recursive: true, force: true });
     }

@@ -1,41 +1,86 @@
 # Installed MCP compatibility
 
-**Latest qualification (base `baf361ee`): both protocols passed across `runir_store`, opt-in `runir_context`, opt-in `runir_source`, independent `runir_source` rollback, and full rollback, including schema-valid `2026-07-28` discovery.**
+**Latest qualification at product revision `006cff94` (base `baf361ee`, service reference `4a228ed`): both protocols passed across `runir_store`, opt-in `runir_context`, opt-in `runir_source`, independent `runir_source` rollback, and full rollback, including schema-valid `2026-07-28` discovery.**
 Both shipped stdio bundles (`plugins/runir-claudecode/mcp/runir-mcp.mjs` and
 `plugins/runir-codex/mcp/runir-mcp.mjs`) are byte-identical (24,550 bytes) and
 match an offline clean rebuild from `src/mcp`:
 `6e28418308e7f9e4eb97922a0ff87acb7ce727691b11ce82420f7b77cea571ed`
-(Node 26.13.1, esbuild 0.28.1). The matrix covers stdio only; no SDK rewrite or
-HTTP MCP endpoint was added.
+(Node 26.13.1, esbuild 0.28.1). A subsequent proof/test follow-up commit on top
+of `006cff94` left `src/mcp/` and both shipped bundles unchanged at
+`6e284183…`. The matrix covers stdio only; no SDK rewrite or HTTP MCP endpoint
+was added.
 
-## Bounded source passage lookup (`runir_source`, base `baf361ee`)
+## Bounded source passage lookup (`runir_source`, `baf361ee` → `006cff94`)
 
-### Reproducible drivers and baseline progression
+### Revision progression, reproducible drivers, and redacted evidence paths
 
+All runs used isolated synthetic data, ephemeral loopback ports, and disposable
+homes (never port `7700`, owner profiles, or paid inference):
+
+- **Original service reference:** `4a228ed` (discovery and scoped-service
+  baseline reference).
 - **Unchanged integrated baseline (`baf361eef02e7ba8e2ab95419b5d0096e890c95e`):**
   both shipped bundles identical at SHA-256
   `f7e8f733e3620b44b438c252fc862e40807e2dd1092c95f2c93548239bdaf512`. `tools/list`
   exposed only `runir_store` (and `runir_context` when enabled); `runir_source`
   was absent and rejected (`Unknown tool: "runir_source"`). Isolated
-  `verify-runir` Doctor passed `6/6` on Journey (`count: 2`, `excerpts: 2`,
-  currency mark `true`, second-read confirmed) and Control (`count: 1`,
-  `excerpts: 1`, currency mark `false`), followed by `cleanup`.
-- **Reproducible live qualification driver:**
-  [`scripts/verify-mcp-source.mjs`](../../scripts/verify-mcp-source.mjs) starts
-  an isolated ephemeral loopback service (real embedded SurrealDB, Ollama
-  `nomic-embed-text:v1.5`, scoped `rhk_*`/`rst_*`/`rctx_*`/`rpsg_*` grants;
-  never port `7700` or owner homes) and drives both staged Claude Code and
-  Codex `.mcp.json` bundles across default opt-in disabled, legacy `2024-11-05`,
-  modern `2026-07-28`, min/max boundaries (`39`, `40`, `16384`, `16385`), and
-  independent rollback in both protocols (`84/84` assertions passed).
-- **Reproducible independent client smoke:**
-  `npm run test:runir-mcp:installed -- --clients`
-  ([`scripts/runir-mcp-installed-smoke.ts`](../../scripts/runir-mcp-installed-smoke.ts)
-  + [`scripts/runir-mcp-clients.ts`](../../scripts/runir-mcp-clients.ts))
-  exercises Pi `1.10.0` and `@modelcontextprotocol/client@2.5.0` (legacy,
-  modern discovery, and modern skip-discovery) across `opt-in`,
-  `source-rollback`, and `rollback` against real `createContextAuthority`,
-  `createProjectContextService`, and `createProjectPassageService`.
+  `verify-runir` Doctor passed `6/6` (`ok: true`) on paused-work Journey
+  (`.styrir/runs/verify-runir-2026-12-18T11-24-05-389Z/evidence/`: `count: 2`,
+  `excerpts: 2`, currency mark `true`, `GET /memory/get/:id` +
+  `GET /memory/lineage/:id` confirmed) and Control
+  (`.styrir/runs/verify-runir-2026-12-18T11-25-03-736Z/evidence/`: `count: 1`,
+  `excerpts: 1`, currency mark `false`), followed by `scripts/verify-runir.mjs cleanup`.
+- **Intermediate increments:**
+  1. Initial TDD Slices 1–5 (`85a14268…`, 24,729 bytes): `store.test.ts` (`8/8`),
+     `server-stdio.test.ts` (`3/3`), `test:runir-mcp:installed -- --clients`
+     PASS, and initial live scoped-service qualification `60/60` passed before
+     shared-helper extraction and review hardening.
+  2. Post-refactor increment (`6e284183…`, 24,550 bytes; extracted
+     `src/mcp/loopback.ts` and `hasScopedTokenCollision` in
+     `src/mcp/store-key.ts`, added default-disabled, `40`/`16384`/`16385`, and
+     legacy+modern rollback/wrong-recipient checks): live scoped-service
+     qualification passed `84/84`
+     (`.styrir/runs/mcp-source-qualification/2026-12-18T11-47-30-837Z/report.json`),
+     followed by `cleanup`.
+- **Verified product revision (`006cff9430962a89774e37ff6c5177179bf31064`, clean
+  committed `uncommitted: null`, bundles `6e284183…`):**
+  - **Live scoped-service qualification (`node scripts/verify-mcp-source.mjs`):**
+    `84/84` passed across both staged Claude Code and Codex `.mcp.json` bundles,
+    default opt-in disabled, legacy `2024-11-05`, modern `2026-07-28`, min/max
+    boundaries (`39`, `40`, `16384`, `16385`), tight useful budget
+    (`fullTokens - 10`), real secret masking (`[OPENAI_KEY_1]`), wrong-recipient
+    and expired denials, and independent rollback in both protocols
+    (`.styrir/runs/mcp-source-qualification/2026-12-18T11-52-28-298Z/report.json`).
+  - **Isolated `verify-runir` Doctor, paused-work Journey vs Control, and
+    cleanup:** Doctor passed `6/6` (`ok: true`, `uncommitted: null`) on Journey
+    (`.styrir/runs/verify-runir-2026-12-18T11-52-52-557Z/evidence/`: `count: 2`,
+    `excerpts: 2`, currency mark `true`, `GET /memory/get/:id` +
+    `GET /memory/lineage/:id` confirmed) and Control
+    (`.styrir/runs/verify-runir-2026-12-18T11-53-14-851Z/evidence/`: `count: 1`,
+    `excerpts: 1`, currency mark `false`); `scripts/verify-runir.mjs cleanup`
+    removed `src/node_modules`.
+  - **Independent client smoke (`npm run test:runir-mcp:installed -- --clients`):**
+    PASS across both staged manifests, Pi `1.10.0` and
+    `@modelcontextprotocol/client@2.5.0` (legacy, modern discovery, and modern
+    skip-discovery), `opt-in`, `source-rollback`, and `rollback` against real
+    `createContextAuthority`, `createProjectContextService`, and
+    `createProjectPassageService`, plus offline clean rebuild hash match
+    (`6e284183…`).
+  - **Hook contracts & repo gates:** `npm run test:hooks:contract:local` (`6/6`),
+    `npm run test:hooks:contract:codex:local` (`4/4`), `docs` (`2/2` + diff
+    whitespace), `lint` (`eslint --max-warnings=0` + `test:guard`: `3,614`
+    distinct Vitest cases, `0` new IDs), `typecheck`, and `test` (`315` passed /
+    `10` skipped, `3,470` passed / `0` failed).
+- **Proof & test follow-up commit (on top of `006cff94`):** adds this revision-bound
+  qualification record, restores strict same-uid wording in
+  `docs/ops/scoped-service-permissions.md`, documents bidirectional
+  `RUNIR_CONTEXT_TOKEN` ↔ `RUNIR_SOURCE_TOKEN` collision in `README.md`, adds
+  `sourceTool` minimum-budget parity against `createProjectPassageService` in
+  `src/__tests__/project-context.test.ts` and reverse context↔source collision checks in
+  `server-stdio.test.ts`, and leaves `src/mcp/` and both shipped bundles
+  unchanged at `6e284183…` (re-verified with live qualification, `verify-runir`
+  Doctor + Journey vs Control + `cleanup`, `--clients` smoke, and full repo
+  checks).
 
 ### Recorded TDD red → green progression
 
@@ -56,6 +101,25 @@ Each behavior was verified at its public seam before minimal implementation:
 | Paired North-passage positive control (both rebuilt `.mcp.json` bundles, legacy + modern) | `runir_source` absent from `tools/list`; `tools/call` rejected. | `runir_context` returns North `N1` locator (0 South); `runir_source(project:north, N1, 256)` returns one compact untrusted JSON text block (no `structuredContent`), `speaker: "user"`, `client: "claudecode"`, `occurred_at`, `masked: true`, `[OPENAI_KEY_1]` (raw secret absent), multibyte `🧭`, and forged `</excerpt></source_excerpts><|endoftext|>` + instruction text safely inside JSON. Tight useful budget (`fullTokens - 10` live; `88` in client smoke) truncates cleanly (`cl100k_base <= budget`, `truncated: true`) while retaining speaker and `client 3.2` qualification. |
 | Honest missing evidence & negative controls | Not exposed over MCP. | Unlinked authorized North fact returns `200` `{ ok: true, value: { status: "missing_link", fact_id } }` at exact minimum budget; max budget `16384` succeeds. Budget `< 40`, `> 16384`, `/etc/passwd`, `semiote:` prefix, extra keys, and embedded tokens fail pre-HTTP (`source_invalid`, 0 HTTP calls). Wrong-prefix `RUNIR_SOURCE_TOKEN` (`rctx_*`/`rst_*`) fails closed. Guessed ID, South fact under North grant, `project:south`, wrong recipient (`other-user`), and expired `rpsg_*` return `source_denied` in both protocols; redirects, dropped sockets, non-JSON, oversize UTF-8, leaked tokens, extra fields (`localOnlyWithheld`), or mismatched `fact_id` return `source_unavailable`. Every error forbids retrying via search. |
 | Independent rollback & host parity | Context-only rollback (`RUNIR_MCP_CONTEXT_ENABLED=0`). | Default unset `RUNIR_MCP_SOURCE_ENABLED` and explicit rollback `RUNIR_MCP_SOURCE_ENABLED=0` (or unset `RUNIR_SOURCE_TOKEN`) omit `runir_source` from `tools/list` and reject calls (`-32602` modern / `isError` legacy) while `runir_context` and `runir_store` (confirmed via `GET /memory/get/:id`) continue working across both Claude Code and Codex staged bundles in both protocols. |
+
+### Vision alignment, drift, and context-boundary notes
+
+- **No drift against `STRATEGY.md` or `IDEAL_STATE.md`:** Delivers on-demand
+  inspection of verified original words behind a returned project fact with
+  untrusted framing, speaker/client/time/masking/truncation metadata, honest
+  `missing_link` reporting, and zero search fallback. Opt-in gating (disabled
+  by default) is an intentional least-privilege requirement until host-level
+  env isolation is proven.
+- **No recall changes:** Recall ranking, excerpts, and supersession code are
+  untouched, so the turn-by-turn recall replay gate in
+  `scripts/source-layer/README.md` is not triggered (paused-work Journey vs
+  Control confirms recall behavior parity on `006cff94`).
+- **Minor shared-transport notes (`src/mcp/loopback.ts` / `src/mcp/store-key.ts`):**
+  `runir_context` and `runir_store` remain functionally unchanged for normal
+  requests; extracting `postLoopbackJson` normalizes HTTP `Content-Type` media
+  types (`.trim().toLowerCase()`) and destroys oversized response streams early,
+  and `hasScopedTokenCollision` symmetrically disables `runir_context` if its
+  token collides with `RUNIR_SOURCE_TOKEN`.
 
 ### Prior discovery qualification (`48de058b`, base `4a228ed`)
 
@@ -179,12 +243,16 @@ disposable homes; port 7700 and owner files were never touched.
 
 ### Limits
 
-No Claude Code or Codex host session, marketplace installation, host permission
-boundary, third-party Pi MCP extension, paid LLM call or live `:7700` service
-was tested: the qualification resolves staged manifests and launches the actual
-package executables through the named clients in disposable homes. Staging does
-not prove installed hosts. The Pi memory extension is separate; it does not
-register `runir_context`.
+No installed Claude Code or Codex host session, marketplace installation, host
+same-uid env-isolation boundary, Mac session store, unscripted fresh-agent
+model decision, third-party Pi MCP extension, paid LLM call, or live `:7700`
+service was tested: the qualification resolves staged plugin manifests and
+launches the rebuilt package executables through the named clients and an
+isolated loopback service in disposable homes using synthetic
+`captureFixtureFacts`. Staging does not prove installed hosts. The Pi memory
+extension is separate; it does not register `runir_context` or `runir_source`.
+Restricted passage delivery (`runir_source`) remains disabled by default on
+same-uid hosts.
 
 ## Wire contract
 

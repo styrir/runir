@@ -468,7 +468,10 @@ these three environment variables, then restart it:
 - `RUNIR_CONTEXT_BASE=http://127.0.0.1:7700` (use the actual trusted service
   port; only literal `127.0.0.1` or `[::1]` with an explicit port, no proxy)
 - `RUNIR_CONTEXT_TOKEN` from the recipient's secret store, separate from the
-  scoped store token (`RUNIR_STORE_TOKEN`) and hook token (`RUNIR_HOOK_TOKEN`). Keep it out of tool arguments, config committed to disk and logs.
+  scoped store token (`RUNIR_STORE_TOKEN`), hook token (`RUNIR_HOOK_TOKEN`), and
+  passage token (`RUNIR_SOURCE_TOKEN`). Keep it out of tool arguments, config
+  committed to disk and logs. Any collision with another scoped credential
+  disables the affected tool fail-closed.
 
 Do not share this process across recipients. The adapter trusts the listener on
 that port; use only on a trusted host. It ignores `RUNIR_BASE` for context.
