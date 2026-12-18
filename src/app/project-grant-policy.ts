@@ -121,31 +121,6 @@ export interface CreateLiveProjectGrantPolicyOptions {
   cwd?: string;
 }
 
-const livePolicies = new Set<WeakRef<LiveProjectGrantPolicy>>();
-const livePolicyRegistry = new FinalizationRegistry<WeakRef<LiveProjectGrantPolicy>>((ref) => {
-  livePolicies.delete(ref);
-});
-
-/**
- * Forces an immediate live reconciliation on all active project grant policies
- * (invoked by SIGHUP in server bootstrap in addition to automatic admission and
- * pre-delivery revalidation).
- */
-export function syncAllLiveProjectGrantPolicies(): void {
-  for (const ref of livePolicies) {
-    const policy = ref.deref();
-    if (!policy) {
-      livePolicies.delete(ref);
-      continue;
-    }
-    try {
-      policy.sync();
-    } catch {
-      // Isolate individual policy sync failures so SIGHUP never crashes the process.
-    }
-  }
-}
-
 /**
  * Discovers the existing operator env files passed to Node via `--env-file` or
  * `--env-file-if-exists` (preserving exact CLI order, matching `npm start` and
@@ -299,11 +274,12 @@ function computeProcessEnvSignature(env: NodeJS.ProcessEnv, host: string | undef
 
 /**
  * Live-revocable project grant policy owner for `POST /context` and
- * `POST /context/passage`. Keeps capabilities disabled by default when off at
- * startup, reconciles live operator `--env-file` / `--env-file-if-exists` edits
- * at admission and before delivery (including mid-request in-flight work),
- * preserves unaffected independent grants, and fails closed on malformed config,
- * unreadable files, or collisions.
+ * `POST /context/passage`. Honors Node's `--env-file` / `--env-file-if-exists`
+ * precedence (inline process env always wins over env files), keeps routes
+ * disabled when off at startup, and performs strictly monotonic withdrawal-only
+ * live reconciliation at admission, pre-read, and pre-delivery (including
+ * mid-request in-flight work): removed/modified grants and fail-closed edits
+ * revoke immediately while new or re-added grants require a restart.
  */
 export function createLiveProjectGrantPolicy(options: CreateLiveProjectGrantPolicyOptions): LiveProjectGrantPolicy {
   const { family, getHost } = options;
@@ -320,9 +296,9 @@ export function createLiveProjectGrantPolicy(options: CreateLiveProjectGrantPoli
 
   const entries = new Map<string, ActiveGrantEntry>();
   const fileOwnedKeys = new Set<string>();
+  const inlinePinnedKeys = new Set<string>();
   let nextPrincipalSeq = 0;
   let active = false;
-  let startedEnabled = false;
   let syncing = false;
   let lastRawSnapshot: string | null | undefined;
   let lastProcSig: string | undefined;
@@ -335,7 +311,7 @@ export function createLiveProjectGrantPolicy(options: CreateLiveProjectGrantPoli
     active = false;
   }
 
-  function buildEffectiveEnv(): { ok: true; effectiveEnv: NodeJS.ProcessEnv; changed: boolean } | { ok: false } {
+  function buildEffectiveEnv(isStartup: boolean): { ok: true; effectiveEnv: NodeJS.ProcessEnv; changed: boolean } | { ok: false } {
     const procSig = computeProcessEnvSignature(env, getHost());
     if (sourceFiles.length === 0) {
       const changed = procSig !== lastProcSig;
@@ -375,20 +351,41 @@ export function createLiveProjectGrantPolicy(options: CreateLiveProjectGrantPoli
       return { ok: false };
     }
 
-    for (const key of PEER_TRACKED_KEYS) {
-      if (Object.hasOwn(combinedParsed, key)) {
-        fileOwnedKeys.add(key);
+    if (isStartup) {
+      // Match Node's documented --env-file precedence: an inline process environment
+      // variable already set before file loading wins over the env file. Only keys
+      // that came from (or agree with) the env file at startup are file-owned.
+      for (const key of [...STATIC_SECRET_KEYS, ...PEER_TRACKED_KEYS]) {
+        const hasFile = Object.hasOwn(combinedParsed, key);
+        const procVal = env[key];
+        if (procVal !== undefined && (!hasFile || procVal !== combinedParsed[key])) {
+          inlinePinnedKeys.add(key);
+        } else if (hasFile) {
+          fileOwnedKeys.add(key);
+        }
+      }
+    } else {
+      for (const key of PEER_TRACKED_KEYS) {
+        if (!inlinePinnedKeys.has(key) && Object.hasOwn(combinedParsed, key)) {
+          fileOwnedKeys.add(key);
+        }
       }
     }
 
     const merged: NodeJS.ProcessEnv = Object.create(null) as NodeJS.ProcessEnv;
     for (const key of STATIC_SECRET_KEYS) {
-      const fromFile = Object.hasOwn(combinedParsed, key) ? combinedParsed[key] : undefined;
-      const value = fromFile ?? env[key];
-      if (value !== undefined) merged[key] = value;
+      if (inlinePinnedKeys.has(key)) {
+        if (env[key] !== undefined) merged[key] = env[key];
+      } else if (Object.hasOwn(combinedParsed, key)) {
+        merged[key] = combinedParsed[key];
+      } else if (!fileOwnedKeys.has(key) && env[key] !== undefined) {
+        merged[key] = env[key];
+      }
     }
     for (const key of PEER_TRACKED_KEYS) {
-      if (Object.hasOwn(combinedParsed, key)) {
+      if (inlinePinnedKeys.has(key)) {
+        if (env[key] !== undefined) merged[key] = env[key];
+      } else if (Object.hasOwn(combinedParsed, key)) {
         merged[key] = combinedParsed[key];
       } else if (!fileOwnedKeys.has(key) && env[key] !== undefined) {
         merged[key] = env[key];
@@ -399,10 +396,12 @@ export function createLiveProjectGrantPolicy(options: CreateLiveProjectGrantPoli
 
   function reconcile(isStartup: boolean): boolean {
     if (syncing) return active;
-    if (!isStartup && !startedEnabled) return false;
+    // Monotonic: once disabled at startup or after a live rollback/fail-closed event,
+    // never re-enable at runtime without a service restart.
+    if (!isStartup && !active) return false;
     syncing = true;
     try {
-      const envResult = buildEffectiveEnv();
+      const envResult = buildEffectiveEnv(isStartup);
       if (!envResult.ok) {
         revokeAllActive();
         return false;
@@ -416,7 +415,30 @@ export function createLiveProjectGrantPolicy(options: CreateLiveProjectGrantPoli
         return false;
       }
 
-      // Revoke any removed or modified grants (invalidating in-flight reads for those grants).
+      if (isStartup) {
+        for (const [hash, next] of parsed) {
+          const principal: ContextPrincipal = Object.freeze({
+            principalRef: `${cfg.principalPrefix}:${nextPrincipalSeq++}`,
+            userId: next.userId,
+            client: next.client,
+            provider: next.provider,
+          });
+          const revoke = auth.grant({ ...principal, project: next.project, operation: family }, next.expiresAtMs);
+          entries.set(hash, Object.freeze({
+            tokenSha256: hash,
+            principal,
+            project: next.project,
+            expiresAtMs: next.expiresAtMs,
+            revoke,
+          }));
+        }
+        active = entries.size > 0;
+        return active;
+      }
+
+      // Live reconciliation is strictly withdrawal-only: revoke removed or modified
+      // grants immediately, leave unchanged grants untouched so concurrent unaffected
+      // requests succeed, and NEVER add or re-issue grants without a restart.
       for (const [hash, existing] of [...entries.entries()]) {
         const next = parsed.get(hash);
         if (!next || !sameGrantSpec(existing, next)) {
@@ -424,28 +446,10 @@ export function createLiveProjectGrantPolicy(options: CreateLiveProjectGrantPoli
           entries.delete(hash);
         }
       }
-
-      // Grant any newly added or modified credentials; leave unchanged grants intact so
-      // concurrent unaffected in-flight requests are never disrupted.
-      for (const [hash, next] of parsed) {
-        if (entries.has(hash)) continue;
-        const principal: ContextPrincipal = Object.freeze({
-          principalRef: `${cfg.principalPrefix}:${nextPrincipalSeq++}`,
-          userId: next.userId,
-          client: next.client,
-          provider: next.provider,
-        });
-        const revoke = auth.grant({ ...principal, project: next.project, operation: family }, next.expiresAtMs);
-        entries.set(hash, Object.freeze({
-          tokenSha256: hash,
-          principal,
-          project: next.project,
-          expiresAtMs: next.expiresAtMs,
-          revoke,
-        }));
+      if (entries.size === 0) {
+        active = false;
       }
-      active = true;
-      return true;
+      return active;
     } finally {
       syncing = false;
     }
@@ -457,9 +461,9 @@ export function createLiveProjectGrantPolicy(options: CreateLiveProjectGrantPoli
     },
   });
 
-  startedEnabled = reconcile(true);
+  reconcile(true);
 
-  const policy: LiveProjectGrantPolicy = Object.freeze({
+  return Object.freeze({
     family,
     auth,
     sync: () => reconcile(false),
@@ -473,13 +477,6 @@ export function createLiveProjectGrantPolicy(options: CreateLiveProjectGrantPoli
       return active && entries.get(recipient.tokenSha256) === recipient;
     },
   });
-
-  if (startedEnabled) {
-    const ref = new WeakRef(policy);
-    livePolicies.add(ref);
-    livePolicyRegistry.register(policy, ref);
-  }
-  return policy;
 }
 
 type ProjectRouteResult =

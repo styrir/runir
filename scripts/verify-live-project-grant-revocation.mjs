@@ -21,6 +21,7 @@ const DENY_ARMS = new Set([
   "wrong_scope_negative",
   "mid_request_withdrawal",
   "subsequent_withdrawal",
+  "monotonic_no_live_readd",
   "fail_closed_reload",
   "live_rollback",
   "restart_withdrawn",
@@ -109,11 +110,6 @@ async function startSurreal(port, logPath) {
   throw new Error(`SurrealDB failed to start (see ${logPath})`);
 }
 
-/**
- * Minimal loopback TCP passthrough proxy for SurrealDB (handles both HTTP and
- * WebSocket/CBOR frames) with a per-socket sliding tail buffer so TCP splits
- * never miss the chunk-only sentinel.
- */
 async function startTcpInterceptProxy(targetPort, { onClientBytes, onUpstreamWindow, windowBytes = 128 } = {}) {
   const port = await freePort();
   const sockets = new Set();
@@ -155,10 +151,6 @@ async function startTcpInterceptProxy(targetPort, { onClientBytes, onUpstreamWin
   };
 }
 
-/**
- * Minimal loopback HTTP reverse-proxy for deterministic mid-request withdrawal
- * on Ollama embedding calls without adding any test-only hook to production code.
- */
 async function startInterceptProxy(targetPort, onRequestBody) {
   const port = await freePort();
   let requestCount = 0;
@@ -331,11 +323,13 @@ async function main() {
 
   const apiKey = randHex(24);
   const hmacKey = randHex(32);
-  const ctxNorthRevoke = `rctx_${randHex(32)}`;
+  const ctxNorthRevokeHttp = `rctx_${randHex(32)}`;
+  const ctxNorthRevokeMcp = `rctx_${randHex(32)}`;
   const ctxNorthSurvive = `rctx_${randHex(32)}`;
   const ctxSouth = `rctx_${randHex(32)}`;
   const ctxExpired = `rctx_${randHex(32)}`;
-  const psgNorthRevoke = `rpsg_${randHex(32)}`;
+  const psgNorthRevokeHttp = `rpsg_${randHex(32)}`;
+  const psgNorthRevokeMcp = `rpsg_${randHex(32)}`;
   const psgNorthSurvive = `rpsg_${randHex(32)}`;
   const psgForeignUser = `rpsg_${randHex(32)}`;
   const psgExpired = `rpsg_${randHex(32)}`;
@@ -345,28 +339,36 @@ async function main() {
   const past = Date.now() - 60_000;
 
   const allSecrets = [
-    apiKey, hmacKey, ctxNorthRevoke, ctxNorthSurvive, ctxSouth, ctxExpired,
-    psgNorthRevoke, psgNorthSurvive, psgForeignUser, psgExpired, hookNorth, hookSouth,
+    apiKey, hmacKey, ctxNorthRevokeHttp, ctxNorthRevokeMcp, ctxNorthSurvive, ctxSouth, ctxExpired,
+    psgNorthRevokeHttp, psgNorthRevokeMcp, psgNorthSurvive, psgForeignUser, psgExpired, hookNorth, hookSouth,
   ];
 
-  const ctxRowsAll = [
-    { tokenSha256: sha256(ctxNorthRevoke), userId: "verify-owner", client: "claudecode", provider: "anthropic", project: "project:north", expiresAtMs: future },
-    { tokenSha256: sha256(ctxNorthSurvive), userId: "verify-owner", client: "codex", provider: "openai", project: "project:north", expiresAtMs: future },
-    { tokenSha256: sha256(ctxSouth), userId: "verify-owner", client: "claudecode", provider: "anthropic", project: "project:south", expiresAtMs: future },
-    { tokenSha256: sha256(ctxExpired), userId: "verify-owner", client: "claudecode", provider: "anthropic", project: "project:north", expiresAtMs: past },
-  ];
-  const psgRowsAll = [
-    { tokenSha256: sha256(psgNorthRevoke), userId: "verify-owner", client: "claudecode", provider: "anthropic", project: "project:north", expiresAtMs: future },
-    { tokenSha256: sha256(psgNorthSurvive), userId: "verify-owner", client: "codex", provider: "openai", project: "project:north", expiresAtMs: future },
-    { tokenSha256: sha256(psgForeignUser), userId: "other-user", client: "codex", provider: "openai", project: "project:north", expiresAtMs: future },
-    { tokenSha256: sha256(psgExpired), userId: "verify-owner", client: "claudecode", provider: "anthropic", project: "project:north", expiresAtMs: past },
-  ];
+  const row = (tok, userId, client, provider, project, expiresAtMs) => (
+    { tokenSha256: sha256(tok), userId, client, provider, project, expiresAtMs }
+  );
+  const ctxRows = {
+    httpRevoke: row(ctxNorthRevokeHttp, "verify-owner", "claudecode", "anthropic", "project:north", future),
+    mcpRevoke: row(ctxNorthRevokeMcp, "verify-owner", "claudecode", "anthropic", "project:north", future),
+    survive: row(ctxNorthSurvive, "verify-owner", "codex", "openai", "project:north", future),
+    south: row(ctxSouth, "verify-owner", "claudecode", "anthropic", "project:south", future),
+    expired: row(ctxExpired, "verify-owner", "claudecode", "anthropic", "project:north", past),
+  };
+  const psgRows = {
+    httpRevoke: row(psgNorthRevokeHttp, "verify-owner", "claudecode", "anthropic", "project:north", future),
+    mcpRevoke: row(psgNorthRevokeMcp, "verify-owner", "claudecode", "anthropic", "project:north", future),
+    survive: row(psgNorthSurvive, "verify-owner", "codex", "openai", "project:north", future),
+    foreignUser: row(psgForeignUser, "other-user", "codex", "openai", "project:north", future),
+    expired: row(psgExpired, "verify-owner", "claudecode", "anthropic", "project:north", past),
+  };
   const scopedRows = [
     { tokenSha256: sha256(hookNorth), userId: "verify-owner", client: "claudecode", provider: "anthropic", project: "project:north", operations: ["hook:capture", "hook:recall"], expiresAtMs: future },
     { tokenSha256: sha256(hookSouth), userId: "verify-owner", client: "claudecode", provider: "anthropic", project: "project:south", operations: ["hook:capture", "hook:recall"], expiresAtMs: future },
   ];
 
-  const writeServiceEnv = ({ ctxEnabled = "1", ctxGrants = ctxRowsAll, psgEnabled = "1", psgGrants = psgRowsAll, rawPsgGrants = null } = {}) => {
+  let activeCtxRows = [ctxRows.httpRevoke, ctxRows.mcpRevoke, ctxRows.survive, ctxRows.south, ctxRows.expired];
+  let activePsgRows = [psgRows.httpRevoke, psgRows.mcpRevoke, psgRows.survive, psgRows.foreignUser, psgRows.expired];
+
+  const writeServiceEnv = ({ ctxEnabled = "1", ctxGrants = activeCtxRows, psgEnabled = "1", psgGrants = activePsgRows, rawPsgGrants = null } = {}) => {
     writeEnvAtomic(envFile, [
       `RUNIR_API_KEY=${apiKey}`,
       `RUNIR_SOURCE_HMAC_KEY=${hmacKey}`,
@@ -392,14 +394,11 @@ async function main() {
   let surrealProxy = null;
   let ollamaProxy = null;
   let svc = null;
-  let armMidFlightCtx = false;
-  let midFlightCtxTriggered = false;
-  let armMidFlightPsg = false;
-  let midFlightPsgTriggered = false;
+  let pendingCtxIntercept = null;
+  let pendingPsgIntercept = null;
+  const midFlightTriggers = { httpCtx: false, mcpCtx: false, httpPsg: false, mcpPsg: false };
   let surrealClientFrames = 0;
   const northSentinel = "NORTH_ROLLOUT_HOLD_ALPHA_32";
-  // Chunk-only sentinel present strictly in session_turn_chunk (never in fact text),
-  // guaranteeing the TCP intercept fires literally on the chunk response before delivery.
   const northChunkSentinel = "NORTH_CHUNK_ONLY_QUOTE_7721";
   const southSentinel = "SOUTH_PROD_RECEIPT_8841";
   const mcpStderrChunks = [];
@@ -413,28 +412,18 @@ async function main() {
         surrealClientFrames += 1;
       },
       onUpstreamWindow: (windowText) => {
-        // RFC 6455 server->client WebSocket frames are unmasked; intentionally omit SIGHUP
-        // here to prove automatic pre-delivery revalidation catches the atomic env-file edit.
-        if (armMidFlightPsg && !midFlightPsgTriggered && windowText.includes(northChunkSentinel)) {
-          midFlightPsgTriggered = true;
-          armMidFlightPsg = false;
-          writeServiceEnv({
-            ctxGrants: [ctxRowsAll[1], ctxRowsAll[2], ctxRowsAll[3]],
-            psgGrants: [psgRowsAll[1], psgRowsAll[2], psgRowsAll[3]],
-          });
+        if (pendingPsgIntercept && windowText.includes(northChunkSentinel)) {
+          const trigger = pendingPsgIntercept;
+          pendingPsgIntercept = null;
+          trigger();
         }
       },
     });
     ollamaProxy = await startInterceptProxy(resolveOllamaPort(), (body) => {
-      if (armMidFlightCtx && !midFlightCtxTriggered && body.includes("MIDFLIGHT_REVOKE_CTX_PROBE")) {
-        midFlightCtxTriggered = true;
-        armMidFlightCtx = false;
-        // Withdraw ctxNorthRevoke during in-flight embedding and send SIGHUP for eager reload.
-        writeServiceEnv({
-          ctxGrants: [ctxRowsAll[1], ctxRowsAll[2], ctxRowsAll[3]],
-          psgGrants: psgRowsAll,
-        });
-        svc?.child?.kill("SIGHUP");
+      if (pendingCtxIntercept && body.includes(pendingCtxIntercept.marker)) {
+        const trigger = pendingCtxIntercept.onHit;
+        pendingCtxIntercept = null;
+        trigger();
       }
     });
 
@@ -499,18 +488,18 @@ async function main() {
     };
 
     // 1. Unexpired exact project:north positives (HTTP + Claude MCP + Codex MCP).
-    const posCtx1 = await httpReq(svc.url, "/context", { token: ctxNorthRevoke, body: { task: "North rollout client 3.2", project: "project:north", token_budget: 500 } });
+    const posCtx1 = await httpReq(svc.url, "/context", { token: ctxNorthRevokeHttp, body: { task: "North rollout client 3.2", project: "project:north", token_budget: 500 } });
     records.push({ host: "http", arm: "authorized_positive", endpoint: "/context", status: posCtx1.status, ok: posCtx1.json?.ok === true, leaked: posCtx1.text.includes(southSentinel) });
-    check("pos http /context north (revoke target)", posCtx1.status === 200 && posCtx1.text.includes(northSentinel) && !posCtx1.text.includes(southSentinel));
+    check("pos http /context north", posCtx1.status === 200 && posCtx1.text.includes(northSentinel) && !posCtx1.text.includes(southSentinel));
 
-    const posPsg1 = await httpReq(svc.url, "/context/passage", { token: psgNorthRevoke, body: { project: "project:north", fact_id: northFactId, token_budget: 256 } });
+    const posPsg1 = await httpReq(svc.url, "/context/passage", { token: psgNorthRevokeHttp, body: { project: "project:north", fact_id: northFactId, token_budget: 256 } });
     records.push({ host: "http", arm: "authorized_positive", endpoint: "/context/passage", status: posPsg1.status, ok: posPsg1.json?.ok === true, leaked: posPsg1.text.includes(southSentinel) });
-    check("pos http /context/passage north (revoke target)", posPsg1.status === 200 && posPsg1.json?.value?.status === "verified" && posPsg1.text.includes(northChunkSentinel) && posPsg1.cacheControl === "no-store");
+    check("pos http /context/passage north", posPsg1.status === 200 && posPsg1.json?.value?.status === "verified" && posPsg1.text.includes(northChunkSentinel) && posPsg1.cacheControl === "no-store");
 
-    const claudeCtxPos = await runMcp("claudecode-mcp", claudeBundle, mcpEnvFor(ctxNorthRevoke, psgNorthRevoke), "authorized_positive", "runir_context", { task: "North rollout client 3.2", project: "project:north", token_budget: 500 }, [southSentinel]);
+    const claudeCtxPos = await runMcp("claudecode-mcp", claudeBundle, mcpEnvFor(ctxNorthRevokeMcp, psgNorthRevokeMcp), "authorized_positive", "runir_context", { task: "North rollout client 3.2", project: "project:north", token_budget: 500 }, [southSentinel]);
     check("pos claudecode MCP runir_context north", claudeCtxPos.outcome.ok && claudeCtxPos.res.rawText.includes(northSentinel));
 
-    const claudeSrcPos = await runMcp("claudecode-mcp", claudeBundle, mcpEnvFor(ctxNorthRevoke, psgNorthRevoke), "authorized_positive", "runir_source", { project: "project:north", fact_id: northFactId, token_budget: 256 }, [southSentinel]);
+    const claudeSrcPos = await runMcp("claudecode-mcp", claudeBundle, mcpEnvFor(ctxNorthRevokeMcp, psgNorthRevokeMcp), "authorized_positive", "runir_source", { project: "project:north", fact_id: northFactId, token_budget: 256 }, [southSentinel]);
     check("pos claudecode MCP runir_source north", claudeSrcPos.outcome.ok && claudeSrcPos.res.parsed?.value?.status === "verified" && claudeSrcPos.res.rawText.includes(northChunkSentinel));
 
     const codexCtxPos = await runMcp("codex-mcp", codexBundle, mcpEnvFor(ctxNorthSurvive, psgNorthSurvive), "authorized_positive", "runir_context", { task: "North rollout client 3.2", project: "project:north", token_budget: 500 }, [southSentinel]);
@@ -521,16 +510,16 @@ async function main() {
 
     // 2. Wrong-scope, foreign-user, expired, cross-op, and proxy negatives (HTTP + MCP).
     const negControls = [
-      ["http /context wrong project south", "/context", ctxNorthRevoke, { task: "South receipt", project: "project:south", token_budget: 500 }, {}, 403],
+      ["http /context wrong project south", "/context", ctxNorthRevokeHttp, { task: "South receipt", project: "project:south", token_budget: 500 }, {}, 403],
       ["http /context expired", "/context", ctxExpired, { task: "North rollout", project: "project:north", token_budget: 500 }, {}, 403],
-      ["http /context cross-op psg token", "/context", psgNorthRevoke, { task: "North rollout", project: "project:north", token_budget: 500 }, {}, 403],
-      ["http /context X-Forwarded-For", "/context", ctxNorthRevoke, { task: "North rollout", project: "project:north", token_budget: 500 }, { "X-Forwarded-For": "127.0.0.1" }, 403],
-      ["http /context/passage wrong project south", "/context/passage", psgNorthRevoke, { project: "project:south", fact_id: southFactId, token_budget: 256 }, {}, 403],
-      ["http /context/passage south fact via north grant", "/context/passage", psgNorthRevoke, { project: "project:north", fact_id: southFactId, token_budget: 256 }, {}, 403],
+      ["http /context cross-op psg token", "/context", psgNorthRevokeHttp, { task: "North rollout", project: "project:north", token_budget: 500 }, {}, 403],
+      ["http /context X-Forwarded-For", "/context", ctxNorthRevokeHttp, { task: "North rollout", project: "project:north", token_budget: 500 }, { "X-Forwarded-For": "127.0.0.1" }, 403],
+      ["http /context/passage wrong project south", "/context/passage", psgNorthRevokeHttp, { project: "project:south", fact_id: southFactId, token_budget: 256 }, {}, 403],
+      ["http /context/passage south fact via north grant", "/context/passage", psgNorthRevokeHttp, { project: "project:north", fact_id: southFactId, token_budget: 256 }, {}, 403],
       ["http /context/passage foreign user", "/context/passage", psgForeignUser, { project: "project:north", fact_id: northFactId, token_budget: 256 }, {}, 403],
       ["http /context/passage expired", "/context/passage", psgExpired, { project: "project:north", fact_id: northFactId, token_budget: 256 }, {}, 403],
-      ["http /context/passage cross-op ctx token", "/context/passage", ctxNorthRevoke, { project: "project:north", fact_id: northFactId, token_budget: 256 }, {}, 403],
-      ["http /context/passage X-Forwarded-For", "/context/passage", psgNorthRevoke, { project: "project:north", fact_id: northFactId, token_budget: 256 }, { "X-Forwarded-For": "127.0.0.1" }, 403],
+      ["http /context/passage cross-op ctx token", "/context/passage", ctxNorthRevokeHttp, { project: "project:north", fact_id: northFactId, token_budget: 256 }, {}, 403],
+      ["http /context/passage X-Forwarded-For", "/context/passage", psgNorthRevokeHttp, { project: "project:north", fact_id: northFactId, token_budget: 256 }, { "X-Forwarded-For": "127.0.0.1" }, 403],
     ];
     for (const [label, path, tok, body, headers, expected] of negControls) {
       const r = await httpReq(svc.url, path, { token: tok, body, headers });
@@ -538,55 +527,84 @@ async function main() {
       records.push({ host: "http", arm: "wrong_scope_negative", endpoint: path, status: r.status, ok: r.json?.ok === true, leaked });
       check(label, r.status === expected && !leaked, { status: r.status, body: r.json });
     }
-    const claudeCtxNeg = await runMcp("claudecode-mcp", claudeBundle, mcpEnvFor(ctxNorthRevoke, psgNorthRevoke), "wrong_scope_negative", "runir_context", { task: "South receipt", project: "project:south", token_budget: 500 }, [southSentinel]);
-    check("neg claudecode MCP runir_context south", claudeCtxNeg.res.isError && claudeCtxNeg.res.rawText.startsWith("context_denied:") && !claudeCtxNeg.leaked, { rawText: claudeCtxNeg.res.rawText });
+    const claudeCtxNeg = await runMcp("claudecode-mcp", claudeBundle, mcpEnvFor(ctxNorthRevokeMcp, psgNorthRevokeMcp), "wrong_scope_negative", "runir_context", { task: "South receipt", project: "project:south", token_budget: 500 }, [southSentinel]);
+    check("neg claudecode MCP runir_context south", claudeCtxNeg.res.isError && claudeCtxNeg.res.rawText.startsWith("context_denied:") && !claudeCtxNeg.leaked);
 
-    const claudeSrcNeg = await runMcp("claudecode-mcp", claudeBundle, mcpEnvFor(ctxNorthRevoke, psgNorthRevoke), "wrong_scope_negative", "runir_source", { project: "project:south", fact_id: southFactId, token_budget: 256 }, [southSentinel]);
-    check("neg claudecode MCP runir_source south", claudeSrcNeg.res.isError && claudeSrcNeg.res.rawText.startsWith("source_denied:") && !claudeSrcNeg.leaked, { rawText: claudeSrcNeg.res.rawText });
+    const claudeSrcNeg = await runMcp("claudecode-mcp", claudeBundle, mcpEnvFor(ctxNorthRevokeMcp, psgNorthRevokeMcp), "wrong_scope_negative", "runir_source", { project: "project:south", fact_id: southFactId, token_budget: 256 }, [southSentinel]);
+    check("neg claudecode MCP runir_source south", claudeSrcNeg.res.isError && claudeSrcNeg.res.rawText.startsWith("source_denied:") && !claudeSrcNeg.leaked);
 
-    // 3. Mid-request withdrawal WITHOUT restart on /context (with SIGHUP eager reload).
-    armMidFlightCtx = true;
+    // 3. Mid-request withdrawal WITHOUT restart or SIGHUP on HTTP /context AND Claude MCP runir_context.
+    pendingCtxIntercept = {
+      marker: "MIDFLIGHT_HTTP_CTX_PROBE",
+      onHit: () => {
+        midFlightTriggers.httpCtx = true;
+        activeCtxRows = activeCtxRows.filter((r) => r.tokenSha256 !== ctxRows.httpRevoke.tokenSha256);
+        writeServiceEnv();
+      },
+    };
     const midCtxRes = await httpReq(svc.url, "/context", {
-      token: ctxNorthRevoke,
-      body: { task: "MIDFLIGHT_REVOKE_CTX_PROBE North rollout client 3.2", project: "project:north", token_budget: 500 },
+      token: ctxNorthRevokeHttp,
+      body: { task: "MIDFLIGHT_HTTP_CTX_PROBE North rollout client 3.2", project: "project:north", token_budget: 500 },
     });
     records.push({ host: "http", arm: "mid_request_withdrawal", endpoint: "/context", status: midCtxRes.status, ok: midCtxRes.json?.ok === true, leaked: midCtxRes.text.includes(northSentinel) });
-    check("mid-request /context withdrawal triggered and denied", midFlightCtxTriggered && midCtxRes.status === 403 && midCtxRes.json?.code === "context_denied" && !midCtxRes.text.includes(northSentinel), {
-      triggered: midFlightCtxTriggered, status: midCtxRes.status, body: midCtxRes.json,
-    });
+    check("mid-request http /context withdrawal denied", midFlightTriggers.httpCtx && midCtxRes.status === 403 && midCtxRes.json?.code === "context_denied" && !midCtxRes.text.includes(northSentinel));
+
+    pendingCtxIntercept = {
+      marker: "MIDFLIGHT_MCP_CTX_PROBE",
+      onHit: () => {
+        midFlightTriggers.mcpCtx = true;
+        activeCtxRows = activeCtxRows.filter((r) => r.tokenSha256 !== ctxRows.mcpRevoke.tokenSha256);
+        writeServiceEnv();
+      },
+    };
+    const midMcpCtx = await runMcp("claudecode-mcp", claudeBundle, mcpEnvFor(ctxNorthRevokeMcp, psgNorthRevokeMcp), "mid_request_withdrawal", "runir_context", { task: "MIDFLIGHT_MCP_CTX_PROBE North rollout client 3.2", project: "project:north", token_budget: 500 }, [northSentinel]);
+    check("mid-request claudecode MCP runir_context withdrawal denied", midFlightTriggers.mcpCtx && midMcpCtx.res.isError && midMcpCtx.res.rawText.startsWith("context_denied:") && !midMcpCtx.leaked);
 
     const ollamaBeforeSubseq = ollamaProxy.getCount();
-    const subCtxRes = await httpReq(svc.url, "/context", { token: ctxNorthRevoke, body: { task: "North rollout client 3.2", project: "project:north", token_budget: 500 } });
+    const subCtxRes = await httpReq(svc.url, "/context", { token: ctxNorthRevokeHttp, body: { task: "North rollout client 3.2", project: "project:north", token_budget: 500 } });
     records.push({ host: "http", arm: "subsequent_withdrawal", endpoint: "/context", status: subCtxRes.status, ok: subCtxRes.json?.ok === true, leaked: subCtxRes.text.includes(northSentinel) });
-    check("subsequent /context denied with 0 embed calls", subCtxRes.status === 403 && ollamaProxy.getCount() === ollamaBeforeSubseq && !subCtxRes.text.includes(northSentinel), {
-      status: subCtxRes.status, embedDelta: ollamaProxy.getCount() - ollamaBeforeSubseq,
-    });
+    check("subsequent http /context denied with 0 embed calls", subCtxRes.status === 403 && ollamaProxy.getCount() === ollamaBeforeSubseq && !subCtxRes.text.includes(northSentinel));
 
-    const claudeCtxAfter = await runMcp("claudecode-mcp", claudeBundle, mcpEnvFor(ctxNorthRevoke, psgNorthRevoke), "subsequent_withdrawal", "runir_context", { task: "North rollout client 3.2", project: "project:north", token_budget: 500 }, [northSentinel]);
-    check("subsequent claudecode MCP runir_context denied without restart", claudeCtxAfter.res.isError && claudeCtxAfter.res.rawText.startsWith("context_denied:") && !claudeCtxAfter.leaked, { rawText: claudeCtxAfter.res.rawText });
+    const claudeCtxAfter = await runMcp("claudecode-mcp", claudeBundle, mcpEnvFor(ctxNorthRevokeMcp, psgNorthRevokeMcp), "subsequent_withdrawal", "runir_context", { task: "North rollout client 3.2", project: "project:north", token_budget: 500 }, [northSentinel]);
+    check("subsequent claudecode MCP runir_context denied without restart", claudeCtxAfter.res.isError && claudeCtxAfter.res.rawText.startsWith("context_denied:") && !claudeCtxAfter.leaked);
 
-    // 4. Mid-request withdrawal WITHOUT restart or SIGHUP on /context/passage (chunk-only sentinel).
-    armMidFlightPsg = true;
+    // 4. Mid-request withdrawal WITHOUT restart or SIGHUP on HTTP /context/passage AND Claude MCP runir_source.
+    pendingPsgIntercept = () => {
+      midFlightTriggers.httpPsg = true;
+      activePsgRows = activePsgRows.filter((r) => r.tokenSha256 !== psgRows.httpRevoke.tokenSha256);
+      writeServiceEnv();
+    };
     const midPsgRes = await httpReq(svc.url, "/context/passage", {
-      token: psgNorthRevoke,
+      token: psgNorthRevokeHttp,
       body: { project: "project:north", fact_id: northFactId, token_budget: 256 },
     });
-    records.push({ host: "http", arm: "mid_request_withdrawal", endpoint: "/context/passage", status: midPsgRes.status, ok: midPsgRes.json?.ok === true, leaked: midPsgRes.text.includes(northSentinel) || midPsgRes.text.includes(northChunkSentinel) });
-    check("mid-request /context/passage withdrawal triggered (no SIGHUP) and denied", midFlightPsgTriggered && midPsgRes.status === 403 && midPsgRes.json?.code === "passage_denied" && !midPsgRes.text.includes(northChunkSentinel), {
-      triggered: midFlightPsgTriggered, status: midPsgRes.status, body: midPsgRes.json,
-    });
+    records.push({ host: "http", arm: "mid_request_withdrawal", endpoint: "/context/passage", status: midPsgRes.status, ok: midPsgRes.json?.ok === true, leaked: midPsgRes.text.includes(northChunkSentinel) });
+    check("mid-request http /context/passage withdrawal denied", midFlightTriggers.httpPsg && midPsgRes.status === 403 && midPsgRes.json?.code === "passage_denied" && !midPsgRes.text.includes(northChunkSentinel));
+
+    pendingPsgIntercept = () => {
+      midFlightTriggers.mcpPsg = true;
+      activePsgRows = activePsgRows.filter((r) => r.tokenSha256 !== psgRows.mcpRevoke.tokenSha256);
+      writeServiceEnv();
+    };
+    const midMcpSrc = await runMcp("claudecode-mcp", claudeBundle, mcpEnvFor(ctxNorthRevokeMcp, psgNorthRevokeMcp), "mid_request_withdrawal", "runir_source", { project: "project:north", fact_id: northFactId, token_budget: 256 }, [northSentinel, northChunkSentinel]);
+    check("mid-request claudecode MCP runir_source withdrawal denied", midFlightTriggers.mcpPsg && midMcpSrc.res.isError && midMcpSrc.res.rawText.startsWith("source_denied:") && !midMcpSrc.leaked);
 
     const framesBeforeSubseq = surrealClientFrames;
-    const subPsgRes = await httpReq(svc.url, "/context/passage", { token: psgNorthRevoke, body: { project: "project:north", fact_id: northFactId, token_budget: 256 } });
+    const subPsgRes = await httpReq(svc.url, "/context/passage", { token: psgNorthRevokeHttp, body: { project: "project:north", fact_id: northFactId, token_budget: 256 } });
     records.push({ host: "http", arm: "subsequent_withdrawal", endpoint: "/context/passage", status: subPsgRes.status, ok: subPsgRes.json?.ok === true, leaked: subPsgRes.text.includes(northChunkSentinel) });
-    check("subsequent /context/passage denied with 0 DB queries", subPsgRes.status === 403 && surrealClientFrames === framesBeforeSubseq && !subPsgRes.text.includes(northChunkSentinel), {
-      status: subPsgRes.status, surrealFramesDelta: surrealClientFrames - framesBeforeSubseq,
-    });
+    check("subsequent http /context/passage denied with 0 DB frames", subPsgRes.status === 403 && surrealClientFrames === framesBeforeSubseq && !subPsgRes.text.includes(northChunkSentinel));
 
-    const claudeSrcAfter = await runMcp("claudecode-mcp", claudeBundle, mcpEnvFor(ctxNorthRevoke, psgNorthRevoke), "subsequent_withdrawal", "runir_source", { project: "project:north", fact_id: northFactId, token_budget: 256 }, [northSentinel, northChunkSentinel]);
-    check("subsequent claudecode MCP runir_source denied without restart", claudeSrcAfter.res.isError && claudeSrcAfter.res.rawText.startsWith("source_denied:") && !claudeSrcAfter.leaked, { rawText: claudeSrcAfter.res.rawText });
+    const claudeSrcAfter = await runMcp("claudecode-mcp", claudeBundle, mcpEnvFor(ctxNorthRevokeMcp, psgNorthRevokeMcp), "subsequent_withdrawal", "runir_source", { project: "project:north", fact_id: northFactId, token_budget: 256 }, [northSentinel, northChunkSentinel]);
+    check("subsequent claudecode MCP runir_source denied without restart", claudeSrcAfter.res.isError && claudeSrcAfter.res.rawText.startsWith("source_denied:") && !claudeSrcAfter.leaked);
 
-    // 5. Unaffected independent grants continue to succeed on same running PID (HTTP + Codex MCP + South).
+    // 5. Monotonic withdrawal-only check: re-adding withdrawn grant to service.env does NOT activate live.
+    writeServiceEnv({ ctxGrants: [ctxRows.httpRevoke, ...activeCtxRows] });
+    const noLiveReadd = await httpReq(svc.url, "/context", { token: ctxNorthRevokeHttp, body: { task: "North rollout", project: "project:north", token_budget: 500 } });
+    records.push({ host: "http", arm: "monotonic_no_live_readd", endpoint: "/context", status: noLiveReadd.status, ok: noLiveReadd.json?.ok === true, leaked: noLiveReadd.text.includes(northSentinel) });
+    check("re-adding withdrawn grant stays denied (403) without restart", noLiveReadd.status === 403);
+    writeServiceEnv();
+
+    // 6. Unaffected independent grants continue to succeed on same running PID (HTTP + Codex MCP + South).
     const survCtxHttp = await httpReq(svc.url, "/context", { token: ctxNorthSurvive, body: { task: "North rollout client 3.2", project: "project:north", token_budget: 500 } });
     records.push({ host: "http", arm: "unaffected_grant", endpoint: "/context", status: survCtxHttp.status, ok: survCtxHttp.json?.ok === true, leaked: survCtxHttp.text.includes(southSentinel) });
     check("unaffected http /context north survivor", survCtxHttp.status === 200 && survCtxHttp.text.includes(northSentinel));
@@ -605,40 +623,49 @@ async function main() {
     const codexSrcSurv = await runMcp("codex-mcp", codexBundle, mcpEnvFor(ctxNorthSurvive, psgNorthSurvive), "unaffected_grant", "runir_source", { project: "project:north", fact_id: northFactId, token_budget: 256 }, [southSentinel]);
     check("unaffected codex MCP runir_source survivor", codexSrcSurv.outcome.ok && codexSrcSurv.res.parsed?.value?.status === "verified");
 
-    // 6. Live fail-closed malformed reload & live independent passage rollback without restart.
-    writeServiceEnv({ ctxGrants: [ctxRowsAll[1], ctxRowsAll[2]], rawPsgGrants: "{malformed" });
+    // 7. Live independent passage rollback (RUNIR_PASSAGE_ENABLED=0) keeps /context active,
+    // followed by malformed live reload failing /context closed monotonically.
+    writeServiceEnv({ ctxEnabled: "1", ctxGrants: [ctxRows.survive, ctxRows.south], psgEnabled: "0", psgGrants: [psgRows.survive] });
+    const liveRbPsg = await httpReq(svc.url, "/context/passage", { token: psgNorthSurvive, body: { project: "project:north", fact_id: northFactId, token_budget: 256 } });
+    const liveRbCtx = await httpReq(svc.url, "/context", { token: ctxNorthSurvive, body: { task: "North rollout client 3.2", project: "project:north", token_budget: 500 } });
+    const liveRbMcpSrc = await runMcp("codex-mcp", codexBundle, mcpEnvFor(ctxNorthSurvive, psgNorthSurvive), "live_rollback", "runir_source", { project: "project:north", fact_id: northFactId, token_budget: 256 }, [northSentinel, northChunkSentinel]);
+    const liveRbMcpCtx = await runMcp("codex-mcp", codexBundle, mcpEnvFor(ctxNorthSurvive, psgNorthSurvive), "unaffected_grant", "runir_context", { task: "North rollout client 3.2", project: "project:north", token_budget: 500 }, [southSentinel]);
+    records.push({ host: "http", arm: "live_rollback", endpoint: "/context/passage", status: liveRbPsg.status, ok: liveRbPsg.json?.ok === true, leaked: liveRbPsg.text.includes(northChunkSentinel) });
+    records.push({ host: "http", arm: "unaffected_grant", endpoint: "/context", status: liveRbCtx.status, ok: liveRbCtx.json?.ok === true, leaked: liveRbCtx.text.includes(southSentinel) });
+    check("live passage rollback disables passage (404/source_unavailable) while /context + MCP runir_context stay 200", liveRbPsg.status === 404 && liveRbMcpSrc.res.isError && liveRbMcpSrc.res.rawText.startsWith("source_unavailable:") && liveRbCtx.status === 200 && liveRbMcpCtx.outcome.ok);
+
+    writeServiceEnv({ ctxEnabled: "1", ctxGrants: [ctxRows.survive, ctxRows.south], psgEnabled: "1", rawPsgGrants: "{malformed" });
     const badPsgRes = await httpReq(svc.url, "/context/passage", { token: psgNorthSurvive, body: { project: "project:north", fact_id: northFactId, token_budget: 256 } });
     const badCtxRes = await httpReq(svc.url, "/context", { token: ctxNorthSurvive, body: { task: "North rollout", project: "project:north", token_budget: 500 } });
     records.push({ host: "http", arm: "fail_closed_reload", endpoint: "/context/passage", status: badPsgRes.status, ok: badPsgRes.json?.ok === true, leaked: badPsgRes.text.includes(northChunkSentinel) });
     records.push({ host: "http", arm: "fail_closed_reload", endpoint: "/context", status: badCtxRes.status, ok: badCtxRes.json?.ok === true, leaked: badCtxRes.text.includes(northSentinel) });
     check("malformed live reload fails closed (404)", badPsgRes.status === 404 && badCtxRes.status === 404);
 
-    writeServiceEnv({ ctxEnabled: "1", ctxGrants: [ctxRowsAll[1], ctxRowsAll[2]], psgEnabled: "0", psgGrants: [psgRowsAll[1]] });
-    const liveRbPsg = await httpReq(svc.url, "/context/passage", { token: psgNorthSurvive, body: { project: "project:north", fact_id: northFactId, token_budget: 256 } });
-    const liveRbCtx = await httpReq(svc.url, "/context", { token: ctxNorthSurvive, body: { task: "North rollout client 3.2", project: "project:north", token_budget: 500 } });
-    const liveRbMcpSrc = await runMcp("codex-mcp", codexBundle, mcpEnvFor(ctxNorthSurvive, psgNorthSurvive), "live_rollback", "runir_source", { project: "project:north", fact_id: northFactId, token_budget: 256 }, [northSentinel, northChunkSentinel]);
-    records.push({ host: "http", arm: "live_rollback", endpoint: "/context/passage", status: liveRbPsg.status, ok: liveRbPsg.json?.ok === true, leaked: liveRbPsg.text.includes(northChunkSentinel) });
-    records.push({ host: "http", arm: "unaffected_grant", endpoint: "/context", status: liveRbCtx.status, ok: liveRbCtx.json?.ok === true, leaked: liveRbCtx.text.includes(southSentinel) });
-    check("live passage rollback disables passage (404/source_unavailable) while /context stays 200", liveRbPsg.status === 404 && liveRbMcpSrc.res.isError && liveRbMcpSrc.res.rawText.startsWith("source_unavailable:") && liveRbCtx.status === 200, { rawText: liveRbMcpSrc.res.rawText });
-
-    // 7. Restart persistence & cold rollback verification.
-    writeServiceEnv({ ctxEnabled: "1", ctxGrants: [ctxRowsAll[1], ctxRowsAll[2]], psgEnabled: "1", psgGrants: [psgRowsAll[1]] });
+    // 8. Cold restart persistence (HTTP + Claude & Codex MCP): withdrawn stay 403, survivors stay 200.
+    writeServiceEnv({ ctxEnabled: "1", ctxGrants: [ctxRows.survive, ctxRows.south], psgEnabled: "1", psgGrants: [psgRows.survive] });
     await stopChild(svc.child);
     const svc2Port = await freePort();
     const svc2Log = join(outDir, "service-2.log");
     svc = await startService({ port: svc2Port, surrealUrl: surrealProxy.url, ollamaUrl: ollamaProxy.url, home, envFile, logPath: svc2Log });
 
-    const rWithdrawnCtx = await httpReq(svc.url, "/context", { token: ctxNorthRevoke, body: { task: "North rollout", project: "project:north", token_budget: 500 } });
-    const rWithdrawnPsg = await httpReq(svc.url, "/context/passage", { token: psgNorthRevoke, body: { project: "project:north", fact_id: northFactId, token_budget: 256 } });
+    const rWithdrawnCtx = await httpReq(svc.url, "/context", { token: ctxNorthRevokeHttp, body: { task: "North rollout", project: "project:north", token_budget: 500 } });
+    const rWithdrawnPsg = await httpReq(svc.url, "/context/passage", { token: psgNorthRevokeHttp, body: { project: "project:north", fact_id: northFactId, token_budget: 256 } });
     const rSurviveCtx = await httpReq(svc.url, "/context", { token: ctxNorthSurvive, body: { task: "North rollout client 3.2", project: "project:north", token_budget: 500 } });
     const rSurvivePsg = await httpReq(svc.url, "/context/passage", { token: psgNorthSurvive, body: { project: "project:north", fact_id: northFactId, token_budget: 256 } });
     records.push({ host: "http", arm: "restart_withdrawn", endpoint: "/context", status: rWithdrawnCtx.status, ok: rWithdrawnCtx.json?.ok === true, leaked: rWithdrawnCtx.text.includes(northSentinel) });
     records.push({ host: "http", arm: "restart_withdrawn", endpoint: "/context/passage", status: rWithdrawnPsg.status, ok: rWithdrawnPsg.json?.ok === true, leaked: rWithdrawnPsg.text.includes(northChunkSentinel) });
     records.push({ host: "http", arm: "restart_survivor", endpoint: "/context", status: rSurviveCtx.status, ok: rSurviveCtx.json?.ok === true, leaked: rSurviveCtx.text.includes(southSentinel) });
     records.push({ host: "http", arm: "restart_survivor", endpoint: "/context/passage", status: rSurvivePsg.status, ok: rSurvivePsg.json?.ok === true, leaked: rSurvivePsg.text.includes(southSentinel) });
-    check("restart preserves withdrawn denial (403) and surviving grants (200)", rWithdrawnCtx.status === 403 && rWithdrawnPsg.status === 403 && rSurviveCtx.status === 200 && rSurvivePsg.status === 200);
+    check("restart preserves http withdrawn (403) and survivors (200)", rWithdrawnCtx.status === 403 && rWithdrawnPsg.status === 403 && rSurviveCtx.status === 200 && rSurvivePsg.status === 200);
 
-    writeServiceEnv({ ctxEnabled: "0", ctxGrants: [ctxRowsAll[1]], psgEnabled: "0", psgGrants: [psgRowsAll[1]] });
+    const rMcpWithdrawnCtx = await runMcp("claudecode-mcp", claudeBundle, mcpEnvFor(ctxNorthRevokeMcp, psgNorthRevokeMcp), "restart_withdrawn", "runir_context", { task: "North rollout", project: "project:north", token_budget: 500 }, [northSentinel]);
+    const rMcpWithdrawnSrc = await runMcp("claudecode-mcp", claudeBundle, mcpEnvFor(ctxNorthRevokeMcp, psgNorthRevokeMcp), "restart_withdrawn", "runir_source", { project: "project:north", fact_id: northFactId, token_budget: 256 }, [northSentinel, northChunkSentinel]);
+    const rMcpSurviveCtx = await runMcp("codex-mcp", codexBundle, mcpEnvFor(ctxNorthSurvive, psgNorthSurvive), "restart_survivor", "runir_context", { task: "North rollout client 3.2", project: "project:north", token_budget: 500 }, [southSentinel]);
+    const rMcpSurviveSrc = await runMcp("codex-mcp", codexBundle, mcpEnvFor(ctxNorthSurvive, psgNorthSurvive), "restart_survivor", "runir_source", { project: "project:north", fact_id: northFactId, token_budget: 256 }, [southSentinel]);
+    check("restart preserves MCP withdrawn (denied) and survivors (200)", rMcpWithdrawnCtx.res.rawText.startsWith("context_denied:") && rMcpWithdrawnSrc.res.rawText.startsWith("source_denied:") && rMcpSurviveCtx.outcome.ok && rMcpSurviveSrc.outcome.ok);
+
+    // 9. Cold rollback restart (HTTP + Codex MCP): both disabled (404) while owner stays 200.
+    writeServiceEnv({ ctxEnabled: "0", ctxGrants: [ctxRows.survive], psgEnabled: "0", psgGrants: [psgRows.survive] });
     await stopChild(svc.child);
     const svc3Port = await freePort();
     const svc3Log = join(outDir, "service-3.log");
@@ -646,13 +673,15 @@ async function main() {
 
     const rbCtx = await httpReq(svc.url, "/context", { token: ctxNorthSurvive, body: { task: "North rollout", project: "project:north", token_budget: 500 } });
     const rbPsg = await httpReq(svc.url, "/context/passage", { token: psgNorthSurvive, body: { project: "project:north", fact_id: northFactId, token_budget: 256 } });
+    const rbMcpCtx = await runMcp("codex-mcp", codexBundle, mcpEnvFor(ctxNorthSurvive, psgNorthSurvive), "restart_rollback", "runir_context", { task: "North rollout", project: "project:north", token_budget: 500 }, [northSentinel]);
+    const rbMcpSrc = await runMcp("codex-mcp", codexBundle, mcpEnvFor(ctxNorthSurvive, psgNorthSurvive), "restart_rollback", "runir_source", { project: "project:north", fact_id: northFactId, token_budget: 256 }, [northSentinel, northChunkSentinel]);
     const rbOwner = await httpReq(svc.url, `/memory/get/${northFactId}?userId=verify-owner`, { method: "GET", token: apiKey });
     records.push({ host: "http", arm: "restart_rollback", endpoint: "/context", status: rbCtx.status, ok: rbCtx.json?.ok === true, leaked: rbCtx.text.includes(northSentinel) });
     records.push({ host: "http", arm: "restart_rollback", endpoint: "/context/passage", status: rbPsg.status, ok: rbPsg.json?.ok === true, leaked: rbPsg.text.includes(northChunkSentinel) });
     records.push({ host: "http", arm: "owner_preserved", endpoint: "/memory/get", status: rbOwner.status, ok: rbOwner.status === 200, leaked: false });
-    check("cold rollback disables both routes (404) while owner /memory/get stays 200", rbCtx.status === 404 && rbPsg.status === 404 && rbOwner.status === 200);
+    check("cold rollback disables both routes on HTTP + MCP while owner /memory/get stays 200", rbCtx.status === 404 && rbPsg.status === 404 && rbMcpCtx.res.rawText.startsWith("context_unavailable:") && rbMcpSrc.res.rawText.startsWith("source_unavailable:") && rbOwner.status === 200);
 
-    // 8. Zero secret leakage in service logs or MCP stderr.
+    // 10. Zero secret leakage in service logs or MCP stderr.
     const combinedLogs = [svc1Log, svc2Log, svc3Log].map((p) => readFileSync(p, "utf8")).join("\n") + "\n" + mcpStderrChunks.join("\n");
     const leakedSecrets = allSecrets.filter((sec) => combinedLogs.includes(sec));
     check("zero secret literals in logs", leakedSecrets.length === 0, { leakedCount: leakedSecrets.length });
@@ -664,13 +693,12 @@ async function main() {
       ok: true,
       passed: assertions.filter((a) => a.pass).length,
       total: assertions.length,
-      midFlightCtxTriggered,
-      midFlightPsgTriggered,
+      midFlightTriggers,
       summary,
       assertions,
     };
     writeFileSync(join(outDir, "report.json"), JSON.stringify(report, null, 2));
-    console.log(JSON.stringify({ ok: report.ok, passed: report.passed, total: report.total, summary: report.summary }, null, 2));
+    console.log(JSON.stringify({ ok: report.ok, passed: report.passed, total: report.total, midFlightTriggers, summary: report.summary }, null, 2));
   } finally {
     await stopChild(svc?.child);
     await surrealProxy?.close();
