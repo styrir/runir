@@ -1,7 +1,0 @@
-# Session-end hook isolation qualification
-
-The installed-hook lane passed **39 of 39** cases across five Claude suites and the Hermes handler suite. The run staged the packaged Claude hooks and a copy of the installed Hermes handler in a disposable home with `RUNIR_CLAUDE_HOOKS_INSTALLED=1`. Rúnir endpoints inherited by the test runner pointed to an owned loopback sentinel that recorded **zero requests**. The two session-end suites verified their own loopback capture and close requests, including their order, and awaited worker exit before cleanup.
-
-The original two Claude suites reproduced three timeouts with an unreachable capture endpoint. As a control, removing the new fixture's explicit `RUNIR_CAPTURE_URL` made the success case fail when it detected `/unexpected-fallback/hooks/capture` on the owned stub. The fixture then returned to its verified state. The 500 case verifies a failed session-end request leaves its state file absent. The delayed case holds the response until the launcher exits, drops that connection, and verifies transport failure without a state update.
-
-The remaining cases exercise filtered and missing content, repeat close, capture state, JSONL parsing, transcript stability, and the Hermes payload contract. This qualifies the staged package in an isolated home. The 39 registrations are the same ones counted in the [test inventory](https://github.com/styrir/runir/blob/9a12824e39c321ff681e390cc80a9024537aeb8d/docs/release/2026-12-13-test-inventory.md#what-actually-ran).

@@ -241,7 +241,7 @@ describe("Guard 1 — distinct-occasion anchor (merge band)", () => {
     }
   });
 
-  // (d3) Q1 vs Q2 anchors but subjects are disjoint (bifrost vs speki) → guard must NOT fire
+  // (d3) Q1 vs Q2 anchors but subjects are disjoint (bifrost vs calypso) → guard must NOT fire
   it("(d3) Q1 vs Q2 anchor but subjects disjoint (bifrost vs speki) → distinct-occasion does NOT fire", async () => {
     const candidate = makeCandidate({
       l2: "Q1 Bifrost board meeting covered the quarterly roadmap.",
@@ -249,11 +249,11 @@ describe("Guard 1 — distinct-occasion anchor (merge band)", () => {
       tags: ["project:bifrost"],
     });
     const r = await arb(
-      "Q2 Speki board meeting covered the quarterly roadmap.",
+      "Q2 Calypso board meeting covered the quarterly roadmap.",
       candidate,
-      { incomingTags: ["project:speki"] },
+      { incomingTags: ["project:calypso"] },
     );
-    // conflicting-subjects fires first (bifrost ≠ speki → disjoint subjects)
+    // conflicting-subjects fires first (bifrost ≠ calypso → disjoint subjects)
     // OR distinct-occasion must NOT fire — either way reason must not name distinct-occasion
     if (r.outcome === "create") {
       // conflicting-subjects should fire here (disjoint projects)

@@ -50,7 +50,7 @@ def test_build_child_env_strips_runir_credentials(inject):
 def test_build_grok_argv_fresh_session_flags(inject):
     argv = inject.build_grok_argv(
         '[{"type":"text","text":"hi"}]',
-        session_id="98ee712c-45b3-4d3d-a7f9-c5ccf2e48b39",
+        session_id="aaaaaaaa-0000-4000-8000-000000000001",
         path="/tmp/ws",
         yolo=True,
         max_turns=1,
@@ -63,7 +63,7 @@ def test_build_grok_argv_fresh_session_flags(inject):
     assert argv[argv.index("--output-format") + 1] == "json"
     assert "--session-id" in argv
     assert argv[argv.index("--session-id") + 1] == (
-        "98ee712c-45b3-4d3d-a7f9-c5ccf2e48b39"
+        "aaaaaaaa-0000-4000-8000-000000000001"
     )
     assert "--resume" not in argv
     assert "--cwd" in argv
@@ -89,7 +89,7 @@ def test_build_grok_argv_rejects_resume_plus_session_id(inject):
         inject.build_grok_argv(
             '[{"type":"text","text":"hi"}]',
             resume="grok-resume-abc",
-            session_id="98ee712c-45b3-4d3d-a7f9-c5ccf2e48b39",
+            session_id="aaaaaaaa-0000-4000-8000-000000000001",
         )
 
 
@@ -102,7 +102,7 @@ def test_resolve_session_id_fresh_generates_valid_uuid(inject):
 
 
 def test_resolve_session_id_resume_uses_real_grok_session(inject):
-    sid = "98ee712c-45b3-4d3d-a7f9-c5ccf2e48b39"
+    sid = "aaaaaaaa-0000-4000-8000-000000000001"
     assert inject.resolve_session_id(resume=sid) == sid
 
 

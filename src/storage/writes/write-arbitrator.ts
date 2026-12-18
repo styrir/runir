@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   findSimilarMemories,
+  getMemoryById,
   logSupersedeShadow,
   supersedeMemory,
   type SurrealClient,
@@ -102,6 +103,7 @@ import {
   subjectsChanged,
   incomingNamesCandidateValue,
   isAdditiveContent,
+  incomingAddsValue,
   isJudgeWorthy,
   mergeKeepBothReason,
   distinctOccasionAnchor,
@@ -156,6 +158,10 @@ type WriteArbitrationInput = {
   sessionId?: string;
   source: WriteSource;
   recentWrites: Map<string, RecentWrite[]>;
+  /** The one stored fact the caller named as replaced by this write. The caller has
+   *  checked it is active and in this user and scope; the name, not similarity, is the
+   *  authority to retire it. */
+  replaces?: SimilarCandidate;
   embedText: (text: string) => Promise<number[]>;
   config?: Partial<ArbitrationConfig>;
   targetTable?: MemoryRecordTable;
@@ -200,6 +206,8 @@ type WriteArbitrationInput = {
    * Replay (Unit C) passes `{stratum:"replay", frameId:"replay:"+runId}`.
    */
   atomicFrameSource?: AtomicFrameSource;
+  /** Optional project boundary for scoped writes (`string` = exact project_key, `null` = projectless only). */
+  projectKey?: string | null;
 };
 
 // Rúnir-pn1l Q4 U2: `nowMs` is an OPTIONAL injected clock for the seeded-replay
@@ -443,7 +451,12 @@ export function resolveDecision(
   //    triggers a supersede (Codex review of Rúnir-w077).
   for (const candidate of recentCandidates) {
     if (candidate.normalizedText === normalizedText) {
-      return { outcome: "skip", reason: "matched recent in-memory duplicate", band: "exact-dup" };
+      return {
+        outcome: "skip",
+        matchedMemoryId: candidate.memoryId,
+        reason: "matched recent in-memory duplicate",
+        band: "exact-dup",
+      };
     }
   }
   for (const candidate of similarCandidates) {
@@ -661,6 +674,12 @@ export function resolveDecision(
   // stamp it onto a deferred fall-through create if no later band absorbs the write.
   let storeConflict: string | undefined;
   let storeConflictCandidate: SimilarCandidate | undefined;
+  // Value preservation (config.preserveIncomingValues): a near-duplicate that lacks a
+  // value the incoming carries cannot absorb it. Text similarity proves no identity, so
+  // nothing is retired either: the write falls through and both facts are kept.
+  let valueKept = false;
+  let valueKeptMatchedId: string | undefined;
+  let valueKeptBand: "recent-near-dup-skip" | "store-near-dup-skip" | undefined;
 
   // 3. Recent in-memory near-duplicate → skip.
   for (const candidate of recentCandidates) {
@@ -680,6 +699,12 @@ export function resolveDecision(
         }
         continue;
       }
+      if (config.preserveIncomingValues && incomingAddsValue(candidate.text, text)) {
+        valueKept = true;
+        valueKeptMatchedId ??= candidate.memoryId;
+        valueKeptBand ??= "recent-near-dup-skip";
+        continue;
+      }
       // Rúnir-pn1l.10 Guard 2: if the incoming adds substantial new content (>= 3 novel
       // tokens AND novelty ratio >= 0.40), create a distinct record instead of skipping.
       // Gate: RUNIR_ADDITIVE_SKIP_GUARD=1. Default-OFF → byte-identical baseline.
@@ -692,6 +717,7 @@ export function resolveDecision(
       }
       return {
         outcome: "skip",
+        matchedMemoryId: candidate.memoryId,
         reason: `matched recent in-memory duplicate (cosine ${similarity.toFixed(3)})`,
         band: "recent-near-dup-skip",
       };
@@ -720,6 +746,12 @@ export function resolveDecision(
           }
           continue;
         }
+      }
+      if (config.preserveIncomingValues && incomingAddsValue(candidate.l2, text)) {
+        valueKept = true;
+        valueKeptMatchedId ??= candidate.id;
+        valueKeptBand ??= "store-near-dup-skip";
+        continue;
       }
       // Rúnir-pn1l.10 Guard 2: same additive-content check for the store near-dup band.
       // The only rows that reach this band at cos >= 0.95 are near-duplicates; Guard 2
@@ -782,6 +814,23 @@ export function resolveDecision(
         candidate,
         reason: "existing memory already contains incoming detail",
         band: "merge-band",
+      };
+    }
+
+    // Value preservation: folding the two texts into one fact would leave it holding both
+    // values with neither marked current. An incoming that extends the stored text still
+    // merges, because the merged fact then carries everything.
+    if (
+      config.preserveIncomingValues &&
+      !normalizedText.includes(candidateNorm) &&
+      incomingAddsValue(candidate.l2, text)
+    ) {
+      return {
+        outcome: "create",
+        matchedMemoryId: candidate.id,
+        reason: `kept both (value-preservation guard: incoming carries a value the matched memory lacks; cosine ${candidate.similarity.toFixed(3)})`,
+        band: "merge-band",
+        shadowCandidateSnapshot: snapshotCandidate(candidate),
       };
     }
 
@@ -903,6 +952,15 @@ export function resolveDecision(
       shadowCandidateSnapshot: storeConflictCandidate
         ? snapshotCandidate(storeConflictCandidate)
         : undefined,
+    };
+  }
+
+  if (valueKept) {
+    return {
+      outcome: "create",
+      matchedMemoryId: valueKeptMatchedId,
+      reason: "kept both (value-preservation guard: incoming carries a value the near-duplicate lacks)",
+      band: valueKeptBand ?? "store-near-dup-skip",
     };
   }
 
@@ -1270,6 +1328,11 @@ export async function arbitrateWrite(
     ...DEFAULT_ARBITRATION_CONFIG,
     ...input.config,
   };
+  // An explicit agent save is bare text: no tags or identity keys reach the correction
+  // pass, so a changed value must not be absorbed on similarity alone.
+  if (input.metadata?.writeSource === "agent-write") {
+    config.preserveIncomingValues ??= true;
+  }
   // Rúnir-pn1l.12: resolve + clamp supersedeCandidateFloor ONCE after config is built.
   // Precedence: env explicitly-set wins (invalid env → mergeThreshold, no fall-through to
   // input.config); else input.config floor if in (0, mergeThreshold]; else mergeThreshold.
@@ -1297,7 +1360,7 @@ export async function arbitrateWrite(
   // F5: single prune clock shared by view-build and deferred physical prune so end-of-call
   // map state matches HEAD prune-at-entry semantics when nowMs is omitted.
   const pruneNowMs = input.nowMs ?? Date.now();
-  const cacheKey = getRecentWriteKey(input.userId, input.scope, input.sessionId);
+  const cacheKey = getRecentWriteKey(input.userId, input.scope, input.sessionId, input.projectKey);
   const recentWritesView = prunedRecentWritesView(
     input.recentWrites,
     recentWriteTtlMs,
@@ -1310,21 +1373,34 @@ export async function arbitrateWrite(
   const similarCandidates =
     input.fingerprintOk === false
       ? []
-      : await findSimilarMemories(
-          input.db,
-          input.userId,
-          input.embedding,
-          config.mergeWindowHours,
-        config.candidateLimit,
-        input.scope,
-        input.sessionId,
-        // Rúnir-ekos B4: explicit table, never findSimilarMemories's own
-        // legacy default.
-        input.targetTable ?? PRIMARY_MEMORY_TABLE,
-        // Rúnir-pn1l Q4 U2: raw optional replay clock (undefined for prod ⇒
-        // findSimilarMemories reads its own Date.now() for the cutoff, byte-identical).
-        input.nowMs,
-      );
+      : input.projectKey !== undefined
+        ? await findSimilarMemories(
+            input.db,
+            input.userId,
+            input.embedding,
+            config.mergeWindowHours,
+            config.candidateLimit,
+            input.scope,
+            input.sessionId,
+            input.targetTable ?? PRIMARY_MEMORY_TABLE,
+            input.nowMs,
+            input.projectKey,
+          )
+        : await findSimilarMemories(
+            input.db,
+            input.userId,
+            input.embedding,
+            config.mergeWindowHours,
+            config.candidateLimit,
+            input.scope,
+            input.sessionId,
+            // Rúnir-ekos B4: explicit table, never findSimilarMemories's own
+            // legacy default.
+            input.targetTable ?? PRIMARY_MEMORY_TABLE,
+            // Rúnir-pn1l Q4 U2: raw optional replay clock (undefined for prod ⇒
+            // findSimilarMemories reads its own Date.now() for the cutoff, byte-identical).
+            input.nowMs,
+          );
 
   const incomingTags = Array.isArray(input.metadata?.tags)
     ? (input.metadata!.tags as unknown[]).filter((t): t is string => typeof t === "string")
@@ -1401,6 +1477,35 @@ export async function arbitrateWrite(
     liveF2RequireValueChange,
     liveMergeKeepBothOnFusion,
   );
+
+  // When this text is already stored as another active fact, that fact becomes the
+  // replacement, so naming the fact to retire never leaves two copies of the new value.
+  let namedReplacementId: string | undefined;
+  if (input.replaces) {
+    const duplicateId = decision.outcome === "skip" ? decision.candidate?.id ?? decision.matchedMemoryId : undefined;
+    const table = input.targetTable ?? PRIMARY_MEMORY_TABLE;
+    const [duplicate] = duplicateId && duplicateId !== input.replaces.id
+      ? await getMemoryById(input.db, duplicateId, input.userId, table)
+      : [];
+    // Reused only when it holds this exact text, in this save's own scope and session.
+    // A merely similar fact, a protected one, or one that already replaced another
+    // (reusing it would overwrite that link) is left alone and a new fact is stored.
+    if (duplicate && duplicate.processing_lineage == null
+      && normalizeText(String(duplicate.payload?.l2 ?? "")) === normalizeText(input.text)
+      && duplicate.payload?.supersedesId == null
+      && duplicate.payload?.scope === input.scope
+      && (input.scope !== "session" || duplicate.payload?.sessionId === input.sessionId)) {
+      namedReplacementId = duplicateId;
+    }
+    decision = {
+      outcome: "supersede",
+      candidate: input.replaces,
+      supersedeSignal: "named_replace",
+      reason: namedReplacementId
+        ? "retired the fact the caller named in favour of a stored fact that already says this"
+        : "replaced the fact the caller named; it is retired and kept in lineage",
+    };
+  }
 
   if (decision.outcome === "judge") {
     const f2ConfirmOrigin =
@@ -1829,6 +1934,9 @@ export async function arbitrateWrite(
     };
   }
 
+  // The stored fact the decision matched, for the caller and for the recent-write cache.
+  const matchedMemoryId = decision.candidate?.id ?? decision.matchedMemoryId;
+
   if (decision.outcome === "skip") {
     rememberWrite(
       input.recentWrites,
@@ -1840,11 +1948,15 @@ export async function arbitrateWrite(
       input.source,
       // Rúnir-pn1l Q4 U2: raw optional replay clock (undefined for prod ⇒ Date.now()).
       input.nowMs,
+      matchedMemoryId,
+      input.projectKey,
     );
     const skipResult: ArbitrationResult = {
       outcome: "skip",
+      // Unchanged for capture, which links sources by this id: set only when a stored
+      // candidate matched. A recent-cache match is named in matchedMemoryId alone.
       memoryId: decision.candidate?.id,
-      matchedMemoryId: decision.candidate?.id,
+      matchedMemoryId,
       reason: decision.reason,
     };
     // Rúnir-pn1l.13.7 D3: skip writes no memory record — ledger is the durable trace.
@@ -1895,6 +2007,8 @@ export async function arbitrateWrite(
       input.source,
       // Rúnir-pn1l Q4 U2: raw optional replay clock (undefined for prod ⇒ Date.now()).
       input.nowMs,
+      decision.candidate!.id,
+      input.projectKey,
     );
     {
       const lockKey = lockKeyFromMetadata(input.metadata);
@@ -1926,7 +2040,7 @@ export async function arbitrateWrite(
   }
 
   if (decision.outcome === "supersede") {
-    const id = crypto.randomUUID();
+    const id = namedReplacementId ?? crypto.randomUUID();
     const replacement = {
       id,
       l2: input.text,
@@ -1952,6 +2066,12 @@ export async function arbitrateWrite(
       undefined,
       input.targetTable ?? PRIMARY_MEMORY_TABLE,
     );
+    if (input.replaces) {
+      // The retired fact must not answer a later save of its value as a duplicate.
+      const retiredId = input.replaces.id;
+      const kept = (input.recentWrites.get(cacheKey) ?? []).filter((write) => write.memoryId !== retiredId);
+      input.recentWrites.set(cacheKey, kept);
+    }
     rememberWrite(
       input.recentWrites,
       input.text,
@@ -1962,6 +2082,8 @@ export async function arbitrateWrite(
       input.source,
       // Rúnir-pn1l Q4 U2: raw optional replay clock (undefined for prod ⇒ Date.now()).
       input.nowMs,
+      id,
+      input.projectKey,
     );
     {
       const lockKey = lockKeyFromMetadata(input.metadata);
@@ -2031,6 +2153,7 @@ export async function arbitrateWrite(
     input.source,
     // Rúnir-pn1l Q4 U2: raw optional replay clock (undefined for prod ⇒ Date.now()).
     input.nowMs,
+    id,
   );
   {
     const lockKey = lockKeyFromMetadata(input.metadata);
@@ -2052,6 +2175,7 @@ export async function arbitrateWrite(
   const createResult: ArbitrationResult = {
     outcome: "create",
     memoryId: id,
+    matchedMemoryId,
     reason: decision.reason,
   };
   // Rúnir-pn1l.13.7 D3: mutation first, ledger second (awaited — P1#3).

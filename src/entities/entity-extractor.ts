@@ -1,7 +1,8 @@
 import type { CaptureMessage, EntityMention } from "../domain/memory/types.js";
 import { extractorJsonMode } from "../capture/extraction/capture.js";
 import { recordCounter, recordPipelineDrop } from "../obs/counters.js";
-import { resolveLlmBaseUrl, resolveLlmTimeoutMs } from "../shared/config.js";
+import { chatRequestBody } from "../shared/chat-request.js";
+import { resolveLlmBaseUrl, resolveLlmTimeoutMs, resolveReasoningEffort } from "../shared/config.js";
 
 export const ENTITY_EXTRACTION_PROMPT = `You are an Entity Recognition System. Given a conversation, extract all named entities mentioned or discussed.
 
@@ -130,7 +131,7 @@ export async function extractEntities(
         Authorization: `Bearer ${apiKey}`,
       },
       signal: controller.signal,
-      body: JSON.stringify({
+      body: chatRequestBody(resolveLlmBaseUrl(), {
         model,
         messages: [
           { role: "system", content: promptWithTimestamp },
@@ -145,6 +146,7 @@ export async function extractEntities(
         // extractMemories: the prompt already mandates {"entities":[...]}, so
         // json_object forces an unfenced parseable object. See extractorJsonMode().
         ...(extractorJsonMode(model) ? { response_format: { type: "json_object" } } : {}),
+        reasoning_effort: resolveReasoningEffort(), // Omitted when undefined.
       }),
     });
   } catch (err) {

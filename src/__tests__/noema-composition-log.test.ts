@@ -11,7 +11,7 @@ const baseInput = {
   input: {
     userId: "user-1",
     scope: "user",
-    path: "/Users/sam/Code/runir",
+    path: "/Users/example/projects/runir",
     memoryRole: "preference",
     category: "preference",
     sources: [

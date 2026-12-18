@@ -42,6 +42,10 @@ even after you leave. Your private conversation about the incident stays yours.
   follow the evidence into summaries, inferences and citations.
 - **Rúnir supplies context.** The person and their agent decide what to do.
   Remembering a past instruction grants no permission to act today.
+- **Your history is ready when you are.** Opening Rúnir shows what it
+  already knows at once. Reading, indexing and clean-up happen in the
+  background and never make you wait. Anything not read yet is marked as
+  such, so a gap never looks like nothing happened.
 
 ## How we know we’re closer
 
@@ -57,6 +61,7 @@ the answer. Then change one fact at a time.
 | Correct a mistaken incident date. | The next agent uses the correction without prompting. |
 | Revoke access to the sole source of a conclusion. | Neither the conclusion nor a hint about the restricted source appears. |
 | Delete a personal note and rebuild memory. | No summary or index brings the note back. |
+| Open the app after a week away. | The first screen appears at once. Today is complete within seconds, and older time not yet read is marked. |
 
 A faster answer that invents certainty or exposes private information fails.
 When real work reveals a new way to fail, add the case to the

@@ -32,13 +32,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from runir_watermark import load_entry, save_entry  # type: ignore  # noqa: E402
 
 RUNIR_USER_ID = os.environ.get("RUNIR_USER_ID")
-RUNIR_API_KEY = os.environ.get("RUNIR_API_KEY", "")
+HOOK_TOKEN_RE = re.compile(r"^rhk_[0-9a-f]{64}$")
+SCOPED_TOKEN_REDACT_RE = re.compile(r"\b(?:rhk|rst|rctx)_[0-9a-f]{64}\b")
 RUNIR_BASE = os.environ.get("RUNIR_BASE", "http://127.0.0.1:7700").rstrip("/")
 RUNIR_CAPTURE_URL = os.environ.get(
     "RUNIR_CAPTURE_URL", f"{RUNIR_BASE}/hooks/capture"
 )
 RUNIR_CLIENT = os.environ.get("RUNIR_CLIENT", "claudecode")
-RUNIR_CAPTURE_TIMEOUT = int(os.environ.get("RUNIR_CAPTURE_TIMEOUT", "30"))
+RUNIR_CAPTURE_TIMEOUT = int(os.environ.get("RUNIR_CAPTURE_TIMEOUT", "50"))
 RUNIR_SESSION_END_TIMEOUT = max(1, int(os.environ.get("RUNIR_SESSION_END_TIMEOUT", "60")))
 RUNIR_CAPTURE_READ_BUDGET_BYTES = max(1, int(os.environ.get("RUNIR_CAPTURE_READ_BUDGET_BYTES", str(16 * 1024 * 1024))))
 RUNIR_CAPTURE_MAX_LINE_BYTES = max(1, int(os.environ.get("RUNIR_CAPTURE_MAX_LINE_BYTES", str(8 * 1024 * 1024))))
@@ -79,20 +80,49 @@ def log(msg: str) -> None:
         f.write(f"{ts} {msg}\n")
 
 
+def _read_dotenv_value(file_path: str, key: str) -> str:
+    if not file_path or not key:
+        return ""
+    prefix = f"{key}="
+    try:
+        with open(file_path, encoding="utf-8") as handle:
+            for line in handle:
+                trimmed = line.strip()
+                if not trimmed or trimmed.startswith("#") or not trimmed.startswith(prefix):
+                    continue
+                raw = trimmed[len(prefix):].strip()
+                if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
+                    raw = raw[1:-1]
+                return raw.strip()
+    except OSError:
+        return ""
+    return ""
+
+
+def resolve_hook_token(env: Optional[Dict[str, str]] = None) -> str:
+    """Resolve validated scoped RUNIR_HOOK_TOKEN (`rhk_<64-hex>`) from env or explicit RUNIR_ENV_FILE.
+
+    Never falls back to owner RUNIR_API_KEY and never invents a default env-file path.
+    """
+    source = os.environ if env is None else env
+    raw = (source.get("RUNIR_HOOK_TOKEN") or "").strip()
+    if not raw:
+        env_file = (source.get("RUNIR_ENV_FILE") or "").strip()
+        if env_file:
+            raw = _read_dotenv_value(env_file, "RUNIR_HOOK_TOKEN")
+    return raw if HOOK_TOKEN_RE.match(raw) else ""
+
+
 def redact_bearer(text: str) -> str:
     """Port of lib/http.sh:runir_redact_bearer (v5.1 plan §5 Stage 3).
 
     Matches `Bearer X` ANYWHERE in text (not just after Authorization:), case-insensitive,
-    stops at whitespace/double-quote/single-quote. Replacement format matches bash:
-    `Bearer [REDACTED]` with brackets, so log-grep queries behave identically across
-    bash (session-end.log, recall-debug.log) and Python (capture.log) outputs.
-
-    Documented parity gap with bash: `{"bearer":"abc123"}` (JSON-embedded) is NOT
-    redacted because the `":"` separator is not whitespace — matches bash's
-    lib/http.sh:27-29 regex behavior. If JSON-embedded bearer redaction is ever
-    required, widen BOTH implementations together; do not let them diverge.
+    stops at whitespace/double-quote/single-quote, and also redacts raw scoped token
+    literals (`rhk_`/`rst_`/`rctx_`). Replacement format matches bash (`Bearer [REDACTED]`
+    / `[REDACTED]`), so log-grep queries behave identically across bash and Python outputs.
     """
-    return BEARER_REDACT_RE.sub(r"\1 [REDACTED]", text)
+    redacted = BEARER_REDACT_RE.sub(r"\1 [REDACTED]", text)
+    return SCOPED_TOKEN_REDACT_RE.sub("[REDACTED]", redacted)
 
 
 def parse_line(raw: bytes, stats: Dict[str, int]) -> Optional[Dict[str, Any]]:
@@ -311,8 +341,9 @@ def post_capture(payload: Dict[str, Any]) -> Tuple[int, Dict[str, Any], bytes]:
         "Accept": "application/json",
         "User-Agent": RUNIR_USER_AGENT,
     }
-    if RUNIR_API_KEY:
-        headers["Authorization"] = f"Bearer {RUNIR_API_KEY}"
+    hook_token = resolve_hook_token()
+    if hook_token:
+        headers["Authorization"] = f"Bearer {hook_token}"
     req = urllib.request.Request(
         RUNIR_CAPTURE_URL, data=body_bytes, headers=headers, method="POST"
     )

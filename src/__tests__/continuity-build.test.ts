@@ -152,11 +152,11 @@ describe("deriveContinuityBindingKeys (Rúnir-78sy.3)", () => {
   it("derives all three candidates with projectId → project:<lowercased>", () => {
     const keys = deriveContinuityBindingKeys({
       projectId: "Runir-Core",
-      repoRemote: "git@github.com:AlphaComposite/runir.git",
+      repoRemote: "git@github.com:Example-Org/runir.git",
       repoRootFingerprint: "abc123",
     });
     expect(keys.projectIdKey).toBe("project:runir-core");
-    expect(keys.gitRemoteKey).toBe(`git:${fingerprint(normalizeGitRemoteUrl("git@github.com:AlphaComposite/runir.git"))}`);
+    expect(keys.gitRemoteKey).toBe(`git:${fingerprint(normalizeGitRemoteUrl("git@github.com:Example-Org/runir.git"))}`);
     expect(keys.repoRootFingerprint).toBe("abc123");
   });
 
@@ -166,8 +166,8 @@ describe("deriveContinuityBindingKeys (Rúnir-78sy.3)", () => {
   });
 
   it("candidate (1) git remote fingerprint is scheme/form invariant", () => {
-    const scp = deriveContinuityBindingKeys({ repoRemote: "git@github.com:AlphaComposite/runir.git" });
-    const https = deriveContinuityBindingKeys({ repoRemote: "https://github.com/AlphaComposite/runir.git" });
+    const scp = deriveContinuityBindingKeys({ repoRemote: "git@github.com:Example-Org/runir.git" });
+    const https = deriveContinuityBindingKeys({ repoRemote: "https://github.com/Example-Org/runir.git" });
     expect(scp.gitRemoteKey).toBe(https.gitRemoteKey);
   });
 });

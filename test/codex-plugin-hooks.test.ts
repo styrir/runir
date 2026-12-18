@@ -55,7 +55,7 @@ function runPythonAsync(
 ): Promise<{ status: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn("python3", [scriptPath], {
-      env: { ...process.env, HOME: tmpHome, ...env },
+      env: { ...process.env, HOME: tmpHome, RUNIR_CAPTURE_FOREGROUND: "1", ...env },
       stdio: ["pipe", "pipe", "pipe"],
     });
 

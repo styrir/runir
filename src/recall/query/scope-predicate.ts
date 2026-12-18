@@ -161,6 +161,36 @@ export function resolvePathRecallFilter(path: string | undefined): ScopeFilter {
 }
 
 /**
+ * Enforces project isolation at query time:
+ * - `"strict"`: exact match on `project_key` + provenance derivation (scoped project-bound grants).
+ * - `"exclude-other"`: excludes records explicitly belonging to a DIFFERENT `project_key`
+ *   (fixes cross-project leaks when another project's records lack `payload.path`), while
+ *   preserving legacy projectless (`project_key = NONE`) owner records.
+ */
+export function resolveProjectBoundaryFilter(
+  projectKey: string | undefined,
+  mode: "strict" | "exclude-other",
+): ScopeFilter {
+  if (!projectKey) return { whereClause: "", vars: {} };
+  if (mode === "strict") {
+    return {
+      whereClause:
+        "AND project_key = $grantedProject " +
+        "AND (provenance.derivation.projectKey = NONE OR provenance.derivation.projectKey = $grantedProject) " +
+        "AND (payload.provenance.derivation.projectKey = NONE OR payload.provenance.derivation.projectKey = $grantedProject)",
+      vars: { grantedProject: projectKey },
+    };
+  }
+  return {
+    whereClause:
+      "AND (project_key = NONE OR project_key = $recallProjectKey) " +
+      "AND (provenance.derivation.projectKey = NONE OR provenance.derivation.projectKey = $recallProjectKey) " +
+      "AND (payload.provenance.derivation.projectKey = NONE OR payload.provenance.derivation.projectKey = $recallProjectKey)",
+    vars: { recallProjectKey: projectKey },
+  };
+}
+
+/**
  * Multiplicative penalty applied to null-path hits during path-scoped recall (MIM-71).
  * Configurable via RUNIR_NULL_PATH_PENALTY env var. Default: 0.70.
  * Based on Azure AI Search RRF multiplicative weighting pattern.

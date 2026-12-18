@@ -25,6 +25,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   delete process.env.RUNIR_LLM_JSON_MODE;
   delete process.env.RUNIR_LLM_BASE_URL;
+  delete process.env.RUNIR_LLM_REASONING_EFFORT;
 });
 
 describe("callLlmGateway", () => {
@@ -73,9 +74,32 @@ describe("callLlmGateway", () => {
   it("sends response_format json_object when jsonMode is set", async () => {
     const fetchMock = vi.fn().mockResolvedValue(okResponse("{}"));
     vi.stubGlobal("fetch", fetchMock);
+    process.env.RUNIR_LLM_REASONING_EFFORT = "low";
     await callLlmGateway({ ...BASE_OPTS, jsonMode: true });
     const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
     expect(body.response_format).toEqual({ type: "json_object" });
+    expect(body.reasoning_effort).toBe("low");
+    // A caller that records its own request settings opts out with null.
+    await callLlmGateway({ ...BASE_OPTS, reasoningEffort: null });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).not.toHaveProperty("reasoning_effort");
+
+    // OpenAI itself rejects max_tokens, the gateway's model prefix, and a set
+    // temperature on a Luna model that reasons.
+    const direct = { ...BASE_OPTS, baseUrl: "https://api.openai.com/v1", maxTokens: 50, temperature: 0.1 };
+    const sent = async (opts: Parameters<typeof callLlmGateway>[0]) => {
+      await callLlmGateway(opts);
+      const { messages: _messages, ...rest } = JSON.parse(fetchMock.mock.calls.at(-1)![1].body as string);
+      return rest;
+    };
+    expect(await sent({ ...direct, model: "openai/gpt-6-luna", reasoningEffort: "none" })).toEqual({
+      model: "gpt-6-luna", max_completion_tokens: 50, temperature: 0.1, reasoning_effort: "none" });
+    expect(await sent({ ...direct, model: "openai/gpt-6-luna" })).toEqual({
+      model: "gpt-6-luna", max_completion_tokens: 50, reasoning_effort: "low" });
+    expect(await sent({ ...direct, model: "openai/gpt-5.4-mini", reasoningEffort: null })).toEqual({
+      model: "gpt-5.4-mini", max_completion_tokens: 50, temperature: 0.1 });
+    // Any other host gets the request unchanged.
+    expect(await sent({ ...direct, baseUrl: "https://api.openai.com.example/v1", model: "openai/gpt-6-luna" })).toEqual({
+      model: "openai/gpt-6-luna", max_tokens: 50, temperature: 0.1, reasoning_effort: "low" });
   });
 
   it("omits response_format without jsonMode, and when RUNIR_LLM_JSON_MODE=0", async () => {

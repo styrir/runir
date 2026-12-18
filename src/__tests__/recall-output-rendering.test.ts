@@ -4,6 +4,8 @@
  */
 import { describe, it, expect } from "vitest";
 import { formatRecallInjection } from "../recall/selection/recall-selection.js";
+import { markRecordedChanges } from "../recall/recorded-change.js";
+import { renderSourceExcerpts } from "../recall/source-excerpts.js";
 import type { SearchHit } from "../domain/memory/types.js";
 
 function makeHit(text: string, overrides: Partial<SearchHit> = {}): SearchHit {
@@ -167,5 +169,38 @@ describe("formatRecallInjection depth-aware rendering (MIM-69)", () => {
     const resultUndef = formatRecallInjection([hit], 5);
     expect(resultFull).toContain("Full text. With multiple sentences. And detail.");
     expect(resultUndef).toContain("Full text. With multiple sentences. And detail.");
+
+    // A selected pair where a later correction shares the older fact's slot is
+    // dated and noted; every other selection keeps its lines byte-identical.
+    const slot = ["speaker:user", "project:orders-api", "subject:northwind"];
+    const older = makeHit("Migration is paused for Northwind.", { id: "old", createdAt: "2026-11-18T09:00:00.000Z", tags: [...slot, "blocker"] });
+    const newer = makeHit("Northwind upgraded.", { id: "new", createdAt: "2026-12-02T09:00:00.000Z", tags: [...slot, "update"] });
+    const lines = [older.text, newer.text];
+    const marked = markRecordedChanges([older, newer], lines);
+    expect(marked).toEqual([
+      "[Recorded 2026-11-18. A later memory in this list records a change that may bear on this.] Migration is paused for Northwind.",
+      "[Recorded 2026-12-02.] Northwind upgraded.",
+    ]);
+    expect(marked.join(" ")).not.toMatch(/current|wrong|outdated|no longer|safe|resume/i);
+    expect(markRecordedChanges([newer, older], [newer.text, older.text])[1]).toBe(marked[0]);
+    expect(markRecordedChanges([older, newer], lines, 10)).toBe(lines); // note would break the token ceiling
+    const unchanged: Array<[string, SearchHit[]]> = [
+      ["no marker", [older, { ...newer, tags: slot }]],
+      ["one shared slot tag", [older, { ...newer, tags: ["project:orders-api", "update"] }]],
+      ["disjoint subjects", [
+        { ...older, tags: ["project:atlas", "role:lead", "team:core"] },
+        { ...newer, tags: ["project:calypso", "role:lead", "team:core", "update"] },
+      ]],
+      ["marker on the older fact", [{ ...older, tags: [...slot, "update"] }, { ...newer, tags: slot }]],
+      ["no recorded date", [{ ...older, createdAt: undefined }, newer]],
+      ["single hit", [newer]],
+    ];
+    for (const [name, hits] of unchanged) {
+      const plain = hits.map((h) => h.text);
+      expect(markRecordedChanges(hits, plain), name).toBe(plain);
+    }
+    const label = renderSourceExcerpts([{ factId: "f", turnId: "t", client: "pi", role: "user", text: "q", truncated: false }], "n");
+    expect(label).toContain("Where a quote and its memory line differ, the memory line takes precedence.");
+    expect(label).not.toMatch(/is current/);
   });
 });

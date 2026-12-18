@@ -36,8 +36,10 @@ const server = createServer((req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const PORT = server.address().port;
 
+const STORE_TOKEN = `rst_${"c".repeat(64)}`;
 process.env.RUNIR_BASE = `http://127.0.0.1:${PORT}`;
-process.env.RUNIR_API_KEY = "harness-key";
+process.env.RUNIR_STORE_TOKEN = STORE_TOKEN;
+delete process.env.RUNIR_API_KEY;
 process.env.RUNIR_ENV_FILE = "/nonexistent-env-file";
 process.env.RUNIR_USER_ID = "harness-user";
 process.env.RUNIR_STORE_TIMEOUT_MS = "800";
@@ -80,7 +82,8 @@ async function test(name, fn) {
   requests.length = 0;
   behavior = () => ({ status: 404, json: { error: "no route" } });
   // Restore env defaults each test (some tests mutate).
-  process.env.RUNIR_API_KEY = "harness-key";
+  process.env.RUNIR_STORE_TOKEN = STORE_TOKEN;
+  delete process.env.RUNIR_API_KEY;
   process.env.RUNIR_USER_ID = "harness-user";
   process.env.RUNIR_ENV_FILE = "/nonexistent-env-file";
   try {
@@ -201,16 +204,17 @@ await test("missing RUNIR_USER_ID refuses before HTTP", async () => {
   assert.equal(requests.length, 0);
 });
 
-await test("missing RUNIR_API_KEY refuses before HTTP", async () => {
+await test("missing RUNIR_STORE_TOKEN refuses before HTTP (no RUNIR_API_KEY fallback)", async () => {
   const rig = makeRig();
-  delete process.env.RUNIR_API_KEY;
+  delete process.env.RUNIR_STORE_TOKEN;
+  process.env.RUNIR_API_KEY = "owner-general-key";
   behavior = storeOk();
   await assert.rejects(
     () =>
       rig.tools
         .get("runir_store")
         .execute("t1", { text: "x" }, undefined, undefined, rig.ctx),
-    /RUNIR_API_KEY missing/,
+    /RUNIR_STORE_TOKEN missing/,
   );
   assert.equal(requests.length, 0);
 });
@@ -331,6 +335,18 @@ for (const [outcome, expect] of [
   });
 }
 
+await test("kept-both names the matched memory; replaces is sent and reported", async () => {
+  const rig = makeRig();
+  const save = (params) => rig.tools.get("runir_store").execute("t1", params, undefined, undefined, rig.ctx);
+  behavior = () => ({ status: 200, json: { success: true, id: "new", outcome: "create", matchedId: "old", reason: "kept both (value-preservation guard)" } });
+  const kept = (await save({ text: "fact" })).content[0].text;
+  assert.ok(kept.includes("Kept beside similar memory old") && kept.includes("kept both (value-preservation guard)"), kept);
+  behavior = () => ({ status: 200, json: { success: true, id: "new", outcome: "supersede", replacedId: "old" } });
+  const replaced = await save({ text: "fact", replaces: "old" });
+  assert.equal(replaced.content[0].text, "Replaced memory old with: new");
+  assert.equal(replaced.details.request.replaces, "old");
+});
+
 await test("missing id on skip is a tool error", async () => {
   const rig = makeRig();
   behavior = () => ({
@@ -420,7 +436,7 @@ await test("Authorization bearer is sent", async () => {
   await rig.tools
     .get("runir_store")
     .execute("t1", { text: "auth check" }, undefined, undefined, rig.ctx);
-  assert.equal(requests[0].headers.authorization, "Bearer harness-key");
+  assert.equal(requests[0].headers.authorization, `Bearer ${STORE_TOKEN}`);
 });
 
 server.close();

@@ -154,7 +154,7 @@ describe("vault-exporter v2 (Rúnir-78sy.2)", () => {
       superseded_by: "semiote:⟨99999999-9999-9999-9999-999999999999⟩",
       lineage_root_id: "11111111-1111-1111-1111-111111111111",
       memory_role: "current_status",
-      path: "/Users/sam/Code/runir",
+      path: "/Users/example/projects/runir",
       project_key: "runir",
       source_client: "claude-code",
       valid_at: "2026-06-15T08:00:00.000Z",
@@ -172,7 +172,7 @@ describe("vault-exporter v2 (Rúnir-78sy.2)", () => {
     expect(mapped!.supersededById).toBe("99999999-9999-9999-9999-999999999999");
     expect(mapped!.lineageRootId).toBe("11111111-1111-1111-1111-111111111111");
     expect(mapped!.memoryRole).toBe("current_status");
-    expect(mapped!.path).toBe("/Users/sam/Code/runir");
+    expect(mapped!.path).toBe("/Users/example/projects/runir");
     expect(mapped!.projectKey).toBe("runir");
     expect(mapped!.sourceClient).toBe("claude-code");
   });
@@ -269,7 +269,7 @@ describe("vault-exporter v2 (Rúnir-78sy.2)", () => {
   it("redactExportText strips bearer-token and key-shaped strings but keeps paths/URLs/emails", () => {
     const input =
       "Use Bearer abcDEF123456789 with key sk-abcdefghijklmnopqrstuv and password: hunter2 "
-      + "at https://example.com/docs from /Users/sam/Code/runir (mail sam@example.com)";
+      + "at https://example.com/docs from /Users/example/projects/runir (mail sam@example.com)";
     const out = redactExportText(input);
     expect(out).not.toContain("abcDEF123456789");
     expect(out).not.toContain("sk-abcdefghijklmnopqrstuv");
@@ -279,7 +279,7 @@ describe("vault-exporter v2 (Rúnir-78sy.2)", () => {
     expect(out).toContain("[PASSWORD_ASSIGNMENT_1]");
     // Personal-vault content stays readable — PII kinds are NOT redacted here.
     expect(out).toContain("https://example.com/docs");
-    expect(out).toContain("/Users/sam/Code/runir");
+    expect(out).toContain("/Users/example/projects/runir");
     expect(out).toContain("sam@example.com");
   });
 
@@ -357,14 +357,14 @@ describe("vault-exporter v2 (Rúnir-78sy.2)", () => {
   it("routes memories to 01 Projects/<slug>/ via project_key, falling back to path basename", async () => {
     const db = new V2MockClient([
       semioteRow({ project_key: "runir", payload: { l0: "Keyed memory", l2: "Keyed body." } }),
-      semioteRow({ path: "/Users/sam/Code/leit", payload: { l0: "Pathed memory", l2: "Pathed body." } }),
+      semioteRow({ path: "/Users/example/projects/tracker-app", payload: { l0: "Pathed memory", l2: "Pathed body." } }),
       semioteRow({ payload: { l0: "Projectless memory", l2: "No project discriminator." } }),
     ]);
     await runVaultExport(db as unknown as SurrealClient, tmpBase, { userId: OWN_USER });
 
     const keyed = await readFile(join(tmpBase, "99 Meta", "01 Projects", "runir", "items.json"), "utf-8");
     expect(JSON.parse(keyed)).toHaveLength(1);
-    const pathed = await readFile(join(tmpBase, "99 Meta", "01 Projects", "leit", "items.json"), "utf-8");
+    const pathed = await readFile(join(tmpBase, "99 Meta", "01 Projects", "tracker-app", "items.json"), "utf-8");
     expect(JSON.parse(pathed)).toHaveLength(1);
     // Projectless working/cases memory keeps the PARA structure (02 Areas/cases).
     const areas = await readFile(join(tmpBase, "99 Meta", "02 Areas", "cases", "items.json"), "utf-8");
@@ -453,7 +453,7 @@ describe("vault-exporter v2 (Rúnir-78sy.2)", () => {
         id: "project_state:runir",
         user_id: OWN_USER,
         project_key: "runir",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         current_focus: "Ship the Archeion v2 exporter re-point",
         latest_progress: "Audit landed; re-point in flight",
         blockers: ["waiting on live verification"],

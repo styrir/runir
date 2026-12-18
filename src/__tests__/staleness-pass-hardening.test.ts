@@ -22,7 +22,7 @@ vi.mock("../storage/writes/write-arbitrator.js", () => ({
 import { runStalenessCoreNoLock } from "../lifecycle/semion/staleness-pass.js";
 import { setCounterEmitter, resetCounterEmitter } from "../obs/counters.js";
 
-const ENV_KEYS = ["RUNIR_EXTRACTOR_JSON_MODE"];
+const ENV_KEYS = ["RUNIR_LLM_REASONING_EFFORT", "RUNIR_LLM_BASE_URL", "RUNIR_EXTRACTOR_JSON_MODE"];
 const SAVED: Record<string, string | undefined> = {};
 let captured: string[] = [];
 let restoreEmitter: () => void;
@@ -79,6 +79,8 @@ afterEach(() => {
 
 describe("runStalenessCoreNoLock — JSON-mode gating", () => {
   it("sends response_format json_object (model is openai/*)", async () => {
+    process.env.RUNIR_LLM_REASONING_EFFORT = "low";
+    process.env.RUNIR_LLM_BASE_URL = "https://api.openai.com/v1";
     // The default staleness model is flash-lite (non-openai → gated off);
     // pin an openai/* model to exercise the json-mode branch.
     process.env.RUNIR_STALENESS_MODEL = "openai/gpt-5.4-mini";
@@ -93,7 +95,9 @@ describe("runStalenessCoreNoLock — JSON-mode gating", () => {
       delete process.env.RUNIR_STALENESS_MODEL;
     }
     const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-    expect(body.model).toBe("openai/gpt-5.4-mini");
+    expect(body.model).toBe("gpt-5.4-mini");
+    expect(body.max_completion_tokens).toBe(1024);
+    expect(body.reasoning_effort).toBe("low");
     expect(body.response_format).toEqual({ type: "json_object" });
   });
 

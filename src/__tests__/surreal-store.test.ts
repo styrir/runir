@@ -15,7 +15,7 @@ describe("upsertMemory continuity datetime casting", () => {
       "user-1",
       [0, 1, 2],
       {
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         memoryRole: "current_status",
         validAt: "2026-04-01T20:00:00.000Z",
         invalidAt: "2026-04-01T21:00:00.000Z",
@@ -150,7 +150,7 @@ describe("getProjectState", () => {
         id: "project_state:project-key",
         user_id: "user-1",
         project_key: "project:runir",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         current_focus: "storage directive persistence",
         active_ticket_ids: [],
         latest_progress: "project_state stores typed continuity directives",
@@ -176,7 +176,7 @@ describe("getProjectState", () => {
       }]]),
     } as any;
 
-    const result = await getProjectState(db, "user-1", "/Users/sam/Code/runir", "project:runir");
+    const result = await getProjectState(db, "user-1", "/Users/example/projects/runir", "project:runir");
 
     expect(result).toEqual(expect.objectContaining({
       blockers: ["waiting on CI"],
@@ -199,7 +199,7 @@ describe("getProjectState", () => {
           id: "project_state:project-key",
           user_id: "user-1",
           project_key: "project:runir",
-          path: "/Users/sam/Code/runir",
+          path: "/Users/example/projects/runir",
           current_focus: "canonical project lookup",
           active_ticket_ids: ["MIM-201"],
           latest_progress: "project_state now resolves by project_key first",
@@ -212,7 +212,7 @@ describe("getProjectState", () => {
         }]]),
     } as any;
 
-    const result = await getProjectState(db, "user-1", "/Users/sam/Code/runir", "project:runir");
+    const result = await getProjectState(db, "user-1", "/Users/example/projects/runir", "project:runir");
 
     expect(db.query).toHaveBeenCalledTimes(1);
     expect(db.query.mock.calls[0][0]).toContain("WHERE user_id = $userId AND project_key = $projectKey");
@@ -230,7 +230,7 @@ describe("getProjectState", () => {
         .mockResolvedValueOnce([[{
           id: "project_state:user-1:*",
           user_id: "user-1",
-          path: "/Users/sam/Code/runir",
+          path: "/Users/example/projects/runir",
           current_focus: "continuity-first recall",
           active_ticket_ids: ["MIM-201"],
           latest_progress: "session opener simulation in progress",
@@ -269,7 +269,7 @@ describe("upsertProjectState", () => {
     const result = await upsertProjectState(db, {
       userId: "user-1",
       projectKey: "project:runir",
-      path: "/Users/sam/Code/runir",
+      path: "/Users/example/projects/runir",
       currentFocus: "canonical project lookup",
       activeTicketIds: ["MIM-201"],
       latestProgress: "project_state now resolves by project_key first",
@@ -754,7 +754,7 @@ describe("capture-context loaders", () => {
         id: "project_state:project-key",
         user_id: "user-1",
         project_key: "project:runir",
-        path: "/Users/sam/Code/runir",
+        path: "/Users/example/projects/runir",
         current_focus: "strict capture-state anchor",
         active_ticket_ids: ["MIM-201"],
         latest_progress: "project_state exact lookup only",

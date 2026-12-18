@@ -1,14 +1,16 @@
 /**
- * Minimal MCP stdio server for runir_store and opt-in runir_context (newline-delimited JSON-RPC).
+ * Minimal MCP stdio server for runir_store and opt-in runir_context / runir_source / runir_session_search (newline-delimited JSON-RPC).
  * No SDK dependency — esbuild emits a self-contained artifact for Claude/Codex.
  * Verified against https://modelcontextprotocol.io/specification/2026-07-28/:
  * basic/versioning: one era per process; unsupported inline version => -32022.
- * basic/index + server/discover: complete result, serverInfo, supportedVersions and capabilities.
+ * basic/index + server/discover: complete result, serverInfo, cache directives, supportedVersions and capabilities.
  * changelog (SEP-2575): per-request metadata replaces initialize; ping removed.
  */
 
 import { createInterface } from "node:readline";
 import { callContext, contextTool, resolveContextConfig } from "./context.js";
+import { callSessionSearch, resolveSessionSearchConfig, sessionSearchTool } from "./session-search.js";
+import { callSource, resolveSourceConfig, sourceTool } from "./source.js";
 
 import {
   resolveStoreConfig,
@@ -21,6 +23,8 @@ type Fields = Record<string, unknown>;
 type Session = {
   phase: "new" | "initializing" | "legacy" | "modern";
   readonly context: ReturnType<typeof resolveContextConfig>;
+  readonly source: ReturnType<typeof resolveSourceConfig>;
+  readonly sessionSearch: ReturnType<typeof resolveSessionSearchConfig>;
 };
 
 function object(value: unknown): value is Fields {
@@ -57,6 +61,11 @@ const TOOL_DEF = {
         type: "string",
         description:
           "The memory text to store (raw fact, as the user stated it)",
+      },
+      replaces: {
+        type: "string",
+        description:
+          "Optional id of the one stored memory this save replaces. That memory is retired and kept in history. Use only when the user says the old memory no longer holds.",
       },
     },
     required: ["text"],
@@ -98,14 +107,17 @@ async function handleToolsCall(
     };
   }
   const args = record.arguments;
-  if (!object(args) || typeof args.text !== "string" || Object.keys(args).length !== 1) {
+  const replaces = object(args) && "replaces" in args ? args.replaces : undefined;
+  if (!object(args) || typeof args.text !== "string"
+    || Object.keys(args).length !== ("replaces" in args ? 2 : 1)
+    || ("replaces" in args && typeof replaces !== "string")) {
     return {
-      content: [{ type: "text", text: "runir_store: expected only a string 'text'" }],
+      content: [{ type: "text", text: "runir_store: expected a string 'text' and, optionally, a string 'replaces'" }],
       isError: true,
     };
   }
   try {
-    const result = await storeMemory(args.text, getConfig(), undefined, signal);
+    const result = await storeMemory(args.text, getConfig(), undefined, signal, replaces as string | undefined);
     return { content: [{ type: "text", text: result.text }] };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -169,20 +181,38 @@ async function dispatch(
   }
 
   const complete = modern ? { resultType: "complete", _meta: { [prefix + "serverInfo"]: SERVER_INFO } } : {};
+  // Modern discovery and listings require cache directives; available tools depend on local opt-in.
+  const cache = modern ? { ttlMs: 0, cacheScope: "private" } : {};
   switch (method) {
     case "server/discover":
-      return ok(id, { ...complete, supportedVersions: supported, capabilities: { tools: {} } });
+      return ok(id, { ...complete, ...cache, supportedVersions: supported, capabilities: { tools: {} } });
     case "tools/list":
       return ok(id, {
         ...complete,
-        // Modern listings require cache directives; available tools depend on local opt-in.
-        ...(modern && { ttlMs: 0, cacheScope: "private" }),
-        tools: session.context ? [TOOL_DEF, contextTool] : [TOOL_DEF],
+        ...cache,
+        tools: [
+          TOOL_DEF,
+          ...(session.context ? [contextTool] : []),
+          ...(session.source ? [sourceTool] : []),
+          ...(session.sessionSearch ? [sessionSearchTool] : []),
+        ],
       });
     case "tools/call": {
       const context = params.name === contextTool.name && session.context;
       if (context) {
         const { text, isError } = await callContext(context, object(params.arguments) ? params.arguments : {}, signal);
+        if (!signal.aborted) ok(id, { ...complete, content: [{ type: "text", text }], isError });
+        return;
+      }
+      const source = params.name === sourceTool.name && session.source;
+      if (source) {
+        const { text, isError } = await callSource(source, object(params.arguments) ? params.arguments : {}, signal);
+        if (!signal.aborted) ok(id, { ...complete, content: [{ type: "text", text }], isError });
+        return;
+      }
+      const sessionSearch = params.name === sessionSearchTool.name && session.sessionSearch;
+      if (sessionSearch) {
+        const { text, isError } = await callSessionSearch(sessionSearch, object(params.arguments) ? params.arguments : {}, signal);
         if (!signal.aborted) ok(id, { ...complete, content: [{ type: "text", text }], isError });
         return;
       }
@@ -203,6 +233,8 @@ export async function runStdioServer(
     phase: "new",
     // The explicit store key file can change between listing and calling.
     get context() { return resolveContextConfig(); },
+    get source() { return resolveSourceConfig(); },
+    get sessionSearch() { return resolveSessionSearchConfig(); },
   };
   const pending = new Map<JsonRpcId, AbortController>();
   let chain: Promise<void> = Promise.resolve();

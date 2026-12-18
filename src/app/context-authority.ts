@@ -8,10 +8,22 @@ export type ContextPrincipal = Readonly<{
   provider: string;
 }>;
 
+export type ContextOperation = "context" | "passage";
 export type ContextScope = ContextPrincipal & Readonly<{ project: string }>;
+export type ContextGrantInput = ContextScope & Readonly<{ operation?: ContextOperation }>;
 
-const denied = Object.freeze({ ok: false, code: "context_denied" } as const);
-const unavailable = Object.freeze({ ok: false, code: "context_unavailable" } as const);
+const deniedByOp = Object.freeze({
+  context: Object.freeze({ ok: false, code: "context_denied" } as const),
+  passage: Object.freeze({ ok: false, code: "passage_denied" } as const),
+});
+const unavailableByOp = Object.freeze({
+  context: Object.freeze({ ok: false, code: "context_unavailable" } as const),
+  passage: Object.freeze({ ok: false, code: "passage_unavailable" } as const),
+});
+
+function isOperation(value: unknown): value is ContextOperation {
+  return value === "context" || value === "passage";
+}
 
 function identifier(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 256 && value.trim() === value;
@@ -24,8 +36,12 @@ function snapshot({ principalRef, userId, client, provider }: ContextPrincipal):
   return Object.freeze({ principalRef, userId, client, provider });
 }
 
-function grantKey({ principalRef, userId, client, provider }: ContextPrincipal, project: string): string {
-  return JSON.stringify([principalRef, userId, client, provider, project]);
+function grantKey(
+  { principalRef, userId, client, provider }: ContextPrincipal,
+  project: string,
+  operation: ContextOperation,
+): string {
+  return JSON.stringify([principalRef, userId, client, provider, project, operation]);
 }
 
 // Only the scope portion of a request belongs here. Identity assertions may
@@ -68,13 +84,14 @@ export function createContextAuthority() {
     current.delete(connection);
   }
 
-  function grant(approved: ContextScope, expiresAtMs?: number): () => void {
+  function grant(approved: ContextGrantInput, expiresAtMs?: number): () => void {
     const project = approved.project;
-    if (!identifier(project) || (expiresAtMs !== undefined && !Number.isFinite(expiresAtMs))) {
+    const operation = approved.operation ?? "context";
+    if (!identifier(project) || !isOperation(operation) || (expiresAtMs !== undefined && !Number.isFinite(expiresAtMs))) {
       throw new TypeError("Invalid context grant");
     }
     const scope = Object.freeze({ ...snapshot(approved), project });
-    const key = grantKey(scope, project);
+    const key = grantKey(scope, project, operation);
     const entry = { scope, expiresAtMs: expiresAtMs ?? Infinity };
     grants.set(key, entry);
     return function revoke() {
@@ -84,18 +101,21 @@ export function createContextAuthority() {
 
   // The callback prepares a value privately; its return is the only delivery
   // path. Pass the server scope to retrieval, never the original request.
-  async function withContext<T>(
+  async function withOperation<T, Op extends ContextOperation>(
+    operation: Op,
     session: unknown,
     requestedScope: unknown,
     read: (scope: ContextScope) => T | Promise<T>,
   ) {
+    const denied = deniedByOp[operation];
+    const unavailable = unavailableByOp[operation];
     if (!session || typeof session !== "object") return denied;
     const binding = sessions.get(session);
     if (!binding) return denied;
     const { connection, principal } = binding;
     const project = requestedProject(requestedScope, principal);
     if (!project) return denied;
-    const key = grantKey(principal, project);
+    const key = grantKey(principal, project, operation);
     const entry = grants.get(key);
     if (!entry) return denied;
     // Compare identities, not labels: revoke/reissue and switch/back must
@@ -111,5 +131,21 @@ export function createContextAuthority() {
     }
   }
 
-  return Object.freeze({ bindSession, endSession, grant, withContext });
+  function withContext<T>(
+    session: unknown,
+    requestedScope: unknown,
+    read: (scope: ContextScope) => T | Promise<T>,
+  ) {
+    return withOperation("context", session, requestedScope, read);
+  }
+
+  function withPassage<T>(
+    session: unknown,
+    requestedScope: unknown,
+    read: (scope: ContextScope) => T | Promise<T>,
+  ) {
+    return withOperation("passage", session, requestedScope, read);
+  }
+
+  return Object.freeze({ bindSession, endSession, grant, withContext, withPassage });
 }

@@ -156,13 +156,15 @@ def test_verify_installed_wiring_overrides_agreeing_process_env_file(
     ambient = tmp_path / "ambient.env"
     ambient.write_text("RUNIR_USER_ID=sam\n", encoding="utf-8")
     wired = tmp_path / "wired.env"
+    wired_tok = "rhk_" + "1" * 64
     wired.write_text(
-        "RUNIR_API_KEY=from-wiring-file\nRUNIR_USER_ID=owner\n",
+        f"RUNIR_HOOK_TOKEN={wired_tok}\nRUNIR_USER_ID=owner\n",
         encoding="utf-8",
     )
     cmd = f'RUNIR_ENV_FILE={shlex.quote(str(wired))} python3 "x.py"'
     monkeypatch.setenv("RUNIR_USER_ID", "sam")
     monkeypatch.setenv("RUNIR_ENV_FILE", str(ambient))
+    monkeypatch.delenv("RUNIR_HOOK_TOKEN", raising=False)
     monkeypatch.delenv("RUNIR_API_KEY", raising=False)
 
     assert verify._identity_env_file(cmd, None) == str(wired)
@@ -175,7 +177,7 @@ def test_verify_installed_wiring_overrides_agreeing_process_env_file(
 
     api_key, user_id, source = verify.resolve_live_credential(cmd, None)
     assert source == "installed_wiring"
-    assert api_key is not None
+    assert api_key == wired_tok
     assert user_id is None
 
     def _boom(*_a, **_k):
@@ -189,7 +191,7 @@ def test_verify_installed_wiring_overrides_agreeing_process_env_file(
     assert live.get("reason") == "identity_conflict"
     assert live.get("authed") is False
     assert live.get("effectiveUserId") is None
-    assert "from-wiring-file" not in json.dumps(live)
+    assert wired_tok not in json.dumps(live)
 
 
 def test_verify_live_main_reports_wired_conflict_before_http(
@@ -260,12 +262,14 @@ def test_verify_live_main_reports_wired_conflict_before_http(
 def test_verify_live_identity_conflict_exit_3(tmp_path, monkeypatch):
     verify = load_script_module("verify_hooks.py", "runir_grok_verify_identity_ut")
     env_path = tmp_path / "wired.env"
+    wired_tok = "rhk_" + "2" * 64
+    proc_tok = "rhk_" + "3" * 64
     env_path.write_text(
-        "RUNIR_API_KEY=from-wiring-file\nRUNIR_USER_ID=owner\n",
+        f"RUNIR_HOOK_TOKEN={wired_tok}\nRUNIR_USER_ID=owner\n",
         encoding="utf-8",
     )
     cmd = f'RUNIR_ENV_FILE={shlex.quote(str(env_path))} python3 "x.py"'
-    monkeypatch.setenv("RUNIR_API_KEY", "from-process")
+    monkeypatch.setenv("RUNIR_HOOK_TOKEN", proc_tok)
     monkeypatch.setenv("RUNIR_USER_ID", "sam")
     monkeypatch.delenv("RUNIR_ENV_FILE", raising=False)
 
@@ -275,7 +279,7 @@ def test_verify_live_identity_conflict_exit_3(tmp_path, monkeypatch):
 
     api_key, user_id, source = verify.resolve_live_credential(cmd, None)
     assert source == "process_env"
-    assert api_key == "from-process"
+    assert api_key == proc_tok
     assert user_id is None  # conflict must not silently return process id
 
     def _boom(*_a, **_k):
@@ -291,7 +295,7 @@ def test_verify_live_identity_conflict_exit_3(tmp_path, monkeypatch):
     assert live.get("effectiveUserId") is None
     assert live.get("authed") is False
     blob = json.dumps(live)
-    assert "from-process" not in blob  # no credential in JSON
+    assert proc_tok not in blob  # no credential in JSON
     assert "owner" not in (live.get("effectiveUserId") or "")
 
 
@@ -311,48 +315,15 @@ def test_verify_missing_user_id_still_exit_3(monkeypatch):
 
 
 def test_skill_sot_requires_user_id_flag(tmp_path):
+    """Scoped skill forbids owner .env sourcing and broad CLI recipes while keeping identity hygiene."""
     skill = (PLUGIN_ROOT / "skills" / "runir-recall" / "SKILL.md").read_text(
         encoding="utf-8"
     )
-    assert "--user-id" in skill
-    assert '"$RUNIR_USER_ID"' in skill or "'$RUNIR_USER_ID'" in skill
-    assert "identity_conflict" in skill
-    assert "refusing to invent" in skill.lower() or "never invent" in skill.lower()
-    # Must not document bare get without --user-id as the primary pattern
-    assert "get --id" not in skill or "get --user-id" in skill
-    # Non-clobber: snapshot process before source, stripping surrounding whitespace
-    # with the same POSIX character class used for dotenv identity.
-    assert "_PROC_UID" in skill or "BEFORE" in skill or "before" in skill.lower()
-    assert '${RUNIR_USER_ID-}' in skill
-    # Pre-unquote trim + post-unquote trim + process-side trim (≥3).
-    assert skill.count("gsub(/^[[:space:]]+|[[:space:]]+$/") >= 3
-    # Execute the documented setup in an isolated shell: process identity with
-    # surrounding whitespace must agree with the normalized dotenv identity.
-    setup = skill.split("```bash", 1)[1].split("```", 1)[0]
-    env = os.environ.copy()
-    env.update(
-        {
-            "RUNIR_REPO": str(PLUGIN_ROOT.parents[1]),
-            "RUNIR_ENV_FILE": str(tmp_path / "identity.env"),
-            "RUNIR_USER_ID": "  sam  ",
-        }
-    )
-    (tmp_path / "identity.env").write_text(
-        "RUNIR_USER_ID=sam\n", encoding="utf-8"
-    )
-    proc = subprocess.run(
-        ["bash", "-c", setup + '\nprintf "effective=<%s>\\n" "$RUNIR_USER_ID"'],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert "effective=<sam>" in proc.stdout
-    # All five flows mention --user-id
-    for verb in ("search", "get", "lineage", "store", "traces"):
-        assert f"{verb}" in skill
-    assert skill.count("--user-id") >= 5
+    assert "RUNIR_HOOK_TOKEN" in skill
+    assert "never invent" in skill.lower()
+    assert "source \"$ENV_FILE\"" not in skill
+    assert "npx tsx" not in skill
+    assert "get --id" not in skill
 
 
 def test_resolve_live_credential_no_default_env_file_invent(
@@ -425,11 +396,13 @@ def test_resolve_live_credential_explicit_env_file_arg(tmp_path, monkeypatch):
     verify = load_script_module(
         "verify_hooks.py", "runir_grok_verify_env_file_arg_ut"
     )
+    cli_tok = "rhk_" + "4" * 64
     env_path = tmp_path / "cli.env"
     env_path.write_text(
-        "RUNIR_USER_ID=cli-user\nRUNIR_API_KEY=cli-key\n",
+        f"RUNIR_USER_ID=cli-user\nRUNIR_HOOK_TOKEN={cli_tok}\n",
         encoding="utf-8",
     )
+    monkeypatch.delenv("RUNIR_HOOK_TOKEN", raising=False)
     monkeypatch.delenv("RUNIR_API_KEY", raising=False)
     monkeypatch.delenv("RUNIR_USER_ID", raising=False)
     monkeypatch.delenv("RUNIR_ENV_FILE", raising=False)
@@ -441,29 +414,28 @@ def test_resolve_live_credential_explicit_env_file_arg(tmp_path, monkeypatch):
         None, env_path, effective=effective
     )
     assert source == "env_file_arg"
-    assert api_key == "cli-key"
+    assert api_key == cli_tok
     assert user_id == "cli-user"
 
 
 def test_verify_ambient_identity_and_key_share_env_file(tmp_path, monkeypatch):
-    """Major: without installed wiring, identity and API key use ambient RUNIR_ENV_FILE.
-
-    Previously credential resolution skipped ambient and combined ambient
-    identity with --env-file/default key (false-green verify --live).
-    """
+    """Major: without installed wiring, identity and hook token use ambient RUNIR_ENV_FILE."""
     verify = load_script_module(
         "verify_hooks.py", "runir_grok_verify_ambient_key_ut"
     )
+    ambient_tok = "rhk_" + "5" * 64
+    other_tok = "rhk_" + "6" * 64
     ambient = tmp_path / "ambient.env"
     ambient.write_text(
-        "RUNIR_USER_ID=sam\nRUNIR_API_KEY=ambient-key\n",
+        f"RUNIR_USER_ID=sam\nRUNIR_HOOK_TOKEN={ambient_tok}\n",
         encoding="utf-8",
     )
     other = tmp_path / "other.env"
     other.write_text(
-        "RUNIR_USER_ID=other\nRUNIR_API_KEY=other-key\n",
+        f"RUNIR_USER_ID=other\nRUNIR_HOOK_TOKEN={other_tok}\n",
         encoding="utf-8",
     )
+    monkeypatch.delenv("RUNIR_HOOK_TOKEN", raising=False)
     monkeypatch.delenv("RUNIR_API_KEY", raising=False)
     monkeypatch.delenv("RUNIR_USER_ID", raising=False)
     monkeypatch.setenv("RUNIR_ENV_FILE", str(ambient))
@@ -478,11 +450,11 @@ def test_verify_ambient_identity_and_key_share_env_file(tmp_path, monkeypatch):
         None, other, effective=effective
     )
     assert source == "process_env_file"
-    assert api_key == "ambient-key"
+    assert api_key == ambient_tok
     assert user_id == "sam"
-    assert api_key != "other-key"
+    assert api_key != other_tok
 
-    # Ambient file has identity but no key → refuse foreign-file key fallback.
+    # Ambient file has identity but no scoped hook token → refuse foreign-file key fallback.
     ambient.write_text("RUNIR_USER_ID=sam\n", encoding="utf-8")
     api_key2, user_id2, source2 = verify.resolve_live_credential(
         None, other, effective=effective
@@ -497,12 +469,13 @@ def test_parse_env_file_round_trips_shlex_quote_apostrophe(tmp_path, monkeypatch
     verify = load_script_module(
         "verify_hooks.py", "runir_grok_verify_apostrophe_parse_ut"
     )
+    wired_tok = "rhk_" + "7" * 64
     # Path segment with apostrophe (legal on macOS/Linux).
     env_dir = tmp_path / "o'brien-secrets"
     env_dir.mkdir()
     env_path = env_dir / "runir.env"
     env_path.write_text(
-        "RUNIR_USER_ID=wired-user\nRUNIR_API_KEY=wired-key\n",
+        f"RUNIR_USER_ID=wired-user\nRUNIR_HOOK_TOKEN={wired_tok}\n",
         encoding="utf-8",
     )
     quoted = shlex.quote(str(env_path))
@@ -514,6 +487,7 @@ def test_parse_env_file_round_trips_shlex_quote_apostrophe(tmp_path, monkeypatch
 
     # Full identity + credential path through the wired apostrophe file.
     monkeypatch.delenv("RUNIR_USER_ID", raising=False)
+    monkeypatch.delenv("RUNIR_HOOK_TOKEN", raising=False)
     monkeypatch.delenv("RUNIR_API_KEY", raising=False)
     monkeypatch.delenv("RUNIR_ENV_FILE", raising=False)
     effective = verify.resolve_live_identity(cmd, None)
@@ -522,7 +496,7 @@ def test_parse_env_file_round_trips_shlex_quote_apostrophe(tmp_path, monkeypatch
         cmd, None, effective=effective
     )
     assert source == "installed_wiring"
-    assert api_key == "wired-key"
+    assert api_key == wired_tok
     assert user_id == "wired-user"
 
 
@@ -546,11 +520,7 @@ def test_parse_env_file_round_trips_via_install_fragment(tmp_path):
 
 
 def test_skill_quoted_padded_identity_matches_python(tmp_path, core):
-    """Major: quoted padded dotenv values normalize like Python read_dotenv_value."""
-    skill = (PLUGIN_ROOT / "skills" / "runir-recall" / "SKILL.md").read_text(
-        encoding="utf-8"
-    )
-    setup = skill.split("```bash", 1)[1].split("```", 1)[0]
+    """Quoted padded dotenv values normalize cleanly in Python read_dotenv_value."""
     env_path = tmp_path / "identity.env"
     env_path.write_text('RUNIR_USER_ID="  sam  "\n', encoding="utf-8")
 
@@ -561,41 +531,11 @@ def test_skill_quoted_padded_identity_matches_python(tmp_path, core):
     )
     assert py_eff.source == "process_env+env_file"
     assert py_eff.user_id == "sam"
-
-    env = os.environ.copy()
-    env.update(
-        {
-            "RUNIR_REPO": str(PLUGIN_ROOT.parents[1]),
-            "RUNIR_ENV_FILE": str(env_path),
-        }
+    # Skill must not ship a shell script that sources dotenv / owner secrets.
+    skill = (PLUGIN_ROOT / "skills" / "runir-recall" / "SKILL.md").read_text(
+        encoding="utf-8"
     )
-    env.pop("RUNIR_USER_ID", None)
-
-    # File-only: padded-quoted → sam (not '  sam  ').
-    proc = subprocess.run(
-        ["bash", "-c", setup + '\nprintf "effective=<%s>\\n" "$RUNIR_USER_ID"'],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert "effective=<sam>" in proc.stdout
-    assert "effective=<  sam  >" not in proc.stdout
-
-    # Process sam + quoted padded file must agree (no false conflict).
-    env2 = env.copy()
-    env2["RUNIR_USER_ID"] = "sam"
-    proc2 = subprocess.run(
-        ["bash", "-c", setup + '\nprintf "effective=<%s>\\n" "$RUNIR_USER_ID"'],
-        env=env2,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc2.returncode == 0, proc2.stderr
-    assert "identity_conflict" not in proc2.stderr
-    assert "effective=<sam>" in proc2.stdout
+    assert "source \"$ENV_FILE\"" not in skill
 
 
 def test_resolve_live_credential_reuses_passed_effective(tmp_path, monkeypatch):
@@ -603,12 +543,14 @@ def test_resolve_live_credential_reuses_passed_effective(tmp_path, monkeypatch):
     verify = load_script_module(
         "verify_hooks.py", "runir_grok_verify_pass_effective_ut"
     )
+    file_tok = "rhk_" + "8" * 64
     env_path = tmp_path / "wired.env"
     env_path.write_text(
-        "RUNIR_API_KEY=from-file\nRUNIR_USER_ID=file-user\n",
+        f"RUNIR_HOOK_TOKEN={file_tok}\nRUNIR_USER_ID=file-user\n",
         encoding="utf-8",
     )
     cmd = f'RUNIR_ENV_FILE={shlex.quote(str(env_path))} python3 "x.py"'
+    monkeypatch.delenv("RUNIR_HOOK_TOKEN", raising=False)
     monkeypatch.delenv("RUNIR_API_KEY", raising=False)
     monkeypatch.setenv("RUNIR_USER_ID", "process-user")  # would conflict if re-read
     monkeypatch.delenv("RUNIR_ENV_FILE", raising=False)
@@ -622,7 +564,7 @@ def test_resolve_live_credential_reuses_passed_effective(tmp_path, monkeypatch):
     )
     assert user_id == "frozen-user"
     assert source == "installed_wiring"
-    assert api_key == "from-file"
+    assert api_key == file_tok
     # Without pass-through, conflict would surface (process ≠ file).
     live = verify.resolve_live_identity(cmd, None)
     assert live.source == "conflict"

@@ -19,12 +19,12 @@ Native Grok lifecycle adapter for Rúnir (thin HTTP client).
 | `scripts/runir_inspect.py` | On-demand inspector (`last|session|captures|errors|bridge|status`) |
 | `scripts/runir_watch.py` | Live second-pane tail (`--mode once|watch`) |
 | `skills/runir/SKILL.md` | `/runir` slash skill (SoT; user-invocable) |
-| `skills/runir-recall/SKILL.md` | Explicit recall skill (**prompt-blind / session-stale** ambient is not enough) |
+| `skills/runir-recall/SKILL.md` | Scoped memory-boundary skill (explains TUI/headless limits; forbids owner `.env` / broad CLI calls) |
 | `scripts/memory_bridge.py` | Idempotent `[memory]` config + write-only **global** MEMORY.md bridge |
 | `scripts/restart_validation/` | Versioned restart-validation kit (hash-only public surface, 0600 redact, preflight G1–G6, provenance sidecar) |
 | `tests/` | Unit/integration + isolated-`GROK_HOME` canaries |
 
-### Restart-validation kit (Rúnir-pzt.3)
+### Restart-validation kit
 
 After a self-test setup under `$GROK_HOME/state/runir/restart-validation/<testId>/`:
 
@@ -60,7 +60,7 @@ Self-tests: `pytest plugins/runir-grok/tests/test_restart_validation_kit.py -q`
 ### Labels (read carefully)
 
 - **Ambient MEMORY.md (bridge)** — **prompt-blind / session-stale**: the host may or may not re-read global `MEMORY.md` mid-session. Managed-block facts published this session are only assumed visible from the **next** session unless the host reloads memory.
-- **Explicit `runir-recall` skill** — same limits for ambient; use when you need on-demand search/get/lineage against the Rúnir server.
+- **Scoped `runir-recall` skill** — documents Grok TUI/headless limits and keeps owner `RUNIR_API_KEY` / broad CLI queries out of agent sessions.
 - **Headless inject** — separate path: real `/hooks/recall` + `RECALL_FEEDBACK_PREFIX` envelope into `grok --prompt-json` (pre-inference). Not the TUI.
 
 ### Retired transports (do not reintroduce)
@@ -86,7 +86,7 @@ python3 plugins/runir-grok/scripts/memory_bridge.py --write-config
 python3 plugins/runir-grok/scripts/memory_bridge.py --sync --canary
 ```
 
-Requires `RUNIR_USER_ID` (and optional `RUNIR_API_KEY` / `RUNIR_BASE`) for live capture / bridge / headless.
+Requires `RUNIR_USER_ID` and scoped `RUNIR_HOOK_TOKEN` (`rhk_<64-hex>`) for live hook capture / headless recall (never falls back to owner `RUNIR_API_KEY`). `memory_bridge.py` reads owner-only `/memory/list` and fail-preserves `MEMORY.md` when run under scoped agent credentials without owner `RUNIR_API_KEY`.
 
 Skill install (sibling installer; does not touch hooks):
 
@@ -189,6 +189,7 @@ Flow:
    pre-generated UUID with `--session-id`; resume turns pass only `--resume`.
    `RUNIR_GROK_DISABLE_GATE=1` makes installed TUI hooks no-op for this child
    (including first-turn native publish). Credentials (`RUNIR_API_KEY`,
+   `RUNIR_HOOK_TOKEN`, `RUNIR_STORE_TOKEN`, `RUNIR_CONTEXT_TOKEN`,
    `RUNIR_ENV_FILE`) are stripped from the child env. `--cwd` uses the same
    workspace path as recall and capture.
 5. Parses Grok `sessionId` + `modelUsage.*.modelCalls`, preferring the summed
@@ -251,10 +252,10 @@ until the CLI gains a path/`@file` form.
 | Variable | Role |
 |----------|------|
 | `GROK_HOME` | Grok host root (default `~/.grok`); state + global memory paths derive from this at call time |
-| `RUNIR_USER_ID` | Required (process env or `RUNIR_ENV_FILE`) |
-| `RUNIR_API_KEY` | Optional bearer for Rúnir HTTP (parent process only; stripped from headless grok child env) |
+| `RUNIR_USER_ID` | Required (process env or explicit `RUNIR_ENV_FILE`) |
+| `RUNIR_HOOK_TOKEN` | Scoped hook bearer (`rhk_<64-hex>`) for `/hooks/recall` and `/hooks/capture` (parent process only; stripped from headless grok child env; never falls back to `RUNIR_API_KEY`) |
 | `RUNIR_BASE` / `RUNIR_RECALL_URL` / `RUNIR_CAPTURE_URL` | Endpoints (loopback http(s) by default; non-loopback requires HTTPS + `RUNIR_ALLOW_REMOTE_ENDPOINTS=1`) |
-| `RUNIR_ENV_FILE` | dotenv fallback for credentials (stripped from headless grok child env) |
+| `RUNIR_ENV_FILE` | Explicit scoped dotenv fallback for hook credentials (never defaults to a service checkout `.env`; stripped from headless grok child env) |
 | `RUNIR_ALLOW_REMOTE_ENDPOINTS=1` | Opt-in: allow non-loopback HTTPS recall/capture URLs |
 | `RUNIR_GROK_DISABLE_GATE=1` | Full no-op of hook `main()` (all events, including first-turn publish). Set automatically on the headless child; also usable for manual suppression. Exact `"1"` only. |
 | `RUNIR_SYNC_MIN_S` | Min seconds between successful bridge syncs (default 300); first session prompt always eligible after lease |
@@ -288,6 +289,6 @@ ACP multi-turn wrapper (deferred), embeddings (`[memory.embedding]` unset),
 restoring PreToolUse deny / Stop additionalContext memory buses, host chrome /
 Pi ExtensionAPI footer parity, OpenMemory views, edits to external `ask.sh`,
 `systemPromptOverride` for per-turn memory, **workspace `MEMORY.md` writes**,
-product-name hardcodes, Leit/Dolt schema changes. UPS host `additionalContext`
-channel request is tracked separately (Rúnir-12v). Headless T1/T2 proof is
-Rúnir-4e8.
+product-name hardcodes, and schema changes in other products. A host
+`additionalContext` channel for UserPromptSubmit and headless T1/T2 proof are
+not yet done.

@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
+import { RecordId } from "surrealdb";
 import type { SurrealClient } from "./surreal-store.js";
 import type { SourceTurn } from "../../capture/source-turn-identity.js";
 import { assertSourceKeyFingerprint } from "./session-turn-store.js";
 import type { SourceTurnSpool } from "../../capture/source-turn-spool.js";
 
-export type SourceLinkState = "pending" | "linked" | "unavailable" | "legacy";
+export type SourceLinkState = "pending" | "linked" | "unavailable" | "legacy" | "revoked";
 
 export async function ensureSourceTurnLinkSchema(db: SurrealClient): Promise<void> {
   await db.query(`
@@ -135,48 +136,143 @@ export async function unlinkFactSource(db: SurrealClient, userId: string, factId
   );
 }
 
+const ACTIVE_SUPPORTER_PREDICATE = `user_id == $userId AND active == true AND payload.active == true
+  AND (archived IS NONE OR archived == false) AND (payload.archived IS NONE OR payload.archived == false)
+  AND invalid_at IS NONE AND payload.invalidAt IS NONE
+  AND superseded_by IS NONE AND payload.supersededById IS NONE
+  AND (payload.isStale IS NONE OR payload.isStale == false)
+  AND (source_turn_link_state IS NONE OR source_turn_link_state != 'revoked')`;
+
+const SOURCE_REVOKED_FACT_UPDATE_SQL = `active = false,
+  inactive_at = <datetime>$now,
+  inactive_reason = 'source_revoked',
+  payload.active = false,
+  payload.inactiveAt = $now,
+  payload.inactiveReason = 'source_revoked',
+  updated_at = <datetime>$now,
+  payload.updatedAt = $now`;
+
+/**
+ * Suppresses any active derived semiote fact whose outgoing `derived_from`
+ * relations now have zero surviving active/eligible supporting facts.
+ * Cascades iteratively up to 8 hops so transitive sole-support chains clear cleanly.
+ */
+export async function suppressUnsupportedDerivedFacts(
+  db: SurrealClient,
+  userId: string,
+  removedFactIds: readonly string[],
+  nowIso = new Date().toISOString(),
+): Promise<string[]> {
+  let frontier = [...new Set(removedFactIds.map((id) => id.replace(/^semiote:/, "")).filter(Boolean))];
+  const suppressed: string[] = [];
+  const seen = new Set<string>(frontier);
+  for (let hop = 0; hop < 8 && frontier.length > 0; hop++) {
+    let dependentRows: string[] = [];
+    try {
+      dependentRows = (await db.query<string>(
+        "SELECT VALUE record::id(in) FROM semiote_relations WHERE kind == 'derived_from' AND user_id == $userId AND out IN $targets;",
+        { userId, targets: frontier.map((id) => new RecordId("semiote", id)) },
+      ))[0] ?? [];
+    } catch (err: unknown) {
+      if (String(err).includes("does not exist")) return suppressed;
+      throw err;
+    }
+    const candidates = [...new Set(dependentRows.filter((id) => typeof id === "string" && id && !seen.has(id)))];
+    if (!candidates.length) break;
+    const supportRows = (await db.query<{ id: string; supported: boolean }>(
+      `SELECT record::id(in) AS id,
+        (out IN (SELECT VALUE id FROM semiote WHERE ${ACTIVE_SUPPORTER_PREDICATE} AND record::id(id) NOT IN $excludedIds)) AS supported
+       FROM semiote_relations
+       WHERE kind == 'derived_from' AND user_id == $userId AND in IN $candidates;`,
+      { userId, candidates: candidates.map((id) => new RecordId("semiote", id)), excludedIds: [...seen] },
+    ))[0] ?? [];
+    const hasSupport = new Map<string, boolean>();
+    for (const row of supportRows) {
+      if (typeof row?.id !== "string") continue;
+      hasSupport.set(row.id, (hasSupport.get(row.id) ?? false) || row.supported === true);
+    }
+    const nextFrontier: string[] = [];
+    for (const candidateId of candidates) {
+      if (hasSupport.get(candidateId) === true) continue;
+      await db.query(
+        `UPDATE type::record('semiote', $id) SET ${SOURCE_REVOKED_FACT_UPDATE_SQL}
+         WHERE user_id = $userId AND active = true;`,
+        { id: candidateId, userId, now: nowIso },
+      );
+      seen.add(candidateId);
+      suppressed.push(candidateId);
+      nextFrontier.push(candidateId);
+    }
+    frontier = nextFrontier;
+  }
+  return suppressed;
+}
+
 /** Erase bypasses both retention clocks. Tombstone the local spool first so
- * a queued replay cannot recreate a forgotten turn after the DB deletion. */
+ * a queued replay cannot recreate a forgotten turn after the DB deletion.
+ * Matches only the exact `sessionId` (never wildcards across projects) and
+ * suppresses derived semiote facts (including pending spool-only links)
+ * whose sole supporting source turn was erased. */
 export async function forgetSourceSession(
   db: SurrealClient, userId: string, sessionId: string,
   spool: Pick<SourceTurnSpool, "forgetSession" | "forget">,
-): Promise<void> {
-  await spool.forgetSession(userId, sessionId);
+  nowIso = new Date().toISOString(),
+): Promise<{ forgottenTurns: number; suppressedFacts: string[] }> {
+  const spooledIds = (await spool.forgetSession(userId, sessionId)) ?? [];
   const rows = await db.query<any>(
     "SELECT VALUE record::id(id) FROM session_turn WHERE user_id = $userId AND session_id = $sessionId;",
     { userId, sessionId },
   );
-  const ids = (rows[0] ?? []) as string[];
-  await spool.forget(ids);
-  if (!ids.length) return;
-  const params: Record<string, unknown> = { userId };
-  const statements = ids.map((id, i) => {
+  const dbIds = (rows[0] ?? []) as string[];
+  await spool.forget(dbIds);
+  const allTurnIds = [...new Set([...dbIds, ...spooledIds].filter(Boolean))];
+  if (!allTurnIds.length) return { forgottenTurns: 0, suppressedFacts: [] };
+  const affectedFactRows = await db.query<string>(
+    "SELECT VALUE record::id(id) FROM semiote WHERE user_id = $userId AND source_turn_id IN $turnIds;",
+    { userId, turnIds: allTurnIds },
+  );
+  const directlySuppressed = [...new Set((affectedFactRows[0] ?? []).filter((id): id is string => typeof id === "string" && !!id))];
+  const params: Record<string, unknown> = { userId, now: nowIso };
+  const statements = allTurnIds.map((id, i) => {
     params[`turn${i}`] = id;
     return `UPDATE semiote SET source_turn_id = NONE, source_turn_hmac = NONE,
-      source_turn_link_state = 'unavailable' WHERE user_id = $userId AND source_turn_id = $turn${i};
+      source_turn_link_state = 'revoked', ${SOURCE_REVOKED_FACT_UPDATE_SQL}
+      WHERE user_id = $userId AND source_turn_id = $turn${i};
       DELETE source_turn_evidence WHERE user_id = $userId AND turn_id = $turn${i};
       DELETE session_turn_chunk WHERE user_id = $userId AND turn_id = $turn${i};
       DELETE type::record('session_turn', $turn${i}) WHERE user_id = $userId;`;
   });
   await db.query(`BEGIN TRANSACTION;\n${statements.join("\n")}\nCOMMIT TRANSACTION;`, params);
+  const cascaded = await suppressUnsupportedDerivedFacts(db, userId, directlySuppressed, nowIso);
+  return { forgottenTurns: allTurnIds.length, suppressedFacts: [...directlySuppressed, ...cascaded] };
 }
 
 export async function forgetSourceUser(
   db: SurrealClient, userId: string, spool: Pick<SourceTurnSpool, "forgetUser" | "forget">,
-): Promise<void> {
-  await spool.forgetUser(userId);
+  nowIso = new Date().toISOString(),
+): Promise<{ forgottenTurns: number; suppressedFacts: string[] }> {
+  const spooledIds = (await spool.forgetUser(userId)) ?? [];
   const rows = await db.query<any>(
     "SELECT VALUE record::id(id) FROM session_turn WHERE user_id = $userId;", { userId },
   );
-  const ids = (rows[0] ?? []) as string[];
-  await spool.forget(ids);
+  const dbIds = (rows[0] ?? []) as string[];
+  await spool.forget(dbIds);
+  const allTurnIds = [...new Set([...dbIds, ...spooledIds].filter(Boolean))];
+  const affectedFactRows = await db.query<string>(
+    "SELECT VALUE record::id(id) FROM semiote WHERE user_id = $userId AND source_turn_id != NONE;",
+    { userId },
+  );
+  const directlySuppressed = [...new Set((affectedFactRows[0] ?? []).filter((id): id is string => typeof id === "string" && !!id))];
   await db.query(
     `BEGIN TRANSACTION;
      UPDATE semiote SET source_turn_id = NONE, source_turn_hmac = NONE,
-       source_turn_link_state = 'unavailable' WHERE user_id = $userId AND source_turn_id != NONE;
+       source_turn_link_state = 'revoked', ${SOURCE_REVOKED_FACT_UPDATE_SQL}
+       WHERE user_id = $userId AND source_turn_id != NONE;
      DELETE source_turn_evidence WHERE user_id = $userId;
      DELETE session_turn_chunk WHERE user_id = $userId;
      DELETE session_turn WHERE user_id = $userId;
-     COMMIT TRANSACTION;`, { userId },
+     COMMIT TRANSACTION;`, { userId, now: nowIso },
   );
+  const cascaded = await suppressUnsupportedDerivedFacts(db, userId, directlySuppressed, nowIso);
+  return { forgottenTurns: allTurnIds.length, suppressedFacts: [...directlySuppressed, ...cascaded] };
 }

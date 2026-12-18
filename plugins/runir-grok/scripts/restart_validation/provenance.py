@@ -118,7 +118,19 @@ def update_provenance(
 
     if extra:
         for k, v in extra.items():
-            if k in ("answer", "plaintext", "memory", "apiKey", "RUNIR_API_KEY"):
+            if k in (
+                "answer",
+                "plaintext",
+                "memory",
+                "apiKey",
+                "hookToken",
+                "storeToken",
+                "contextToken",
+                "RUNIR_API_KEY",
+                "RUNIR_HOOK_TOKEN",
+                "RUNIR_STORE_TOKEN",
+                "RUNIR_CONTEXT_TOKEN",
+            ):
                 continue
             data[k] = v
 

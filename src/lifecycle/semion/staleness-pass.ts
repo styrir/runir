@@ -5,7 +5,8 @@ import type { MemoryRecordTable, MemoryScope, SimilarCandidate } from "../../dom
 import { PRIMARY_MEMORY_TABLE } from "../../domain/memory/types.js";
 import { extractorJsonMode } from "../../capture/extraction/capture.js";
 import { recordPipelineDrop } from "../../obs/counters.js";
-import { resolveLlmBaseUrl, resolveLlmTimeoutMs } from "../../shared/config.js";
+import { chatRequestBody } from "../../shared/chat-request.js";
+import { resolveLlmBaseUrl, resolveLlmTimeoutMs, resolveReasoningEffort } from "../../shared/config.js";
 
 // flash-lite per the 2026-06-12 user decision: the d4xz A/B showed flash-lite
 // wins the service task class, and the last gpt-5.4-mini service role was
@@ -248,7 +249,7 @@ If no existing memories are stale, return {"stale": []}.`;
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
       },
-      body: JSON.stringify({
+      body: chatRequestBody(resolveLlmBaseUrl(), {
         model: getStalenessModel(),
         max_tokens: 1024,
         temperature: 0,
@@ -257,6 +258,7 @@ If no existing memories are stale, return {"stale": []}.`;
         // mandates {"stale":[...]}, so json_object forces an unfenced parseable
         // object. See extractorJsonMode().
         ...(extractorJsonMode(getStalenessModel()) ? { response_format: { type: "json_object" } } : {}),
+        reasoning_effort: resolveReasoningEffort(), // Omitted when undefined.
       }),
       signal: controller.signal,
     });

@@ -12,7 +12,7 @@ import { runJudgeBenchmark } from "../run.js";
 import { validateLabels } from "../schema.js";
 import { sealThresholds } from "../calibrate.js";
 import { candidateById } from "../candidates.js";
-import { ledgerPath } from "../paths.js";
+import { labelsPathFor, ledgerPath } from "../paths.js";
 import type { JudgeBenchmarkRow, JudgeLabelsFile, JudgePair } from "../types.js";
 import { makePair, makeRow } from "./fixtures.js";
 
@@ -589,8 +589,40 @@ describe("cli and dry-run preflight", () => {
 
 describe("committed legacy labels", () => {
   it("matches the frozen Q4 and July-5 denominators", () => {
-    const q4 = validateLabels(JSON.parse(readFileSync("fixtures/judge-benchmark/supersession-q4-insample.labels.json", "utf8")));
-    const held = validateLabels(JSON.parse(readFileSync("fixtures/judge-benchmark/supersession-0705-heldout.labels.json", "utf8")));
+    // Invented archives with the shape of the two adjudications. The real labels name stored
+    // memories, so they live only in the ignored workspace.
+    const text = (id: string): string => `invented memory text for ${id} `.repeat(5);
+    const uuid = (n: number): string => `${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
+    const at = "2030-01-01T00:00:00.000Z";
+    const q4Rows = Array.from({ length: 108 }, (_, n) => ({
+      shadow_row_id: `q4-row-${n}`,
+      frame: n < 97 ? "diverged" as const : "control" as const,
+      occurred_at: at,
+      view: { incoming_text_full: text(`q4-${n}`), would: { matched_candidate: { id: uuid(n) } } },
+    }));
+    const q4 = validateLabels(buildQ4Dataset({
+      rows: q4Rows,
+      labelA: new Map(q4Rows.map((row) => [row.shadow_row_id, "over_supersede_fp"])),
+      labelB: new Map(q4Rows.map((row, n) => [row.shadow_row_id, n < 19 ? "correct_would_supersede" : "over_supersede_fp"])),
+      oldById: new Map(q4Rows.map((_, n) => [uuid(n), { l2: text(`old-${n}`) }])),
+    }).dataset);
+    const packets = Array.from({ length: 49 }, (_, n) => ({
+      shadow_row_id: `held-row-${n}`,
+      occurred_at: at,
+      applied: { result: { id: uuid(1000 + n) } },
+      would: { outcome: "supersede", cosine: 0.9, matched_candidate: { id: uuid(2000 + n) } },
+    }));
+    const held = validateLabels(buildHeldoutDataset({
+      packets,
+      finals: new Map(packets.map((packet, n) => [packet.shadow_row_id, {
+        shadow_row_id: packet.shadow_row_id,
+        label: "over_supersede",
+        label_A: n < 13 ? "correct_supersede" : "over_supersede",
+        label_B: "over_supersede",
+      }])),
+      evidence: new Map(),
+      textById: new Map(packets.flatMap((_, n) => [1000 + n, 2000 + n].map((id) => [uuid(id), text(uuid(id))] as const))),
+    }).dataset);
     expect(q4.pairs).toHaveLength(108);
     expect(q4.pairs.filter((item) => item.frame === "diverged")).toHaveLength(97);
     expect(q4.pairs.filter((item) => item.frame === "control")).toHaveLength(11);
@@ -599,6 +631,7 @@ describe("committed legacy labels", () => {
     expect(held.pairs.filter((item) => item.goldStrict !== null)).toHaveLength(36);
     expect(held.pairs.every((item) => item.frame === "heldout")).toBe(true);
     for (const file of [q4, held]) {
+      expect(labelsPathFor(file.datasetId)).toMatch(/^\.styrir\//);
       const walk = (value: unknown): void => {
         if (typeof value === "string") {
           expect(value.length <= 80 || /^[a-f0-9]{64}$/.test(value)).toBe(true);
@@ -611,4 +644,3 @@ describe("committed legacy labels", () => {
     }
   });
 });
-

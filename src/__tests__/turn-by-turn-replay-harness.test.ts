@@ -1,7 +1,9 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
+import { DEFAULT_ARBITRATION_CONFIG } from "../domain/memory/lifecycle.js";
 import { excerptWindow } from "../recall/source-excerpts.js";
+import { resolveEmbeddingProvider } from "../shared/config.js";
 import {
   buildDefaultReplayPlan,
   buildDryRunScenarioArtifact,
@@ -106,7 +108,7 @@ describe("compareReplayModes probe recovery", () => {
 });
 
 describe("buildIsolatedServiceEnv", () => {
-  it("does not inherit parent API auth into spawned replay services", () => {
+  it("does not inherit parent API auth into spawned replay services", async () => {
     const originalApiKey = process.env.RUNIR_API_KEY;
     const originalRequireApiKey = process.env.RUNIR_REQUIRE_API_KEY;
     process.env.RUNIR_API_KEY = "developer-local-key";
@@ -129,6 +131,36 @@ describe("buildIsolatedServiceEnv", () => {
       expect(env.RUNIR_TEST_MODE).toBe("1");
       expect(env.SURREAL_NS).toBe("test_ns");
       expect(env.SURREAL_DB).toBe("test_db");
+
+      // The replay's test embedder must keep unrelated sentences below the merge
+      // threshold. Otherwise a captured fact is folded into an unrelated explicit save,
+      // on another project path, and its source turn is never linked.
+      const saved = { mode: process.env.RUNIR_TEST_MODE, fake: process.env.RUNIR_TEST_FAKE_EMBEDDINGS };
+      process.env.RUNIR_TEST_MODE = env.RUNIR_TEST_MODE;
+      process.env.RUNIR_TEST_FAKE_EMBEDDINGS = env.RUNIR_TEST_FAKE_EMBEDDINGS;
+      try {
+        const provider = resolveEmbeddingProvider();
+        const cosine = (a: number[], b: number[]) =>
+          a.reduce((sum, value, i) => sum + value * b[i]!, 0) / Math.sqrt(a.reduce((s, v) => s + v * v, 0) * b.reduce((s, v) => s + v * v, 0));
+        const actions = plan.scenarios[0]!.turns.flatMap((turn) => turn.writeActions);
+        const saves = actions.flatMap((action) => action.kind === "memory-store" ? [action.text] : []);
+        const captured = actions.flatMap((action) => action.kind === "capture"
+          ? (action.body.captureFixtureFacts as Array<{ l2: string }> | undefined ?? []).map((fact) => fact.l2) : []);
+        expect(saves.length).toBeGreaterThan(10);
+        expect(captured.length).toBeGreaterThan(8);
+        // Explicit saves are folded together once merged, so compare against the whole too.
+        const stored = await Promise.all([...saves, saves.join(" ")].map((text) => provider.embedDocument(text)));
+        for (const text of captured) {
+          const vector = await provider.embedDocument(text);
+          expect(Math.max(...stored.map((other) => cosine(vector, other))), text).toBeLessThan(DEFAULT_ARBITRATION_CONFIG.mergeThreshold);
+          expect(cosine(vector, await provider.embedQuery(text))).toBeCloseTo(1);
+        }
+      } finally {
+        for (const [key, value] of [["RUNIR_TEST_MODE", saved.mode], ["RUNIR_TEST_FAKE_EMBEDDINGS", saved.fake]] as const) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      }
     } finally {
       if (originalApiKey === undefined) delete process.env.RUNIR_API_KEY;
       else process.env.RUNIR_API_KEY = originalApiKey;

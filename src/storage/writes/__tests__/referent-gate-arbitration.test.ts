@@ -121,7 +121,7 @@ describe("R1 — F1 nominate-only (deterministic_text retires only with a proven
     // blocked nomination so the veto is observable to the re-adjudication gate.
     process.env.RUNIR_SUPERSEDE_SHADOW = "1";
     const BODY =
-      "the requesty probe now uses two hundred fifty six tokens for safety margin across every configured provider tested in continuous integration nightly regression benchmark suites within the";
+      "the harbour sensor now takes two hundred fifty six samples for safety margin across every registered buoy tested during the weekly winter maintenance rounds within the";
     const CAND = `probe config: ${BODY} staging deployment lane environment tier`;
     const INC = `probe config: ${BODY} production deployment lane environment tier`;
     const candidate = makeCandidate({ l2: CAND, similarity: 0.90 });
@@ -313,12 +313,12 @@ describe("R3 — unconditional anchor-conflict veto, ALL flags OFF, at every ban
   });
 
   it("raw-corpus magnet labeled-id conflict at merge band, all flags OFF → create, NOT merge-update", async () => {
-    // task (bj8gfw9po) incoming vs Task bidwfprbl candidate → disjoint labeled_id anchors → conflict
+    // task (reef6depth) incoming vs Task seedling candidate → disjoint labeled_id anchors → conflict
     const candidate = makeCandidate({
-      l2: "active task: Task bidwfprbl handles the build",
+      l2: "active task: Task seedling handles the build",
       similarity: 0.90,
     });
-    const r = await arb({ text: "active task: task (bj8gfw9po) handles the build", candidates: [candidate] });
+    const r = await arb({ text: "active task: task (reef6depth) handles the build", candidates: [candidate] });
     expect(r.outcome).toBe("create");
     expect(r.reason).toMatch(/referent-anchor-conflict/);
     expect(updateMemoryText).not.toHaveBeenCalled();
@@ -509,14 +509,14 @@ describe("Rúnir-pn1l Q4 U1 — A3: correction-band blocked-candidate snapshots 
     });
     const candidateB = makeCandidate({
       id: "candidate-b",
-      l2: "active task: Task bidwfprbl handles the build",
+      l2: "active task: Task seedling handles the build",
       similarity: 0.90,
     });
     const r = await arb({
       // Shares candidate A's statement key ("parser bug") so F1 nominates + conflicts on A;
       // ALSO shares candidate B's disjoint labeled_id conflict text so the merge-band veto
       // fires on B independently.
-      text: "parser bug: task (bj8gfw9po) handles the build",
+      text: "parser bug: task (reef6depth) handles the build",
       candidates: [candidateB, candidateA],
     });
     expect(r.outcome).toBe("create");
@@ -532,22 +532,15 @@ describe("Rúnir-pn1l Q4 U1 — A3: correction-band blocked-candidate snapshots 
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Full derivation sweep at ARBITRATION level (the unit's real teeth):
-//   - all 45 expected:block rows → NOT supersede through arbitrateWrite
-// Keys empty (keyless) so block rows that would prove only via keys correctly stay blocked.
+// Derivation sweep at ARBITRATION level: every expected:block row must not supersede
+// through arbitrateWrite. Keys are empty, so a row that only a key could prove stays blocked.
 //
-// NOTE (verified against the fixture): with empty keys, NO allow row BOTH F1-nominates
-// (statement-key equality via wouldSupersedeTexts) AND keyless-proves. ALL 6 allow rows
-// are provable:"key-dependent" (Rúnir-pn1l Q4 U0, 2026-07-07: the formerly-sole keyless-
-// provable row, 7ac4a2, moved into this set — its incoming text's all-grade labeled_id
-// set now correctly CONFLICTS against the candidate's under the setsEqual fix, since the
-// incoming also names a second, distinct labeled_id ("task bumib4tnx") the candidate never
-// mentions; anchor-shared alone no longer proves it). None of the 6 key-dependent rows
-// F1-nominates without real key fuel threaded in — a nominate-only gate can gate F1, it
-// cannot manufacture a nomination. So the applied-lane positive controls are the SYNTHETIC
-// nominate+prove pairs in the R1 block above (near-verbatim / key:factKey /
-// key:atomicFactIdentity), not a keyless fixture row. Unit-level proveReferentIdentity
-// coverage of the fixture lives in referent-identity.test.ts.
+// Most block rows share a statement key and differ in value, so F1 nominates them and only
+// the referent gate stands between them and a retirement. Rows with a partly shared
+// proof-grade id also guard the all-ids-must-match rule. No allow row both nominates and
+// proves without keys, so the positive controls are the nominate-and-prove pairs in the
+// R1 block above. Unit-level coverage of the same rows lives in referent-identity.test.ts.
+// The rows are invented; each classNote names the case it covers.
 // ─────────────────────────────────────────────────────────────────────────────
 interface DerivationRow {
   rowId: string;
@@ -566,13 +559,6 @@ const derivationRows: DerivationRow[] = JSON.parse(readFileSync(FIXTURE_PATH, "u
 
 describe("ARBITRATION-level derivation sweep (all flags OFF, keyless)", () => {
   it("all 46 expected:block rows → NOT supersede through arbitrateWrite", async () => {
-    // Rúnir-pn1l Q4 U0 (Codex code-review, 2026-07-07): 46, not 45. Row 7ac4a2
-    // ("task-milestone") was reclassified from allow/provable:true to
-    // block/provable:false — proveReferentIdentity checks anchorRelation FIRST
-    // and short-circuits on conflict BEFORE the key-equality loop, so once the
-    // setsEqual fix correctly conflicts its {bly4ezhko} vs {bly4ezhko,bumib4tnx}
-    // labeled_id sets, this row can NEVER supersede regardless of key fuel. It
-    // is now a LIVE regression guard for the setsEqual fix in this sweep.
     const blockRows = derivationRows.filter((r) => r.expected === "block");
     expect(blockRows.length).toBe(46);
     const wronglySuperseded: string[] = [];

@@ -4,19 +4,31 @@ Standalone HTTP memory service. Clients call it; it does not orchestrate agents.
 
 **Plugins:** `plugins/runir-claudecode`, `plugins/runir-codex`, `plugins/runir-pi` (thin HTTP clients).
 
-**Service:** default local dogfood `:7700`; see
-[`docs/ops/local-launchd-service.md`](docs/ops/local-launchd-service.md).
+**Service:** default `:7700`; storage setup is in
+[`docs/ops/storage-binding.md`](docs/ops/storage-binding.md).
 
-## Tracking and closeout
+## Verification rule
 
-Verk is the primary tracker for Rúnir. Use project `runir` for durable work.
-For contracts, dependencies, handoffs and receipt verification, follow
-[the Verk guide](docs/agent-guidance/verk.md).
+At the start of each task, consult the repository's verification skill,
+[`verify-runir`](docs/agent-guidance/verify-runir/SKILL.md). For routine edits with
+no behavioral or product impact (a typo, a comment, formatting), run the applicable
+focused checks and skip the vision review and the service launch.
 
-A request to execute or continue tracked work authorizes ordinary commits
-and a branch push for verified in-scope changes only. Never rewrite history,
-force-push or include unrelated work. Before reporting repository work complete,
-verify the pushed branch and the Verk receipt for any associated contract.
+**Before implementation**, read the relevant [vision](STRATEGY.md#vision) and the
+matching scenario in the [ideal state](IDEAL_STATE.md). Check the request against the
+current behavior, the intended improvement, the verification method and the
+constraints, and run the scenario on the unchanged code to get a baseline. Resolve
+missing criteria before editing. Raise any conflict with approved direction before
+building the disputed behavior.
+
+**As you build**, run the scenario at meaningful increments. Compare each result with
+the baseline and the agreed outcome, and use the remaining gap to choose the next
+change. Stop when the criteria are met and the safeguards hold.
+
+**Before submission**, confirm the submitted revision still delivers the outcome and
+preserves those commitments. Report the revision, scenario, baseline and final
+observations, and where the evidence is. State limitations, blocked checks and
+unresolved conflicts.
 
 ## Commit identity (hard rule)
 
@@ -40,14 +52,13 @@ command blocks to `AGENTS.md`. Put detailed topic guidance in
 `docs/agent-guidance/<topic>.md`, then add only a short conditional link here.
 
 - When deciding what belongs in Rúnir or weighing product trade-offs, use
-  the [vision](STRATEGY.md#vision).
+  the [vision](STRATEGY.md#vision). For a change to behavior, this is the first step
+  of the [verification rule](#verification-rule).
 - When defining success or evaluating a change, use the [ideal state](IDEAL_STATE.md)
-  to identify the user outcome and a scenario that tests it. Verify current
+  to identify the user outcome and a scenario that tests it, then run that scenario
+  as the [verification rule](#verification-rule) describes. Verify current
   behavior separately against the implementation and test results.
 - Before changing tests, follow the [test admission rules](docs/agent-guidance/test-admission.md).
-- Agents preparing or consuming a multi-session or agent-to-agent handoff
-  should read
-  [`docs/agent-guidance/handoffs.md`](docs/agent-guidance/handoffs.md).
 - Agents changing what recall returns (excerpts, ranking, supersession) must
   run the turn-by-turn replay release check described in
   [`scripts/source-layer/README.md`](scripts/source-layer/README.md) before
@@ -55,11 +66,6 @@ command blocks to `AGENTS.md`. Put detailed topic guidance in
 - Capture fixture facts replace only the model response; they pass through the
   same extraction post-processing as production facts. Source-link and replay
   details are in [`scripts/source-layer/README.md`](scripts/source-layer/README.md).
-- Agents designing Minni summary ingestion, later processing or consumer delivery
-  must read [`docs/minni-summary-policy.md`](docs/minni-summary-policy.md); its
-  source requirements do not establish active runtime enforcement.
-- Read-only and isolated subagents should skip tracker and handoff guidance
-  unless their task directly needs it.
 
 ## Shell and file operations
 

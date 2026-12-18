@@ -3,7 +3,12 @@
 # Source this file, then call `runir_post_json` or pipe data through `runir_redact_bearer`.
 #
 # Environment:
-#   RUNIR_API_KEY — bearer token (if set, Authorization header is attached; if unset, no header)
+#   RUNIR_HOOK_TOKEN — scoped hook bearer token (`rhk_<64-hex>`). Read from
+#                      process env first, then explicit RUNIR_ENV_FILE if set.
+#                      Never falls back to owner RUNIR_API_KEY and never reads
+#                      a default repo .env path. If unset or malformed, no
+#                      Authorization header is attached and the server returns 401.
+#   RUNIR_ENV_FILE   — optional explicit path to a scoped dotenv file.
 #
 # WARNING: `runir_post_json` sets RUNIR_LAST_HTTP_CODE in the caller's shell.
 # It MUST be invoked DIRECTLY — never via `$(...)`. Command substitution creates
@@ -21,20 +26,55 @@
 # Incorrect usage (BREAKS — subshell loses RUNIR_LAST_HTTP_CODE):
 #   RESULT=$(runir_post_json ...)   # don't do this
 
-# Strip `Bearer <token>` occurrences from stdin. Case-insensitive. Matches a run of
-# non-whitespace/non-quote characters after `Bearer ` so a token embedded in a JSON
-# echo or an `Authorization` header line gets neutralised before hitting a log file.
+# Strip `Bearer <token>` occurrences and raw scoped token literals from stdin.
+# Case-insensitive for Bearer. Matches a run of non-whitespace/non-quote
+# characters after `Bearer ` so a token embedded in a JSON echo or an
+# `Authorization` header line gets neutralised before hitting a log file.
 runir_redact_bearer() {
-  sed -E 's/[Bb][Ee][Aa][Rr][Ee][Rr][[:space:]]+[^[:space:]"'"'"']+/Bearer [REDACTED]/g'
+  sed -E \
+    -e 's/[Bb][Ee][Aa][Rr][Ee][Rr][[:space:]]+[^[:space:]"'"'"']+/Bearer [REDACTED]/g' \
+    -e 's/(rhk|rst|rctx)_[0-9a-f]{64}/[REDACTED]/g'
+}
+
+# Resolve a validated scoped hook token (`rhk_<64-hex>`) from process env first,
+# then explicit RUNIR_ENV_FILE. Never falls back to RUNIR_API_KEY.
+runir_resolve_hook_token() {
+  local raw=""
+  if [ -n "${RUNIR_HOOK_TOKEN:-}" ]; then
+    raw="$(printf '%s' "$RUNIR_HOOK_TOKEN" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
+  elif [ -n "${RUNIR_ENV_FILE:-}" ] && [ -f "$RUNIR_ENV_FILE" ]; then
+    raw="$(awk '
+      {
+        line = $0
+        sub(/\r$/, "", line)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
+        if (line == "" || substr(line, 1, 1) == "#") next
+        if (index(line, "RUNIR_HOOK_TOKEN=") == 1) {
+          v = substr(line, 18)
+          gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+          if (length(v) >= 2 && ((substr(v, 1, 1) == "\"" && substr(v, length(v), 1) == "\"") || (substr(v, 1, 1) == "\047" && substr(v, length(v), 1) == "\047"))) {
+            v = substr(v, 2, length(v) - 2)
+          }
+          gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+          print v
+          exit
+        }
+      }
+    ' "$RUNIR_ENV_FILE" 2>/dev/null || true)"
+  fi
+  if [[ "$raw" =~ ^rhk_[0-9a-f]{64}$ ]]; then
+    printf '%s' "$raw"
+  fi
 }
 
 # runir_post_json <url> <timeout_secs> <body_out_path> <payload_args...>
 #
-# POSTs JSON to <url> with Content-Type: application/json and, if RUNIR_API_KEY
-# is set, Authorization: Bearer $RUNIR_API_KEY. Writes the response body to
-# <body_out_path> (truncating any existing contents). Sets RUNIR_LAST_HTTP_CODE
-# to the HTTP status on success, or "000" on any transport failure. Always
-# returns 0 so `set -e` callers are not killed on a 4xx/5xx / network error.
+# POSTs JSON to <url> with Content-Type: application/json and, if a valid
+# scoped RUNIR_HOOK_TOKEN (`rhk_<64-hex>`) is configured, Authorization: Bearer
+# <token>. Writes the response body to <body_out_path> (truncating any existing
+# contents). Sets RUNIR_LAST_HTTP_CODE to the HTTP status on success, or "000"
+# on any transport failure. Always returns 0 so `set -e` callers are not killed
+# on a 4xx/5xx / network error.
 #
 # <payload_args> are passed verbatim to curl as argv. Typical shapes:
 #   -d '{"key":"value"}'
@@ -60,8 +100,10 @@ runir_post_json() {
   # Attach the Authorization header as TWO separate argv elements (-H and the
   # value). Never interpolate the token into a single string — that would let
   # a backtick/`$` in the token be re-interpreted by the shell at expansion.
-  if [ -n "${RUNIR_API_KEY:-}" ]; then
-    curl_args+=(-H "Authorization: Bearer ${RUNIR_API_KEY}")
+  local hook_token
+  hook_token="$(runir_resolve_hook_token)"
+  if [ -n "$hook_token" ]; then
+    curl_args+=(-H "Authorization: Bearer ${hook_token}")
   fi
 
   # Caller's payload args (-d "..." or --data-binary @file) come last so they

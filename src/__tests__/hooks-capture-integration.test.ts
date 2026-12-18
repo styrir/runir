@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
+import { loadScopedServicePolicy } from "../app/scoped-authority.js";
 
 const sourceAppend = vi.hoisted(() => vi.fn(async (turns: unknown[]) => turns.map(() => true)));
 const sourceExtracted = vi.hoisted(() => new Map<string, string>());
@@ -70,6 +72,7 @@ vi.mock("../shared/config.js", () => ({
   resolveCaptureApiKey: vi.fn().mockReturnValue("test-api-key"),
   resolveLlmBaseUrl: vi.fn().mockReturnValue("http://stub-model"),
   resolveLlmTimeoutMs: vi.fn().mockReturnValue(1000),
+  resolveReasoningEffort: vi.fn(),
 }));
 
 vi.mock("../storage/surreal/surreal-store.js", () => {
@@ -289,10 +292,10 @@ vi.mock("../storage/surreal/phase2-store.js", () => ({
 // Import mocked modules for assertions
 // ---------------------------------------------------------------------------
 import { extractMemories } from "../capture/extraction/capture.js";
-import { logRejection } from "../storage/surreal/surreal-store.js";
+import { createWatermark, getLastWatermark, getProjectState, logRejection } from "../storage/surreal/surreal-store.js";
 import { arbitrateWrite } from "../storage/writes/write-arbitrator.js";
 import { resolveCaptureApiKey } from "../shared/config.js";
-import { getPrimaryMemoryRowsByIds, getRetrievalFootprintFromTrace, getRetrievalTrace, listRetrievalTraces, patchRetrievalTraceCaptureReceipt, patchSemioteProvenance, retrievalFootprintIdentityMatches, upsertSemioteRelation } from "../storage/surreal/phase2-store.js";
+import { getHexisByScopeKey, getPrimaryMemoryRowsByIds, getRetrievalFootprintFromTrace, getRetrievalTrace, listRetrievalTraces, patchRetrievalTraceCaptureReceipt, patchSemioteProvenance, retrievalFootprintIdentityMatches, upsertHexis, upsertSemioteRelation } from "../storage/surreal/phase2-store.js";
 import { normalizeCaptureMessages } from "../capture/extraction/capture.js";
 import { createApp } from "../../index.js";
 import { cfg, runtime, noiseBank } from "../app/runtime.js";
@@ -444,6 +447,8 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
       const logLine = errorLog.mock.calls.map((args) => args.join(" ")).join("\n");
       expect(logLine).toContain("ExtractionFailure");
       expect(logLine).toContain("(other)");
+      // Where it was raised tells one failure from another without the message.
+      expect(logLine).toMatch(/ at \S+ hooks-capture-integration\.test\.ts:\d+$/m);
       expect(logLine).not.toContain("synthetic extractor failure");
       expect(logLine).not.toContain(requestText);
     } finally {
@@ -636,11 +641,10 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
     expect((extractMemories as Mock).mock.calls.length).toBe(extractionCount);
     expect(sourceAppend).toHaveBeenCalledTimes(1);
     (extractMemories as Mock).mockResolvedValueOnce([
-      { l2: "Synthetic old fact should be suppressed", confidence: 0.9, sourceTurnIndex: 0 },
-      { l2: "Synthetic new fact should be written", confidence: 0.9, sourceTurnIndex: 1 },
+      { l2: "Synthetic new fact should be written", confidence: 0.9, sourceTurnIndex: 0 },
     ]);
     expect((await post([first, second])).status).toBe(200);
-    expect((extractMemories as Mock).mock.calls.at(-1)?.[0]).toEqual([first, second]);
+    expect((extractMemories as Mock).mock.calls.at(-1)?.[0]).toEqual([second]);
     expect((sourceAppend.mock.calls.at(-1)?.[0] as unknown[]).length).toBe(1);
     expect((arbitrateWrite as Mock).mock.calls).toHaveLength(1);
     const beforeConflict = (extractMemories as Mock).mock.calls.length;
@@ -655,23 +659,21 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
     vi.stubEnv("RUNIR_SOURCE_STORE", "on");
     vi.stubEnv("RUNIR_SOURCE_HMAC_KEY", "synthetic-key");
     const actual = await vi.importActual<typeof import("../capture/extraction/capture.js")>("../capture/extraction/capture.js");
-    const { compressMessagesWithIndices } = await import("../capture/continuity/session-compressor.js");
     const priorMax = cfg.extractMaxChars;
     (cfg as { extractMaxChars: number }).extractMaxChars = 115;
     const old = { role: "user", content: "The old exchange records a stable compiler setting.", turnKey: "http:old", sessionEpoch: "native" };
     const oldReply = { role: "assistant", content: "I recorded the stable compiler setting.", turnKey: "http:old-reply", sessionEpoch: "native" };
     const filler = { role: "user", content: "ok", turnKey: "http:filler", sessionEpoch: "native" };
+    const bulky = { role: "user", content: "filler ".repeat(40), turnKey: "http:bulky", sessionEpoch: "native" };
     const current = { role: "user", content: "The new exchange records the RB-9184 cargo identifier.", turnKey: "http:new", sessionEpoch: "native" };
-    const messages = [old, oldReply, filler, current];
-    const mapping = compressMessagesWithIndices(messages as any, 115);
-    const currentCompressedIndex = mapping.findIndex((item) => item.originalIndex === 3);
-    expect(currentCompressedIndex).toBeGreaterThanOrEqual(0);
-    expect(currentCompressedIndex).not.toBe(3);
+    const messages = [old, oldReply, filler, bulky, current];
+    // Completed turns are left out and "bulky" exceeds the budget, so "current" sits at
+    // prompt index 1, position 2 among the new turns and index 4 in the batch.
+    const currentPromptIndex = 1;
     let modelCalls = 0;
-    const fetchStub = vi.fn(async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ facts:
+    const fetchStub = vi.fn(async (_url: string, _init?: RequestInit) => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ facts:
       ++modelCalls === 1 ? [] : [
-        { l2: "The old compiler setting was reworded by the model.", confidence: 0.99, source_turn_index: 0 },
-        { l2: "The new cargo identifier is RB-9184.", confidence: 0.99, source_turn_index: currentCompressedIndex },
+        { l2: "The new cargo identifier is RB-9184.", confidence: 0.99, source_turn_index: currentPromptIndex },
       ] }) } }] }) }));
     vi.stubGlobal("fetch", fetchStub);
     (extractMemories as Mock).mockImplementation((...args: Parameters<typeof actual.extractMemories>) => actual.extractMemories(...args));
@@ -684,6 +686,7 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
       expect((await post([old, oldReply] as typeof messages)).status).toBe(200);
       expect((await post(messages)).status).toBe(200);
       expect(modelCalls).toBe(2);
+      expect(String(fetchStub.mock.calls[1]?.[1]?.body)).not.toContain("compiler setting");
       expect((arbitrateWrite as Mock).mock.calls).toHaveLength(1);
       const newTurn = (sourceAppend.mock.calls.flatMap(([turns]) => turns as Array<{ id: string; content: string }>))
         .find((turn) => turn.content.includes("RB-9184"));
@@ -695,8 +698,8 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
         expect.objectContaining({ turnId: newTurn?.id, userId: "test-user" }),
       );
       const counts = sourceLinkMetricsSnapshot();
-      expect(counts.factsWithValidSourceIndex - beforeCounts.factsWithValidSourceIndex).toBe(2);
-      expect(counts.completedTurnDrops - beforeCounts.completedTurnDrops).toBe(1);
+      expect(counts.factsWithValidSourceIndex - beforeCounts.factsWithValidSourceIndex).toBe(1);
+      expect(counts.completedTurnDrops - beforeCounts.completedTurnDrops).toBe(0);
       expect(counts.linksPending - beforeCounts.linksPending).toBe(1);
       const health = await (await app.request("/health")).json() as { sourceLinks?: typeof counts };
       expect(health.sourceLinks).toMatchObject(counts);
@@ -704,6 +707,83 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
       (cfg as { extractMaxChars: number }).extractMaxChars = priorMax;
       vi.unstubAllGlobals();
     }
+  });
+
+  it("never sends a completed turn to a paid model again when a client reposts a growing backlog", async () => {
+    vi.stubEnv("RUNIR_SOURCE_STORE", "on");
+    vi.stubEnv("RUNIR_SOURCE_HMAC_KEY", "synthetic-key");
+    const { extractEntities } = await import("../entities/entity-extractor.js");
+    (extractEntities as Mock).mockClear();
+    const app = getApp();
+    const backlog = Array.from({ length: 8 }, (_, index) => ({ role: index % 2 ? "assistant" : "user",
+      content: `Backlog item RB-${index} records one distinct value.`, turnIndex: index, sessionEpoch: "epoch:0" }));
+    for (let end = 2; end <= backlog.length; end += 2) {
+      (extractMemories as Mock).mockResolvedValueOnce([
+        { l2: `Backlog item RB-${end - 1} records one distinct value.`, confidence: 0.99 }]);
+      const response = await app.request("/hooks/capture", { method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: "test-user",
+          // Debug mode waits for entity linking before it answers.
+          sessionId: "growing-backlog", client: "codex", captureDebug: true, messages: backlog.slice(0, end) }) });
+      expect(response.status).toBe(200);
+    }
+    expect(extractEntities).toHaveBeenCalledTimes(4);
+    for (const model of [extractMemories as Mock, extractEntities as Mock]) {
+      const sent = model.mock.calls.slice(-4).flatMap(([messages]) => messages.map((m: { content: string }) => m.content));
+      expect([...sent].sort()).toEqual(backlog.map((m) => m.content).sort());
+    }
+  });
+
+  it("repeats only a shortened opening message while an exchange grows, and bounds both prompts", async () => {
+    vi.stubEnv("RUNIR_SOURCE_STORE", "on");
+    vi.stubEnv("RUNIR_SOURCE_HMAC_KEY", "synthetic-key");
+    const { extractEntities } = await import("../entities/entity-extractor.js");
+    (extractEntities as Mock).mockClear();
+    const priorMax = cfg.extractMaxChars;
+    (cfg as { extractMaxChars: number }).extractMaxChars = 9_000;
+    const turn = (role: string, index: number, size: number) => ({ role, turnIndex: index, sessionEpoch: "epoch:0",
+      content: `Value RB-${index} ${"x".repeat(size)}` });
+    const opener = turn("user", 0, 4_000);
+    const replies = Array.from({ length: 6 }, (_, index) => turn("assistant", index + 1, 3_000));
+    const app = getApp();
+    const post = (messages: unknown[]) => app.request("/hooks/capture", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: "test-user",
+        sessionId: "growing-exchange", client: "codex", captureDebug: true, messages }) });
+    try {
+      expect((await post([opener])).status).toBe(200);
+      (extractMemories as Mock).mockResolvedValueOnce([
+        { l2: "Value RB-1 is the recorded reply value.", confidence: 0.99 }]);
+      expect((await post([opener, ...replies])).status).toBe(200);
+      expect(extractEntities).toHaveBeenCalledTimes(1);
+      for (const model of [extractMemories as Mock, extractEntities as Mock]) {
+        const sent = model.mock.calls.at(-1)?.[0] as Array<{ content: string }>;
+        expect(sent[0]?.content).toBe(opener.content.slice(0, 2_000));
+        expect(sent.reduce((sum, m) => sum + m.content.length, 0)).toBeLessThanOrEqual(9_000);
+      }
+      // A new reply that leaves no room for the context is still sent.
+      const large = turn("assistant", 7, 8_000);
+      expect((await post([opener, large])).status).toBe(200);
+      expect((extractMemories as Mock).mock.calls.at(-1)?.[0]).toEqual([expect.objectContaining({ content: large.content })]);
+    } finally {
+      (cfg as { extractMaxChars: number }).extractMaxChars = priorMax;
+    }
+  });
+
+  it("does not send a forgotten opening message as context", async () => {
+    vi.stubEnv("RUNIR_SOURCE_STORE", "on");
+    vi.stubEnv("RUNIR_SOURCE_HMAC_KEY", "synthetic-key");
+    const user = { role: "user", content: "Synthetic forgotten opener", turnKey: "gone:1", sessionEpoch: "native" };
+    const reply = { role: "assistant", content: "Synthetic later reply", turnKey: "gone:2", sessionEpoch: "native" };
+    const app = getApp();
+    const post = (messages: unknown[]) => app.request("/hooks/capture", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: "test-user",
+        sessionId: "forgotten-opener", client: "claudecode", messages }) });
+    expect((await post([user])).status).toBe(200);
+    const id = (sourceAppend.mock.calls[0]?.[0] as Array<{ id: string }>)[0]!.id;
+    sourceExtracted.delete(id);
+    sourceForgotten.add(id);
+    expect((await post([user, reply])).status).toBe(200);
+    expect((extractMemories as Mock).mock.calls.at(-1)?.[0]).toEqual([
+      expect.objectContaining({ content: reply.content })]);
   });
 
   it("keeps a fact indexed at a prior user turn when its assistant exchange grows", async () => {
@@ -1711,5 +1791,159 @@ describe("POST /hooks/capture per-request captureFixtureFacts body override", ()
     expect(json.factsFound).toBe(1);
     // Stale blob / body inject must not drive multi-fact write from fixture path.
     expect(arbitrateWrite).toHaveBeenCalledTimes(1);
+
+    // Scoped hook:capture & hook:session_end enforce server-bound identity & projectKey,
+    // suppress _debug, forward projectKey to arbitrateWrite, avoid getProjectState fallback,
+    // and reject conflicting identity/project or revoked tokens.
+    const prevApiKey = process.env.RUNIR_API_KEY;
+    const prevScopedEnabled = process.env.RUNIR_SCOPED_AUTH_ENABLED;
+    const prevScopedGrants = process.env.RUNIR_SCOPED_GRANTS;
+    const prevHost = process.env.RUNIR_HOST;
+    const prevSourceStore = process.env.RUNIR_SOURCE_STORE;
+    const prevSourceHmac = process.env.RUNIR_SOURCE_HMAC_KEY;
+    const hookTok = `rhk_${"d".repeat(64)}`;
+    const southHookTok = `rhk_${"f".repeat(64)}`;
+    const sha = (v: string) => createHash("sha256").update(v).digest("hex");
+    const localPeer = { incoming: { socket: { remoteAddress: "127.0.0.1" } } };
+    try {
+      process.env.RUNIR_API_KEY = "owner-key-capture-test";
+      process.env.RUNIR_HOST = "127.0.0.1";
+      process.env.RUNIR_SCOPED_AUTH_ENABLED = "1";
+      process.env.RUNIR_SOURCE_STORE = "on";
+      process.env.RUNIR_SOURCE_HMAC_KEY = "synthetic-key";
+      process.env.RUNIR_SCOPED_GRANTS = JSON.stringify([{
+        tokenSha256: sha(hookTok),
+        userId: "u-north",
+        client: "claudecode",
+        provider: "anthropic",
+        project: "project:north",
+        operations: ["hook:capture", "hook:session_end"],
+        expiresAtMs: Date.now() + 3_600_000,
+      }, {
+        tokenSha256: sha(southHookTok),
+        userId: "u-north",
+        client: "claudecode",
+        provider: "anthropic",
+        project: "project:south",
+        operations: ["hook:capture", "hook:session_end"],
+        expiresAtMs: Date.now() + 3_600_000,
+      }]);
+      const policy = loadScopedServicePolicy();
+      expect(policy).not.toBeNull();
+      const scopedApp = createApp({ scopedPolicy: policy });
+      const postHook = (path: string, body: Record<string, unknown>, token = hookTok) =>
+        scopedApp.request(path, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }, localPeer);
+
+      (arbitrateWrite as Mock).mockClear();
+      (getProjectState as Mock).mockClear();
+      for (const bad of [
+        { userId: "u-other", messages: [{ role: "user", content: "hello" }] },
+        { client: "codex", messages: [{ role: "user", content: "hello" }] },
+        { projectId: "south", messages: [{ role: "user", content: "hello" }] },
+      ]) {
+        expect((await postHook("/hooks/capture", bad)).status, JSON.stringify(bad)).toBe(403);
+        expect((await postHook("/hooks/session-end", bad)).status, JSON.stringify(bad)).toBe(403);
+      }
+      expect(arbitrateWrite).not.toHaveBeenCalled();
+
+      sourceAppend.mockClear();
+      (getHexisByScopeKey as Mock).mockClear();
+      (upsertHexis as Mock).mockClear();
+      (runtime.db.query as Mock).mockClear();
+      const okCap = await postHook("/hooks/capture", {
+        sessionId: "north-cap-1",
+        path: "/tmp/north-wt2",
+        agentId: "spoof-agent",
+        hexis: { label: "north-debug" },
+        captureDebug: true,
+        captureTimingDebug: true,
+        messages: [{ role: "user", content: "North capture fact under scoped hook grant.", timestamp: "2026-12-18T00:00:00.000Z" }],
+      });
+      expect(okCap.status).toBe(200);
+      const capJson = await okCap.json();
+      expect(capJson._debug).toBeUndefined();
+      expect(arbitrateWrite).toHaveBeenCalledTimes(1);
+      expect((arbitrateWrite as Mock).mock.calls[0][0]).toMatchObject({
+        userId: "u-north",
+        projectKey: "project:north",
+      });
+      expect(getProjectState).not.toHaveBeenCalled();
+
+      // Same sessionId under project:south must isolate source_turn, Hexis, and runir_session rows.
+      const okSouthCap = await postHook("/hooks/capture", {
+        sessionId: "north-cap-1",
+        path: "/tmp/south-wt2",
+        agentId: "spoof-agent",
+        hexis: { label: "south-plan" },
+        messages: [{ role: "user", content: "North capture fact under scoped hook grant.", timestamp: "2026-12-18T00:00:00.000Z" }],
+      }, southHookTok);
+      expect(okSouthCap.status).toBe(200);
+
+      // 1) session_turn source spool rows carry distinct project-prefixed sessionIds and distinct turn IDs.
+      const appendedTurns = sourceAppend.mock.calls.flatMap(([turns]) => turns as Array<{ id: string; sessionId: string; projectKey?: string }>);
+      expect(appendedTurns.map((t) => ({ sessionId: t.sessionId, projectKey: t.projectKey }))).toEqual([
+        { sessionId: "project:north::north-cap-1", projectKey: "project:north" },
+        { sessionId: "project:south::north-cap-1", projectKey: "project:south" },
+      ]);
+      expect(appendedTurns[0]!.id).not.toBe(appendedTurns[1]!.id);
+
+      // 2) Hexis scope keys are isolated by granted project + project-prefixed sessionId (agentId & path dropped).
+      const hexisKeys = (getHexisByScopeKey as Mock).mock.calls.map((c) => c[2] as string);
+      expect(hexisKeys).toContain("u-north::session::project:north::north-cap-1");
+      expect(hexisKeys).toContain("u-north::session::project:south::north-cap-1");
+      expect(hexisKeys.some((k) => k === "u-north::session::north-cap-1" || k.includes("spoof-agent") || k.includes("/tmp/"))).toBe(false);
+
+      // 3) runir_session keeps nativeSessionId raw ("north-cap-1") while keying distinctly per projectKey.
+      const sessionQueries = (runtime.db.query as Mock).mock.calls
+        .filter(([sql]) => typeof sql === "string" && sql.includes("runir_session"))
+        .map(([, vars]) => vars as Record<string, unknown> | undefined)
+        .filter((v): v is Record<string, unknown> => Boolean(v && typeof v.nativeSessionId === "string"));
+      expect(sessionQueries.some((v) => v.nativeSessionId === "north-cap-1" && v.projectKey === "project:north")).toBe(true);
+      expect(sessionQueries.some((v) => v.nativeSessionId === "north-cap-1" && v.projectKey === "project:south")).toBe(true);
+
+      (getLastWatermark as Mock).mockClear();
+      (createWatermark as Mock).mockClear();
+      const okEnd = await postHook("/hooks/session-end", {
+        sessionId: "north-cap-1",
+        path: "/tmp/north-wt2",
+        hexisDebug: true,
+        messages: [{ role: "user", content: "Closing north session." }],
+      });
+      expect(okEnd.status).toBe(200);
+      expect((await okEnd.json())._debug).toBeUndefined();
+      const okSouthEnd = await postHook("/hooks/session-end", {
+        sessionId: "north-cap-1",
+        path: "/tmp/south-wt2",
+        messages: [{ role: "user", content: "Closing south session." }],
+      }, southHookTok);
+      expect(okSouthEnd.status).toBe(200);
+      // Scoped session-end watermarks must namespace by granted projectKey so
+      // reusing another project's sessionId cannot collide or advance its watermark.
+      expect((getLastWatermark as Mock).mock.calls.map((c) => c[1])).toEqual([
+        "project:north::north-cap-1",
+        "project:south::north-cap-1",
+      ]);
+      expect((createWatermark as Mock).mock.calls.map((c) => c[1])).toEqual([
+        "project:north::north-cap-1",
+        "project:south::north-cap-1",
+      ]);
+    } finally {
+      if (prevApiKey === undefined) delete process.env.RUNIR_API_KEY;
+      else process.env.RUNIR_API_KEY = prevApiKey;
+      if (prevScopedEnabled === undefined) delete process.env.RUNIR_SCOPED_AUTH_ENABLED;
+      else process.env.RUNIR_SCOPED_AUTH_ENABLED = prevScopedEnabled;
+      if (prevScopedGrants === undefined) delete process.env.RUNIR_SCOPED_GRANTS;
+      else process.env.RUNIR_SCOPED_GRANTS = prevScopedGrants;
+      if (prevHost === undefined) delete process.env.RUNIR_HOST;
+      else process.env.RUNIR_HOST = prevHost;
+      if (prevSourceStore === undefined) delete process.env.RUNIR_SOURCE_STORE;
+      else process.env.RUNIR_SOURCE_STORE = prevSourceStore;
+      if (prevSourceHmac === undefined) delete process.env.RUNIR_SOURCE_HMAC_KEY;
+      else process.env.RUNIR_SOURCE_HMAC_KEY = prevSourceHmac;
+    }
   });
 });

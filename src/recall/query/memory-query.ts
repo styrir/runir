@@ -803,6 +803,12 @@ export interface HybridQueryTuningOptions {
    * preserve path is byte-identical to before.
    */
   exactQaPreserveFloor?: number;
+  /** Strict project scope enforced on Stage-2 hydration and disabling unscoped noema leg. */
+  strictProjectScope?: { userId: string; projectKey: string };
+  /** Exclude records explicitly stamped with a different project_key during Stage-2 hydration. */
+  excludeOtherProjectKey?: string;
+  /** Suppress linked-turn raw text enrichment (scoped hook grants without passage access). */
+  disableLinkedExactQa?: boolean;
   onEntityTrace?: (matches: EntityRetrievalTraceMatch[]) => void;
   // Debug-only sidecar (set by the trace route): emits per-unit per-leg ranks. Built only
   // when present, so production retrieval never pays the cost. Does NOT touch RetrievalTrace.
@@ -1543,9 +1549,29 @@ export async function nativeRrfSearch(
     // floats of transient memory per recall; never serialised to the wire. Candidates
     // from BM25/entity/recency legs whose embedding column is NONE in the DB carry
     // undefined here, triggering the fallback embedDocument path in rerankLocal.
+    const stage2Clauses: string[] = ["id IN $ids"];
+    const stage2Vars: Record<string, unknown> = { ids: fusedIdRefs };
+    if (tuning?.strictProjectScope) {
+      stage2Clauses.push(
+        "user_id = $strictUserId",
+        "payload.userId = $strictUserId",
+        "project_key = $strictProjectKey",
+        "(provenance.derivation.projectKey = NONE OR provenance.derivation.projectKey = $strictProjectKey)",
+        "(payload.provenance.derivation.projectKey = NONE OR payload.provenance.derivation.projectKey = $strictProjectKey)",
+      );
+      stage2Vars.strictUserId = tuning.strictProjectScope.userId;
+      stage2Vars.strictProjectKey = tuning.strictProjectScope.projectKey;
+    } else if (tuning?.excludeOtherProjectKey) {
+      stage2Clauses.push(
+        "(project_key = NONE OR project_key = $excludeOtherProjectKey)",
+        "(provenance.derivation.projectKey = NONE OR provenance.derivation.projectKey = $excludeOtherProjectKey)",
+        "(payload.provenance.derivation.projectKey = NONE OR payload.provenance.derivation.projectKey = $excludeOtherProjectKey)",
+      );
+      stage2Vars.excludeOtherProjectKey = tuning.excludeOtherProjectKey;
+    }
     const fullResults = await db.query<any>(
-      `SELECT id, payload, processing_lineage, active, inactive_reason, superseded_by, lineage_root_id, memory_role, valid_at, invalid_at, embedding FROM ${tableName} WHERE id IN $ids;`,
-      { ids: fusedIdRefs },
+      `SELECT id, payload, processing_lineage, active, inactive_reason, superseded_by, lineage_root_id, memory_role, valid_at, invalid_at, embedding FROM ${tableName} WHERE ${stage2Clauses.join(" AND ")};`,
+      stage2Vars,
     );
     const fullRows: any[] = fullResults[0] ?? [];
     const payloadMs = performance.now() - payloadT0;
@@ -1593,8 +1619,14 @@ export async function nativeRrfSearch(
       entityById.set(extractId(r.id), r);
     }
 
-    // Map fused results to SearchHit[], merging payload from Stage 2
-    const hits: SearchHit[] = fusedRows.map((r) => {
+    // Map fused results to SearchHit[], merging payload from Stage 2.
+    // When a Stage-2 project boundary dropped an out-of-scope row (e.g. an
+    // entity-leg ID from another project), omit it completely rather than
+    // emitting an empty shell hit.
+    const hydratedFusedRows = tuning?.strictProjectScope || tuning?.excludeOtherProjectKey
+      ? fusedRows.filter((r) => payloadById.has(extractId(r.id)))
+      : fusedRows;
+    const hits: SearchHit[] = hydratedFusedRows.map((r) => {
       const id = extractId(r.id);
       const row = payloadById.get(id);
       const payload = row?.payload;
@@ -1841,8 +1873,11 @@ export async function runHybridQueryWithEvidenceTable(
     "nativeRrfSearch DB query",
     warn,
   );
-  const rrfHits = await enrichLinkedExactQaHits(db, rrf.value, query, userId, tuning?.entityLookupSessionId);
-  const shouldQueryNoema = shouldRunNoemaLeg(noemaRetrieval, { timedOut: rrf.timedOut, hitCount: rrfHits.length });
+  const rrfHits = tuning?.disableLinkedExactQa
+    ? rrf.value
+    : await enrichLinkedExactQaHits(db, rrf.value, query, userId, tuning?.entityLookupSessionId);
+  const shouldQueryNoema = !tuning?.strictProjectScope
+    && shouldRunNoemaLeg(noemaRetrieval, { timedOut: rrf.timedOut, hitCount: rrfHits.length });
   let noemaHits: SearchHit[] = [];
   if (shouldQueryNoema && noemaRetrieval) {
     // The noema leg gets whatever remains of the global budget (capped at the

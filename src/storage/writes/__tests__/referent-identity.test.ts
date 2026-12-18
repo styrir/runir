@@ -81,8 +81,8 @@ describe("proveReferentIdentity — anchors and precedence", () => {
 
   it("shared proof-grade anchor -> proven anchor-shared", () => {
     const result = proveReferentIdentity({
-      candidateText: "Task bly4ezhko: step H3 passed for the build",
-      incomingText: "Task bly4ezhko: the final gate passed with 0 failures",
+      candidateText: "Task kiln4run07: the first firing reached temperature",
+      incomingText: "Task kiln4run07: every pot came out without cracks",
       candidateKeys: {},
       incomingKeys: {},
       atomicAuthority: true,
@@ -107,9 +107,9 @@ describe("proveReferentIdentity — anchors and precedence", () => {
     // swaps (staging→production) and retired co-valid facts. Text heuristics may
     // only force keep-both, never positively permit supersession.
     const candidateText =
-      "New technical gotcha: requesty 400s occur with max_tokens=1 on reasoning-capable models because reasoning tokens count against the budget.";
+      "New caution for the glaze room: copper red turns brown when the kiln cools too fast because the surface reoxidises on the way down.";
     const incomingText =
-      "New technical gotcha: requesty 400s occur with max_tokens=1 on reasoning-capable models because reasoning tokens count against the budget, confirmed.";
+      "New caution for the glaze room: copper red turns brown when the kiln cools too fast because the surface reoxidises on the way down, confirmed.";
     const result = proveReferentIdentity({
       candidateText,
       incomingText,
@@ -177,9 +177,9 @@ describe("proveReferentIdentity — grade-specific rows (Rúnir-pn1l Q4 U0)", ()
 });
 
 // ---------------------------------------------------------------------------
-// Step 3 — derivation sweep (the unit's real teeth). Runs proveReferentIdentity
-// on every row of supersede-derivation.json with EMPTY keys, forcing
-// provable:true rows to prove by text/anchor alone.
+// Derivation sweep. Runs proveReferentIdentity on every row of
+// supersede-derivation.json with EMPTY keys. The rows are invented; each
+// classNote names the case it covers.
 // ---------------------------------------------------------------------------
 interface SupersedeDerivationRow {
   rowId: string;
@@ -199,10 +199,6 @@ const derivationRows: SupersedeDerivationRow[] = JSON.parse(readFileSync(FIXTURE
 
 describe("proveReferentIdentity — derivation sweep (supersede-derivation.json, keyless)", () => {
   it("every expected:block row yields unproven or conflict (0/46 may prove)", () => {
-    // Rúnir-pn1l Q4 U0 (Codex code-review, 2026-07-07): 46, not 45 — see the
-    // referent-gate-arbitration.test.ts arbitration-level sweep comment for the
-    // full rationale (row 7ac4a2 reclassified from allow/provable:true to
-    // block/provable:false).
     const blockRows = derivationRows.filter((r) => r.expected === "block");
     expect(blockRows.length).toBe(46);
     const wronglyProven: Array<{ rowId: string; verdict: unknown }> = [];
@@ -222,31 +218,16 @@ describe("proveReferentIdentity — derivation sweep (supersede-derivation.json,
   });
 
   it("no provable:true allow row remains (Rúnir-pn1l Q4 U0, 2026-07-07): every keyless-allow row now needs key fuel", () => {
-    // Rúnir-pn1l Q4 U0 setsEqual fix: the formerly-sole keyless-provable allow row
-    // (7ac4a2, anchor-shared on labeled_id "bly4ezhko") ALSO has an incoming text that
-    // mentions a second, distinct labeled_id ("bumib4tnx") the candidate never mentions.
-    // Under the corrected all-grade setsEqual rule (any same-kind disagreement forces
-    // keep-both, no compound-reference exception — see referent-anchors.test.ts's
-    // partial-overlap suite), this is now correctly a `labeled_id` CONFLICT. Codex
-    // code-review (2026-07-07): the row does NOT move to provable:"key-dependent" as
-    // originally reclassified — proveReferentIdentity short-circuits on anchor conflict
-    // BEFORE the key-equality loop (referent-identity.ts:264-268), so no key fuel can
-    // ever prove it. It moved to expected:"block"/provable:false instead (see the
-    // arbitration-level sweep in referent-gate-arbitration.test.ts, now 46 block rows).
+    // A shared proof-grade id never outweighs a same-kind id that differs: the anchor
+    // conflict is decided before any key is compared, so those rows are block rows
+    // (block-04 to block-09), not allow rows that text alone could prove.
     const provableTrueRows = derivationRows.filter((r) => r.expected === "allow" && r.provable === true);
     expect(provableTrueRows.map((r) => r.rowId).sort()).toEqual([]);
   });
 
   it("emits a summary (non-asserting) for provable:key-dependent rows — keyless unproven is expected", () => {
     const keyDependentRows = derivationRows.filter((r) => r.provable === "key-dependent");
-    // 4 architect key-dependent rows + w86qf7ub (no text-similarity proof arm; needs key
-    // fuel). 7ac4a2 is NOT here — Codex code-review (2026-07-07): proveReferentIdentity
-    // checks anchorRelation FIRST and short-circuits on conflict BEFORE the key-equality
-    // loop (referent-identity.ts:264-268), so once the setsEqual fix conflicts its
-    // {bly4ezhko} vs {bly4ezhko,bumib4tnx} labeled_id sets, no amount of key fuel can ever
-    // make it prove — it moved to expected:block/provable:false in the fixture and is
-    // asserted (as a live regression guard) in the 46-block-row arbitration sweep instead
-    // of parked in this non-asserting summary.
+    // Correct supersessions that need a shared key or tags; text alone cannot prove them.
     expect(keyDependentRows.length).toBe(5);
     for (const row of keyDependentRows) {
       const verdict = proveReferentIdentity({

@@ -28,7 +28,7 @@ import {
   postProcessExtractedFacts,
   resolveCapturePrompt,
 } from "../../../capture/extraction/capture.js";
-import { compressMessages, compressMessagesWithIndices } from "../../../capture/continuity/session-compressor.js";
+import { compressMessages, compressMessagesWithIndices, compressIncompleteMessages } from "../../../capture/continuity/session-compressor.js";
 import { scoreSessionSalience } from "../../../capture/continuity/session-salience.js";
 import { buildWarmedProjectState, type WarmingFact } from "../../../capture/continuity/project-state-warming.js";
 import { buildCaptureContextPacket } from "../../../capture/capture-context-assembler.js";
@@ -46,6 +46,12 @@ import {
   logRejection,
   upsertProjectState,
 } from "../../../storage/surreal/surreal-store.js";
+import { getProjectStateByProjectKey } from "../../../storage/surreal/project-state-store.js";
+import {
+  buildScopedCanonicalContext,
+  getRequestAuth,
+  validateScopedRequestBody,
+} from "../../scoped-authority.js";
 import { linkEntityToMemory } from "../../../entities/entity-store.js";
 import { getProjectEnrollment, upsertProjectEnrollment } from "../../../storage/surreal/continuity-state-store.js";
 import { ingestEvidenceBatch } from "../../../lifecycle/evidence/evidence-ingest.js";
@@ -149,6 +155,19 @@ function captureFailureKind(error: Error): string {
   if (/econnrefused|econnreset|socket|connection|network/.test(message)) return "connection";
   if (/redact|secret/.test(message)) return "redaction";
   return "other";
+}
+
+/**
+ * Where the error was raised: the first stack frame as `function file:line`.
+ * The message is cut off first and the directory dropped, because messages can
+ * quote memory content and directories name the install path.
+ */
+function captureFailureOrigin(error: Error): string {
+  const stack = typeof error.stack === "string" ? error.stack : "";
+  const header = `${error.name}: ${error.message}`;
+  const frames = stack.startsWith(header) ? stack.slice(header.length) : stack;
+  const match = /^\s*at (?:([\w$.<> ]+) \()?(?:[^()\n]*[\\/])?([\w.-]+:\d+):\d+\)?$/m.exec(frames);
+  return match ? `${match[1] ?? "<anonymous>"} ${match[2]}` : "unknown origin";
 }
 
 function recordSourceKeyRefusal(error: SourceKeyMismatchError, model: string): void {
@@ -263,7 +282,7 @@ function sameMemoryIds(left: readonly string[], right: readonly string[]): boole
 class CaptureReceiptRequestError extends Error {
   constructor(
     message: string,
-    readonly status: 400 | 404 | 409,
+    readonly status: 400 | 403 | 404 | 409,
   ) {
     super(message);
   }
@@ -287,6 +306,7 @@ async function validateCaptureTraceReceipt(args: {
   messages: unknown[];
   client?: string;
   path?: string;
+  requiredProjectKey?: string;
 }): Promise<ValidatedCaptureReceipt> {
   if (!args.retrievalTraceId) throw new CaptureReceiptRequestError("capture receipt requires retrievalTraceId", 400);
   if (!args.sessionId) throw new CaptureReceiptRequestError("capture receipt requires sessionId", 400);
@@ -303,7 +323,13 @@ async function validateCaptureTraceReceipt(args: {
   }
 
   const trace = await getRetrievalTrace(runtime.db, args.retrievalTraceId, args.userId);
-  if (!trace) throw new CaptureReceiptRequestError("capture receipt retrieval trace not found", 404);
+  if (!trace) {
+    if (args.requiredProjectKey) throw new CaptureReceiptRequestError("forbidden", 403);
+    throw new CaptureReceiptRequestError("capture receipt retrieval trace not found", 404);
+  }
+  if (args.requiredProjectKey && trace.canonicalIdentity?.projectKey !== args.requiredProjectKey) {
+    throw new CaptureReceiptRequestError("forbidden", 403);
+  }
   if (trace.sessionId !== args.sessionId) throw new CaptureReceiptRequestError("capture receipt sessionId mismatch", 409);
   if (trace.prompt && trace.prompt !== prompt) throw new CaptureReceiptRequestError("capture receipt prompt mismatch", 409);
   const traceMemoryIds = trace.items.map((item) => item.id);
@@ -594,8 +620,9 @@ async function resolveBodyRunirSession(
   identity: CanonicalContextIdentity,
   path: string | undefined,
   sessionId?: string,
+  clientOverride?: string,
 ) {
-  const clientKind = resolveAttrField(body.client, "RUNIR_SCOPE_CLIENT");
+  const clientKind = clientOverride ?? resolveAttrField(body.client, "RUNIR_SCOPE_CLIENT");
   return resolveRunirSession(runtime.db, {
     userId,
     projectKey: identity.projectKey,
@@ -618,27 +645,39 @@ function resolveBodyHexisContext(
   options?: {
     persistHint?: boolean;
     allowHintRichCacheRead?: boolean;
+    scopedProject?: string;
   },
 ): Promise<HexisState | null> {
   if (shouldDisableHexis(body)) {
     return Promise.resolve(null);
   }
-  const contextIdentity = resolveBodyCanonicalContext(body, userId, path, sessionId);
   const hexisHint = resolveHexisHint(body.hexis);
-  const projectId = contextIdentity.raw.projectId;
-  const agentId = contextIdentity.raw.agentId;
+  const scopedProject = options?.scopedProject;
+  let projectId: string | undefined;
+  let agentId: string | undefined;
+  let effectivePath = path;
+  let effectiveSessionId = sessionId;
+  if (scopedProject) {
+    projectId = scopedProject;
+    effectivePath = undefined;
+    effectiveSessionId = sessionId ? `${scopedProject}::${sessionId}` : undefined;
+  } else {
+    const contextIdentity = resolveBodyCanonicalContext(body, userId, path, sessionId);
+    projectId = contextIdentity.raw.projectId;
+    agentId = contextIdentity.raw.agentId;
+  }
   return resolveActiveHexisCached({
     userId,
-    sessionId,
-    path,
+    sessionId: effectiveSessionId,
+    path: effectivePath,
     projectId,
     agentId,
     hexisHint,
     allowHintRichCacheRead: options?.allowHintRichCacheRead,
   }, () => resolveHexisContext({
     userId,
-    sessionId,
-    path,
+    sessionId: effectiveSessionId,
+    path: effectivePath,
     projectId,
     agentId,
     hexisHint,
@@ -957,16 +996,24 @@ export function registerHookRoutes(app: Hono) {
   });
 
   app.post("/hooks/recall", async (c) => {
+    const auth = getRequestAuth(c.req.raw);
+    const scopedAuth = auth?.kind === "scoped" ? auth : undefined;
     // Guard the body parse like /hooks/session-end: malformed bodies degrade
     // to {} (→ empty prompt → the adaptive skip), and the object coercion
     // covers the JSON literal `null` / bare primitives which c.req.json()
     // RESOLVES rather than throws — never an unhandled throw → Hono 500.
     const parsedRecallBody = await c.req.json<unknown>().catch(() => undefined);
-    const body = parsedRecallBody && typeof parsedRecallBody === "object"
+    const body = parsedRecallBody && typeof parsedRecallBody === "object" && !Array.isArray(parsedRecallBody)
       ? parsedRecallBody as Record<string, unknown>
       : {};
     let uid: string;
-    try { uid = resolveUserId(body.userId, cfg); } catch { return c.json({ error: "unauthorized" }, 400); }
+    if (scopedAuth) {
+      const check = validateScopedRequestBody(scopedAuth, body);
+      if (!check.ok) return c.json({ error: check.error }, check.status);
+      uid = scopedAuth.userId;
+    } else {
+      try { uid = resolveUserId(body.userId, cfg); } catch { return c.json({ error: "unauthorized" }, 400); }
+    }
     const { prompt } = body;
     if (prompt !== undefined && typeof prompt !== "string") {
       return c.json({ error: "prompt must be a string" }, 400);
@@ -975,7 +1022,7 @@ export function registerHookRoutes(app: Hono) {
     // Orchestration extracted to src/recall/orchestrator/recall-orchestrator.ts
     // (Rúnir-qjn4.2). The route parses the body, resolves the user (the 400
     // unauthorized path stays here, pre-orchestration), then delegates and
-    // serializes the returned body 1:1. `statusCode` carries the 500 error path.
+    // serializes the returned body 1:1. `statusCode` carries the 403/500 error path.
     const result = await orchestrateRecall(
       {
         db: runtime.db,
@@ -986,8 +1033,11 @@ export function registerHookRoutes(app: Hono) {
         retrievalStats,
         resolveActiveHexis,
       },
-      { body, prompt: prompt ?? "", uid },
+      { body, prompt: prompt ?? "", uid, scopedAuth },
     );
+    if (scopedAuth && !scopedAuth.checkActive()) {
+      return c.json({ error: "forbidden" }, 403);
+    }
     return result.statusCode ? c.json(result.body, result.statusCode) : c.json(result.body);
   });
 
@@ -1174,15 +1224,19 @@ export function registerHookRoutes(app: Hono) {
   });
 
   app.post("/hooks/capture", async (c) => {
+    const auth = getRequestAuth(c.req.raw);
+    const scopedAuth = auth?.kind === "scoped" ? auth : undefined;
     const timer = createCaptureTimer();
     // Guard the body parse like /hooks/session-end: malformed bodies degrade
     // to {} (→ the "no messages" skip), with object coercion for the JSON
     // literal `null` / bare primitives — never an unhandled throw → Hono 500.
     const parsedCaptureBody = await c.req.json().catch(() => ({}));
-    const body = parsedCaptureBody && typeof parsedCaptureBody === "object" ? parsedCaptureBody : {};
+    const body = parsedCaptureBody && typeof parsedCaptureBody === "object" && !Array.isArray(parsedCaptureBody)
+      ? parsedCaptureBody
+      : {};
     timer.mark("parse_body");
-    const isCaptureDebug = process.env.RUNIR_DEBUG === "1" || body.hexisDebug === true || body.captureDebug === true;
-    const includeCaptureTimings = isCaptureDebug || body.captureTimingDebug === true;
+    const isCaptureDebug = !scopedAuth && (process.env.RUNIR_DEBUG === "1" || body.hexisDebug === true || body.captureDebug === true);
+    const includeCaptureTimings = !scopedAuth && (isCaptureDebug || body.captureTimingDebug === true);
     const debugTimings = () => (includeCaptureTimings ? { _debug: { timings: timer.snapshot() } } : {});
     const redactionDrop = () => {
       recordPipelineDrop("capture", "batch", "redaction_assertion_failed", cfg.extractModel ?? "unknown");
@@ -1191,11 +1245,17 @@ export function registerHookRoutes(app: Hono) {
         outcomes: { create: 0, skip: 0, "merge-update": 0, supersede: 0 }, units: [],
         rejections: { suppressed: 0, rejected_short: 0, rejected_noise: 0 } });
     };
-    const messages = body.messages ?? [];
     let uid: string;
-    try { uid = resolveUserId(body.userId, cfg); } catch { return c.json({ error: "unauthorized" }, 400); }
+    if (scopedAuth) {
+      const check = validateScopedRequestBody(scopedAuth, body as Record<string, unknown>);
+      if (!check.ok || !scopedAuth.project) return c.json({ error: "forbidden" }, 403);
+      uid = scopedAuth.userId;
+    } else {
+      try { uid = resolveUserId(body.userId, cfg); } catch { return c.json({ error: "unauthorized" }, 400); }
+    }
+    const messages = body.messages ?? [];
     const capturePath = resolveAttrField(body.path, "RUNIR_SCOPE_PATH");
-    const captureClient = resolveAttrField(body.client, "RUNIR_SCOPE_CLIENT");
+    const captureClient = scopedAuth ? scopedAuth.client : resolveAttrField(body.client, "RUNIR_SCOPE_CLIENT");
     // G004: accept optional sessionTimestamp from clients (e.g. LoCoMo eval driver)
     // so the extractor anchors relative dates against the conversation's actual
     // wall-clock instead of "now". Falls back to new Date() when absent.
@@ -1211,8 +1271,11 @@ export function registerHookRoutes(app: Hono) {
     let reservedCaptureTurns: SourceTurn[] = [];
     let captureCommitted = false;
     const alreadyExtractedIndices = new Set<number>();
+    const forgottenIndices = new Set<number>();
     try {
-      const contextIdentity = resolveBodyCanonicalContext(body, uid, capturePath, body.sessionId);
+      const contextIdentity = scopedAuth
+        ? buildScopedCanonicalContext(scopedAuth, body.sessionId, capturePath)
+        : resolveBodyCanonicalContext(body, uid, capturePath, body.sessionId);
       timer.mark("resolve_identity");
       const captureReceiptRequested = body.captureReceipt === true;
       let runirSession: RunirSessionRecord | undefined;
@@ -1227,9 +1290,12 @@ export function registerHookRoutes(app: Hono) {
         return { ...message, content: redacted.text };
       }); }
       catch { return redactionDrop(); }
+      if (scopedAuth && !scopedAuth.checkActive()) return c.json({ error: "forbidden" }, 403);
       if (!captureReceiptRequested) {
-        runirSession = await resolveBodyRunirSession(body, uid, contextIdentity, capturePath, body.sessionId);
-        activeHexis = await resolveBodyHexisContext(body, uid, capturePath, body.sessionId);
+        runirSession = await resolveBodyRunirSession(body, uid, contextIdentity, capturePath, body.sessionId, scopedAuth?.client);
+        activeHexis = await resolveBodyHexisContext(body, uid, capturePath, body.sessionId, {
+          scopedProject: scopedAuth?.project ?? undefined,
+        });
         timer.mark("resolve_session_hexis");
       }
       const retrievalTraceId = typeof body.retrievalTraceId === "string" && body.retrievalTraceId.trim()
@@ -1268,6 +1334,7 @@ export function registerHookRoutes(app: Hono) {
           messages: Array.isArray(messages) ? messages : [],
           client: captureClient,
           path: capturePath,
+          requiredProjectKey: scopedAuth?.project ?? undefined,
         });
         // Validation must precede every mutating capture side effect. Keep the
         // established fire-and-forget accrual behavior once the receipt binds.
@@ -1276,10 +1343,13 @@ export function registerHookRoutes(app: Hono) {
       }
 
       if (captureReceiptRequested) {
+        if (scopedAuth && !scopedAuth.checkActive()) return c.json({ error: "forbidden" }, 403);
         // Session and Hexis resolution may persist state. Receipt-enabled
         // requests must establish their exact binding first.
-        runirSession = await resolveBodyRunirSession(body, uid, contextIdentity, capturePath, body.sessionId);
-        activeHexis = await resolveBodyHexisContext(body, uid, capturePath, body.sessionId);
+        runirSession = await resolveBodyRunirSession(body, uid, contextIdentity, capturePath, body.sessionId, scopedAuth?.client);
+        activeHexis = await resolveBodyHexisContext(body, uid, capturePath, body.sessionId, {
+          scopedProject: scopedAuth?.project ?? undefined,
+        });
         timer.mark("resolve_session_hexis");
       }
       if (!runirSession || activeHexis === undefined) {
@@ -1289,7 +1359,7 @@ export function registerHookRoutes(app: Hono) {
       // The source store is independent of extraction and of every early
       // capture exit below. Receipt binding has already completed here.
       const sourceTurnsByMessage = new Map<number, { turn: SourceTurn; available: boolean }>();
-      const compressedWithIndices = sourceStoreEnabled()
+      let compressedWithIndices = sourceStoreEnabled()
         ? compressMessagesWithIndices(formatted, cfg.extractMaxChars) : undefined;
       if (sourceStoreEnabled()) {
         let keyAllowed = false;
@@ -1315,10 +1385,13 @@ export function registerHookRoutes(app: Hono) {
               !part || typeof part !== "object" || (part as Record<string, unknown>).type !== "text")) {
               throw new Error("non-text source block");
             }
+            const rawTurnSessionId = typeof body.sessionId === "string" && body.sessionId ? body.sessionId : runirSession.id;
             const turn = prepareSourceTurn({
               userId: uid,
               client: captureClient ?? "unknown",
-              sessionId: typeof body.sessionId === "string" && body.sessionId ? body.sessionId : runirSession.id,
+              sessionId: scopedAuth?.project && typeof body.sessionId === "string" && body.sessionId
+                ? `${scopedAuth.project}::${body.sessionId}`
+                : rawTurnSessionId,
               sessionEpoch: typeof raw.sessionEpoch === "string" ? raw.sessionEpoch : undefined,
               turnKey: typeof raw.turnKey === "string" ? raw.turnKey : undefined,
               turnIndex: Number.isSafeInteger(raw.turnIndex) ? raw.turnIndex as number : undefined,
@@ -1362,6 +1435,7 @@ export function registerHookRoutes(app: Hono) {
           if (conflict || turn.identityQuality === "content_only") return false;
           if (candidates[position]?.forgotten && !row) {
             alreadyExtractedIndices.add(index);
+            forgottenIndices.add(index);
             return true;
           }
           const complete = candidates[position]?.extracted ?? false;
@@ -1370,6 +1444,14 @@ export function registerHookRoutes(app: Hono) {
         });
         const unseen = prepared.filter((_, index) => !seen[index]);
         const seenMs = performance.now() - seenStart;
+        // A client whose request timed out posts its backlog again with the next
+        // turn. Completed turns must not reach a paid model a second time.
+        if (alreadyExtractedIndices.size > 0) {
+          // Context is cut from redacted text: a cut could split a secret.
+          compressedWithIndices = compressIncompleteMessages(
+            formatted.map((message, index) => alreadyExtractedIndices.has(index) ? safeFormatted[index]! : message),
+            alreadyExtractedIndices, forgottenIndices, cfg.extractMaxChars);
+        }
         const retainedIndices = new Set(compressedWithIndices?.map(({ originalIndex }) => originalIndex) ?? []);
         const retainedIncomplete = unseen.some(({ index }) => retainedIndices.has(index));
         if (!retainedIncomplete && prepared.length === safeFormatted.length) {
@@ -1636,6 +1718,9 @@ export function registerHookRoutes(app: Hono) {
           category: fact.category,
           hexis: activeHexis,
         });
+        if (scopedAuth && !scopedAuth.checkActive()) {
+          return c.json({ error: "forbidden" }, 403);
+        }
         const result = await writeWithArbitration({
           text: fact.l2,
           userId: uid,
@@ -1653,6 +1738,7 @@ export function registerHookRoutes(app: Hono) {
           hexisFit: hexisScore.fit,
           rankingExplanation: hexisScore.explanation,
           semioteProvenance: captureOrigin.provenance,
+          ...(scopedAuth ? { projectKey: scopedAuth.project } : {}),
         });
         if (sourceStoreEnabled() && result.memoryId) {
           const sourceIndex = sourceIndexByFact.get(fact);
@@ -1720,7 +1806,9 @@ export function registerHookRoutes(app: Hono) {
       // Retry-with-accumulation can mix older and newer turns in one batch, and capture
       // extraction does not attribute facts back to specific source messages yet.
       if (warmingFacts.length > 0 && formatted.length <= 2) {
-        const existingProjectState = await getProjectState(runtime.db, uid, capturePath ?? undefined, contextIdentity.projectKey);
+        const existingProjectState = scopedAuth && scopedAuth.project
+          ? await getProjectStateByProjectKey(runtime.db, uid, scopedAuth.project)
+          : await getProjectState(runtime.db, uid, capturePath ?? undefined, contextIdentity.projectKey);
         const warmedProjectState = buildWarmedProjectState({
           existing: existingProjectState,
           facts: warmingFacts,
@@ -1737,7 +1825,11 @@ export function registerHookRoutes(app: Hono) {
       timer.mark("project_state_warming");
 
       const entityLinkArgs = {
-        formatted: safeFormatted,
+        // Only what extraction saw: bounded by extractMaxChars, without completed turns.
+        formatted: compressedWithIndices
+          ? compressedWithIndices.map(({ message, originalIndex }) =>
+            alreadyExtractedIndices.has(originalIndex) ? message : safeFormatted[originalIndex]!)
+          : compressMessages(safeFormatted, cfg.extractMaxChars),
         apiKey,
         sessionKey: body.sessionId ?? "default",
         userId: uid,
@@ -1749,7 +1841,7 @@ export function registerHookRoutes(app: Hono) {
             confidence: result.fact.confidence,
             replacementMemoryId: result.memoryId,
           })),
-        sourceProject: (cfg as any).sourceProject ?? "runir",
+        sourceProject: scopedAuth?.project ?? ((cfg as any).sourceProject ?? "runir"),
       };
       let captureEntityLinks: Awaited<ReturnType<typeof linkExtractedEntitiesToFacts>> = { mentions: 0, links: 0 };
       if (isCaptureDebug) {
@@ -1768,6 +1860,9 @@ export function registerHookRoutes(app: Hono) {
         category: r.fact.category,
         timestamp: r.timestamp,
       }));
+      if (scopedAuth && !scopedAuth.checkActive()) {
+        return c.json({ error: "forbidden" }, 403);
+      }
       if (validatedCaptureReceipt) {
         await persistCaptureTraceReceipt(uid, validatedCaptureReceipt);
         timer.mark("persist_capture_receipt");
@@ -1776,6 +1871,9 @@ export function registerHookRoutes(app: Hono) {
       captureCommitted = true;
       scheduleSourceDrain();
       timer.mark("build_response_payload");
+      if (scopedAuth && !scopedAuth.checkActive()) {
+        return c.json({ error: "forbidden" }, 403);
+      }
       return c.json({
         skipped: false,
         factsFound: facts.length,
@@ -1809,7 +1907,7 @@ export function registerHookRoutes(app: Hono) {
         return c.json({ error: err.message, ...debugTimings() }, err.status);
       }
       const error = err instanceof Error ? err : new Error("Unknown capture error");
-      console.error(`runir-service: capture failed: ${error.name} (${captureFailureKind(error)})`);
+      console.error(`runir-service: capture failed: ${error.name} (${captureFailureKind(error)}) at ${captureFailureOrigin(error)}`);
       return c.json({ error: "capture failed", ...debugTimings() }, 500);
     } finally {
       if (!captureCommitted && reservedCaptureTurns.length) {
@@ -1832,6 +1930,8 @@ export function registerHookRoutes(app: Hono) {
   // scheduled maintenance path (runConsolidationForScope, stored-memory mode);
   // session enrichment was DROPPED from all automatic paths.
   app.post("/hooks/session-end", async (c) => {
+    const auth = getRequestAuth(c.req.raw);
+    const scopedAuth = auth?.kind === "scoped" ? auth : undefined;
     // Guard the body parse like every sibling hook handler in this file: a
     // malformed/truncated request body must degrade to {} (→ "no messages"
     // skip or a 400 from resolveUserId), never an unhandled throw that Hono
@@ -1841,15 +1941,21 @@ export function registerHookRoutes(app: Hono) {
     // RESOLVES rather than throws — so .catch() never fires and a raw
     // `body.messages` read would 500 before the pipeline try (Codex MAJOR #3).
     const parsedBody = await c.req.json().catch(() => ({}));
-    const body = parsedBody && typeof parsedBody === "object" ? parsedBody : {};
-    const messages = body.messages ?? [];
+    const body = parsedBody && typeof parsedBody === "object" && !Array.isArray(parsedBody) ? parsedBody : {};
     let uid: string;
-    try { uid = resolveUserId(body.userId, cfg); } catch { return c.json({ error: "unauthorized" }, 400); }
+    if (scopedAuth) {
+      const check = validateScopedRequestBody(scopedAuth, body as Record<string, unknown>);
+      if (!check.ok || !scopedAuth.project) return c.json({ error: "forbidden" }, 403);
+      uid = scopedAuth.userId;
+    } else {
+      try { uid = resolveUserId(body.userId, cfg); } catch { return c.json({ error: "unauthorized" }, 400); }
+    }
+    const messages = body.messages ?? [];
     if (messages.length === 0) return c.json({ skipped: true, reason: "no messages" });
 
     const sessionKey: string = body.sessionId ?? "default";
     const sessionPath = resolveAttrField(body.path, "RUNIR_SCOPE_PATH");
-    const sessionClient = resolveAttrField(body.client, "RUNIR_SCOPE_CLIENT");
+    const sessionClient = scopedAuth ? scopedAuth.client : resolveAttrField(body.client, "RUNIR_SCOPE_CLIENT");
     const rawTerminationReason =
       typeof body.terminationReason === "string"
         ? body.terminationReason
@@ -1865,11 +1971,14 @@ export function registerHookRoutes(app: Hono) {
     const totalMessageCount: number = messageOffset ?? messages.length;
 
     try {
-      const contextIdentity = resolveBodyCanonicalContext(body, uid, sessionPath, sessionKey);
+      const contextIdentity = scopedAuth
+        ? buildScopedCanonicalContext(scopedAuth, sessionKey, sessionPath)
+        : resolveBodyCanonicalContext(body, uid, sessionPath, sessionKey);
+      if (scopedAuth && !scopedAuth.checkActive()) return c.json({ error: "forbidden" }, 403);
       // Resolve-or-create the runir_session row up front (same row lifecycle
       // as before the extraction removal) so the status:"closed" resolve at
       // the bottom updates an existing row rather than minting one at close.
-      await resolveBodyRunirSession(body, uid, contextIdentity, sessionPath, sessionKey);
+      await resolveBodyRunirSession(body, uid, contextIdentity, sessionPath, sessionKey, scopedAuth?.client);
 
       // F2 (Rúnir-78sy.13): closes the runir_session row. Shared by the
       // watermark-skip early-return below AND the tail of the happy path —
@@ -1897,7 +2006,10 @@ export function registerHookRoutes(app: Hono) {
       };
 
       let messagesToProcess = messages;
-      const watermark = await getLastWatermark(runtime.db, sessionKey, uid);
+      // Scoped grants must isolate session_watermarks by granted project so a
+      // caller reusing another project's sessionId cannot advance its watermark.
+      const watermarkSessionKey = scopedAuth ? `${scopedAuth.project}::${sessionKey}` : sessionKey;
+      const watermark = await getLastWatermark(runtime.db, watermarkSessionKey, uid);
 
       if (watermark && watermark.message_count > 0) {
         if (watermark.message_count >= totalMessageCount) {
@@ -1922,16 +2034,18 @@ export function registerHookRoutes(app: Hono) {
       const formatted = normalizeCaptureMessages(messagesToProcess, messagesToProcess.length);
       if (formatted.length === 0) return c.json({ skipped: true, reason: "no normalizable messages" });
 
+      if (scopedAuth && !scopedAuth.checkActive()) return c.json({ error: "forbidden" }, 403);
       // Watermark advance — extraction-INDEPENDENT (keyed only on
       // totalMessageCount). Hoisted from the tail of the old extraction
       // pipeline: the re-fire skip above and the ≥5-watermark consolidation-
       // eligibility gate keep working exactly as before. Deliberately AFTER
       // the "no normalizable messages" skip so that skip path still leaves
       // the watermark untouched (same semantics as pre-removal).
-      await createWatermark(runtime.db, sessionKey, uid, totalMessageCount);
+      await createWatermark(runtime.db, watermarkSessionKey, uid, totalMessageCount);
 
       // Close the runir_session row (shared closure — F2).
       const closedRunirSession = await closeRunirSession();
+      if (scopedAuth && !scopedAuth.checkActive()) return c.json({ error: "forbidden" }, 403);
 
       // Client compat: the worker (plugins/runir-claudecode/hooks/
       // runir-session-end-worker.sh) advances its write state on the HTTP
@@ -1941,7 +2055,7 @@ export function registerHookRoutes(app: Hono) {
         skipped: false,
         rawTurnsRecorded: 0,
         extraction: "disabled",
-        ...(process.env.RUNIR_DEBUG === "1" || body.hexisDebug === true ? {
+        ...(!scopedAuth && (process.env.RUNIR_DEBUG === "1" || body.hexisDebug === true) ? {
           _debug: {
             runirSession: {
               id: closedRunirSession.id,

@@ -9,7 +9,7 @@ import { setCounterEmitter, resetCounterEmitter } from "../obs/counters.js";
 // whole session's entity graph + linking, previously with zero signal.
 
 const MSGS = [{ role: "user" as const, content: "Alice works at Acme Corp on SurrealDB." }];
-const ENV_KEYS = ["RUNIR_EXTRACTOR_JSON_MODE"];
+const ENV_KEYS = ["RUNIR_LLM_REASONING_EFFORT", "RUNIR_LLM_BASE_URL", "RUNIR_EXTRACTOR_JSON_MODE"];
 const SAVED: Record<string, string | undefined> = {};
 
 let captured: string[] = [];
@@ -51,10 +51,18 @@ afterEach(() => {
 
 describe("extractEntities — JSON-mode gating", () => {
   it("sends response_format json_object (model is openai/*)", async () => {
+    process.env.RUNIR_LLM_REASONING_EFFORT = "low";
     const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(entResponse(JSON.stringify({ entities: [] })));
     await extractEntities(MSGS, "key");
     const body = bodyOf(spy);
     expect(body.model).toBe("openai/gpt-5.4-mini");
+    expect(body.reasoning_effort).toBe("low");
+    process.env.RUNIR_LLM_BASE_URL = "https://api.openai.com/v1";
+    await extractEntities(MSGS, "key");
+    const direct = JSON.parse((spy.mock.calls.at(-1)![1] as RequestInit).body as string);
+    expect(direct).toHaveProperty("max_completion_tokens");
+    expect(direct).not.toHaveProperty("max_tokens");
+    expect(direct.model).not.toContain("openai/");
     expect(body.response_format).toEqual({ type: "json_object" });
     expect(body.provider).toBeUndefined();
   });

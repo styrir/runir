@@ -18,9 +18,6 @@
  *      has an explicit discriminator design. Under
  *      merge-update collisions (the merge-update overlay put in `arbitrateWrite`),
  *      the overlay row's text + score replaces the durable hit's.
- *
- * Canonical anchor: `~/Documents/Obsidian Vault/1. Projects/Styrir/Runir/
- * Rúnir architectural improvement plan.md` §Priority 1 step 3.
  */
 
 import type { MemoryRecordTable, SearchHit } from "../../domain/memory/types.js";
@@ -35,11 +32,18 @@ import type {
   OverlayRegistry,
 } from "../../storage/overlay/overlay-store.js";
 
+export interface OverlayProjectScope {
+  readonly projectKey: string;
+  readonly mode: "strict" | "exclude-other";
+}
+
 /** Optional retrieval-side handle. When supplied to `nativeRrfSearch`/
  *  `runHybridQuery`, the durable RRF result is merged with the overlay
  *  leg under the contract documented above. */
 export interface OverlayRetrievalHandle {
   readonly registry: OverlayRegistry;
+  readonly projectScope?: OverlayProjectScope;
+  readonly requestedPath?: string;
 }
 
 interface MergeOverlayLegInput {
@@ -56,16 +60,55 @@ type OverlayDurableRow = {
   payload_user_id: unknown;
   active: unknown;
   processing_lineage?: unknown;
+  project_key?: unknown;
+  provenance_project_key?: unknown;
+  payload_provenance_project_key?: unknown;
+  payload_path?: unknown;
 };
 
 function isNonEmptyUserIdentity(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
+function rowMatchesOverlayBoundary(
+  row: OverlayDurableRow,
+  projectScope?: OverlayProjectScope,
+  requestedPath?: string,
+): boolean {
+  const rowProject = typeof row.project_key === "string" ? row.project_key : undefined;
+  const provProject = typeof row.provenance_project_key === "string" ? row.provenance_project_key : undefined;
+  const payloadProvProject = typeof row.payload_provenance_project_key === "string"
+    ? row.payload_provenance_project_key
+    : undefined;
+  const rowPath = typeof row.payload_path === "string" ? row.payload_path : undefined;
+
+  if (projectScope) {
+    const { projectKey, mode } = projectScope;
+    if (mode === "strict") {
+      if (rowProject !== projectKey) return false;
+      if (provProject !== undefined && provProject !== projectKey) return false;
+      if (payloadProvProject !== undefined && payloadProvProject !== projectKey) return false;
+      return true;
+    }
+    if (rowProject !== undefined && rowProject !== projectKey) return false;
+    if (provProject !== undefined && provProject !== projectKey) return false;
+    if (payloadProvProject !== undefined && payloadProvProject !== projectKey) return false;
+  }
+
+  if (requestedPath) {
+    if (rowPath !== undefined && rowPath !== requestedPath) return false;
+    if (!projectScope && rowPath === undefined && rowProject !== undefined) return false;
+  }
+
+  return true;
+}
+
 function validatedDurableRow(
   row: OverlayDurableRow,
   requestedIds: ReadonlySet<string>,
   userId: string,
+  projectScope?: OverlayProjectScope,
+  requestedPath?: string,
 ): OverlayDurableRow | undefined {
   // Membership and both stored tenant identities are checked before touching
   // selected lineage. Invalid rows must not get a classification callback or
@@ -89,6 +132,11 @@ function validatedDurableRow(
   }
   if (!isNonEmptyUserIdentity(rootUser) || !isNonEmptyUserIdentity(payloadUser)) return undefined;
   if (rootUser !== userId || payloadUser !== userId || active !== true) return undefined;
+  try {
+    if (!rowMatchesOverlayBoundary(row, projectScope, requestedPath)) return undefined;
+  } catch {
+    return undefined;
+  }
 
   // A selected row is now authorized for lineage inspection. A malformed
   // getter is still fail-closed; it cannot turn a residual overlay into an
@@ -143,8 +191,13 @@ export async function mergeOverlayLeg(
   if (residualIds.length > 0) {
     const requestedIds = new Set(residualIds);
     const boundIds = [...requestedIds].map((id) => new RecordId(tableName, id));
+    const projectScope = input.overlay.projectScope;
+    const requestedPath = input.overlay.requestedPath;
+    const boundarySelect = projectScope || requestedPath
+      ? ", project_key, provenance.derivation.projectKey AS provenance_project_key, payload.provenance.derivation.projectKey AS payload_provenance_project_key, payload.path AS payload_path"
+      : "";
     const rows = await input.db.query<OverlayDurableRow>(
-      `SELECT id, user_id, payload.userId AS payload_user_id, active, processing_lineage
+      `SELECT id, user_id, payload.userId AS payload_user_id, active, processing_lineage${boundarySelect}
        FROM ${tableName}
        WHERE id IN $ids
          AND user_id = $requestedUser
@@ -152,7 +205,7 @@ export async function mergeOverlayLeg(
       { ids: boundIds, requestedUser: input.userId },
     );
     for (const row of rows[0] ?? []) {
-      const validated = validatedDurableRow(row, requestedIds, input.userId);
+      const validated = validatedDurableRow(row, requestedIds, input.userId, projectScope, requestedPath);
       if (!validated) continue;
       durableRowsById.set(extractId(validated.id), validated);
     }

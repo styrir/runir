@@ -26,7 +26,6 @@ function records(value: unknown): Record<string, unknown>[] {
 
 type RepositoryOptions = {
   readonly ignoreRules?: boolean;
-  readonly exportRules?: boolean;
   readonly trackedArtifacts?: boolean;
   readonly styrirToml?: boolean;
 };
@@ -37,14 +36,6 @@ function adoptionRepository(options: RepositoryOptions = {}): string {
   execFileSync("git", ["init", "-q", root]);
   if (options.ignoreRules !== false) {
     writeFileSync(join(root, ".gitignore"), "/.styrir/\n/docs/analysis/\n");
-  }
-  if (options.exportRules !== false) {
-    const release = join(root, "docs", "release");
-    mkdirSync(release, { recursive: true });
-    writeFileSync(
-      join(release, "styrir-export-denylist.txt"),
-      "prefix:.styrir\nprefix:docs/analysis\n",
-    );
   }
   if (options.styrirToml) {
     writeFileSync(join(root, ".styrir.toml"), "schema_version = 1\n");
@@ -87,8 +78,6 @@ describe("Styrir repository adoption", () => {
     expect(records(report["checks"]).map((check) => check["id"])).toEqual([
       "ignore_styrir",
       "ignore_docs_analysis",
-      "export_deny_styrir",
-      "export_deny_docs_analysis",
       "tracked_artifacts",
       "styrir_toml_absent",
     ]);
@@ -98,7 +87,6 @@ describe("Styrir repository adoption", () => {
     const report = record(await checkStyrirAdoption(
       adoptionRepository({
         ignoreRules: false,
-        exportRules: false,
         styrirToml: true,
       }),
     ));
@@ -106,8 +94,6 @@ describe("Styrir repository adoption", () => {
     expect(failedCheckIds(report)).toEqual([
       "ignore_styrir",
       "ignore_docs_analysis",
-      "export_deny_styrir",
-      "export_deny_docs_analysis",
       "styrir_toml_absent",
     ]);
   });

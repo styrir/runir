@@ -1,0 +1,21 @@
+{
+  "userId": "verify-owner",
+  "client": "claudecode",
+  "path": "/workspace/orders-api",
+  "sessionId": "session-2",
+  "messages": [
+    { "role": "user", "content": "Northwind finished upgrading from client 3.2 to client 4.1 this morning. Client 4.1 reads JSON." },
+    { "role": "assistant", "content": "Noted. Northwind now runs client 4.1, which reads JSON." }
+  ],
+  "captureFixtureFacts": [
+    {
+      "l2": "Customer Northwind finished upgrading from client 3.2 to client 4.1, which reads JSON.",
+      "l0": "Northwind: upgraded to client 4.1",
+      "confidence": 0.95,
+      "source_turn_index": 0,
+      "category": "events",
+      "tier": "working",
+      "tags": ["speaker:user", "project:orders-api", "subject:northwind", "update", "supersedes_prior"]
+    }
+  ]
+}

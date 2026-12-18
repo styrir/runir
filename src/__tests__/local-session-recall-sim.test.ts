@@ -9,7 +9,7 @@ import {
 
 describe("buildDefaultScenarios", () => {
   it("returns multiple continuity-focused sessions covering active, blocked, noise, and handoff cases", () => {
-    const scenarios = buildDefaultScenarios("/Users/sam/Code/runir");
+    const scenarios = buildDefaultScenarios("/Users/example/projects/runir");
 
     expect(scenarios.map((scenario) => scenario.name)).toEqual([
       "active_work",
@@ -56,7 +56,7 @@ describe("buildSimulationArtifacts", () => {
           sessionOpener: {
             intent: "continue_previous_work",
             confidence: "high",
-            scope: { project: "runir", area: "index.ts", path: "/Users/sam/Code/runir" },
+            scope: { project: "runir", area: "index.ts", path: "/Users/example/projects/runir" },
             status: "active",
             focus: ["working on the session opener harness"],
             state: ["local simulation is wired"],
@@ -78,10 +78,10 @@ describe("buildSimulationArtifacts", () => {
 
     const artifact = buildSimulationArtifacts({
       capturedAt: "2026-04-02T12:00:00.000Z",
-      outputStem: "docs/testing/local-session-recall-sim-2026-04-02",
+      outputStem: ".styrir/analysis/testing/local-session-recall-sim-2026-04-02",
       serviceUrl: "http://localhost:7722",
       userId: "sim-user",
-      projectPath: "/Users/sam/Code/runir",
+      projectPath: "/Users/example/projects/runir",
       ingestions,
       probes,
     });
@@ -109,23 +109,23 @@ describe("buildSimulationArtifacts", () => {
 describe("buildLatestReviewFiles", () => {
   it("creates stable latest review artifacts that point at the current run bundle", () => {
     const latest = buildLatestReviewFiles({
-      outputStem: "docs/testing/local-session-recall-sim-2026-04-02-v6",
+      outputStem: ".styrir/analysis/testing/local-session-recall-sim-2026-04-02-v6",
       reportJson: `{
   "ok": true
 }`,
       combinedMarkdown: "# bundle",
       rawProbeFiles: [
-        { filePath: "docs/testing/local-session-recall-sim-2026-04-02-v6-session-opener.md", contents: "session opener raw" },
-        { filePath: "docs/testing/local-session-recall-sim-2026-04-02-v6-current-status.md", contents: "current status raw" },
+        { filePath: ".styrir/analysis/testing/local-session-recall-sim-2026-04-02-v6-session-opener.md", contents: "session opener raw" },
+        { filePath: ".styrir/analysis/testing/local-session-recall-sim-2026-04-02-v6-current-status.md", contents: "current status raw" },
       ],
     });
 
     expect(latest.files.map((file) => file.filePath)).toEqual([
-      "docs/testing/local-session-recall-sim-latest.md",
-      "docs/testing/local-session-recall-sim-latest.json",
-      "docs/testing/local-session-recall-sim-latest-index.md",
-      "docs/testing/local-session-recall-sim-latest-session-opener.md",
-      "docs/testing/local-session-recall-sim-latest-current-status.md",
+      ".styrir/analysis/testing/local-session-recall-sim-latest.md",
+      ".styrir/analysis/testing/local-session-recall-sim-latest.json",
+      ".styrir/analysis/testing/local-session-recall-sim-latest-index.md",
+      ".styrir/analysis/testing/local-session-recall-sim-latest-session-opener.md",
+      ".styrir/analysis/testing/local-session-recall-sim-latest-current-status.md",
     ]);
     expect(latest.files[2]?.contents).toContain("local-session-recall-sim-2026-04-02-v6.md");
     expect(latest.files[2]?.contents).toContain("local-session-recall-sim-2026-04-02-v6-session-opener.md");

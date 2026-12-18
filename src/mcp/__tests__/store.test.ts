@@ -21,6 +21,19 @@ describe("runir mcp store", () => {
     expect(formatStoreOutcome("supersede", "d")).toBe(
       "Superseded prior version: d",
     );
+    // A save kept beside a similar fact says why and names that fact; a replace names
+    // the fact it retired.
+    const keptBoth = parseStoreResponse({
+      success: true, id: "a", outcome: "create", matchedId: "m",
+      reason: "kept both (value-preservation guard: incoming carries a value the matched memory lacks; cosine 0.981)",
+    }).text;
+    expect(keptBoth).toContain("Remembered (new): a\nKept beside similar memory m; both stay active.");
+    expect(keptBoth).toContain("value-preservation guard");
+    expect(keptBoth).toContain('replaces: "m"');
+    expect(formatStoreOutcome("create", "a", { reason: "no recent duplicate or merge candidate found" }))
+      .toBe("Remembered (new): a");
+    expect(parseStoreResponse({ success: true, id: "d", outcome: "supersede", replacedId: "old" }).text)
+      .toBe("Replaced memory old with: d");
   });
 
   it("requires success===true and non-empty id including skip", () => {
@@ -73,16 +86,47 @@ describe("runir mcp store", () => {
   });
 
   it("resolveStoreConfig refuses missing tenant/key", () => {
+    const validStore = `rst_${"b".repeat(64)}`;
+    const hookTok = `rhk_${"c".repeat(64)}`;
+    const ctxTok = `rctx_${"d".repeat(64)}`;
+    const srcTok = `rpsg_${"e".repeat(64)}`;
+    const sesTok = `rses_${"a".repeat(64)}`;
     expect(() => resolveStoreConfig({})).toThrow(/RUNIR_USER_ID is required/);
     expect(() =>
       resolveStoreConfig({ RUNIR_USER_ID: "u" }),
-    ).toThrow(/RUNIR_API_KEY is required/);
+    ).toThrow(/RUNIR_STORE_TOKEN is required/);
+    // Never falls back to owner RUNIR_API_KEY or accepts non-store token kinds.
+    expect(() =>
+      resolveStoreConfig({ RUNIR_USER_ID: "u", RUNIR_API_KEY: "owner-secret-key" }),
+    ).toThrow(/RUNIR_STORE_TOKEN is required/);
+    expect(() =>
+      resolveStoreConfig({ RUNIR_USER_ID: "u", RUNIR_STORE_TOKEN: hookTok }),
+    ).toThrow(/scoped rst_ credential/);
+    expect(() =>
+      resolveStoreConfig({ RUNIR_USER_ID: "u", RUNIR_STORE_TOKEN: ctxTok, RUNIR_CONTEXT_TOKEN: ctxTok }),
+    ).toThrow(/separate scoped RUNIR_STORE_TOKEN/);
+    expect(() =>
+      resolveStoreConfig({ RUNIR_USER_ID: "u", RUNIR_STORE_TOKEN: srcTok, RUNIR_SOURCE_TOKEN: srcTok }),
+    ).toThrow(/separate scoped RUNIR_STORE_TOKEN/);
+    expect(() =>
+      resolveStoreConfig({ RUNIR_USER_ID: "u", RUNIR_STORE_TOKEN: srcTok }),
+    ).toThrow(/scoped rst_ credential/);
+    expect(() =>
+      resolveStoreConfig({ RUNIR_USER_ID: "u", RUNIR_STORE_TOKEN: sesTok, RUNIR_SESSION_SEARCH_TOKEN: sesTok }),
+    ).toThrow(/separate scoped RUNIR_STORE_TOKEN/);
+    expect(() =>
+      resolveStoreConfig({ RUNIR_USER_ID: "u", RUNIR_STORE_TOKEN: sesTok }),
+    ).toThrow(/scoped rst_ credential/);
+    expect(() =>
+      resolveStoreConfig({ RUNIR_USER_ID: "u", RUNIR_STORE_TOKEN: "plain-owner-key" }),
+    ).toThrow(/scoped rst_ credential/);
     const cfg = resolveStoreConfig({
       RUNIR_USER_ID: "u",
-      RUNIR_API_KEY: "k",
+      RUNIR_STORE_TOKEN: validStore,
       RUNIR_BASE: "http://example:9/",
       RUNIR_CLIENT: "codex",
     });
+    expect(cfg.apiKey).toBe(validStore);
     expect(cfg.baseUrl).toBe("http://example:9");
     expect(cfg.client).toBe("codex");
   });
@@ -91,6 +135,14 @@ describe("runir mcp store", () => {
     const s = httpBodySnippet("E".repeat(500), 200);
     expect(s.endsWith("…")).toBe(true);
     expect(s.length).toBe(201);
+    const tok = `rst_${"f".repeat(64)}`;
+    const srcTok = `rpsg_${"e".repeat(64)}`;
+    const sesTok = `rses_${"a".repeat(64)}`;
+    const redacted = httpBodySnippet(`Authorization: Bearer ${tok} echoed ${tok}, ${srcTok}, and ${sesTok}`);
+    expect(redacted).not.toContain(tok);
+    expect(redacted).not.toContain(srcTok);
+    expect(redacted).not.toContain(sesTok);
+    expect(redacted).toContain("[REDACTED]");
   });
 
   it("storeMemory posts exact body and formats create", async () => {
@@ -128,6 +180,8 @@ describe("runir mcp store", () => {
       client: "claude",
       scope: "user",
     });
+    await storeMemory("I like light mode", { baseUrl: "http://127.0.0.1:7700", apiKey: "secret", userId: "owner", client: "claude", timeoutMs: 5000 }, fetchImpl, undefined, "mem-0");
+    expect(JSON.parse(seen!.init.body).replaces).toBe("mem-0");
   });
 
   it("storeMemory surfaces non-2xx with snippet", async () => {

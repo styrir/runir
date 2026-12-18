@@ -4,7 +4,12 @@
  * User-scope only (MCP has no reliable session id).
  */
 
-import { resolveStoreApiKey } from "./store-key.js";
+import {
+  hasScopedTokenCollision,
+  readRawStoreToken,
+  redactStoreSecrets,
+  resolveStoreToken,
+} from "./store-key.js";
 
 export const STORE_OUTCOMES = [
   "create",
@@ -31,23 +36,35 @@ export type StoreResult = {
 
 const OUTCOME_SET = new Set<string>(STORE_OUTCOMES);
 
-/** Bound error-body surface ("snippet", not full dump). */
+/** Bound and redact error-body surface ("snippet", not full dump). */
 export function httpBodySnippet(body: string, max = 200): string {
-  const trimmed = body.trim();
-  if (trimmed.length <= max) return trimmed;
-  return `${trimmed.slice(0, max)}…`;
+  const redacted = redactStoreSecrets(body).trim();
+  if (redacted.length <= max) return redacted;
+  return `${redacted.slice(0, max)}…`;
 }
 
-export function formatStoreOutcome(outcome: StoreOutcome, id: string): string {
+/** `detail` is the service's own account of the save: why, and which facts it touched. */
+export function formatStoreOutcome(
+  outcome: StoreOutcome,
+  id: string,
+  detail: { reason?: unknown; matchedId?: unknown; replacedId?: unknown } = {},
+): string {
+  const named = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
   switch (outcome) {
-    case "create":
-      return `Remembered (new): ${id}`;
+    case "create": {
+      const [reason, matched] = [named(detail.reason), named(detail.matchedId)];
+      return reason?.startsWith("kept both") && matched
+        ? `Remembered (new): ${id}\nKept beside similar memory ${matched}; both stay active. Reason: ${reason}\nTo retire that one, save again with replaces: "${matched}".`
+        : `Remembered (new): ${id}`;
+    }
     case "skip":
       return `Already remembered — no new record: ${id}`;
     case "merge-update":
       return `Updated existing memory: ${id}`;
     case "supersede":
-      return `Superseded prior version: ${id}`;
+      return named(detail.replacedId)
+        ? `Replaced memory ${named(detail.replacedId)} with: ${id}`
+        : `Superseded prior version: ${id}`;
   }
 }
 
@@ -76,7 +93,7 @@ export function parseStoreResponse(data: unknown): StoreResult {
   return {
     id: trimmedId,
     outcome: typed,
-    text: formatStoreOutcome(typed, trimmedId),
+    text: formatStoreOutcome(typed, trimmedId, record),
   };
 }
 
@@ -94,17 +111,20 @@ export function resolveStoreConfig(
     );
   }
 
-  const apiKey = resolveStoreApiKey(env);
-  if (!apiKey) {
+  const rawToken = readRawStoreToken(env);
+  if (!rawToken) {
     throw new Error(
       env.RUNIR_ENV_FILE?.trim()
-        ? "runir_store: RUNIR_API_KEY missing; checked process env and RUNIR_ENV_FILE"
-        : "runir_store: RUNIR_API_KEY is required",
+        ? "runir_store: RUNIR_STORE_TOKEN missing; checked process env and RUNIR_ENV_FILE (never falls back to RUNIR_API_KEY)"
+        : "runir_store: RUNIR_STORE_TOKEN is required (scoped rst_ credential; never falls back to RUNIR_API_KEY)",
     );
   }
-
-  if (apiKey === env.RUNIR_CONTEXT_TOKEN?.trim()) {
-    throw new Error("runir_store: configure a separate RUNIR_API_KEY");
+  if (hasScopedTokenCollision(rawToken, "store", env)) {
+    throw new Error("runir_store: configure a separate scoped RUNIR_STORE_TOKEN");
+  }
+  const apiKey = resolveStoreToken(env);
+  if (!apiKey) {
+    throw new Error("runir_store: RUNIR_STORE_TOKEN must be a valid scoped rst_ credential");
   }
 
   const baseUrl = (env.RUNIR_BASE ?? "http://127.0.0.1:7700").replace(/\/$/, "");
@@ -120,6 +140,7 @@ export function resolveStoreConfig(
 export function buildStoreBody(
   text: string,
   cfg: StoreConfig,
+  replaces?: string,
 ): Record<string, string> {
   if (typeof text !== "string" || !text.trim()) {
     throw new Error("runir_store: 'text' must be a non-empty string");
@@ -129,6 +150,7 @@ export function buildStoreBody(
     userId: cfg.userId,
     client: cfg.client,
     scope: "user",
+    ...(replaces === undefined ? {} : { replaces }),
   };
 }
 
@@ -152,8 +174,9 @@ export async function storeMemory(
   cfg: StoreConfig,
   fetchImpl: FetchLike = globalThis.fetch as FetchLike,
   signal?: AbortSignal,
+  replaces?: string,
 ): Promise<StoreResult> {
-  const body = buildStoreBody(text, cfg);
+  const body = buildStoreBody(text, cfg, replaces);
   const timeout = AbortSignal.timeout(cfg.timeoutMs);
   const combined = signal ? AbortSignal.any([timeout, signal]) : timeout;
   const response = await fetchImpl(`${cfg.baseUrl}/memory/store`, {

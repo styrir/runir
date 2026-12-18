@@ -1,5 +1,6 @@
 export function labelsPathFor(datasetId: string): string {
-  return `fixtures/judge-benchmark/${datasetId}.labels.json`;
+  // Labels name stored memories by id and hash, so they stay in the ignored workspace.
+  return `.styrir/analysis/judge-benchmark/labels/${datasetId}.labels.json`;
 }
 
 export function textsPathFor(datasetId: string): string {

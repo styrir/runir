@@ -11,7 +11,7 @@ server-resolved target user to a local-only processing context.
 - `authority.ts` owns opaque producer principal, registration, operation, target-user, and processing-context values. Minted identities are private `WeakMap` values; context use revalidates the current internal registry.
 - The module owns the default-empty production registry and content-free refusal result/error contracts.
 - `authority.ts` also owns the context-bound `mintProcessingLineage` seam. It accepts only private-map delivery evidence from a source-owned resolver, revalidates current registration identity, status, expiry, operation, and target grants around resolver use, and does not write storage or activate registrations. The exact returned mint object receives a second private binding used by `runWithMintedProcessingLineage` at the protected write seam; copied DTOs, parsed lineage, or context-only values refuse. The production resolver is unconfigured; the fixed synthetic resolver is test-only.
-- Runtime consumers validate an authority-produced context before provider egress. Sourceb-A storage creates use the exact minted result at the transaction seam; protected merge, supersede, candidate filtering, and lifecycle enforcement belong to later Rúnir-4nb.2 children.
+- Runtime consumers validate an authority-produced context before provider egress. Storage creates use the exact minted result at the transaction seam; protected merge, supersede, candidate filtering, and lifecycle enforcement belong to later work.
 
 ## Local Contracts
 

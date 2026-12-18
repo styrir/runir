@@ -32,7 +32,7 @@ Usage:
 Commands:
   resolve   Resolve repository, .styrir, and user-scoped paths
   cleanup   Plan retention cleanup; mutation requires --apply
-  check     Verify ignore, export, tracking, and config adoption boundaries
+  check     Verify ignore, tracking, and config adoption boundaries
 
 Override precedence:
   CLI flag > matching STYRIR_* environment > XDG variable > platform default

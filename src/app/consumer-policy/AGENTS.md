@@ -11,7 +11,7 @@ active filtering, provider calls, remote Rúnir processing, or a public route.
 - `authority.ts` owns opaque server-authenticated consumer identities, the
   empty production registry, current registration checks, and content-free
   refusal results.
-- `delivery.ts` owns the pure projection decision over Sourcea's neutral
+- `delivery.ts` owns the pure projection decision over the neutral
   processing-lineage classifier.
 - The later consumer integration owns route, recall, projection, and provider
   wiring; this boundary does not authorize those effects.
@@ -45,7 +45,7 @@ active filtering, provider calls, remote Rúnir processing, or a public route.
   lifecycle changes in their owning children.
 - Add only focused synthetic tests for identity, current-state revocation and
   expiry, lineage classification, delivery grants, and callback suppression.
-- Preserve Sourcea's neutral parser and do not derive trust from content,
+- Preserve the neutral parser and do not derive trust from content,
   client labels, or caller-supplied metadata.
 
 ## Verification

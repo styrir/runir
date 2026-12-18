@@ -3,26 +3,39 @@
 
 Reads transcript, slices to new-since-watermark messages, POSTs to
 /hooks/capture. Advances watermark only on confirmed success.
+
+The hook hands its event to a detached worker and returns at once. A capture
+takes about 20 seconds, longer than Codex should wait at the end of a turn. A
+worker that gives up early leaves the watermark behind, and the next turn posts
+the same messages again. RUNIR_CAPTURE_FOREGROUND=1 runs in this process.
+With RUNIR_DEBUG=1 the worker logs to ~/.codex/runir/capture.log.
 """
 
+import fcntl
 import json
 import os
+import subprocess
 import sys
+import time
 import urllib.request
 import hashlib
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import watermark
+from runir_auth import redact_secrets, resolve_hook_token
 from watermark import bump_epoch, load_epoch, load_fallback_hash, load_watermark, save_fallback_hash, save_watermark
 
 RUNIR_BASE = os.environ.get("RUNIR_BASE", "http://127.0.0.1:7700")
 RUNIR_USER_ID = os.environ.get("RUNIR_USER_ID")
-RUNIR_API_KEY = os.environ.get("RUNIR_API_KEY")
+RUNIR_HOOK_TOKEN = resolve_hook_token()
 RUNIR_CLIENT = os.environ.get("RUNIR_CODEX_CLIENT", "codex")
 RUNIR_USER_AGENT = os.environ.get("RUNIR_CODEX_USER_AGENT", "runir-codex-hook/0.2")
 RUNIR_DEBUG = os.environ.get("RUNIR_DEBUG") == "1"
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 MAX_BOOTSTRAP_MESSAGES = int(os.environ.get("RUNIR_CAPTURE_BOOTSTRAP_MESSAGES", "8"))
+CAPTURE_TIMEOUT = float(os.environ.get("RUNIR_CAPTURE_TIMEOUT", "120"))
+LOCK_TIMEOUT = float(os.environ.get("RUNIR_CAPTURE_LOCK_TIMEOUT", "300"))
 SKIP_PREFIXES = (
     "# AGENTS.md instructions",
     "<skill>",
@@ -40,11 +53,11 @@ KNOWN_TERMINAL_SKIP_REASONS = frozenset({
 
 def _debug(msg: str) -> None:
     if RUNIR_DEBUG:
-        print(f"[runir-capture] {msg}", file=sys.stderr)
+        print(f"[runir-capture] {redact_secrets(msg)}", file=sys.stderr)
 
 
-def read_messages(transcript_path: Optional[str]) -> List[Dict[str, Any]]:
-    """Parse transcript JSONL to user/assistant messages only."""
+def read_messages(transcript_path: Optional[str], limit: int = -1) -> List[Dict[str, Any]]:
+    """Parse user/assistant messages from the first `limit` bytes (default: all)."""
     messages: List[Dict[str, Any]] = []
     if not transcript_path:
         return messages
@@ -54,8 +67,8 @@ def read_messages(transcript_path: Optional[str]) -> List[Dict[str, Any]]:
         return messages
 
     try:
-        with path.open("r", encoding="utf-8") as handle:
-            for line in handle:
+        with path.open("rb") as handle:
+            for line in handle.read(limit).split(b"\n"):
                 try:
                     item = json.loads(line)
                 except Exception:
@@ -147,11 +160,34 @@ def main() -> int:
         return 0
 
     session_id = event.get("session_id")
+    if not session_id:
+        return _capture(event)
+    # One worker per session: the next one waits, then reads the new watermark.
+    lock_dir = Path(watermark.WATERMARK_DIR)
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    name = hashlib.sha256(str(session_id).encode("utf-8")).hexdigest()
+    with (lock_dir / f"{name}.lock").open("a+b") as lock:
+        deadline = time.monotonic() + LOCK_TIMEOUT
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    _debug("another capture still holds this session, skipping")
+                    return 0
+                time.sleep(0.1)
+        return _capture(event)
+
+
+def _capture(event: Dict[str, Any]) -> int:
+    session_id = event.get("session_id")
     cwd = event.get("cwd")
     transcript_path = event.get("transcript_path")
     last_assistant = event.get("last_assistant_message")
 
-    all_messages = read_messages(transcript_path)
+    limit = event.get("runirTranscriptBytes", -1)
+    all_messages = read_messages(transcript_path, limit)
     using_fallback = False
     fallback_hash: Optional[str] = None
 
@@ -173,6 +209,11 @@ def main() -> int:
 
     total_count = len(all_messages)
     watermark = 0 if using_fallback else (load_watermark(session_id) if session_id else 0)
+
+    # Workers may take the lock out of order. A later one has sent these messages.
+    if limit >= 0 and total_count < watermark <= len(read_messages(transcript_path)):
+        _debug("a later capture already covered this turn")
+        return 0
 
     # Transcript shorter than watermark → reset (transcript truncation/compaction)
     if not using_fallback and total_count < watermark:
@@ -205,8 +246,9 @@ def main() -> int:
             "Accept": "application/json",
             "User-Agent": RUNIR_USER_AGENT,
         }
-    if RUNIR_API_KEY:
-        headers["Authorization"] = f"Bearer {RUNIR_API_KEY}"
+    hook_token = RUNIR_HOOK_TOKEN or resolve_hook_token()
+    if hook_token:
+        headers["Authorization"] = f"Bearer {hook_token}"
 
     req = urllib.request.Request(
         f"{RUNIR_BASE}/hooks/capture",
@@ -216,13 +258,14 @@ def main() -> int:
     )
 
     try:
-        with OPENER.open(req, timeout=10) as resp:
+        with OPENER.open(req, timeout=CAPTURE_TIMEOUT) as resp:
             status_code = resp.status
             raw = resp.read()
             try:
                 response_body = json.loads(raw)
             except (json.JSONDecodeError, ValueError):
-                _debug(f"malformed response body: {raw[:200]}")
+                snippet = redact_secrets(raw[:200].decode("utf-8", errors="replace"))
+                _debug(f"malformed response body: {snippet}")
                 return 0
     except Exception as exc:
         _debug(f"capture request failed: {exc}")
@@ -242,5 +285,33 @@ def main() -> int:
     return 0
 
 
+def detach() -> int:
+    """Start the worker in its own session so Codex neither waits for it nor ends it."""
+    if not RUNIR_USER_ID:
+        return 0
+    try:
+        event = json.load(sys.stdin)
+    except Exception:
+        return 0
+    # The worker may wait its turn. It must not read past the turn that just ended.
+    try:
+        event["runirTranscriptBytes"] = os.path.getsize(event["transcript_path"])
+    except (KeyError, TypeError, OSError):
+        pass
+    log: Any = subprocess.DEVNULL
+    if RUNIR_DEBUG:
+        Path(watermark.WATERMARK_DIR).mkdir(parents=True, exist_ok=True)
+        log = open(os.path.join(watermark.WATERMARK_DIR, "capture.log"), "ab")
+    worker = subprocess.Popen(
+        [sys.executable, os.path.abspath(__file__), "--worker"],
+        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log,
+        start_new_session=True,
+    )
+    worker.stdin.write(json.dumps(event).encode("utf-8"))
+    worker.stdin.close()
+    return 0
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    foreground = "--worker" in sys.argv or os.environ.get("RUNIR_CAPTURE_FOREGROUND") == "1"
+    raise SystemExit(main() if foreground else detach())

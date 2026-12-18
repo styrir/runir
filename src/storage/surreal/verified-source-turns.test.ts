@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { RecordId } from "surrealdb";
 import { describe, expect, it } from "vitest";
 import { sourceKeyFingerprint } from "../../capture/source-turn-identity.js";
-import { readVerifiedSourceTurns, verifiedSourceEligible } from "./verified-source-turns.js";
+import { readVerifiedProjectPassage, readVerifiedSourceTurns, verifiedSourceEligible } from "./verified-source-turns.js";
 import { sourceRecallMode } from "../../recall/source-excerpts.js";
 
 const key = "synthetic-test-key";
@@ -64,6 +64,42 @@ describe("verified primary source eligibility", () => {
     expect(eligible(baseFact, { ...baseTurn, path: "src/other.ts" })).toBe(false);
     expect(eligible({ ...baseFact, path: "src/own.ts" }, { ...baseTurn, path: "src/own.ts" })).toBe(true);
     expect(eligible({ ...baseFact, path: "src/own.ts" }, baseTurn)).toBe(true);
+
+    // Strict project passage boundary: exact project_key required on both fact and turn,
+    // plus full ranked-project-reader eligibility and redaction version alignment.
+    const projectBoundary = { userId: "user-A", project: "project:north" };
+    const northFact = {
+      ...baseFact,
+      project_key: "project:north",
+      archived: false,
+      processing_lineage: null,
+      source_turn_redaction_version: 1,
+      payload: {
+        userId: "user-A",
+        active: true,
+        scope: "user",
+        source: "memory-hybrid",
+        archived: false,
+        processing_lineage: null,
+        provenance: { derivation: { projectKey: "project:north" } },
+      },
+      provenance: { derivation: { projectKey: "project:north" } },
+    };
+    const northTurn = { ...baseTurn, project_key: "project:north", redaction_version: 1 };
+    expect(verifiedSourceEligible(northFact, northTurn, text, projectBoundary, key)).toBe(true);
+    // Rejects null fact.project_key, South, overlapping prefix, archived, protected lineage, wrong payload/provenance/redaction.
+    expect(verifiedSourceEligible({ ...northFact, project_key: undefined }, northTurn, text, projectBoundary, key)).toBe(false);
+    expect(verifiedSourceEligible(northFact, { ...northTurn, project_key: undefined }, text, projectBoundary, key)).toBe(false);
+    expect(verifiedSourceEligible({ ...northFact, project_key: "project:south" }, { ...northTurn, project_key: "project:south" }, text, projectBoundary, key)).toBe(false);
+    expect(verifiedSourceEligible({ ...northFact, project_key: "project:north/sub" }, { ...northTurn, project_key: "project:north/sub" }, text, projectBoundary, key)).toBe(false);
+    expect(verifiedSourceEligible({ ...northFact, archived: true }, northTurn, text, projectBoundary, key)).toBe(false);
+    expect(verifiedSourceEligible({ ...northFact, processing_lineage: { kind: "protected" } }, northTurn, text, projectBoundary, key)).toBe(false);
+    expect(verifiedSourceEligible({ ...northFact, payload: { ...northFact.payload, active: false } }, northTurn, text, projectBoundary, key)).toBe(false);
+    expect(verifiedSourceEligible({ ...northFact, payload: { ...northFact.payload, source: "other" } }, northTurn, text, projectBoundary, key)).toBe(false);
+    expect(verifiedSourceEligible({ ...northFact, provenance: { derivation: { projectKey: "project:south" } } }, northTurn, text, projectBoundary, key)).toBe(false);
+    expect(verifiedSourceEligible({ ...northFact, source_turn_redaction_version: 2 }, northTurn, text, projectBoundary, key)).toBe(false);
+    expect(verifiedSourceEligible({ ...northFact, source_turn_redaction_version: undefined }, northTurn, text, projectBoundary, key)).toBe(false);
+    expect(verifiedSourceEligible(northFact, { ...northTurn, redaction_version: undefined }, text, projectBoundary, key)).toBe(false);
   });
 
   it("point-gets string and RecordId links and rejects foreign fact rows", async () => {
@@ -84,5 +120,208 @@ describe("verified primary source eligibility", () => {
       expect(calls[2]?.sql).toContain("turn_id = $t0");
       expect(calls.map((call) => call.sql).join(" ")).not.toContain("SELECT *");
     }
+
+    // Paired North/South pre-hydration zero-chunk-read control & delivery revalidation.
+    const northFactRow = {
+      ...baseFact,
+      id: new RecordId("semiote", "north-fact"),
+      project_key: "project:north",
+      archived: false,
+      processing_lineage: null,
+      source_turn_redaction_version: 1,
+      payload_user_id: "user-A",
+      payload_active: true,
+      payload_archived: false,
+      payload_scope: "user",
+      payload_source: "memory-hybrid",
+      payload_processing_lineage: null,
+      payload_l2: "North migration paused because customer A uses an older client.",
+      provenance_project_key: "project:north",
+      payload_provenance_project_key: "project:north",
+    };
+    const southFactRow = {
+      ...northFactRow,
+      id: new RecordId("semiote", "south-fact"),
+      project_key: "project:south",
+      source_turn_id: "south-turn",
+      provenance_project_key: "project:south",
+      payload_provenance_project_key: "project:south",
+    };
+    const northTurnRow = {
+      ...baseTurn,
+      id: new RecordId("session_turn", "turn"),
+      project_key: "project:north",
+      client: "claudecode",
+      redaction_version: 1,
+      chunk_count: 1,
+    };
+    const southTurnRow = {
+      ...northTurnRow,
+      id: new RecordId("session_turn", "south-turn"),
+      project_key: "project:south",
+    };
+
+    // 1. South fact under North grant MUST issue zero session_turn_chunk queries.
+    const southCalls: string[] = [];
+    const southDb = {
+      query: async (sql: string) => {
+        southCalls.push(sql);
+        if (sql.includes("FROM $recordIds") && sql.includes("source_turn_link_state")) return [[southFactRow]];
+        if (sql.includes("FROM $recordIds") && sql.includes("chunk_count")) return [[southTurnRow]];
+        if (sql.includes("session_turn_chunk")) throw new Error("unauthorized chunk hydration");
+        return [[]];
+      },
+    };
+    const deniedSouth = await readVerifiedProjectPassage(
+      southDb as any,
+      "south-fact",
+      { userId: "user-A", project: "project:north" },
+      key,
+    );
+    expect(deniedSouth).toStrictEqual({ status: "denied" });
+    expect(southCalls.some((sql) => sql.includes("session_turn_chunk"))).toBe(false);
+
+    // 2. Authorized unlinked North fact returns honest missing_link with zero turn/chunk queries.
+    const unlinkedCalls: string[] = [];
+    const unlinkedDb = {
+      query: async (sql: string) => {
+        unlinkedCalls.push(sql);
+        if (sql.includes("FROM $recordIds") && sql.includes("source_turn_link_state")) {
+          return [[{ ...northFactRow, id: new RecordId("semiote", "manual-north"), source_turn_id: null, source_turn_link_state: null, source_turn_hmac: null, source_turn_key_fingerprint: null }]];
+        }
+        if (sql.includes("semiote_relations")) return [[]];
+        throw new Error(`unexpected query: ${sql}`);
+      },
+    };
+    expect(await readVerifiedProjectPassage(
+      unlinkedDb as any,
+      "manual-north",
+      { userId: "user-A", project: "project:north" },
+      key,
+    )).toStrictEqual({ status: "missing_link" });
+    expect(unlinkedCalls.some((sql) => sql.includes("session_turn"))).toBe(false);
+
+    // 3. Revoked sole-source fact returns uniform denied (never missing_link) with zero chunk queries.
+    const revokedDb = {
+      query: async (sql: string) => {
+        if (sql.includes("FROM $recordIds") && sql.includes("source_turn_link_state")) {
+          return [[{ ...northFactRow, active: false, payload_active: false, source_turn_link_state: "revoked" }]];
+        }
+        return [[]];
+      },
+    };
+    expect(await readVerifiedProjectPassage(
+      revokedDb as any,
+      "north-fact",
+      { userId: "user-A", project: "project:north" },
+      key,
+    )).toStrictEqual({ status: "denied" });
+
+    // 4. Authorized North fact succeeds when stable, and fails closed if mutated/revoked in flight before delivery.
+    let factLookups = 0;
+    let mutateOnSecondRead = false;
+    const northDb = {
+      query: async (sql: string) => {
+        if (sql.includes("FROM $recordIds") && sql.includes("source_turn_link_state")) {
+          factLookups++;
+          if (mutateOnSecondRead && factLookups > 1) {
+            return [[{ ...northFactRow, superseded_by: "newer-fact" }]];
+          }
+          return [[northFactRow]];
+        }
+        if (sql.includes("FROM $recordIds") && sql.includes("chunk_count")) return [[northTurnRow]];
+        if (sql.includes("session_turn_chunk")) return [[{ turn_id: "turn", chunk_index: 0, content: text }]];
+        return [[]];
+      },
+    };
+    const verified = await readVerifiedProjectPassage(
+      northDb as any,
+      "north-fact",
+      { userId: "user-A", project: "project:north" },
+      key,
+    );
+    expect(verified).toMatchObject({
+      status: "verified",
+      passage: { factId: "north-fact", turnId: "turn", text, client: "claudecode", role: "user" },
+    });
+    expect(factLookups).toBe(2); // Initial check + delivery revalidation.
+
+    factLookups = 0;
+    mutateOnSecondRead = true;
+    expect(await readVerifiedProjectPassage(
+      northDb as any,
+      "north-fact",
+      { userId: "user-A", project: "project:north" },
+      key,
+    )).toStrictEqual({ status: "denied" });
+
+    // 5. Broken link, stale, superseded, archived, deleted, and changed updated_at revision
+    // all deny with zero unauthorized delivery (and pre-hydration failures never touch chunks).
+    for (const badFact of [
+      { ...northFactRow, payload_is_stale: true },
+      { ...northFactRow, superseded_by: "newer" },
+      { ...northFactRow, archived: true },
+      { ...northFactRow, active: false, payload_active: false },
+      { ...northFactRow, source_turn_link_state: "pending" },
+      { ...northFactRow, source_turn_hmac: "0".repeat(64) },
+    ]) {
+      let touchedChunks = false;
+      const badDb = {
+        query: async (sql: string) => {
+          if (sql.includes("FROM $recordIds") && sql.includes("source_turn_link_state")) return [[badFact]];
+          if (sql.includes("FROM $recordIds") && sql.includes("chunk_count")) return [[northTurnRow]];
+          if (sql.includes("session_turn_chunk")) { touchedChunks = true; return [[{ turn_id: "turn", chunk_index: 0, content: text }]]; }
+          return [[]];
+        },
+      };
+      expect(await readVerifiedProjectPassage(badDb as any, "north-fact", { userId: "user-A", project: "project:north" }, key))
+        .toStrictEqual({ status: "denied" });
+      expect(touchedChunks).toBe(false);
+    }
+    // Changed updated_at revision between hydration and delivery is withheld.
+    let revReads = 0;
+    const revDb = {
+      query: async (sql: string) => {
+        if (sql.includes("FROM $recordIds") && sql.includes("source_turn_link_state")) {
+          revReads++;
+          return [[{ ...northFactRow, updated_at: revReads === 1 ? "2026-12-18T08:00:00Z" : "2026-12-18T08:01:00Z" }]];
+        }
+        if (sql.includes("FROM $recordIds") && sql.includes("chunk_count")) return [[northTurnRow]];
+        if (sql.includes("session_turn_chunk")) return [[{ turn_id: "turn", chunk_index: 0, content: text }]];
+        return [[]];
+      },
+    };
+    expect(await readVerifiedProjectPassage(revDb as any, "north-fact", { userId: "user-A", project: "project:north" }, key))
+      .toStrictEqual({ status: "denied" });
+
+    // 6. Broken link: dangling source_turn_id (missing session_turn) never touches chunks;
+    // missing chunk or in-flight payload_l2 / turn.occurred_at drift denies delivery.
+    let danglingTouchedChunks = false;
+    const danglingTurnDb = {
+      query: async (sql: string) => {
+        if (sql.includes("FROM $recordIds") && sql.includes("source_turn_link_state")) return [[northFactRow]];
+        if (sql.includes("FROM $recordIds") && sql.includes("chunk_count")) return [[]];
+        if (sql.includes("session_turn_chunk")) { danglingTouchedChunks = true; return [[]]; }
+        return [[]];
+      },
+    };
+    expect(await readVerifiedProjectPassage(danglingTurnDb as any, "north-fact", { userId: "user-A", project: "project:north" }, key))
+      .toStrictEqual({ status: "denied" });
+    expect(danglingTouchedChunks).toBe(false);
+
+    let turnReads = 0;
+    const driftTurnDb = {
+      query: async (sql: string) => {
+        if (sql.includes("FROM $recordIds") && sql.includes("source_turn_link_state")) return [[northFactRow]];
+        if (sql.includes("FROM $recordIds") && sql.includes("chunk_count")) {
+          turnReads++;
+          return [[{ ...northTurnRow, occurred_at: turnReads === 1 ? "2026-12-18T08:00:00Z" : "2026-12-18T09:00:00Z" }]];
+        }
+        if (sql.includes("session_turn_chunk")) return [[{ turn_id: "turn", chunk_index: 0, content: text }]];
+        return [[]];
+      },
+    };
+    expect(await readVerifiedProjectPassage(driftTurnDb as any, "north-fact", { userId: "user-A", project: "project:north" }, key))
+      .toStrictEqual({ status: "denied" });
   });
 });

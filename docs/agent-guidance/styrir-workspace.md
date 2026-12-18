@@ -160,14 +160,8 @@ cleanup targets.
 
 ### Repository adoption template
 
-Copy the shared ignore rules from [Repository contract](#repository-contract),
-add these lines to the repository's release/export denylist, and run the check
-in CI:
-
-```text
-prefix:.styrir
-prefix:docs/analysis
-```
+Copy the shared ignore rules from [Repository contract](#repository-contract)
+and run the check in CI:
 
 ```json
 {
@@ -182,7 +176,7 @@ prefix:docs/analysis
   run: npm run workspace:check
 ```
 
-The check fails if either shared ignore or export rule is absent, if Git tracks
+The check fails if either shared ignore rule is absent, if Git tracks
 anything below `.styrir` or `docs/analysis`, or if `.styrir.toml` exists before
 a validated consumer is shipped.
 
@@ -199,13 +193,20 @@ Generated output stays ignored until a human deliberately promotes it:
 Promotion should copy or rewrite the smallest durable artifact. It should never
 change a runner's default output to `docs/`.
 
+Tracked documents in this repository are limited to what helps a user or an
+outside contributor use, operate, or build the product. Plans, analyses,
+qualification and benchmark records, handoffs, decision records, strategy and
+agent working notes belong in `.styrir/`, not in the tracked tree.
+`repository-artifact-boundary.test.ts` fails when a tracked document is not on
+its allowlist; add a path there only when it serves a user or contributor.
+
 ## Safety and retention
 
 An ignore rule is not access control. Git can force-add ignored files, and
 other packaging tools may not consult `.gitignore`. Product repositories
 should therefore:
 
-- deny `.styrir` in release and export tooling;
+- exclude `.styrir` from release and packaging tooling;
 - fail CI if `.styrir/` or the legacy `docs/analysis/` becomes tracked;
 - record source SHA, timestamps, schema versions, and redaction state in run
   manifests;
@@ -221,16 +222,3 @@ retention to project and user caches.
 - [Bazel output directory layout](https://docs.bazel.build/versions/main/output_directories.html)
 - [Cargo build cache](https://doc.rust-lang.org/cargo/reference/build-cache.html)
 - [Gradle-managed directories and caches](https://docs.gradle.org/current/userguide/directory_layout.html)
-
-## Rúnir migration
-
-Rúnir's benchmark defaults now write beneath `.styrir/analysis`. The former
-tracked `docs/analysis` bundles were generated run products, so they are
-removed from the repository and protected by a legacy ignore rule. The
-converting checkout preserves a local ignored copy under
-`.styrir/analysis/migrated-docs-analysis-2026-08-07`; other clones can recover
-historical bytes from Git history when necessary.
-
-Curated benchmark decisions and operating instructions remain in
-[`model-benchmark-guide.md`](../model-benchmark-guide.md). Tests use constructed,
-purpose-specific compatibility inputs instead of loading a paid-run artifact.

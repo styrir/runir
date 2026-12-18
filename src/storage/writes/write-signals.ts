@@ -1,4 +1,5 @@
 import type { SimilarCandidate } from "../../domain/memory/types.js";
+import { exactValueTokens } from "../../domain/memory/exact-qa.js";
 import { normalizeText } from "./text-normalize.js";
 import { GENERIC_VALUE_TOKENS, contentTokens, hasOpposingStateFlip } from "./referent-identity.js";
 
@@ -280,7 +281,7 @@ export function subjectsChanged(candidateTags?: string[], incomingTags?: string[
 /** True when candidate and incoming texts share a distinctive token OTHER than
  *  the named distinguishing value — i.e. they are about the same subject, not
  *  just two facts that happen to name the same tech. Blocks the cross-entity
- *  supersede (e.g. a Speki migration superseding an Atlas fact). */
+ *  supersede (e.g. a Calypso migration superseding an Atlas fact). */
 function sharesContextToken(candidateText: string, incomingText: string, exclude: string): boolean {
   const inc = contentTokens(incomingText);
   for (const tok of contentTokens(candidateText)) {
@@ -436,6 +437,20 @@ export function isAdditiveContent(candidateText: string, incomingText: string): 
   }
   return novelCount >= NOVEL_TOKEN_FLOOR && novelCount / incTokens.size >= NOVEL_RATIO_FLOOR;
 }
+/** True when the incoming text carries a value token (number, version, date, code, path)
+ *  that the stored text lacks. Absorbing such a write into the stored fact, as a
+ *  near-duplicate skip or a fused merge, would drop or bury a changed value, so the caller
+ *  keeps both. Negative-only, like the consolidation value-preservation guard: it stops an
+ *  absorb and is never evidence for retiring the stored fact. */
+export function incomingAddsValue(storedText: string, incomingText: string): boolean {
+  const stored = exactValueTokens(storedText);
+  const storedLower = storedText.toLowerCase();
+  for (const value of exactValueTokens(incomingText)) {
+    // Codes are value tokens only in capitals; the stored text may hold one in lower case.
+    if (!stored.has(value) && !(/[a-z]/.test(value) && storedLower.includes(value))) return true;
+  }
+  return false;
+}
 /** Rúnir-pn1l.5 — in the merge band, a high-cosine candidate must NOT be folded into one row when it
  *  is cross-entity (disjoint subjects) or an ambiguous same-slot value change with no currentness cue
  *  (a bare handoff). Both are keep-both cases: folding two distinct facts into one record is an
@@ -481,7 +496,7 @@ export function mergeKeepBothReason(
   ) {
     // Shared-subject precondition: at least one subject value appears on both sides.
     // This prevents keep-both on two genuinely unrelated facts that happen to both
-    // carry a quarter (e.g. "Q1 Bifrost report" vs "Q2 Speki report" with no overlap).
+    // carry a quarter (e.g. "Q1 Bifrost report" vs "Q2 Calypso report" with no overlap).
     const a = subjectValues(candidate.tags);
     const b = subjectValues(incomingTags);
     const hasSharedSubject = a.size > 0 && b.size > 0 && [...a].some((v) => b.has(v));

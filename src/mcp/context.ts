@@ -1,5 +1,5 @@
-import { request } from "node:http";
-import { resolveStoreApiKey } from "./store-key.js";
+import { postLoopbackJson, resolveLoopbackConfig, type LoopbackConfig } from "./loopback.js";
+import { hasScopedTokenCollision } from "./store-key.js";
 
 // Match POST /context. 15 cl100k_base tokens cover the empty success envelope.
 const minBudget = 15, maxBudget = 16384;
@@ -18,18 +18,22 @@ export const contextTool = {
   },
 };
 
-export function resolveContextConfig(env = process.env) {
+export function resolveContextConfig(env = process.env): LoopbackConfig | undefined {
   const token = env.RUNIR_CONTEXT_TOKEN;
-  const base = /^http:\/\/(127\.0\.0\.1|\[::1\]):([1-9]\d{0,4})\/?$/.exec(env.RUNIR_CONTEXT_BASE ?? "");
-  if (env.RUNIR_MCP_CONTEXT_ENABLED !== "1" || !base || Number(base[2]) > 65535 ||
-      !token || !/^rctx_[a-f0-9]{64}$/.test(token) || token === resolveStoreApiKey(env)) return;
-  return { hostname: base[1] === "[::1]" ? "::1" : base[1], port: Number(base[2]), token };
+  return resolveLoopbackConfig({
+    enabled: env.RUNIR_MCP_CONTEXT_ENABLED === "1",
+    baseUrl: env.RUNIR_CONTEXT_BASE,
+    token,
+    tokenPattern: /^rctx_[a-f0-9]{64}$/,
+    blocked: Boolean(token && hasScopedTokenCollision(token, "context", env)),
+  });
 }
 
-type Config = NonNullable<ReturnType<typeof resolveContextConfig>>;
-const invalid = "context_invalid: supply only task, exact project and an integer token_budget (15–16384).";
-const denied = "context_denied: check the project and ask the operator to verify the recipient grant and expiry.";
-const unavailable = "context_unavailable: check the local Rúnir service, context endpoint and configuration. Do not retry via search.";
+const errors = {
+  invalid: "context_invalid: supply only task, exact project and an integer token_budget (15–16384).",
+  denied: "context_denied: check the project and ask the operator to verify the recipient grant and expiry.",
+  unavailable: "context_unavailable: check the local Rúnir service, context endpoint and configuration. Do not retry via search.",
+} as const;
 
 // The authorized service counts tokens. Require its exact compact envelope,
 // never projection, extra fields, duplicate keys or a second rendering of facts.
@@ -48,39 +52,26 @@ function evidence(text: string, token: string): boolean {
   return text === JSON.stringify({ ok: true, value: { items, truncated: value.truncated } });
 }
 
-export async function callContext(config: Config, args: Record<string, unknown>, signal: AbortSignal) {
+export async function callContext(config: LoopbackConfig, args: Record<string, unknown>, signal: AbortSignal) {
   const { task, project, token_budget: budget } = args;
   if (Object.keys(args).length !== 3 || typeof task !== "string" || !task.trim() || task.length > 8192 ||
       typeof project !== "string" || !project || project.length > 256 || project.trim() !== project ||
       typeof budget !== "number" || !Number.isSafeInteger(budget) || budget < minBudget || budget > maxBudget ||
-      task.includes(config.token) || project.includes(config.token)) return { isError: true, text: invalid };
+      task.includes(config.token) || project.includes(config.token)) {
+    return { isError: true, text: errors.invalid };
+  }
 
+  const res = await postLoopbackJson({
+    config,
+    path: "/context",
+    body: { task, project, token_budget: budget },
+    budget,
+    signal,
+  });
+  if (!res.ok) return { isError: true, text: errors[res.kind] };
   try {
-    // One direct socket: no global agent, environment proxy, redirects or retries.
-    const response = await new Promise<import("node:http").IncomingMessage>((resolve, reject) => {
-      const req = request({ hostname: config.hostname, port: config.port, path: "/context", method: "POST",
-        agent: false, signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) }, resolve);
-      req.once("error", reject);
-      req.setHeader("Content-Type", "application/json");
-      req.setHeader("Authorization", `Bearer ${config.token}`);
-      req.end(JSON.stringify({ task, project, token_budget: budget }));
-    });
-    const status = response.statusCode;
-    if (status !== 200 || response.headers["content-type"]?.split(";", 1)[0] !== "application/json") {
-      response.destroy();
-      return { isError: true, text: status === 403 || status === 401 ? denied : status === 400 ? invalid : unavailable };
-    }
-    const chunks: Buffer[] = [];
-    let bytes = 0;
-    for await (const chunk of response) {
-      bytes += chunk.length;
-      if (bytes > budget * 128) return { isError: true, text: unavailable }; // Longest cl100k_base token in bytes.
-      chunks.push(chunk);
-    }
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
-    return evidence(text, config.token) ? { text } : { isError: true, text: unavailable };
+    return evidence(res.text, config.token) ? { text: res.text } : { isError: true, text: errors.unavailable };
   } catch {
-    // Never echo socket errors, credentials, request data or failure bodies.
-    return { isError: true, text: unavailable };
+    return { isError: true, text: errors.unavailable };
   }
 }

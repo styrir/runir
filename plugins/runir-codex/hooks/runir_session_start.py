@@ -6,18 +6,20 @@ import os
 import sys
 import urllib.request
 
+from runir_auth import redact_secrets, resolve_hook_token
+
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def _debug(msg: str, debug: bool = False) -> None:
     if debug:
-        print(f"[runir-opener] {msg}", file=sys.stderr)
+        print(f"[runir-opener] {redact_secrets(msg)}", file=sys.stderr)
 
 
 def main() -> int:
     runir_base = os.environ.get("RUNIR_BASE", "http://127.0.0.1:7700")
     runir_user_id = os.environ.get("RUNIR_USER_ID")
-    runir_api_key = os.environ.get("RUNIR_API_KEY")
+    runir_hook_token = resolve_hook_token()
     runir_client = os.environ.get("RUNIR_CODEX_CLIENT", "codex")
     runir_user_agent = os.environ.get("RUNIR_CODEX_USER_AGENT", "runir-codex-hook/0.2")
     debug = os.environ.get("RUNIR_DEBUG") == "1"
@@ -56,8 +58,8 @@ def main() -> int:
         "Accept": "application/json",
         "User-Agent": runir_user_agent,
     }
-    if runir_api_key:
-        headers["Authorization"] = f"Bearer {runir_api_key}"
+    if runir_hook_token:
+        headers["Authorization"] = f"Bearer {runir_hook_token}"
 
     req = urllib.request.Request(
         f"{runir_base}/hooks/recall",

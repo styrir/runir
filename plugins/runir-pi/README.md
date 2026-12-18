@@ -5,7 +5,7 @@ Rúnir thin client for Pi — lives in the product `plugins/` tree with Claude C
 ## Install
 
 ```bash
-pi install ~/Code/runir/plugins/runir-pi
+pi install <path-to-checkout>/plugins/runir-pi
 ```
 
 Then reload Pi:
@@ -33,13 +33,9 @@ RUNIR_BASE=http://127.0.0.1:7700
 RUNIR_USER_ID=<your-user-id>   (required; the extension is inactive without it)
 ```
 
-`RUNIR_API_KEY` is required by the local service for hook endpoints. The extension reads it from the Pi process environment first, then from:
+`RUNIR_HOOK_TOKEN` (`rhk_<64-hex>`) is required for lifecycle hook endpoints (`/hooks/recall`, `/hooks/capture`, OM compaction lanes, `/om:ping`). `RUNIR_STORE_TOKEN` (`rst_<64-hex>`) is separately required for explicit saves (`runir_store`, `/runir remember` → `POST /memory/store`). Each credential is read from the Pi process environment first, then from an explicitly configured `RUNIR_ENV_FILE` (the extension never defaults to a service checkout `.env` and never falls back to owner `RUNIR_API_KEY`).
 
-```text
-~/Code/runir/.env
-```
-
-Override the file path with `RUNIR_ENV_FILE` if needed.
+Keep owner `RUNIR_API_KEY` out of Pi environments and readable agent files. Unsandboxed Pi runs same-uid shells (*same-uid operator-equivalent*); leave restricted delivery off unless host isolation is separately proven.
 
 Runtime UI:
 
@@ -96,15 +92,22 @@ RUNIR_OM_COMPACT_PENDING_TTL_MS=120000
 /runir remember <text>      explicit user-scope store via POST /memory/store
 ```
 
-The `runir_recall` LLM tool exposes the same id lookup to the model, so it
-can expand memory ids cited in injected context. Superseded ids report their
-supersession chain (with the current state marked) instead of a false
-not-found.
+The `runir_recall` LLM tool and `/om:recall` command expand stored memory ids
+over owner-only deep-read routes (`GET /memory/get/:id`, `GET /memory/lineage/:id`).
+Because scoped agent credentials cannot access those routes and Pi runs in an
+unsandboxed same-uid shell, `runir_recall` / `/om:recall` stay registered but
+**disabled by default** in scoped sessions. Enabling them requires explicit
+opt-in `RUNIR_PI_OWNER_ID_READ=1` with `RUNIR_API_KEY` in process env only
+(never `RUNIR_ENV_FILE`, never `rhk_`/`rst_`/`rctx_` tokens) in a dedicated
+owner session. Superseded ids report their supersession chain (with the current
+state marked) instead of a false not-found.
 
 The `runir_store` LLM tool stores durable text when the user asks to remember
-or save something (`text`, optional `scope: user|session`). Explicit writes
-require `RUNIR_USER_ID` and `RUNIR_API_KEY` (no default tenant). Session scope
-needs a real Pi session file id.
+or save something (`text`, optional `scope: user|session`, optional `replaces`).
+Explicit writes require `RUNIR_USER_ID` and scoped `RUNIR_STORE_TOKEN` (`rst_<64-hex>`)
+— no default tenant and no fallback to `RUNIR_API_KEY`. On a scoped-auth service,
+`rst_` grants permit `scope: "user"` only (`scope: "session"` returns `403`). Session
+scope also requires a real Pi session file id.
 
 Tuning (env, defaults shown):
 

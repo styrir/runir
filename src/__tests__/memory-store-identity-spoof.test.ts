@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Rúnir-pn1l Q4 U0 (2026-07-07) — SPOOF REGRESSION.
@@ -122,6 +123,18 @@ vi.mock("../storage/surreal/surreal-store.js", () => {
     upsertMemory: mockUpsertMemory,
   };
 });
+
+vi.mock("../capture/source-turn-spool.js", () => ({
+  SourceTurnSpool: class {
+    initialize = vi.fn().mockResolvedValue(undefined);
+    forgetSession = vi.fn().mockResolvedValue([]);
+    forgetUser = vi.fn().mockResolvedValue([]);
+    forget = vi.fn().mockResolvedValue(undefined);
+    snapshot = vi.fn().mockReturnValue({
+      appended: 0, replayed: 0, appendFailures: 0, persistFailures: 0, conflicts: 0, pending: 0, pendingBytes: 0,
+    });
+  },
+}));
 
 vi.mock("../recall/query/memory-query.js", () => ({
   runHybridQuery: vi.fn().mockResolvedValue([]),
@@ -275,6 +288,7 @@ function makeVec(seed: number, len = 8): number[] {
 }
 
 import { createApp } from "../../index.js";
+import { loadScopedServicePolicy } from "../app/scoped-authority.js";
 // `recentWrites` is a REAL module-level in-memory dedup cache (not mocked here —
 // write-arbitrator.js/runtime.ts are deliberately left real so the actual
 // proveReferentIdentity/anchor-conflict veto runs). It must be cleared between
@@ -282,6 +296,8 @@ import { createApp } from "../../index.js";
 // exact-normalized-duplicate skip band (recentWrites persists across `it()`
 // blocks within the same test file/module graph).
 import { recentWrites } from "../app/runtime.js";
+import { getMemoryById, getMemoryLineage } from "../storage/surreal/surreal-store.js";
+import { ProducerPolicyRefusalError } from "../app/processing-policy/authority.js";
 
 function getApp() { return createApp(); }
 
@@ -412,5 +428,305 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
     const persistedMetadata = mockUpsertMemory.mock.calls[0][5] as Record<string, unknown>;
     expect(persistedMetadata).toBeDefined();
     expect(persistedMetadata.atomicFact).toBeUndefined();
+
+    // A value-only change with the same injected key, close enough (cosine 0.97) for the
+    // near-duplicate band. It carries no proof of identity, so the stored fact is not
+    // retired; it carries a value the stored fact lacks, so it is not dropped either.
+    const stored = {
+      id: "candidate-3",
+      l2: "Northwind runs client 3.2.",
+      similarity: 0.97,
+      createdAt: NOW,
+      updatedAt: NOW,
+      atomicFact: { subject: "northwind", predicate: "runs_client_version", value: "3.2" },
+    };
+    mockFindSimilarMemories.mockResolvedValue([stored]);
+    const store = async (text: string) => (await app.request("/memory/store", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text,
+        metadata: { atomicFact: { subject: "northwind", predicate: "runs_client_version", value: "4.1" } },
+      }),
+    })).json();
+
+    const corrected = await store("Northwind runs client 4.1.");
+    expect(corrected).toMatchObject({ success: true, outcome: "create", matchedId: "candidate-3" });
+    expect(corrected.id).not.toBe("candidate-3");
+    expect(corrected.reason).toContain("kept both");
+    expect(mockUpsertMemory).toHaveBeenCalledTimes(2);
+    expect(mockUpsertMemory.mock.calls[1][2]).toBe("Northwind runs client 4.1.");
+
+    // A correction in other words (cosine 0.90, the merge band) is kept as its own fact,
+    // not folded into the old one.
+    mockFindSimilarMemories.mockResolvedValue([{ ...stored, similarity: 0.90 }]);
+    const reworded = await store("Correction: Northwind upgraded to client 4.1 this morning and no longer runs 3.2.");
+    mockFindSimilarMemories.mockResolvedValue([stored]);
+    expect(reworded).toMatchObject({ success: true, outcome: "create", matchedId: "candidate-3" });
+    expect(reworded.reason).toContain("the matched memory lacks");
+    // A code the stored fact already holds in lower case is not a new value: the save,
+    // which neither contains nor is contained by the stored text, merges as before.
+    mockFindSimilarMemories.mockResolvedValue([{ ...stored, l2: "Northwind runs the pong client.", similarity: 0.90 }]);
+    expect((await store("Northwind keeps the PONG client.")).outcome).toBe("merge-update");
+    mockUpdateMemoryText.mockClear();
+    mockFindSimilarMemories.mockResolvedValue([stored]);
+    expect(mockUpsertMemory).toHaveBeenCalledTimes(3);
+
+    // A genuine duplicate is still skipped, and the response names the fact and the reason.
+    // (Every mocked embedding is identical, so clear the cache of recent saves first.)
+    recentWrites.clear();
+    const duplicate = await store("Northwind runs the client 3.2.");
+    expect(duplicate).toMatchObject({ success: true, outcome: "skip", id: "candidate-3", matchedId: "candidate-3" });
+    expect(duplicate.reason).toContain("skipped similar recent memory");
+    // Saving the skipped text again matches only the cache of recent saves, which holds
+    // no stored row with that wording. The skip still names the fact.
+    const duplicateAgain = await store("Northwind runs the client 3.2.");
+    expect(duplicateAgain).toMatchObject({ success: true, outcome: "skip", id: "candidate-3", matchedId: "candidate-3" });
+    // The same holds when the duplicate is caught by the in-memory cache of recent saves.
+    recentWrites.clear();
+    mockFindSimilarMemories.mockResolvedValue([]);
+    const first = await store("Northwind runs client 3.2.");
+    expect(first.outcome).toBe("create");
+    const repeated = await store("Northwind runs client 3.2.");
+    expect(repeated).toMatchObject({ success: true, outcome: "skip", id: first.id, matchedId: first.id });
+    expect(repeated.reason).toContain("duplicate");
+
+    expect(mockUpsertMemory).toHaveBeenCalledTimes(4);
+    expect(mockSupersedeMemory).not.toHaveBeenCalled();
+    expect(mockUpdateMemoryText).not.toHaveBeenCalled();
+
+    // A save that names the fact it replaces. Each refusal writes nothing.
+    const lineage = vi.mocked(getMemoryLineage);
+    const named = { id: "fact-3", text: "Northwind runs client 3.2.", active: true, scope: "user", createdAt: NOW };
+    const successor = (id: string, text: string) => [
+      { ...named, active: false, supersededBy: id }, { id, text, active: true, scope: "user" },
+    ];
+    const replace = async (text: string, replaces: unknown) => {
+      const res = await app.request("/memory/store", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, replaces, metadata: { atomicFact: stored.atomicFact } }),
+      });
+      return { status: res.status, ...(await res.json()) };
+    };
+    recentWrites.clear();
+    for (const [chain, replaces, status, why] of [
+      [[named], "not an id!", 400, "must be the id of one stored fact"],
+      [[named], 7, 400, "must be the id of one stored fact"],
+      [[], "fact-3", 404, "no fact fact-3 for this user"], // missing, or another user's
+      [[{ ...named, scope: "session" }], "fact-3", 409, "different scope"],
+      [successor("fact-9", "Northwind runs client 5.0."), "fact-3", 409, "already retired"],
+      [[{ ...named, active: false, inactiveReason: "forgotten" }], "fact-3", 409, "already retired"],
+    ] as const) {
+      lineage.mockResolvedValue(chain as any);
+      const refused = await replace("Northwind runs client 4.1.", replaces);
+      expect(refused, why).toMatchObject({ status, success: false });
+      expect(refused.error).toContain(why);
+    }
+    expect(mockUpsertMemory).toHaveBeenCalledTimes(4);
+    expect(mockSupersedeMemory).not.toHaveBeenCalled();
+
+    // The name alone retires the fact: no similar candidate is offered.
+    lineage.mockResolvedValue([named] as any);
+    mockFindSimilarMemories.mockResolvedValue([{ ...stored, id: "fact-3" }]);
+    expect(await store("Northwind runs client 3.2.")).toMatchObject({ outcome: "skip", id: "fact-3" });
+    const replaced = await replace("Northwind runs client 4.1.", "fact-3");
+    expect(replaced).toMatchObject({ status: 200, outcome: "supersede", matchedId: "fact-3", replacedId: "fact-3" });
+    expect(mockSupersedeMemory).toHaveBeenCalledTimes(1);
+    const [, retired, replacement] = mockSupersedeMemory.mock.calls[0];
+    expect(retired).toMatchObject({ id: "fact-3", l2: "Northwind runs client 3.2." });
+    expect(replacement).toMatchObject({ id: replaced.id, l2: "Northwind runs client 4.1.", userId: "default-user", scope: "user" });
+    expect(replacement.metadata.atomicFact).toBeUndefined();
+    // The retired value saved again is stored, not skipped against the retired fact.
+    mockFindSimilarMemories.mockResolvedValue([]);
+    expect((await store("Northwind runs client 3.2.")).id).not.toBe("fact-3");
+    expect(mockUpsertMemory).toHaveBeenCalledTimes(5);
+
+    // The same request again, and a save equal to the named fact, change nothing.
+    lineage.mockResolvedValue(successor(replaced.id, "Northwind runs client 4.1.") as any);
+    expect(await replace("Northwind runs client 4.1.", "fact-3")).toMatchObject({ status: 200, outcome: "skip", id: replaced.id });
+    lineage.mockResolvedValue([named] as any);
+    expect(await replace("northwind runs client 3.2.", "fact-3")).toMatchObject({ status: 200, outcome: "skip", id: "fact-3" });
+    expect(mockSupersedeMemory).toHaveBeenCalledTimes(1);
+    expect(mockUpsertMemory).toHaveBeenCalledTimes(5);
+
+    // The new value is already stored as another active fact: that fact becomes the
+    // replacement, so no second copy is written.
+    recentWrites.clear();
+    mockFindSimilarMemories.mockResolvedValue([{ ...stored, id: "fact-4", l2: "Northwind runs client 4.1.", similarity: 0.999 }]);
+    // Not reused: a copy in another scope or session, one a protected producer wrote, a
+    // fact that is only similar, and one that already replaced another fact.
+    const l2 = "Northwind runs client 4.1.";
+    for (const row of [
+      { payload: { l2, scope: "session", sessionId: "s-1" } },
+      { payload: { l2, scope: "user" }, processing_lineage: { version: 1 } },
+      { payload: { l2: "Northwind runs the client 4.1 build.", scope: "user" } },
+      { payload: { l2, scope: "user", supersedesId: "fact-0" } },
+    ]) {
+      vi.mocked(getMemoryById).mockResolvedValue([{ id: "fact-4", ...row }] as any);
+      const fresh = await replace("Northwind runs client 4.1.", "fact-3");
+      expect(fresh).toMatchObject({ outcome: "supersede", replacedId: "fact-3" });
+      expect(fresh.id).not.toBe("fact-4");
+      recentWrites.clear();
+    }
+    vi.mocked(getMemoryById).mockResolvedValue([{ id: "fact-4", payload: { l2, scope: "user" } }] as any);
+    expect(await replace("Northwind runs client 4.1.", "fact-3")).toMatchObject({ outcome: "supersede", id: "fact-4", replacedId: "fact-3" });
+    expect(mockSupersedeMemory.mock.calls[5][2]).toMatchObject({ id: "fact-4" });
+
+    // Naming a protected producer's fact is refused with a reason, not reported as a failure.
+    mockSupersedeMemory.mockRejectedValueOnce(new ProducerPolicyRefusalError("lineage_present"));
+    const protectedFact = await replace("Northwind runs client 6.0.", "fact-3");
+    expect(protectedFact).toMatchObject({ status: 409, success: false });
+    expect(protectedFact.error).toContain("replace refused: the named fact was written by a protected producer");
+    expect(mockUpsertMemory).toHaveBeenCalledTimes(5);
+
+    // Scoped explicit store (`rst_*`): enforces user-scope only, server-bound identity &
+    // projectKey (worktree/colliding-basename immune), uniform 403 on cross-project replaces
+    // (no existence oracle), project-isolated similarity lookup, and mid-flight revocation.
+    const prevApiKey = process.env.RUNIR_API_KEY;
+    const prevScopedEnabled = process.env.RUNIR_SCOPED_AUTH_ENABLED;
+    const prevScopedGrants = process.env.RUNIR_SCOPED_GRANTS;
+    const prevHost = process.env.RUNIR_HOST;
+    const northStoreTok = `rst_${"a".repeat(64)}`;
+    const userPrefStoreTok = `rst_${"b".repeat(64)}`;
+    const sha = (v: string) => createHash("sha256").update(v).digest("hex");
+    const localPeer = { incoming: { socket: { remoteAddress: "127.0.0.1" } } };
+    try {
+      process.env.RUNIR_API_KEY = "owner-key-for-store-test";
+      process.env.RUNIR_HOST = "127.0.0.1";
+      process.env.RUNIR_SCOPED_AUTH_ENABLED = "1";
+      process.env.RUNIR_SCOPED_GRANTS = JSON.stringify([
+        {
+          tokenSha256: sha(northStoreTok),
+          userId: "u-north",
+          client: "claudecode",
+          provider: "anthropic",
+          project: "project:north",
+          operations: ["memory:store"],
+          expiresAtMs: Date.now() + 3_600_000,
+        },
+        {
+          tokenSha256: sha(userPrefStoreTok),
+          userId: "u-north",
+          client: "codex",
+          provider: "openai",
+          project: null,
+          operations: ["memory:store"],
+          expiresAtMs: Date.now() + 3_600_000,
+        },
+      ]);
+      const policy = loadScopedServicePolicy();
+      expect(policy).not.toBeNull();
+      const scopedApp = createApp({ scopedPolicy: policy });
+      const postScoped = (token: string, rawBody: string | Record<string, unknown>) =>
+        scopedApp.request("/memory/store", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: typeof rawBody === "string" ? rawBody : JSON.stringify(rawBody),
+        }, localPeer);
+
+      // Malformed JSON -> 400 (never 500)
+      expect((await postScoped(northStoreTok, "{bad")).status).toBe(400);
+
+      // Conflicting userId, client, provider, projectId, overlapping project name, non-user scope, longTerm:false -> 403
+      for (const bad of [
+        { userId: "u-other", text: "nope" },
+        { client: "codex", text: "nope" },
+        { provider: "openai", text: "nope" },
+        { projectId: "south", text: "nope" },
+        { projectId: "north-admin", text: "nope" },
+        { scope: "session", sessionId: "s1", text: "nope" },
+        { longTerm: false, sessionId: "s1", text: "nope" },
+      ]) {
+        expect((await postScoped(northStoreTok, bad)).status, JSON.stringify(bad)).toBe(403);
+      }
+      // Projectless user-scope grant rejects any project selector.
+      expect((await postScoped(userPrefStoreTok, { projectId: "north", text: "nope" })).status).toBe(403);
+
+      // Cross-project / missing / wrong-scope replaces all return uniform 403 { success: false, error: "forbidden" }.
+      for (const chain of [
+        [],
+        [{ id: "south-1", text: "South receipt", active: true, scope: "user", projectKey: "project:south", createdAt: NOW }],
+        [{ id: "north-s", text: "North session", active: true, scope: "session", projectKey: "project:north", createdAt: NOW }],
+      ]) {
+        lineage.mockResolvedValueOnce(chain as any);
+        const res = await postScoped(northStoreTok, { text: "Attempt override", replaces: "south-1" });
+        expect(res.status).toBe(403);
+        expect(await res.json()).toEqual({ success: false, error: "forbidden" });
+      }
+      expect(mockUpsertMemory).toHaveBeenCalledTimes(5);
+
+      // Allowed project-bound store from a worktree alias confines findSimilarMemories to project:north.
+      recentWrites.clear();
+      mockFindSimilarMemories.mockClear();
+      mockFindSimilarMemories.mockResolvedValue([]);
+      const okNorth = await postScoped(northStoreTok, {
+        text: "North uses strict scoped store from worktree.",
+        path: "/tmp/north-wt2",
+      });
+      expect(okNorth.status).toBe(200);
+      expect(mockFindSimilarMemories.mock.calls[0][9]).toBe("project:north");
+      expect(mockUpsertMemory.mock.calls.at(-1)?.[3]).toBe("u-north");
+
+      // Allowed project-bound replaces targeting a North user-scope fact succeeds.
+      lineage.mockResolvedValueOnce([
+        { id: "north-1", text: "North old value.", active: true, scope: "user", projectKey: "project:north", createdAt: NOW },
+      ] as any);
+      const okReplace = await postScoped(northStoreTok, {
+        text: "North updated value.",
+        replaces: "north-1",
+      });
+      expect(okReplace.status).toBe(200);
+      expect(await okReplace.json()).toMatchObject({ success: true, outcome: "supersede", replacedId: "north-1" });
+
+      // Allowed projectless user-scope preference grant confines similarity lookup to null (projectless only)
+      // and refuses replacing a project-bound North fact.
+      lineage.mockResolvedValueOnce([
+        { id: "north-1", text: "North value", active: true, scope: "user", projectKey: "project:north", createdAt: NOW },
+      ] as any);
+      expect((await postScoped(userPrefStoreTok, { text: "Override project", replaces: "north-1" })).status).toBe(403);
+      mockFindSimilarMemories.mockClear();
+      const okPref = await postScoped(userPrefStoreTok, { text: "Prefer concise diff summaries across repos." });
+      expect(okPref.status).toBe(200);
+      expect(mockFindSimilarMemories.mock.calls[0][9]).toBeNull();
+
+      // Mid-flight revocation while resolving lineage withholds write with 403.
+      const started = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<any[]>();
+      lineage.mockImplementationOnce(() => {
+        started.resolve();
+        return gate.promise;
+      });
+      const pending = postScoped(northStoreTok, { text: "Revoked mid-flight.", replaces: "north-1" });
+      await started.promise;
+      policy!.revoke(sha(northStoreTok));
+      gate.resolve([{ id: "north-1", text: "North old value.", active: true, scope: "user", projectKey: "project:north", createdAt: NOW }]);
+      expect((await pending).status).toBe(403);
+
+      // Owner-only POST /memory/forget memoryId suppresses sole-supported derived dependents
+      // while scoped store tokens remain denied on /memory/forget.
+      const scopedForget = await scopedApp.request("/memory/forget", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${userPrefStoreTok}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ memoryId: "north-1" }),
+      }, localPeer);
+      expect(scopedForget.status).toBe(403);
+      const okMemForget = await scopedApp.request("/memory/forget", {
+        method: "POST",
+        headers: { Authorization: "Bearer owner-key-for-store-test", "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: "u-north", memoryId: "north-1" }),
+      }, localPeer);
+      expect(okMemForget.status).toBe(200);
+      expect(await okMemForget.json()).toMatchObject({ success: true, suppressedDependents: [] });
+    } finally {
+      if (prevApiKey === undefined) delete process.env.RUNIR_API_KEY;
+      else process.env.RUNIR_API_KEY = prevApiKey;
+      if (prevScopedEnabled === undefined) delete process.env.RUNIR_SCOPED_AUTH_ENABLED;
+      else process.env.RUNIR_SCOPED_AUTH_ENABLED = prevScopedEnabled;
+      if (prevScopedGrants === undefined) delete process.env.RUNIR_SCOPED_GRANTS;
+      else process.env.RUNIR_SCOPED_GRANTS = prevScopedGrants;
+      if (prevHost === undefined) delete process.env.RUNIR_HOST;
+      else process.env.RUNIR_HOST = prevHost;
+    }
   });
 });

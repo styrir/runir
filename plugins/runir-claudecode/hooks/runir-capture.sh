@@ -9,7 +9,7 @@
 #     (which is what existing settings.json entries and docs reference).
 #
 # Configuration env vars (consumed by runir_capture.py directly via os.environ):
-#   RUNIR_USER_ID, RUNIR_API_KEY, RUNIR_CAPTURE_URL, RUNIR_CLIENT,
+#   RUNIR_USER_ID, RUNIR_HOOK_TOKEN (or explicit RUNIR_ENV_FILE), RUNIR_CAPTURE_URL, RUNIR_CLIENT,
 #   RUNIR_CAPTURE_TIMEOUT, RUNIR_CAPTURE_READ_BUDGET_BYTES, RUNIR_CAPTURE_MAX_LINE_BYTES.
 
 set -euo pipefail

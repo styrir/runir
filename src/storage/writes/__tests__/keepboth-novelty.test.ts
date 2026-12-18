@@ -17,45 +17,19 @@ import { resolve } from "node:path";
 // guard flag ON. House pattern mirrors merge-keepboth-guard.test.ts /
 // referent-gate-arbitration.test.ts (mocked store + makeCandidate/arb).
 //
-// FIXTURE NOTE — updated by the keepboth-fixture-fix session (pn1l.13.4). The
-// original fixture had a hydration bug: resolveIncomingText() fetched
-// applied.result.l2 whenever DB-hydrated, and on every one of these 26 guard rows
-// applied.result.id === guard.target_id (the applied lane merged directly into the
-// very record the guard flagged as candidate), so incomingText was always the
-// POST-MERGE target text, byte-identical to candidateText, with no tags captured at
-// all. FIXED: keepboth-derivation.json now hydrates incomingText from the packet's
-// own incoming_text_trunc (genuinely distinct from candidateText on all 26 rows) and
-// candidateTags from the live DB payload.tags of the target. incomingTags is honestly
-// `null` on every row: the shadow packet schema (supersede_shadow table DEFINE FIELD
-// list, src/storage/surreal/surreal-store.ts) never persisted incoming tags at write
-// time — only incoming_text_trunc. Real incoming tags DID exist and drove
-// conflictingSubjects to fire in production
-// (docs/plans/2026-07-05-001-feat-referent-identity-matcher-plan.md:27), but those
-// specific values are unrecoverable from this corpus; they are not fabricated here.
+// FIXTURE NOTE. keepboth-derivation.json holds invented rows shaped like guard rows
+// observed after the fact: candidateText is the stored record AFTER an earlier write was
+// merged into it, so it usually already contains incomingText. incomingTags is null on every
+// row because the shadow table never stored them; the sweep supplies disjoint subject tags,
+// the strongest case for a wrongful keep-both.
 //
-// FEASIBILITY GATE RESULT (re-run against the fixed, non-identical fixture): even
-// forcing the STRONGEST possible incoming-tags case (synthetic disjoint subject tags
-// on every row, guaranteeing conflictingSubjects() would return true if reached), 0 of
-// 9 dup_recapture rows and 0 of 17 clean_distinct rows ever reach mergeKeepBothReason
-// / isAdditiveContent through arbitrateWrite. The reason is structural, not a tag
-// artifact: candidateText in this corpus is the DB's CURRENT (post-merge) text for a
-// record the real production system already merged the incoming into, so on 23/26
-// rows the normalized incomingText is literally a substring of the normalized
-// candidateText (verified by inspection). The merge-band's containment-skip
-// ("existing memory already contains incoming detail" in `resolveDecision`) or
-// the merge-resolves-to-existing-text skip fires BEFORE mergeKeepBothReason is
-// ever called, on every single row — real production merges structurally leave no
-// row in this corpus where the candidate DB snapshot represents genuine PRE-arbitration
-// state. This is unfixable without inventing a candidate text the DB does not contain,
-// which would violate the referent-identity invariant the whole matcher is built on
-// (candidate text is ALWAYS the live DB fetch, never inferred/synthesized). So the
-// fixture — even now correctly non-identical and correctly tagged on the candidate
-// side — STILL cannot be swept per-row as a positive/negative discriminator for THIS
-// leg; it demonstrates a different, earlier-band mechanism absorbs same-fact
-// re-captures. Genuinely-distinct-fact PROTECTION and the U6 novelty-gate DELTA remain
-// proven by the synthetic controls below (Groups 1-3), which carry the real
-// distinguishing signal (novel content / distinct-occasion anchors / anchor conflict /
-// non-novel paraphrase) needed to actually reach and exercise mergeKeepBothReason.
+// What each group of rows reaches in the merge band:
+//   - most rows: the containment skip, before mergeKeepBothReason;
+//   - clean rows whose stored text names a second stable id: the anchor-conflict veto;
+//   - clean rows whose merge resolves to the stored text: the merge-resolved skip;
+//   - three dup rows that only reorder words: mergeKeepBothReason itself, where the novelty
+//     check is the one thing that keeps them from being stored twice.
+// Protection of genuinely distinct facts is proven by Groups 1-3 below.
 
 vi.mock("../../lifecycle/semion/dag-guard.js", () => ({
   wouldCreateCycle: vi.fn().mockResolvedValue(false),
@@ -232,30 +206,10 @@ describe("U6 — untouched legs are not pre-checked (flag ON)", () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Group 4 — keepboth-derivation fixture sweep (post-fixture-fix). incomingText is now
-// the packet's real incoming_text_trunc (genuinely non-identical to candidateText on
-// all 26 rows) and candidateTags is the live DB payload.tags of the target.
-// incomingTags is honestly null (unrecoverable from this corpus — see header note).
-//
-// FEASIBILITY-GATE FINDING: even feeding the STRONGEST synthetic case (forced disjoint
-// subject tags on both sides, guaranteeing conflictingSubjects() would fire if
-// mergeKeepBothReason were reached), 0 of 9 dup_recapture rows and 0 of 17
-// clean_distinct rows ever reach mergeKeepBothReason through arbitrateWrite. On 23/26
-// rows the normalized incomingText is a literal substring of the normalized
-// candidateText (the DB candidate is the production system's OWN post-merge output —
-// the applied lane already merged the incoming into this exact record), so the
-// merge-band's containment-skip ("existing memory already contains incoming detail")
-// or the merge-resolves-to-existing-text skip fires first, every time. This is a
-// structural property of this corpus (candidate DB snapshots are post-merge, not
-// pre-arbitration), not something further tag/text engineering on the fixture can fix
-// without inventing candidate text the DB does not contain — which would violate the
-// referent-identity invariant (candidate text is ALWAYS the live DB fetch). So this
-// fixture is used ONLY as an honest negative corpus (real same-fact and real
-// distinct-fact text both get absorbed upstream, never mint a wrongful keep-both);
-// it cannot serve as a per-row positive/negative discriminator for mergeKeepBothReason
-// itself. That discrimination is proven by the synthetic controls in Groups 1-3, which
-// use handcrafted pre-arbitration candidate/incoming pairs carrying the actual
-// distinguishing signal this leg consumes.
+// Group 4 — keepboth-derivation fixture sweep (see the fixture note above). It feeds every
+// row through arbitrateWrite with disjoint subject tags and the guard on. No row may end as
+// a conflicting-subjects keep-both: either an earlier band absorbs it, or the novelty check
+// silences the leg.
 // ─────────────────────────────────────────────────────────────────────────────
 interface KeepBothRow {
   rowId: string;
@@ -286,11 +240,9 @@ describe("U6 — keepboth-derivation fixture sweep (flag ON)", () => {
     expect(dup.every((r) => r.guardLeg === "conflicting-subjects")).toBe(true);
     expect(dup.every((r) => r.expectedFire === false)).toBe(true);
     expect(clean.every((r) => r.expectedFire === true)).toBe(true);
-    // Fixture-fix (pn1l.13.4): incoming is now the packet's real incoming_text_trunc —
-    // no longer byte-identical to candidateText on any row.
+    // No row may be trivially identical on both sides.
     expect(keepBothRows.every((r) => r.incomingText !== r.candidateText)).toBe(true);
-    // Candidate tags are real (live DB payload.tags); incoming tags are honestly absent
-    // (never captured by the shadow logger — see header note, not fabricated).
+    // Stored rows carry tags; incoming tags are unavailable by construction.
     expect(keepBothRows.every((r) => Array.isArray(r.candidateTags) && r.candidateTags.length > 0)).toBe(true);
     expect(keepBothRows.every((r) => r.incomingTags === null && r.incomingTagsUnavailable === true)).toBe(true);
   });
@@ -302,12 +254,8 @@ describe("U6 — keepboth-derivation fixture sweep (flag ON)", () => {
     for (const row of dup) {
       (supersedeMemory as Mock).mockClear();
       (updateMemoryText as Mock).mockClear();
-      // Feed the row's real (now non-identical) text with disjoint synthetic subject
-      // tags (the strongest case for a wrongful keep-both). The guard must never mint
-      // a duplicate: on this corpus the merge-band containment-skip absorbs the real
-      // incoming text before mergeKeepBothReason is ever reached (feasibility-gate
-      // finding above), and even if it were reached, U6's novelty gate would silence
-      // the non-novel leg.
+      // Disjoint subject tags are the strongest case for a wrongful keep-both. The guard must
+      // never store a same-fact re-capture twice.
       const candidate = makeCandidate({ l2: row.candidateText, tags: CAND_SUBJECT_TAGS });
       const r = await arb({
         text: row.incomingText,

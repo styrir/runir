@@ -398,20 +398,24 @@ export class SourceTurnSpool {
     await Promise.all(writes.map((writing) => writing?.catch(() => undefined)));
   }
 
-  async forgetSession(userId: string, sessionId: string): Promise<void> {
+  async forgetSession(userId: string, sessionId: string): Promise<string[]> {
     await this.initialize();
-    await this.forget([...new Set([
+    const ids = [...new Set([
       ...[...this.pending.entries()].filter(([, entry]) => entry.userId === userId && entry.sessionId === sessionId).map(([id]) => id),
       ...[...this.extracted.entries()].filter(([, entry]) => entry.userId === userId && entry.sessionId === sessionId).map(([id]) => id),
-    ])]);
+    ])];
+    await this.forget(ids);
+    return ids;
   }
 
-  async forgetUser(userId: string): Promise<void> {
+  async forgetUser(userId: string): Promise<string[]> {
     await this.initialize();
-    await this.forget([...new Set([
+    const ids = [...new Set([
       ...[...this.pending.entries()].filter(([, entry]) => entry.userId === userId).map(([id]) => id),
       ...[...this.extracted.entries()].filter(([, entry]) => entry.userId === userId).map(([id]) => id),
-    ])]);
+    ])];
+    await this.forget(ids);
+    return ids;
   }
 
   snapshot(): SourceSpoolCounters {

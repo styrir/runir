@@ -1,7 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import { Key, matchesKey, truncateToWidth } from "@earendil-works/pi-tui";
 
 const RUNIR_BASE = (process.env.RUNIR_BASE ?? "http://127.0.0.1:7700").replace(
@@ -9,8 +8,6 @@ const RUNIR_BASE = (process.env.RUNIR_BASE ?? "http://127.0.0.1:7700").replace(
   "",
 );
 const RUNIR_USER_ID = process.env.RUNIR_USER_ID?.trim() ?? "";
-const RUNIR_ENV_FILE =
-  process.env.RUNIR_ENV_FILE ?? join(homedir(), "Code", "runir", ".env");
 const RUNIR_CLIENT = process.env.RUNIR_PI_CLIENT ?? "pi-coding-agent";
 const RUNIR_USER_AGENT =
   process.env.RUNIR_PI_USER_AGENT ?? "runir-pi-extension/0.1";
@@ -251,9 +248,29 @@ type RunirState = {
   omEpoch: number;
 };
 
+const HOOK_TOKEN_RE = /^rhk_[a-f0-9]{64}$/;
+const STORE_TOKEN_RE = /^rst_[a-f0-9]{64}$/;
+const CONTEXT_TOKEN_RE = /^rctx_[a-f0-9]{64}$/;
+const BEARER_REDACT_RE = /\b(bearer)\s+[^\s"']+/gi;
+const SCOPED_TOKEN_REDACT_RE = /\b(rhk|rst|rctx)_[a-f0-9]{64}\b/g;
+
+function redactSecrets(text: string): string {
+  return text
+    .replace(BEARER_REDACT_RE, "$1 [REDACTED]")
+    .replace(SCOPED_TOKEN_REDACT_RE, "[REDACTED]");
+}
+
 function debug(message: string, error?: unknown): void {
   if (!RUNIR_DEBUG) return;
-  console.warn(`runir: ${message}`, error ?? "");
+  console.warn(
+    `runir: ${redactSecrets(message)}`,
+    error === undefined ? "" : redactSecrets(errorText(error)),
+  );
+}
+
+function explicitEnvFile(): string | undefined {
+  const filePath = process.env.RUNIR_ENV_FILE?.trim();
+  return filePath || undefined;
 }
 
 function readDotEnvValue(filePath: string, key: string): string | undefined {
@@ -274,22 +291,51 @@ function readDotEnvValue(filePath: string, key: string): string | undefined {
   return undefined;
 }
 
-function apiKey(): string | undefined {
-  return (
-    process.env.RUNIR_API_KEY?.trim() ||
-    readDotEnvValue(RUNIR_ENV_FILE, "RUNIR_API_KEY")
-  );
+function resolveEnvKey(key: string): string | undefined {
+  const direct = process.env[key]?.trim();
+  if (direct) return direct;
+  const filePath = explicitEnvFile();
+  return filePath ? readDotEnvValue(filePath, key) : undefined;
 }
 
-function authHeaders(): Record<string, string> | null {
-  const key = apiKey();
-  if (!key) return null;
+/** Scoped lifecycle hook credential (`rhk_<64-hex>`); never falls back to RUNIR_API_KEY. */
+function hookToken(): string | undefined {
+  const raw = resolveEnvKey("RUNIR_HOOK_TOKEN");
+  return raw && HOOK_TOKEN_RE.test(raw) ? raw : undefined;
+}
+
+/** Scoped explicit-store credential (`rst_<64-hex>`); never falls back to RUNIR_API_KEY. */
+function storeToken(): string | undefined {
+  const raw = resolveEnvKey("RUNIR_STORE_TOKEN");
+  return raw && STORE_TOKEN_RE.test(raw) ? raw : undefined;
+}
+
+/**
+ * Opt-in owner-only ID read key for /memory/get and /memory/lineage (disabled by default).
+ * Reads process.env.RUNIR_API_KEY only (never RUNIR_ENV_FILE or scoped tokens) so an agent
+ * env file cannot expose an owner credential inside a scoped Pi session.
+ */
+function ownerIdReadKey(): string | undefined {
+  if (process.env.RUNIR_PI_OWNER_ID_READ !== "1") return undefined;
+  const raw = process.env.RUNIR_API_KEY?.trim();
+  if (!raw || HOOK_TOKEN_RE.test(raw) || STORE_TOKEN_RE.test(raw) || CONTEXT_TOKEN_RE.test(raw)) {
+    return undefined;
+  }
+  return raw;
+}
+
+function buildAuthHeaders(token: string | undefined): Record<string, string> | null {
+  if (!token) return null;
   return {
     "Content-Type": "application/json",
     Accept: "application/json",
     "User-Agent": RUNIR_USER_AGENT,
-    Authorization: `Bearer ${key}`,
+    Authorization: `Bearer ${token}`,
   };
+}
+
+function hookAuthHeaders(): Record<string, string> | null {
+  return buildAuthHeaders(hookToken());
 }
 
 function normalizePrompt(prompt: string): string {
@@ -407,7 +453,7 @@ async function postRunir(
   timeoutMs: number,
   signal?: AbortSignal,
 ): Promise<any | null> {
-  const headers = authHeaders();
+  const headers = hookAuthHeaders();
   if (!headers) return null;
   const timeout = AbortSignal.timeout(timeoutMs);
   const response = await fetch(`${RUNIR_BASE}${path}`, {
@@ -418,7 +464,7 @@ async function postRunir(
   });
   if (!response.ok) {
     throw new Error(
-      `HTTP ${response.status} from ${path}: ${await response.text()}`,
+      `HTTP ${response.status} from ${path}: ${httpBodySnippet(await response.text())}`,
     );
   }
   return await response.json();
@@ -449,7 +495,7 @@ function asCount(value: unknown): number | null {
 }
 
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return redactSecrets(error instanceof Error ? error.message : String(error));
 }
 
 function errorDurationMs(error: unknown): number | undefined {
@@ -611,10 +657,15 @@ async function getRunir(
   timeoutMs: number,
   signal?: AbortSignal,
 ): Promise<{ status: number; data: any }> {
-  const headers = authHeaders();
+  if (process.env.RUNIR_PI_OWNER_ID_READ !== "1") {
+    throw new Error(
+      "runir_recall: owner ID-read is disabled by default (requires RUNIR_PI_OWNER_ID_READ=1 and owner RUNIR_API_KEY in an owner session)",
+    );
+  }
+  const headers = buildAuthHeaders(ownerIdReadKey());
   if (!headers) {
     throw new Error(
-      "RUNIR_API_KEY missing; checked process env and RUNIR_ENV_FILE",
+      "RUNIR_API_KEY missing; checked process env and explicit RUNIR_ENV_FILE",
     );
   }
   const timeout = AbortSignal.timeout(timeoutMs);
@@ -637,7 +688,7 @@ async function getRunir(
     }
     return { status: response.status, data };
   }
-  throw new Error(`HTTP ${response.status} from ${path}: ${await response.text()}`);
+  throw new Error(`HTTP ${response.status} from ${path}: ${httpBodySnippet(await response.text())}`);
 }
 
 /**
@@ -716,8 +767,8 @@ function formatRecallResult(
 
 // ── Explicit remember (Rúnir-sh1 Slice 1): runir_store + /runir remember ─────
 // Thin HTTP client for POST /memory/store. No extraction, no tags/metadata
-// synthesis. Explicit path refuses missing RUNIR_USER_ID / RUNIR_API_KEY (no
-// default tenant). Session scope requires a real session-file
+// synthesis. Explicit path refuses missing RUNIR_USER_ID / RUNIR_STORE_TOKEN (no
+// default tenant, no RUNIR_API_KEY fallback). Session scope requires a real session-file
 // id — never pi-default.
 
 const STORE_OUTCOMES = new Set([
@@ -738,26 +789,42 @@ function resolveExplicitUserId(): string {
   return uid;
 }
 
-function requireStoreApiKey(): string {
-  const key = apiKey();
-  if (!key) {
+function requireStoreToken(): string {
+  const raw = resolveEnvKey("RUNIR_STORE_TOKEN");
+  if (!raw) {
     throw new Error(
-      "runir_store: RUNIR_API_KEY missing; checked process env and RUNIR_ENV_FILE",
+      "runir_store: RUNIR_STORE_TOKEN missing; checked process env and explicit RUNIR_ENV_FILE (never falls back to RUNIR_API_KEY)",
     );
+  }
+  const key = storeToken();
+  if (!key) {
+    throw new Error("runir_store: RUNIR_STORE_TOKEN must be a valid scoped rst_ credential");
   }
   return key;
 }
 
-function formatStoreOutcome(outcome: string, id: string): string {
+function formatStoreOutcome(
+  outcome: string,
+  id: string,
+  detail: Record<string, unknown> = {},
+): string {
+  const named = (value: unknown) =>
+    typeof value === "string" && value.trim() ? value.trim() : undefined;
   switch (outcome) {
-    case "create":
-      return `Remembered (new): ${id}`;
+    case "create": {
+      const [reason, matched] = [named(detail.reason), named(detail.matchedId)];
+      return reason?.startsWith("kept both") && matched
+        ? `Remembered (new): ${id}\nKept beside similar memory ${matched}; both stay active. Reason: ${reason}\nTo retire that one, save again with replaces: "${matched}".`
+        : `Remembered (new): ${id}`;
+    }
     case "skip":
       return `Already remembered — no new record: ${id}`;
     case "merge-update":
       return `Updated existing memory: ${id}`;
     case "supersede":
-      return `Superseded prior version: ${id}`;
+      return named(detail.replacedId)
+        ? `Replaced memory ${named(detail.replacedId)} with: ${id}`
+        : `Superseded prior version: ${id}`;
     default:
       throw new Error(`runir_store: unrecognized outcome ${JSON.stringify(outcome)}`);
   }
@@ -791,7 +858,7 @@ function parseStoreResponse(data: unknown): {
   return {
     id: trimmedId,
     outcome,
-    text: formatStoreOutcome(outcome, trimmedId),
+    text: formatStoreOutcome(outcome, trimmedId, record),
   };
 }
 
@@ -823,9 +890,9 @@ function resolveStoreScope(
   return { scope: "session", sessionId };
 }
 
-/** Bound error-body surface per design ("body snippet", not full dump). */
+/** Bound and redact error-body surface per design ("body snippet", not full dump). */
 function httpBodySnippet(body: string, max = 200): string {
-  const trimmed = body.trim();
+  const trimmed = redactSecrets(body).trim();
   if (trimmed.length <= max) return trimmed;
   return `${trimmed.slice(0, max)}…`;
 }
@@ -839,13 +906,14 @@ async function storeMemory(
   scopeArg: unknown,
   signal: AbortSignal | undefined,
   ctx: any,
+  replaces?: string,
 ): Promise<{ text: string; details: unknown; id: string; outcome: string }> {
   // Validate emptiness via trim, but send the original string (raw-text fidelity).
   if (typeof text !== "string" || !text.trim()) {
     throw new Error("runir_store: 'text' must be a non-empty string");
   }
   const userId = resolveExplicitUserId();
-  requireStoreApiKey();
+  const key = requireStoreToken();
   const { scope, sessionId } = resolveStoreScope(scopeArg, ctx);
   const body: Record<string, unknown> = {
     text,
@@ -854,13 +922,14 @@ async function storeMemory(
     scope,
   };
   if (sessionId) body.sessionId = sessionId;
+  if (replaces !== undefined) body.replaces = replaces;
 
-  // Dedicated fetch: postRunir returns null when the key is missing; explicit
-  // store must THROW instead (and we already required the key above).
-  const headers = authHeaders();
+  // Dedicated fetch: postRunir returns null when the hook token is missing;
+  // explicit store requires its separate scoped RUNIR_STORE_TOKEN.
+  const headers = buildAuthHeaders(key);
   if (!headers) {
     throw new Error(
-      "runir_store: RUNIR_API_KEY missing; checked process env and RUNIR_ENV_FILE",
+      "runir_store: RUNIR_STORE_TOKEN missing; checked process env and explicit RUNIR_ENV_FILE",
     );
   }
   const timeout = AbortSignal.timeout(STORE_TIMEOUT_MS);
@@ -1520,14 +1589,14 @@ export default function runirMemory(pi: ExtensionAPI) {
     state.omEpoch++;
     resetBands();
     compactGuardSince = 0;
-    if (!apiKey()) {
+    if (!hookToken()) {
       setRunirStatus(ctx, state, "ᚱ off", "muted");
       recordTrace(state, {
         kind: "error",
         sessionId: getSessionId(ctx),
         path: ctx.cwd,
         status: "disabled",
-        error: "RUNIR_API_KEY missing; checked process env and RUNIR_ENV_FILE",
+        error: "RUNIR_HOOK_TOKEN missing; checked process env and explicit RUNIR_ENV_FILE",
       });
       return;
     }
@@ -1590,7 +1659,7 @@ export default function runirMemory(pi: ExtensionAPI) {
     // staged, so negative exits leave the system prompt untouched.
     const stagedResult = (base: string): { systemPrompt: string } | undefined =>
       staged ? { systemPrompt: `${staged}\n\n${base}` } : undefined;
-    if (!apiKey()) {
+    if (!hookToken()) {
       setRunirStatus(ctx, state, "ᚱ off", "muted");
       return stagedResult(event.systemPrompt);
     }
@@ -1655,7 +1724,7 @@ export default function runirMemory(pi: ExtensionAPI) {
   });
 
   pi.on("agent_end", async (event, ctx) => {
-    if (!apiKey()) return;
+    if (!hookToken()) return;
     const messages = extractMessages(event.messages ?? []);
     if (messages.length > 0) {
       try {
@@ -1707,7 +1776,7 @@ export default function runirMemory(pi: ExtensionAPI) {
   // Self-contained error handling: callers fire-and-forget (never block a turn
   // or compaction). `reason` distinguishes the trigger in the inspector.
   async function captureBranch(ctx: any, reason: string): Promise<void> {
-    if (!apiKey()) return;
+    if (!hookToken()) return;
     try {
       // Snapshot synchronously (still before the first await, so it precedes
       // any concurrent compaction) but INSIDE the try, so a snapshot throw is
@@ -1902,7 +1971,7 @@ export default function runirMemory(pi: ExtensionAPI) {
   }
 
   pi.on("turn_end", (_event, ctx) => {
-    if (!apiKey()) return;
+    if (!hookToken()) return;
     const usage = ctx.getContextUsage?.();
     const percent = usage?.percent;
     if (typeof percent !== "number") return; // unknown (e.g. just after compaction)
@@ -1955,7 +2024,7 @@ export default function runirMemory(pi: ExtensionAPI) {
     // On overflow recovery (willRetry) the aborted turn is retried
     // immediately, so don't delay it: fire-and-forget instead (the epoch
     // guard keeps a late resolution from staging into a consumed slot).
-    if (OM_DISABLED || !apiKey()) return;
+    if (OM_DISABLED || !hookToken()) return;
     const fetchPre = fetchAndStageProjection(
       state,
       ctx,
@@ -1976,7 +2045,7 @@ export default function runirMemory(pi: ExtensionAPI) {
     // slot (its purpose is done), release the compact guard.
     resetBands();
     compactGuardSince = 0;
-    if (OM_DISABLED || !apiKey()) return;
+    if (OM_DISABLED || !hookToken()) return;
     void fetchAndStageProjection(
       state,
       ctx,
@@ -2003,8 +2072,8 @@ export default function runirMemory(pi: ExtensionAPI) {
         // Exercise the authenticated hook path with an empty-prompt recall —
         // the server's adaptive skip makes it cheap (no retrieval, no capture).
         let authLine: string;
-        if (!apiKey()) {
-          authLine = "auth: key MISSING (checked env + RUNIR_ENV_FILE)";
+        if (!hookToken()) {
+          authLine = "auth: RUNIR_HOOK_TOKEN MISSING (checked env + explicit RUNIR_ENV_FILE)";
         } else {
           try {
             await postRunir(
@@ -2018,7 +2087,7 @@ export default function runirMemory(pi: ExtensionAPI) {
               },
               OM_RECALL_TIMEOUT_MS,
             );
-            authLine = "auth: ok (/hooks/recall accepted the key)";
+            authLine = "auth: ok (/hooks/recall accepted RUNIR_HOOK_TOKEN)";
           } catch (error) {
             authLine = `auth: FAILED — ${errorText(error)}`;
           }
@@ -2033,7 +2102,7 @@ export default function runirMemory(pi: ExtensionAPI) {
         content = [
           `Rúnir UNREACHABLE at ${RUNIR_BASE} (${formatDuration(Date.now() - startedAt)})`,
           `error: ${errorText(error)}`,
-          `api key: ${apiKey() ? "present locally (not validated)" : "MISSING (checked env + RUNIR_ENV_FILE)"}`,
+          `hook token: ${hookToken() ? "present locally (not validated)" : "MISSING (checked env + explicit RUNIR_ENV_FILE)"}`,
         ].join("\n");
       }
       pi.sendMessage({ customType: "runir", content, display: true });
@@ -2191,6 +2260,11 @@ export default function runirMemory(pi: ExtensionAPI) {
           description:
             'Write scope. Default "user" (durable across sessions). "session" only when a real Pi session file exists — refused if missing.',
         },
+        replaces: {
+          type: "string",
+          description:
+            "Optional id of the one stored memory this save replaces. That memory is retired and kept in history. Use only when the user says the old memory no longer holds.",
+        },
       },
       required: ["text"],
       additionalProperties: false,
@@ -2209,11 +2283,14 @@ export default function runirMemory(pi: ExtensionAPI) {
           'runir_store: scope must be "user" or "session" when provided',
         );
       }
+      if (record.replaces !== undefined && typeof record.replaces !== "string") {
+        throw new Error("runir_store: replaces must be a memory id string when provided");
+      }
       return record;
     },
     execute: async (
       _toolCallId: string,
-      params: { text: string; scope?: "user" | "session" },
+      params: { text: string; scope?: "user" | "session"; replaces?: string },
       signal: AbortSignal | undefined,
       _onUpdate: unknown,
       ctx: any,
@@ -2225,6 +2302,7 @@ export default function runirMemory(pi: ExtensionAPI) {
           params.scope,
           signal,
           ctx,
+          params.replaces,
         );
         recordTrace(state, {
           kind: "store",

@@ -482,13 +482,13 @@ try {
   const mixedMessage = { role: "user", content: `Synthetic idempotency novel ${suffix}`,
     turnKey: `synthetic:${suffix}:2`, sessionEpoch: "native" };
   const mixed = await post("/hooks/capture", { ...initialBody, messages: [initialMessage, mixedMessage],
-    captureFixtureFacts: [{ l2: `The synthetic novel marker is ${suffix}.`, confidence: 0.99, source_turn_index: 1 }] });
+    captureFixtureFacts: [{ l2: `The synthetic novel marker is ${suffix}.`, confidence: 0.99, source_turn_index: 0 }] });
   const mixedExtractions = takeCaptureExtractionInvocationsForTesting();
   const mixedInputSizes = takeCaptureExtractionInputSizesForTesting();
   const mixedTurnCount = await waitTurnCount("synthetic-idempotency", idempotencySession, 2);
   results.push({ id: "replay.capture_mixed_seen_new", family: "replay",
     status: mixed.status === 200 && mixedTurnCount === 2 && mixedExtractions === 1
-      && mixedInputSizes.length === 1 && mixedInputSizes[0] === 2 ? "pass" : "fail",
+      && mixedInputSizes.length === 1 && mixedInputSizes[0] === 1 ? "pass" : "fail",
     counts: { turns: mixedTurnCount, extractionInvocations: mixedExtractions, extractionInputMessages: mixedInputSizes[0] ?? 0 } });
   await stopSourceDrainForTesting();
   stage = "seen check performance";

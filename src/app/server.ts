@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { logger } from "hono/logger";
 import { createApiAuthMiddleware, isAuthFailOpen } from "./auth.js";
+import type { ScopedServicePolicy } from "./scoped-authority.js";
 import { attachServerErrorHandler } from "./server-error-handler.js";
 import { ensureSalienceSchema } from "../capture/continuity/salience-schema.js";
 import { deriveCentroids, upsertSeedPrototypes } from "../capture/continuity/salience-prototypes.js";
@@ -15,7 +16,9 @@ import {
 } from "../storage/surreal/surreal-store.js";
 import { ensureSynthesisSchema } from "../storage/surreal/migrations/synthesis-schema.js";
 import { registerAdminRoutes } from "./routes/admin/index.js";
+import { registerClaudeHttpHookRoute, type RegisterClaudeHttpHookOptions } from "./routes/claude-http-hook.js";
 import { registerContextRoute } from "./routes/context.js";
+import { registerPassageRoute } from "./routes/passage.js";
 import { registerDebugRoutes } from "./routes/debug.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerHookRoutes } from "./routes/hooks/index.js";
@@ -34,11 +37,17 @@ let stopBackups: (() => void) | undefined;
 let stopConsolidation: (() => void) | undefined;
 let server: ReturnType<typeof serve> | undefined;
 
-export function createApp() {
+export interface CreateAppOptions extends RegisterClaudeHttpHookOptions {
+  scopedPolicy?: ScopedServicePolicy | null;
+}
+
+export function createApp(options?: CreateAppOptions) {
   const app = new Hono();
   registerContextRoute(app);
+  registerPassageRoute(app);
+  registerClaudeHttpHookRoute(app, options);
   app.use("*", logger());
-  app.use("*", createApiAuthMiddleware());
+  app.use("*", createApiAuthMiddleware(options));
   app.use("*", async (c, next) => {
     const work = db.work;
     if (!work || c.req.path === "/health") return next();

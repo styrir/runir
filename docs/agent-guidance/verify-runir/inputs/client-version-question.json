@@ -1,0 +1,7 @@
+{
+  "userId": "verify-owner",
+  "client": "claudecode",
+  "path": "/workspace/client-versions",
+  "sessionId": "version-3",
+  "prompt": "Which client version does Northwind run?"
+}

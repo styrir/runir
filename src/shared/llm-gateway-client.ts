@@ -19,7 +19,8 @@
  * var names). The extraction lane (capture.ts) has its own hardened path and
  * is deliberately NOT migrated here.
  */
-import { resolveLlmBaseUrl, resolveLlmTimeoutMs } from "./config.js";
+import { chatRequestBody } from "./chat-request.js";
+import { resolveLlmBaseUrl, resolveLlmTimeoutMs, resolveReasoningEffort } from "./config.js";
 
 export interface LlmGatewayMessage {
   role: "system" | "user" | "assistant";
@@ -53,6 +54,8 @@ export interface LlmGatewayOptions {
   baseUrl?: string;
   temperature?: number;
   maxTokens?: number;
+  /** Defaults to resolveReasoningEffort(). Null sends no reasoning field. */
+  reasoningEffort?: string | null;
 }
 
 export type LlmGatewayErrorKind = "http" | "timeout" | "network" | "shape";
@@ -95,6 +98,7 @@ export async function callLlmGateway(opts: LlmGatewayOptions): Promise<string> {
     opts.effectiveJsonMode !== undefined
       ? opts.effectiveJsonMode
       : Boolean(opts.jsonMode) && process.env.RUNIR_LLM_JSON_MODE !== "0";
+  const reasoningEffort = opts.reasoningEffort === undefined ? resolveReasoningEffort() : opts.reasoningEffort;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -106,12 +110,13 @@ export async function callLlmGateway(opts: LlmGatewayOptions): Promise<string> {
           Authorization: `Bearer ${opts.apiKey}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
+        body: chatRequestBody(baseUrl, {
           model: opts.model,
           messages: opts.messages,
           ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
           ...(opts.maxTokens !== undefined ? { max_tokens: opts.maxTokens } : {}),
           ...(useJsonMode ? { response_format: { type: "json_object" } } : {}),
+          ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
         }),
         signal: controller.signal,
       });

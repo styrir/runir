@@ -117,6 +117,10 @@ export type ArbitrationDecision = {
   outcome: ArbitrationOutcome | "judge";
   reason: string;
   candidate?: SimilarCandidate;
+  /** The stored fact this decision matched when there is no `candidate` to carry it: a
+   *  hit in the recent-write cache, or a write kept beside a similar fact. Reported to
+   *  the caller only; shadow and ledger records keep reading `candidate`. */
+  matchedMemoryId?: string;
   mergedText?: string;
   /** Rúnir-w077/pn1l: which signal drove a supersede — "deterministic_text"
    *  (same-subject-key value change), "extractor_correction:{slot,named_value}"
@@ -365,6 +369,8 @@ export type RecentWrite = {
   memoryRole?: MemoryRole;
   source: WriteSource;
   writtenAtMs: number;
+  /** The stored fact this write created, updated or was skipped against. */
+  memoryId?: string;
 };
 
 /** Thresholds and limits for write arbitration. */
@@ -391,6 +397,13 @@ export type ArbitrationConfig = {
    * Rúnir-pn1l.12.
    */
   supersedeCandidateFloor?: number;
+  /**
+   * When true, a similar memory may absorb the incoming write (near-duplicate skip or
+   * fused merge) only if it already carries every value token of the incoming text;
+   * otherwise both are kept. `arbitrateWrite` sets it for explicit agent saves, which
+   * carry no tags or identity keys for the correction pass to act on.
+   */
+  preserveIncomingValues?: boolean;
 };
 
 /** Default arbitration config values from Scout recommendations. */

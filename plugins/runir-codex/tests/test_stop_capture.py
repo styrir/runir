@@ -113,10 +113,12 @@ class TestIncrementalCapture:
         ])
 
         server, port = self._start_server()
+        hook_token = "rhk_" + "b" * 64
         try:
             monkeypatch.setenv("RUNIR_BASE", f"http://127.0.0.1:{port}")
             monkeypatch.setenv("RUNIR_USER_ID", "test-user")
-            monkeypatch.setenv("RUNIR_API_KEY", "secret-token")
+            monkeypatch.setenv("RUNIR_HOOK_TOKEN", hook_token)
+            monkeypatch.delenv("RUNIR_API_KEY", raising=False)
 
             event = {
                 "session_id": "sess-auth",
@@ -128,14 +130,14 @@ class TestIncrementalCapture:
             import runir_stop_capture
             monkeypatch.setattr(runir_stop_capture, "RUNIR_BASE", f"http://127.0.0.1:{port}")
             monkeypatch.setattr(runir_stop_capture, "RUNIR_USER_ID", "test-user")
-            monkeypatch.setattr(runir_stop_capture, "RUNIR_API_KEY", "secret-token")
+            monkeypatch.setattr(runir_stop_capture, "RUNIR_HOOK_TOKEN", hook_token)
 
             result = runir_stop_capture.main()
             assert result == 0
         finally:
             server.shutdown()
 
-        assert CaptureHandler.last_auth == "Bearer secret-token"
+        assert CaptureHandler.last_auth == f"Bearer {hook_token}"
 
     def test_second_capture_sends_only_new(self, tmp_path, monkeypatch):
         CaptureHandler.captured_body = None
@@ -510,3 +512,72 @@ def test_parser_omits_non_text_tool_blocks(tmp_path):
         ]},
     }) + "\n")
     assert runir_stop_capture.read_messages(str(transcript))[0]["content"] == "synthetic answer"
+
+
+def test_hook_returns_before_a_slow_capture_and_workers_take_turns(tmp_path):
+    import subprocess
+    import time
+
+    posts = []
+
+    class SlowHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            time.sleep(1.5)
+            posts.append([message["turnIndex"] for message in body["messages"]])
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"skipped": false, "factsFound": 0}')
+
+        def log_message(self, *args):
+            pass
+
+    from http.server import ThreadingHTTPServer
+    server = ThreadingHTTPServer(("127.0.0.1", 0), SlowHandler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    transcript = tmp_path / "transcript.jsonl"
+    script = os.path.join(os.path.dirname(__file__), "..", "hooks", "runir_stop_capture.py")
+    env = {key: value for key, value in os.environ.items() if not key.startswith("RUNIR_")}
+    env.update(HOME=str(tmp_path), RUNIR_USER_ID="test-user",
+               RUNIR_BASE=f"http://127.0.0.1:{server.server_address[1]}")
+    event = json.dumps({"session_id": "slow", "cwd": "/tmp", "transcript_path": str(transcript)})
+    marks = tmp_path / ".codex" / "runir" / "capture-watermarks.json"
+    try:
+        messages = []
+        for turn in range(2):
+            messages += [("user", f"question {turn}"), ("assistant", f"answer {turn}")]
+            _write_transcript(str(transcript), messages)
+            started = time.monotonic()
+            subprocess.run([sys.executable, script], input=event, text=True, env=env, check=True)
+            assert time.monotonic() - started < 1.0
+            time.sleep(0.5)  # The first worker has read its transcript and is waiting on the server.
+        # The next prompt arrives while the second worker waits its turn.
+        _write_transcript(str(transcript), messages + [("user", "question 2")])
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if marks.exists() and json.loads(marks.read_text())["slow"]["messageCount"] == 4:
+                break
+            time.sleep(0.05)
+    finally:
+        server.shutdown()
+    assert posts == [[0, 1], [2, 3]]
+    assert json.loads(marks.read_text())["slow"]["messageCount"] == 4
+
+
+def test_worker_that_lost_its_turn_does_not_reset_the_watermark(tmp_path, monkeypatch):
+    import runir_stop_capture
+    import watermark
+
+    monkeypatch.setattr(watermark, "WATERMARK_DIR", str(tmp_path / "wm"))
+    monkeypatch.setattr(runir_stop_capture, "RUNIR_USER_ID", "test-user")
+    monkeypatch.setattr(runir_stop_capture.OPENER, "open", lambda *a, **k: pytest.fail("posted again"))
+    transcript = tmp_path / "transcript.jsonl"
+    _write_transcript(str(transcript), [("user", "q0"), ("assistant", "a0")])
+    size = transcript.stat().st_size
+    _write_transcript(str(transcript), [("user", "q0"), ("assistant", "a0"), ("user", "q1"), ("assistant", "a1")])
+    watermark.save_watermark("late", 4)
+    epoch = watermark.load_epoch("late")
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(
+        {"session_id": "late", "transcript_path": str(transcript), "runirTranscriptBytes": size})))
+    assert runir_stop_capture.main() == 0
+    assert (watermark.load_watermark("late"), watermark.load_epoch("late")) == (4, epoch)

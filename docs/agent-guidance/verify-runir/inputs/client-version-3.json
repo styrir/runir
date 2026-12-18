@@ -1,0 +1,21 @@
+{
+  "userId": "verify-owner",
+  "client": "claudecode",
+  "path": "/workspace/client-versions",
+  "sessionId": "version-1",
+  "messages": [
+    { "role": "user", "content": "For the record, Northwind runs client 3.2." }
+  ],
+  "captureFixtureFacts": [
+    {
+      "l2": "Northwind runs client 3.2.",
+      "l0": "Northwind: client 3.2",
+      "confidence": 0.95,
+      "source_turn_index": 0,
+      "category": "entities",
+      "tier": "working",
+      "tags": ["speaker:user", "project:orders-api", "subject:northwind"],
+      "atomicFact": { "subject": "northwind", "predicate": "runs_client_version", "value": "3.2" }
+    }
+  ]
+}
