@@ -53,11 +53,11 @@ final class FixRound2Tests: XCTestCase {
         var summaryArgs = range; summaryArgs["query"] = "needle"
         let summary = try handler.call("search",args:summaryArgs,consumer:cloud)
         XCTAssertEqual(try ids(summary),["safe-summary"])
-        XCTAssertEqual(summary["localOnlyWithheld"] as? Int,8)
+        XCTAssertEqual(summary["localOnlyWithheld"] as? Int,0)
         var eventArgs = range; eventArgs["query"] = "rawneedle"
         let raw = try handler.call("search",args:eventArgs,consumer:cloud)
         XCTAssertEqual(try ids(raw),["safe-event"])
-        XCTAssertEqual(raw["localOnlyWithheld"] as? Int,8)
+        XCTAssertEqual(raw["localOnlyWithheld"] as? Int,0)
         let tier1 = try consumer(registry,raw:false)
         XCTAssertEqual(try ids(handler.call("search",args:eventArgs,consumer:tier1)),[])
         XCTAssertEqual(try ids(handler.call("timeline",args:range,consumer:tier1)),["safe-summary"])

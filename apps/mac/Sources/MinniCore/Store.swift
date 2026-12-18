@@ -272,7 +272,7 @@ public final class EventStore: @unchecked Sendable {
             throw MinniError.database(detail)
         }
     }
-    @discardableResult private func query<T>(_ sql: String, _ values: [Any?] = [], checkingForget: Bool = true, _ read: (OpaquePointer) throws -> T?) throws -> [T] {
+    private func readingSnapshot<T>(checkingForget: Bool = true, _ work: () throws -> T) throws -> T {
         try MainThreadRule.check(directory)
         lock.lock(); defer { lock.unlock() }
         guard !readingEnded else { throw MinniError.invalid("The store was used after reading ended") }
@@ -282,22 +282,27 @@ public final class EventStore: @unchecked Sendable {
         if pin { try exec("BEGIN") }
         defer { if pin { try? exec("ROLLBACK") } }
         if pin { try Self.requireCompleteForget(db) }
-        var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let statement else { throw MinniError.database(String(cString: sqlite3_errmsg(db))) }
-        defer { sqlite3_finalize(statement) }
-        for (index, value) in values.enumerated() {
-            let slot = Int32(index + 1)
-            if let value = value as? String { sqlite3_bind_text(statement, slot, value, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self)) }
-            else if let value = value as? Int64 { sqlite3_bind_int64(statement, slot, value) }
-            else if let value = value as? Int { sqlite3_bind_int64(statement, slot, Int64(value)) }
-            else { sqlite3_bind_null(statement, slot) }
-        }
-        var rows: [T] = []
-        while true {
-            let code = sqlite3_step(statement)
-            if code == SQLITE_DONE { return rows }
-            guard code == SQLITE_ROW else { throw MinniError.database(String(cString: sqlite3_errmsg(db))) }
-            if let row = try read(statement) { rows.append(row) }
+        return try work()
+    }
+    @discardableResult private func query<T>(_ sql: String, _ values: [Any?] = [], checkingForget: Bool = true, _ read: (OpaquePointer) throws -> T?) throws -> [T] {
+        try readingSnapshot(checkingForget: checkingForget) {
+            var statement: OpaquePointer?
+            guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let statement else { throw MinniError.database(String(cString: sqlite3_errmsg(db))) }
+            defer { sqlite3_finalize(statement) }
+            for (index, value) in values.enumerated() {
+                let slot = Int32(index + 1)
+                if let value = value as? String { sqlite3_bind_text(statement, slot, value, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self)) }
+                else if let value = value as? Int64 { sqlite3_bind_int64(statement, slot, value) }
+                else if let value = value as? Int { sqlite3_bind_int64(statement, slot, Int64(value)) }
+                else { sqlite3_bind_null(statement, slot) }
+            }
+            var rows: [T] = []
+            while true {
+                let code = sqlite3_step(statement)
+                if code == SQLITE_DONE { return rows }
+                guard code == SQLITE_ROW else { throw MinniError.database(String(cString: sqlite3_errmsg(db))) }
+                if let row = try read(statement) { rows.append(row) }
+            }
         }
     }
     private func run(_ sql: String, _ values: [Any?] = []) throws {
@@ -705,14 +710,24 @@ public final class EventStore: @unchecked Sendable {
             try self.eventItem(s)
         }.first
     }
-    private func eventItem(_ s: OpaquePointer) throws -> RecallItem {
+    private func deltaAnchorID(bundle: String, title: String, kind: String, beforeRowID: Int64, includeWithheld: Bool) throws -> String? {
+        // Strictly inspect the immediate preceding non-delta keyframe so a withheld keyframe
+        // produces nil for cloud callers rather than attaching an older unrelated visible keyframe.
+        let sql = "SELECT e.id, CASE WHEN \(withholdingPredicate(alias:"e",event:true)) THEN 1 ELSE 0 END FROM events e WHERE e.bundle_id=? AND e.window_title=? AND e.source='minni' AND e.kind=? AND e.rowid<? AND NOT EXISTS (SELECT 1 FROM json_each(e.flags) WHERE value='delta') ORDER BY e.rowid DESC LIMIT 1"
+        let row: (String, Bool)? = try query(sql, [bundle,title,kind,beforeRowID]) { s in
+            (self.string(s,0) ?? "", sqlite3_column_int(s,1) != 0)
+        }.first
+        guard let row, !row.0.isEmpty else { return nil }
+        return (includeWithheld || !row.1) ? row.0 : nil
+    }
+    private func eventItem(_ s: OpaquePointer, resolveAnchor: Bool = true) throws -> RecallItem {
         let bundle = string(s,3), title = string(s,4), kind = string(s,6)
         let flags = strings(string(s,9))
         var item = RecallItem(id:string(s,0) ?? "",type:"event",ts:Clock.iso(sqlite3_column_int64(s,1)),end:nil,
                               app:string(s,2),bundleId:bundle,window:title,url:string(s,5),name:nil,
                               text:string(s,7) ?? "",source:string(s,8) ?? "",flags:flags,kind:kind)
-        if flags.contains("delta"), let bundle, let title, let kind {
-            item.anchorId = try query("SELECT id FROM events WHERE bundle_id=? AND window_title=? AND source='minni' AND kind=? AND rowid<? AND NOT EXISTS (SELECT 1 FROM json_each(events.flags) WHERE value='delta') ORDER BY rowid DESC LIMIT 1", [bundle,title,kind,sqlite3_column_int64(s,10)]) { self.string($0,0) }.first
+        if resolveAnchor, flags.contains("delta"), let bundle, let title, let kind {
+            item.anchorId = try deltaAnchorID(bundle: bundle, title: title, kind: kind, beforeRowID: sqlite3_column_int64(s,10), includeWithheld: true)
         }
         return item
     }
@@ -722,49 +737,180 @@ public final class EventStore: @unchecked Sendable {
             item.conversationId = self.string(s,6); return item
         }.first
     }
-    public func search(_ term: String, start: Int64? = nil, end: Int64? = nil, includeRaw: Bool, apps: [String] = [], limit: Int = 100, offset: Int = 0, includeWithheld: Bool = true) throws -> [RecallItem] {
-        guard !term.isEmpty else { throw MinniError.invalid("Empty query") }
-        let words = term.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
-        guard !words.isEmpty else { throw MinniError.invalid("Query needs a word") }
-        let phrase = words.map { "\"\($0)\"" }.joined(separator:" AND ")
-        let cap = max(1,min(limit,500))
-        guard offset >= 0, offset <= 100_000 else { throw MinniError.invalid("Search cursor out of range") }
-        let fetch = cap + offset
-        var hits: [(Double,RecallItem)] = []
-        var sql = "SELECT bm25(summaries_fts),s.id FROM summaries_fts JOIN summaries s ON s.rowid=summaries_fts.rowid WHERE summaries_fts MATCH ?"
-        var values: [Any?] = [phrase]
-        if !includeWithheld { sql += " AND NOT \(withholdingPredicate(alias:"s"))" }
-        if let start { sql += " AND s.t1_ms >= ?"; values.append(start) }
-        if let end { sql += " AND s.t0_ms <= ?"; values.append(end) }
-        if !apps.isEmpty { sql += " AND EXISTS (SELECT 1 FROM json_each(s.apps) WHERE value IN (\(Array(repeating:"?",count:apps.count).joined(separator:","))))"; values += apps }
-        sql += " ORDER BY bm25(summaries_fts),s.id LIMIT ?"; values.append(fetch)
-        for (rank,id) in try query(sql,values,{ s in (sqlite3_column_double(s,0),self.string(s,1) ?? "") }) as [(Double,String)] {
-            if let item = try summary(id:id) { hits.append((rank,item)) }
+    private struct EligibleSearchCandidate {
+        let scoreMicro: Int64
+        let tsMs: Int64
+        let typeOrder: Int
+        let deltaRowID: Int64?
+        var item: RecallItem
+    }
+    /// Corpus-independent per-document relevance scorer computed strictly over already-eligible rows.
+    /// No withheld or ineligible row can affect IDF, average document length, scores, or tie order.
+    private struct SearchScorer {
+        let orderedTerms: [String]
+        let uniqueTerms: [String]
+        let termSet: Set<String>
+
+        init?(query: String) {
+            let tokens = Self.tokens(query)
+            guard !tokens.isEmpty else { return nil }
+            orderedTerms = tokens
+            uniqueTerms = Array(Set(tokens)).sorted()
+            termSet = Set(uniqueTerms)
         }
-        if includeRaw {
-            sql = "SELECT bm25(events_fts),e.id FROM events_fts JOIN events e ON e.rowid=events_fts.rowid WHERE events_fts MATCH ?"
-            values = [phrase]
-            if !includeWithheld { sql += " AND NOT \(withholdingPredicate(alias:"e",event:true))" }
-            if let start { sql += " AND e.ts_ms >= ?"; values.append(start) }
-            if let end { sql += " AND e.ts_ms <= ?"; values.append(end) }
-            if !apps.isEmpty { sql += " AND e.app IN (\(Array(repeating:"?",count:apps.count).joined(separator:",")))"; values += apps }
-            sql += " ORDER BY bm25(events_fts),e.id LIMIT ?"; values.append(fetch)
-            for (rank,id) in try query(sql,values,{ s in (sqlite3_column_double(s,0),self.string(s,1) ?? "") }) as [(Double,String)] {
-                if let item = try event(id:id) { hits.append((rank,item)) }
+
+        var ftsPhrase: String {
+            orderedTerms.map { "\"\($0)\"" }.joined(separator: " AND ")
+        }
+
+        static func tokens(_ text: String) -> [String] {
+            text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .filter { !$0.isEmpty }
+        }
+
+        private static func containsContiguousPhrase(_ phrase: [String], in tokens: [String]) -> Bool {
+            guard phrase.count > 1, tokens.count >= phrase.count else { return false }
+            let lastStart = tokens.count - phrase.count
+            for start in 0...lastStart {
+                if tokens[start] != phrase[0] { continue }
+                var matched = true
+                for offset in 1..<phrase.count {
+                    if tokens[start + offset] != phrase[offset] { matched = false; break }
+                }
+                if matched { return true }
             }
-            if apps.isEmpty {
-                sql = "SELECT bm25(messages_fts),m.id FROM messages_fts JOIN messages m ON m.rowid=messages_fts.rowid WHERE messages_fts MATCH ?"
-                values = [phrase]
-                if !includeWithheld { sql += " AND NOT \(withholdingPredicate(alias:"m"))" }
-                if let start { sql += " AND m.created_ms >= ?"; values.append(start) }
-                if let end { sql += " AND m.created_ms <= ?"; values.append(end) }
-                sql += " ORDER BY bm25(messages_fts),m.id LIMIT ?"; values.append(fetch)
-                for (rank,id) in try query(sql,values,{ s in (sqlite3_column_double(s,0),self.string(s,1) ?? "") }) as [(Double,String)] {
-                    if let item = try message(id:id) { hits.append((rank,item)) }
+            return false
+        }
+
+        func score(body: String, title: String? = nil, auxiliary: [String] = []) -> Int64 {
+            let bodyTokens = Self.tokens(body)
+            let titleTokens = title.map(Self.tokens) ?? []
+            var allCount = bodyTokens.count + titleTokens.count
+            var termCounts: [String: Int] = [:]
+            var titleCounts: [String: Int] = [:]
+            for token in bodyTokens where termSet.contains(token) {
+                termCounts[token, default: 0] += 1
+            }
+            for token in titleTokens where termSet.contains(token) {
+                termCounts[token, default: 0] += 1
+                titleCounts[token, default: 0] += 1
+            }
+            for extra in auxiliary {
+                let tokens = Self.tokens(extra)
+                allCount += tokens.count
+                for token in tokens where termSet.contains(token) {
+                    termCounts[token, default: 0] += 1
                 }
             }
+            let dl = Double(max(1, allCount))
+            let k1 = 1.2
+            let b = 0.75
+            let refDL = 64.0
+            let lengthNorm = k1 * (1.0 - b + b * (dl / refDL))
+            var total = 0.0
+            var matchedTitleTerms = 0
+            for term in uniqueTerms {
+                let tf = Double(termCounts[term] ?? 0)
+                if tf > 0 {
+                    total += (tf * (k1 + 1.0)) / (tf + lengthNorm)
+                }
+                if (titleCounts[term] ?? 0) > 0 {
+                    matchedTitleTerms += 1
+                }
+            }
+            if matchedTitleTerms > 0 {
+                total += 0.5 * (Double(matchedTitleTerms) / Double(uniqueTerms.count))
+            }
+            if orderedTerms.count > 1 {
+                let inTitle = Self.containsContiguousPhrase(orderedTerms, in: titleTokens)
+                let inBody = inTitle ? false : Self.containsContiguousPhrase(orderedTerms, in: bodyTokens)
+                if inTitle {
+                    total += 1.25
+                } else if inBody {
+                    total += 1.0
+                }
+            }
+            return Int64((total * 1_000_000.0).rounded())
         }
-        return Array(hits.sorted { $0.0 == $1.0 ? $0.1.id < $1.1.id : $0.0 < $1.0 }.dropFirst(offset).prefix(cap).map(\.1))
+    }
+    public func search(_ term: String, start: Int64? = nil, end: Int64? = nil, includeRaw: Bool, apps: [String] = [], limit: Int = 100, offset: Int = 0, includeWithheld: Bool = true) throws -> [RecallItem] {
+        guard !term.isEmpty else { throw MinniError.invalid("Empty query") }
+        guard let scorer = SearchScorer(query: term) else { throw MinniError.invalid("Query needs a word") }
+        let phrase = scorer.ftsPhrase
+        let cap = max(1,min(limit,500))
+        guard offset >= 0, offset <= 100_000 else { throw MinniError.invalid("Search cursor out of range") }
+        return try readingSnapshot {
+            var hits: [EligibleSearchCandidate] = []
+            var sql = "SELECT s.id,s.t0_ms,s.t1_ms,s.name,s.text,s.apps,s.source,s.flags FROM summaries_fts JOIN summaries s ON s.rowid=summaries_fts.rowid WHERE summaries_fts MATCH ?"
+            var values: [Any?] = [phrase]
+            if !includeWithheld { sql += " AND NOT \(withholdingPredicate(alias:"s"))" }
+            if let start { sql += " AND s.t1_ms >= ?"; values.append(start) }
+            if let end { sql += " AND s.t0_ms <= ?"; values.append(end) }
+            if !apps.isEmpty { sql += " AND EXISTS (SELECT 1 FROM json_each(s.apps) WHERE value IN (\(Array(repeating:"?",count:apps.count).joined(separator:","))))"; values += apps }
+            let summaries: [EligibleSearchCandidate] = try query(sql, values) { s in
+                let appList = self.strings(self.string(s,5))
+                let t0 = sqlite3_column_int64(s,1)
+                let name = self.string(s,3) ?? ""
+                let text = self.string(s,4) ?? ""
+                let item = RecallItem(id:self.string(s,0) ?? "",type:"summary",ts:Clock.iso(t0),end:Clock.iso(sqlite3_column_int64(s,2)),app:appList.first,bundleId:nil,window:nil,url:nil,name:name,text:text,source:self.string(s,6) ?? "",flags:self.strings(self.string(s,7)))
+                let score = scorer.score(body: text, title: name)
+                return EligibleSearchCandidate(scoreMicro: score, tsMs: t0, typeOrder: 0, deltaRowID: nil, item: item)
+            }
+            hits += summaries
+            if includeRaw {
+                sql = "SELECT e.id,e.ts_ms,e.app,e.bundle_id,e.window_title,e.url,e.kind,e.text,e.source,e.flags,e.rowid FROM events_fts JOIN events e ON e.rowid=events_fts.rowid WHERE events_fts MATCH ?"
+                values = [phrase]
+                if !includeWithheld { sql += " AND NOT \(withholdingPredicate(alias:"e",event:true))" }
+                if let start { sql += " AND e.ts_ms >= ?"; values.append(start) }
+                if let end { sql += " AND e.ts_ms <= ?"; values.append(end) }
+                if !apps.isEmpty { sql += " AND e.app IN (\(Array(repeating:"?",count:apps.count).joined(separator:",")))"; values += apps }
+                let events: [EligibleSearchCandidate] = try query(sql, values) { s in
+                    let tsMs = sqlite3_column_int64(s,1)
+                    let rowID = sqlite3_column_int64(s,10)
+                    let item = try self.eventItem(s, resolveAnchor: false)
+                    let aux = [item.app, item.url].compactMap { $0 }
+                    let score = scorer.score(body: item.text, title: item.window, auxiliary: aux)
+                    let deltaRowID: Int64? = item.flags.contains("delta") ? rowID : nil
+                    return EligibleSearchCandidate(scoreMicro: score, tsMs: tsMs, typeOrder: 1, deltaRowID: deltaRowID, item: item)
+                }
+                hits += events
+                if apps.isEmpty {
+                    sql = "SELECT m.id,m.created_ms,m.text,m.source,m.flags,c.name,c.id FROM messages_fts JOIN messages m ON m.rowid=messages_fts.rowid JOIN conversations c ON c.id=m.conversation_id WHERE messages_fts MATCH ?"
+                    values = [phrase]
+                    if !includeWithheld { sql += " AND NOT \(withholdingPredicate(alias:"m")) AND NOT \(withholdingPredicate(alias:"c"))" }
+                    if let start { sql += " AND m.created_ms >= ?"; values.append(start) }
+                    if let end { sql += " AND m.created_ms <= ?"; values.append(end) }
+                    let messages: [EligibleSearchCandidate] = try query(sql, values) { s in
+                        let createdMs = sqlite3_column_int64(s,1)
+                        let text = self.string(s,2) ?? ""
+                        var item = RecallItem(id:self.string(s,0) ?? "",type:"message",ts:Clock.iso(createdMs),end:nil,app:nil,bundleId:nil,window:nil,url:nil,name:self.string(s,5),text:text,source:self.string(s,3) ?? "",flags:self.strings(self.string(s,4)))
+                        item.conversationId = self.string(s,6)
+                        let score = scorer.score(body: text)
+                        return EligibleSearchCandidate(scoreMicro: score, tsMs: createdMs, typeOrder: 2, deltaRowID: nil, item: item)
+                    }
+                    hits += messages
+                }
+            }
+            hits.sort { lhs, rhs in
+                if lhs.scoreMicro != rhs.scoreMicro { return lhs.scoreMicro > rhs.scoreMicro }
+                if lhs.tsMs != rhs.tsMs { return lhs.tsMs > rhs.tsMs }
+                if lhs.item.id != rhs.item.id { return lhs.item.id < rhs.item.id }
+                return lhs.typeOrder < rhs.typeOrder
+            }
+            var page = Array(hits.dropFirst(offset).prefix(cap))
+            for idx in page.indices {
+                if let rowID = page[idx].deltaRowID,
+                   let bundle = page[idx].item.bundleId,
+                   let title = page[idx].item.window,
+                   let kind = page[idx].item.kind {
+                    page[idx].item.anchorId = try deltaAnchorID(
+                        bundle: bundle, title: title, kind: kind, beforeRowID: rowID, includeWithheld: includeWithheld
+                    )
+                }
+            }
+            return page.map(\.item)
+        }
     }
     public func item(id: String) throws -> RecallItem? {
         let matches = try [event(id:id),summary(id:id),message(id:id)].compactMap { $0 }
@@ -804,9 +950,8 @@ public final class EventStore: @unchecked Sendable {
         return total
     }
     public func withheldSearch(_ term: String, start: Int64?, end: Int64?, includeRaw: Bool, apps: [String]) throws -> Int {
-        let words = term.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
-        guard !words.isEmpty else { throw MinniError.invalid("Query needs a word") }
-        let phrase = words.map { "\"\($0)\"" }.joined(separator:" AND ")
+        guard let scorer = SearchScorer(query: term) else { throw MinniError.invalid("Query needs a word") }
+        let phrase = scorer.ftsPhrase
         var sql = "SELECT count(*) FROM summaries_fts JOIN summaries s ON s.rowid=summaries_fts.rowid WHERE summaries_fts MATCH ? AND \(withholdingPredicate(alias:"s"))"
         var values: [Any?] = [phrase]
         if let start { sql += " AND s.t1_ms >= ?"; values.append(start) }
@@ -821,7 +966,7 @@ public final class EventStore: @unchecked Sendable {
             if !apps.isEmpty { sql += " AND e.app IN (\(Array(repeating:"?",count:apps.count).joined(separator:",")))"; values += apps }
             total += try query(sql,values) { Int(sqlite3_column_int64($0,0)) }.first ?? 0
             if apps.isEmpty {
-                sql = "SELECT count(*) FROM messages_fts JOIN messages m ON m.rowid=messages_fts.rowid WHERE messages_fts MATCH ? AND \(withholdingPredicate(alias:"m"))"
+                sql = "SELECT count(*) FROM messages_fts JOIN messages m ON m.rowid=messages_fts.rowid JOIN conversations c ON c.id=m.conversation_id WHERE messages_fts MATCH ? AND (\(withholdingPredicate(alias:"m")) OR \(withholdingPredicate(alias:"c")))"
                 values = [phrase]
                 if let start { sql += " AND m.created_ms >= ?"; values.append(start) }
                 if let end { sql += " AND m.created_ms <= ?"; values.append(end) }

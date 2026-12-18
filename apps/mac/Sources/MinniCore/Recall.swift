@@ -191,7 +191,8 @@ public final class MCPHandler: @unchecked Sendable {
                 searchOffset = offset
             }
             items = try store.search(query,start:start,end:end,includeRaw:consumer.canReadRaw,apps:apps,limit:limit,offset:searchOffset,includeWithheld:consumer.local)
-            if !consumer.local { withheld = try store.withheldSearch(query,start:start,end:end,includeRaw:consumer.canReadRaw,apps:apps) }
+            // Keep search eligibility ahead of scoring, top-k, counts, snippet selection, and pagination:
+            // never count forbidden search matches into cloud delivery metadata or access logs.
         case "get_events":
             guard consumer.canReadRaw else { throw MinniError.invalid("raw tier required") }
             guard let ids = args["ids"] as? [String], ids.count <= 500 else { throw MinniError.invalid("ids required, maximum 500") }
