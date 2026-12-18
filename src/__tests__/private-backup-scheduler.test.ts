@@ -9,6 +9,7 @@ import { bootstrap, registerShutdownHandlers } from "../app/server.js";
 import { db, noiseBank, cfg } from "../app/runtime.js";
 import { runDeploymentPreflight } from "../app/readiness.js";
 import { runOfflineMaintenance, startPrivateBackupScheduler } from "../app/maintenance.js";
+import { planServiceStorage } from "../storage/service-storage.js";
 import { retainWork } from "../storage/service-work.js";
 import { backupClosedStore } from "../storage/private-backup.js";
 import { runCli } from "../storage/private-backup-cli.js";
@@ -95,6 +96,12 @@ async function expectStoppedBeforeExport() {
 }
 
 it("schedules outside startup admission and stops after failed strict reopen", async () => {
+  for (const value of ["v26.13.1", "v26.15.0", "v26.15.2"]) {
+    Object.defineProperty(process, "version", { value });
+    expect(planServiceStorage).toThrow("embedded_not_qualified");
+  }
+  Object.defineProperty(process, "version", { value: "v26.15.1" });
+  expect(planServiceStorage().mode).toBe("embedded");
   // The deferred external client has no owner, even with a complete opt-in.
   expect(startPrivateBackupScheduler(true)).toBeUndefined();
   vi.mocked(runDeploymentPreflight).mockImplementationOnce(async () => {

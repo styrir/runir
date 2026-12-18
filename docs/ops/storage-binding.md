@@ -111,8 +111,35 @@ committed search and witness refusal. These checks used synthetic data.
 
 The previous exact pin rejected 26.15.1 before loading the addon. The
 private backup rehearsal verified restore and rejected altered data.
-On the existing local release with this patch, the operator-authorized
-cutover followed a verified offline copy. The launchd listener used Node
-26.15.1 and returned 200 for both health and readiness. The binding bytes
-and aggregate memory counts matched before and after. This verifies one
-local installation. It does not qualify a migration or other Node versions.
+
+### Local deployment and rollback evidence
+
+The operator requested a local deployment after qualification. The deployed
+release was `e8717d251e1ea89ae7e672458ab315f543e000ad`, built on the installed
+`67a1e9e`. The two runtime files (`service-storage.ts`, `private-backup-cli.ts`),
+all three rehearsal scripts and both lockfiles match the reviewed patch at
+`72a1874`. The local release excludes unrelated changes on main.
+
+Before switching, the operator's previous launchd job was serving on
+26.13.1 with health and readiness both 200. The old release, dependencies
+and executable were retained. The saved launchd configuration matched the
+original byte for byte. After SIGTERM and owner exit, the offline copy
+matched the entire storage directory recursively, including the binding,
+excluding only the transient socket. This established a way back to the
+previous program and configuration with the original home unchanged.
+
+After switching, the launchd PID was the loopback listener running Node
+26.15.1 from the new configuration. Health and readiness returned 200.
+The binding bytes and total, active and inactive memory counts matched.
+
+The isolated restore check took place **after cutover**. A separate copy
+of the pre-cutover backup's KV directory matched it byte for byte. The
+check verified the original target digest, derived a target for the spare
+path only and kept the same witness. The previous release on 26.13.1 opened
+the spare, passed all 35 strict preflight checks and returned the same three
+counts as before cutover. Neither the backup nor live binding was edited.
+No live rollback was performed. Reconcile newer writes before any restore
+and keep the old runtime offline.
+
+The separate private migration and typed restore-identity scripts remain
+unqualified on 26.15.1. The backup rehearsal covers its own restore path.
