@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 const STORE_TOKEN_RE = /^rst_[a-f0-9]{64}$/;
 const HOOK_TOKEN_RE = /^rhk_[a-f0-9]{64}$/;
 const BEARER_RE = /\b(bearer)\s+[^\s"']+/gi;
-const SCOPED_TOKEN_LITERAL_RE = /\b(rhk|rst|rctx)_[a-f0-9]{64}\b/g;
+const SCOPED_TOKEN_LITERAL_RE = /\b(rhk|rst|rctx|rpsg)_[a-f0-9]{64}\b/g;
 
 function readEnvFileKey(filePath: string, key: string): string | undefined {
   try {
@@ -64,6 +64,23 @@ export function redactStoreSecrets(text: string): string {
   return text
     .replace(BEARER_RE, "$1 [REDACTED]")
     .replace(SCOPED_TOKEN_LITERAL_RE, "[REDACTED]");
+}
+
+export type ScopedTokenRole = "store" | "hook" | "context" | "source";
+
+/** True when `token` matches any other scoped credential slot in `env`. */
+export function hasScopedTokenCollision(
+  token: string,
+  role: ScopedTokenRole,
+  env: NodeJS.ProcessEnv,
+): boolean {
+  const peers: Array<[ScopedTokenRole, string | undefined]> = [
+    ["store", readRawStoreToken(env)],
+    ["hook", readRawHookToken(env)],
+    ["context", env.RUNIR_CONTEXT_TOKEN?.trim()],
+    ["source", env.RUNIR_SOURCE_TOKEN?.trim()],
+  ];
+  return peers.some(([other, value]) => other !== role && value !== undefined && token === value);
 }
 
 /** Back-compat export name; returns only the validated scoped store token (never RUNIR_API_KEY). */

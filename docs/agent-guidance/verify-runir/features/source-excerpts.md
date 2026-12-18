@@ -8,12 +8,14 @@ instead of trusting a summary.
 - `source-link` ties a captured fact to the turn it came from.
 - `source-recall` returns a short quoted excerpt with the fact.
 - `source-replay` checks excerpts over a longer conversation in every mode.
+- `source-mcp` lets an authorized stdio MCP client open one bounded verified passage for a returned project fact ID via opt-in `runir_source(project, fact_id, token_budget)`.
 
 ## How to get to it (user POV)
 
 - Ask an agent with a Rúnir plugin about earlier work while `RUNIR_SOURCE_STORE=on` and
   `RUNIR_SOURCE_RECALL=on`.
 - Read `sourceExcerpts`, or the quoted block in `prependContext`, from `POST /hooks/recall`.
+- Or, with separate passage permission (`RUNIR_PASSAGE_ENABLED=1` on the service and `RUNIR_MCP_SOURCE_ENABLED=1` on the MCP adapter), call `runir_source(project, fact_id, token_budget)` for a `fact_id` returned by `runir_context`.
 
 ## Driving it with verify-runir
 
@@ -40,6 +42,7 @@ port 18777.
   `.styrir/analysis/replay-harness/`. Stop the database you started. The full release check
   is `--source-recall=all`, described in
   [the harness guide](../../../../scripts/source-layer/README.md).
+- **Inspect a bounded passage over MCP.** With `src/node_modules` installed in an isolated worktree (and removed afterward via `scripts/verify-runir.mjs cleanup`), run `node scripts/verify-mcp-source.mjs` to drive both staged Claude Code and Codex `.mcp.json` bundles against a disposable scoped loopback service (paired North/South control, real redaction, exact `cl100k_base` budget trimming, `missing_link`, wrong-recipient/expired denials, and independent rollback). For independent client SDK and Pi MCP runtime coverage, run `npm run test:runir-mcp:installed -- --clients` per [installed MCP compatibility](../../../ops/mcp-compatibility.md).
 
 ## Gotchas
 
