@@ -250,6 +250,7 @@ type RunirState = {
 
 const HOOK_TOKEN_RE = /^rhk_[a-f0-9]{64}$/;
 const STORE_TOKEN_RE = /^rst_[a-f0-9]{64}$/;
+const CONTEXT_TOKEN_RE = /^rctx_[a-f0-9]{64}$/;
 const BEARER_REDACT_RE = /\b(bearer)\s+[^\s"']+/gi;
 const SCOPED_TOKEN_REDACT_RE = /\b(rhk|rst|rctx)_[a-f0-9]{64}\b/g;
 
@@ -309,11 +310,17 @@ function storeToken(): string | undefined {
   return raw && STORE_TOKEN_RE.test(raw) ? raw : undefined;
 }
 
-/** Opt-in owner-only ID read key for /memory/get and /memory/lineage (disabled by default). */
+/**
+ * Opt-in owner-only ID read key for /memory/get and /memory/lineage (disabled by default).
+ * Reads process.env.RUNIR_API_KEY only (never RUNIR_ENV_FILE or scoped tokens) so an agent
+ * env file cannot expose an owner credential inside a scoped Pi session.
+ */
 function ownerIdReadKey(): string | undefined {
   if (process.env.RUNIR_PI_OWNER_ID_READ !== "1") return undefined;
-  const raw = resolveEnvKey("RUNIR_API_KEY");
-  if (!raw || HOOK_TOKEN_RE.test(raw) || STORE_TOKEN_RE.test(raw)) return undefined;
+  const raw = process.env.RUNIR_API_KEY?.trim();
+  if (!raw || HOOK_TOKEN_RE.test(raw) || STORE_TOKEN_RE.test(raw) || CONTEXT_TOKEN_RE.test(raw)) {
+    return undefined;
+  }
   return raw;
 }
 
@@ -760,8 +767,8 @@ function formatRecallResult(
 
 // ── Explicit remember (Rúnir-sh1 Slice 1): runir_store + /runir remember ─────
 // Thin HTTP client for POST /memory/store. No extraction, no tags/metadata
-// synthesis. Explicit path refuses missing RUNIR_USER_ID / RUNIR_API_KEY (no
-// default tenant). Session scope requires a real session-file
+// synthesis. Explicit path refuses missing RUNIR_USER_ID / RUNIR_STORE_TOKEN (no
+// default tenant, no RUNIR_API_KEY fallback). Session scope requires a real session-file
 // id — never pi-default.
 
 const STORE_OUTCOMES = new Set([

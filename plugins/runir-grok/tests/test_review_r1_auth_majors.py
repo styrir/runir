@@ -160,3 +160,93 @@ def test_resolve_live_credential_falls_back_to_wiring_when_no_process_key(
     assert source == "installed_wiring"
     assert api_key == wired_tok
     assert user_id == "wired-user"
+
+
+def test_core_resolve_hook_token_and_redaction(tmp_path, monkeypatch):
+    lib_dir = str(PLUGIN_ROOT / "lib")
+    if lib_dir not in sys.path:
+        sys.path.insert(0, lib_dir)
+    import runir_core as core
+
+    env_tok = "rhk_" + "a" * 64
+    file_tok = "rhk_" + "b" * 64
+    store_tok = "rst_" + "c" * 64
+    ctx_tok = "rctx_" + "d" * 64
+    env_file = tmp_path / "grok.env"
+    env_file.write_text(f"RUNIR_HOOK_TOKEN={file_tok}\nRUNIR_API_KEY=owner-secret\n", encoding="utf-8")
+
+    # Process env wins over explicit RUNIR_ENV_FILE
+    monkeypatch.setenv("RUNIR_HOOK_TOKEN", env_tok)
+    monkeypatch.setenv("RUNIR_ENV_FILE", str(env_file))
+    monkeypatch.setenv("RUNIR_API_KEY", "owner-env-secret")
+    assert core.resolve_hook_token() == env_tok
+
+    # Explicit RUNIR_ENV_FILE used when process env unset
+    monkeypatch.delenv("RUNIR_HOOK_TOKEN", raising=False)
+    assert core.resolve_hook_token() == file_tok
+
+    # Malformed or wrong-prefix token refused
+    for bad in ("rhk_bad", store_tok, ctx_tok, "owner-plain"):
+        monkeypatch.setenv("RUNIR_HOOK_TOKEN", bad)
+        assert core.resolve_hook_token() is None
+
+    # Owner key alone refused
+    monkeypatch.delenv("RUNIR_HOOK_TOKEN", raising=False)
+    env_file.write_text("RUNIR_API_KEY=owner-only\n", encoding="utf-8")
+    assert core.resolve_hook_token() is None
+
+    # Absent everywhere returns None
+    monkeypatch.delenv("RUNIR_ENV_FILE", raising=False)
+    monkeypatch.delenv("RUNIR_API_KEY", raising=False)
+    assert core.resolve_hook_token() is None
+
+    # Redaction scrubs Bearer and all scoped prefixes
+    msg = f"Authorization: Bearer {env_tok} store={store_tok} ctx={ctx_tok}"
+    redacted = core.redact_secrets(msg)
+    for secret in (env_tok, store_tok, ctx_tok):
+        assert secret not in redacted
+    assert "[REDACTED]" in redacted
+
+
+def test_automatic_hook_never_passes_owner_key_to_memory_bridge(hook, tmp_path, monkeypatch):
+    """Automatic Grok TUI hook strips credentials on spawn and passes api_key='' to sync_once."""
+    monkeypatch.setenv("GROK_HOME", str(tmp_path))
+    monkeypatch.setattr(hook, "STATE_DIR", tmp_path / "state" / "runir")
+    (tmp_path / "state" / "runir").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(hook, "RUNIR_USER_ID", "u1")
+    monkeypatch.setenv("RUNIR_API_KEY", "owner-secret-must-not-pass")
+    monkeypatch.setenv("RUNIR_HOOK_TOKEN", "rhk_" + "e" * 64)
+    monkeypatch.setenv("RUNIR_STORE_TOKEN", "rst_" + "f" * 64)
+    monkeypatch.setenv("RUNIR_CONTEXT_TOKEN", "rctx_" + "0" * 64)
+    monkeypatch.setenv("RUNIR_ENV_FILE", str(tmp_path / "owner.env"))
+
+    captured_spawn_env: dict = {}
+    monkeypatch.setattr(
+        hook.subprocess,
+        "Popen",
+        lambda args, **kw: captured_spawn_env.update(kw.get("env") or {}),
+    )
+    hook.spawn_bridge_sync()
+    for var in (
+        "RUNIR_API_KEY",
+        "RUNIR_HOOK_TOKEN",
+        "RUNIR_STORE_TOKEN",
+        "RUNIR_CONTEXT_TOKEN",
+        "RUNIR_ENV_FILE",
+    ):
+        assert var not in captured_spawn_env
+
+    seen_kwargs: dict = {}
+    bridge = type(
+        "B",
+        (),
+        {
+            "sync_once": staticmethod(
+                lambda **kw: (seen_kwargs.update(kw) or {"status": "preserved", "publishedIds": []})
+            ),
+            "read_managed_ids": staticmethod(lambda p: []),
+        },
+    )
+    monkeypatch.setattr(hook, "_load_memory_bridge", lambda: bridge)
+    hook.native_publish_or_spawn({"sessionId": "s-owner-guard", "promptId": "p1", "prompt": "hi"})
+    assert seen_kwargs.get("api_key") == ""

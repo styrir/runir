@@ -5,7 +5,7 @@ G1 Identity via core.resolve_effective_user_id (fail-loud process≠env-file con
 G2 Canary ownership matches effective runtime identity
 G3 Headless POST /hooks/recall selects expected memoryId (get/search insufficient);
    production shape matches headless: client=None, preferredClient, workspace path,
-   resolved RUNIR_API_KEY (process-first then RUNIR_ENV_FILE; never logged)
+   resolved RUNIR_HOOK_TOKEN (process-first then RUNIR_ENV_FILE; never logged)
 G4 Kit permissions all owner-only (0600)
 G5 Bridge contract (ambient present / explicit+headless absent when configured)
 G6 Redaction status — no body-bearing residual (or redacted:true stubs only)
@@ -259,7 +259,7 @@ def gate_hooks_recall(
     """Exercise POST /hooks/recall; require expected headless memoryId in selection.
 
     Production call shape matches headless inject: client=None, preferredClient,
-    exact workspace path, resolved RUNIR_API_KEY. Never log the key.
+    exact workspace path, resolved RUNIR_HOOK_TOKEN. Never log the token.
     """
     if not effective_user_id:
         return _gate(

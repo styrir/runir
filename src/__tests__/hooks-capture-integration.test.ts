@@ -295,7 +295,7 @@ import { extractMemories } from "../capture/extraction/capture.js";
 import { createWatermark, getLastWatermark, getProjectState, logRejection } from "../storage/surreal/surreal-store.js";
 import { arbitrateWrite } from "../storage/writes/write-arbitrator.js";
 import { resolveCaptureApiKey } from "../shared/config.js";
-import { getPrimaryMemoryRowsByIds, getRetrievalFootprintFromTrace, getRetrievalTrace, listRetrievalTraces, patchRetrievalTraceCaptureReceipt, patchSemioteProvenance, retrievalFootprintIdentityMatches, upsertSemioteRelation } from "../storage/surreal/phase2-store.js";
+import { getHexisByScopeKey, getPrimaryMemoryRowsByIds, getRetrievalFootprintFromTrace, getRetrievalTrace, listRetrievalTraces, patchRetrievalTraceCaptureReceipt, patchSemioteProvenance, retrievalFootprintIdentityMatches, upsertHexis, upsertSemioteRelation } from "../storage/surreal/phase2-store.js";
 import { normalizeCaptureMessages } from "../capture/extraction/capture.js";
 import { createApp } from "../../index.js";
 import { cfg, runtime, noiseBank } from "../app/runtime.js";
@@ -1799,13 +1799,18 @@ describe("POST /hooks/capture per-request captureFixtureFacts body override", ()
     const prevScopedEnabled = process.env.RUNIR_SCOPED_AUTH_ENABLED;
     const prevScopedGrants = process.env.RUNIR_SCOPED_GRANTS;
     const prevHost = process.env.RUNIR_HOST;
+    const prevSourceStore = process.env.RUNIR_SOURCE_STORE;
+    const prevSourceHmac = process.env.RUNIR_SOURCE_HMAC_KEY;
     const hookTok = `rhk_${"d".repeat(64)}`;
+    const southHookTok = `rhk_${"f".repeat(64)}`;
     const sha = (v: string) => createHash("sha256").update(v).digest("hex");
     const localPeer = { incoming: { socket: { remoteAddress: "127.0.0.1" } } };
     try {
       process.env.RUNIR_API_KEY = "owner-key-capture-test";
       process.env.RUNIR_HOST = "127.0.0.1";
       process.env.RUNIR_SCOPED_AUTH_ENABLED = "1";
+      process.env.RUNIR_SOURCE_STORE = "on";
+      process.env.RUNIR_SOURCE_HMAC_KEY = "synthetic-key";
       process.env.RUNIR_SCOPED_GRANTS = JSON.stringify([{
         tokenSha256: sha(hookTok),
         userId: "u-north",
@@ -1814,14 +1819,22 @@ describe("POST /hooks/capture per-request captureFixtureFacts body override", ()
         project: "project:north",
         operations: ["hook:capture", "hook:session_end"],
         expiresAtMs: Date.now() + 3_600_000,
+      }, {
+        tokenSha256: sha(southHookTok),
+        userId: "u-north",
+        client: "claudecode",
+        provider: "anthropic",
+        project: "project:south",
+        operations: ["hook:capture", "hook:session_end"],
+        expiresAtMs: Date.now() + 3_600_000,
       }]);
       const policy = loadScopedServicePolicy();
       expect(policy).not.toBeNull();
       const scopedApp = createApp({ scopedPolicy: policy });
-      const postHook = (path: string, body: Record<string, unknown>) =>
+      const postHook = (path: string, body: Record<string, unknown>, token = hookTok) =>
         scopedApp.request(path, {
           method: "POST",
-          headers: { Authorization: `Bearer ${hookTok}`, "Content-Type": "application/json" },
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: JSON.stringify(body),
         }, localPeer);
 
@@ -1837,12 +1850,18 @@ describe("POST /hooks/capture per-request captureFixtureFacts body override", ()
       }
       expect(arbitrateWrite).not.toHaveBeenCalled();
 
+      sourceAppend.mockClear();
+      (getHexisByScopeKey as Mock).mockClear();
+      (upsertHexis as Mock).mockClear();
+      (runtime.db.query as Mock).mockClear();
       const okCap = await postHook("/hooks/capture", {
         sessionId: "north-cap-1",
         path: "/tmp/north-wt2",
+        agentId: "spoof-agent",
+        hexis: { label: "north-debug" },
         captureDebug: true,
         captureTimingDebug: true,
-        messages: [{ role: "user", content: "North capture fact under scoped hook grant." }],
+        messages: [{ role: "user", content: "North capture fact under scoped hook grant.", timestamp: "2026-12-18T00:00:00.000Z" }],
       });
       expect(okCap.status).toBe(200);
       const capJson = await okCap.json();
@@ -1854,6 +1873,38 @@ describe("POST /hooks/capture per-request captureFixtureFacts body override", ()
       });
       expect(getProjectState).not.toHaveBeenCalled();
 
+      // Same sessionId under project:south must isolate source_turn, Hexis, and runir_session rows.
+      const okSouthCap = await postHook("/hooks/capture", {
+        sessionId: "north-cap-1",
+        path: "/tmp/south-wt2",
+        agentId: "spoof-agent",
+        hexis: { label: "south-plan" },
+        messages: [{ role: "user", content: "North capture fact under scoped hook grant.", timestamp: "2026-12-18T00:00:00.000Z" }],
+      }, southHookTok);
+      expect(okSouthCap.status).toBe(200);
+
+      // 1) session_turn source spool rows carry distinct project-prefixed sessionIds and distinct turn IDs.
+      const appendedTurns = sourceAppend.mock.calls.flatMap(([turns]) => turns as Array<{ id: string; sessionId: string; projectKey?: string }>);
+      expect(appendedTurns.map((t) => ({ sessionId: t.sessionId, projectKey: t.projectKey }))).toEqual([
+        { sessionId: "project:north::north-cap-1", projectKey: "project:north" },
+        { sessionId: "project:south::north-cap-1", projectKey: "project:south" },
+      ]);
+      expect(appendedTurns[0]!.id).not.toBe(appendedTurns[1]!.id);
+
+      // 2) Hexis scope keys are isolated by granted project + project-prefixed sessionId (agentId & path dropped).
+      const hexisKeys = (getHexisByScopeKey as Mock).mock.calls.map((c) => c[2] as string);
+      expect(hexisKeys).toContain("u-north::session::project:north::north-cap-1");
+      expect(hexisKeys).toContain("u-north::session::project:south::north-cap-1");
+      expect(hexisKeys.some((k) => k === "u-north::session::north-cap-1" || k.includes("spoof-agent") || k.includes("/tmp/"))).toBe(false);
+
+      // 3) runir_session keeps nativeSessionId raw ("north-cap-1") while keying distinctly per projectKey.
+      const sessionQueries = (runtime.db.query as Mock).mock.calls
+        .filter(([sql]) => typeof sql === "string" && sql.includes("runir_session"))
+        .map(([, vars]) => vars as Record<string, unknown> | undefined)
+        .filter((v): v is Record<string, unknown> => Boolean(v && typeof v.nativeSessionId === "string"));
+      expect(sessionQueries.some((v) => v.nativeSessionId === "north-cap-1" && v.projectKey === "project:north")).toBe(true);
+      expect(sessionQueries.some((v) => v.nativeSessionId === "north-cap-1" && v.projectKey === "project:south")).toBe(true);
+
       (getLastWatermark as Mock).mockClear();
       (createWatermark as Mock).mockClear();
       const okEnd = await postHook("/hooks/session-end", {
@@ -1864,10 +1915,22 @@ describe("POST /hooks/capture per-request captureFixtureFacts body override", ()
       });
       expect(okEnd.status).toBe(200);
       expect((await okEnd.json())._debug).toBeUndefined();
+      const okSouthEnd = await postHook("/hooks/session-end", {
+        sessionId: "north-cap-1",
+        path: "/tmp/south-wt2",
+        messages: [{ role: "user", content: "Closing south session." }],
+      }, southHookTok);
+      expect(okSouthEnd.status).toBe(200);
       // Scoped session-end watermarks must namespace by granted projectKey so
       // reusing another project's sessionId cannot collide or advance its watermark.
-      expect((getLastWatermark as Mock).mock.calls[0]?.[1]).toBe("project:north::north-cap-1");
-      expect((createWatermark as Mock).mock.calls[0]?.[1]).toBe("project:north::north-cap-1");
+      expect((getLastWatermark as Mock).mock.calls.map((c) => c[1])).toEqual([
+        "project:north::north-cap-1",
+        "project:south::north-cap-1",
+      ]);
+      expect((createWatermark as Mock).mock.calls.map((c) => c[1])).toEqual([
+        "project:north::north-cap-1",
+        "project:south::north-cap-1",
+      ]);
     } finally {
       if (prevApiKey === undefined) delete process.env.RUNIR_API_KEY;
       else process.env.RUNIR_API_KEY = prevApiKey;
@@ -1877,6 +1940,10 @@ describe("POST /hooks/capture per-request captureFixtureFacts body override", ()
       else process.env.RUNIR_SCOPED_GRANTS = prevScopedGrants;
       if (prevHost === undefined) delete process.env.RUNIR_HOST;
       else process.env.RUNIR_HOST = prevHost;
+      if (prevSourceStore === undefined) delete process.env.RUNIR_SOURCE_STORE;
+      else process.env.RUNIR_SOURCE_STORE = prevSourceStore;
+      if (prevSourceHmac === undefined) delete process.env.RUNIR_SOURCE_HMAC_KEY;
+      else process.env.RUNIR_SOURCE_HMAC_KEY = prevSourceHmac;
     }
   });
 });

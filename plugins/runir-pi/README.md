@@ -94,11 +94,13 @@ RUNIR_OM_COMPACT_PENDING_TTL_MS=120000
 
 The `runir_recall` LLM tool and `/om:recall` command expand stored memory ids
 over owner-only deep-read routes (`GET /memory/get/:id`, `GET /memory/lineage/:id`).
-Because scoped agent credentials cannot access those routes, `runir_recall` is
-**disabled by default** and requires explicit opt-in `RUNIR_PI_OWNER_ID_READ=1`
-with an owner `RUNIR_API_KEY` in a trusted owner session only. Superseded ids
-report their supersession chain (with the current state marked) instead of a
-false not-found.
+Because scoped agent credentials cannot access those routes and Pi runs in an
+unsandboxed same-uid shell, `runir_recall` / `/om:recall` stay registered but
+**disabled by default** in scoped sessions. Enabling them requires explicit
+opt-in `RUNIR_PI_OWNER_ID_READ=1` with `RUNIR_API_KEY` in process env only
+(never `RUNIR_ENV_FILE`, never `rhk_`/`rst_`/`rctx_` tokens) in a dedicated
+owner session. Superseded ids report their supersession chain (with the current
+state marked) instead of a false not-found.
 
 The `runir_store` LLM tool stores durable text when the user asks to remember
 or save something (`text`, optional `scope: user|session`, optional `replaces`).

@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import { cp, mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import * as path from "node:path";
@@ -470,6 +470,58 @@ async function main() {
       assertCheck(sent.bodyJson?.sessionId === sessionEndCase.sessionId, "sessionId included", "missing sessionId", report);
       assertCheck(sent.bodyJson?.path === "/tmp/contract-project", "path included", "missing path", report);
 
+      report.pass = report.errors.length === 0;
+      reports.push(report);
+    }
+
+    // Direct http.sh auth & redaction helper contract check (env > file, malformed, owner-only, redaction)
+    {
+      const envTok = `rhk_${"1".repeat(64)}`;
+      const fileTok = `rhk_${"2".repeat(64)}`;
+      const storeTok = `rst_${"3".repeat(64)}`;
+      const ctxTok = `rctx_${"4".repeat(64)}`;
+      const envFile = path.join(tmpHome, "claude-auth.env");
+      await writeFile(envFile, `RUNIR_HOOK_TOKEN=${fileTok}\nRUNIR_API_KEY=owner-file-key\n`, "utf8");
+      const httpSh = path.join(installedPluginRoot, "hooks/lib/http.sh");
+      const probe = (extraEnv: Record<string, string | undefined>) =>
+        spawnSync("bash", ["-c", `source "${httpSh}"; printf '%s' "$(runir_resolve_hook_token)"`], {
+          env: { PATH: process.env.PATH ?? "", ...extraEnv },
+          encoding: "utf8",
+        });
+      const envWins = probe({ RUNIR_HOOK_TOKEN: envTok, RUNIR_ENV_FILE: envFile, RUNIR_API_KEY: "owner-env-key" });
+      const fileOnly = probe({ RUNIR_ENV_FILE: envFile, RUNIR_API_KEY: "owner-env-key" });
+      const malformed = probe({ RUNIR_HOOK_TOKEN: "rhk_short", RUNIR_ENV_FILE: envFile, RUNIR_API_KEY: "owner-env-key" });
+      const wrongPrefix = probe({ RUNIR_HOOK_TOKEN: storeTok, RUNIR_ENV_FILE: envFile });
+      const ownerOnlyFile = path.join(tmpHome, "owner-only.env");
+      await writeFile(ownerOnlyFile, "RUNIR_API_KEY=owner-file-key\n", "utf8");
+      const ownerOnly = probe({ RUNIR_ENV_FILE: ownerOnlyFile, RUNIR_API_KEY: "owner-env-key" });
+      const absent = probe({});
+      const redactRes = spawnSync(
+        "bash",
+        ["-c", `source "${httpSh}"; printf '%s' "Authorization: Bearer ${envTok} ${storeTok} ${ctxTok}" | runir_redact_bearer`],
+        { env: { PATH: process.env.PATH ?? "" }, encoding: "utf8" },
+      );
+
+      const report: HookReport = {
+        hook: "lib/http.sh auth+redaction",
+        sentPayload: { checks: ["envWins", "fileOnly", "malformed", "wrongPrefix", "ownerOnly", "absent", "redact"] },
+        responseShape: { redacted: redactRes.stdout.trim() },
+        pass: true,
+        checks: [],
+        errors: [],
+      };
+      assertCheck(envWins.stdout === envTok, "process env RUNIR_HOOK_TOKEN wins over RUNIR_ENV_FILE", `got ${envWins.stdout}`, report);
+      assertCheck(fileOnly.stdout === fileTok, "explicit RUNIR_ENV_FILE supplies RUNIR_HOOK_TOKEN", `got ${fileOnly.stdout}`, report);
+      assertCheck(malformed.stdout === "", "malformed RUNIR_HOOK_TOKEN refused without fallback", `got ${malformed.stdout}`, report);
+      assertCheck(wrongPrefix.stdout === "", "wrong-prefix rst_ token refused", `got ${wrongPrefix.stdout}`, report);
+      assertCheck(ownerOnly.stdout === "", "owner RUNIR_API_KEY alone refused", `got ${ownerOnly.stdout}`, report);
+      assertCheck(absent.stdout === "", "absent credentials return empty", `got ${absent.stdout}`, report);
+      assertCheck(
+        !redactRes.stdout.includes(envTok) && !redactRes.stdout.includes(storeTok) && !redactRes.stdout.includes(ctxTok) && redactRes.stdout.includes("[REDACTED]"),
+        "runir_redact_secrets scrubs Bearer and scoped tokens",
+        `leak in ${redactRes.stdout}`,
+        report,
+      );
       report.pass = report.errors.length === 0;
       reports.push(report);
     }

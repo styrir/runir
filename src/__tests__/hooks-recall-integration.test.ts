@@ -1190,6 +1190,7 @@ describe("POST /hooks/recall — sessionKind=opener bypass (Stage 4 T4s)", () =>
       process.env.RUNIR_API_KEY = "owner-key-recall-test";
       process.env.RUNIR_HOST = "127.0.0.1";
       process.env.RUNIR_SCOPED_AUTH_ENABLED = "1";
+      const southHookTok = "rhk_" + "9".repeat(64);
       process.env.RUNIR_SCOPED_GRANTS = JSON.stringify([{
         tokenSha256: sha(codexHookTok),
         userId: "u-north",
@@ -1198,14 +1199,22 @@ describe("POST /hooks/recall — sessionKind=opener bypass (Stage 4 T4s)", () =>
         project: "project:north",
         operations: ["hook:recall"],
         expiresAtMs: Date.now() + 3_600_000,
+      }, {
+        tokenSha256: sha(southHookTok),
+        userId: "u-north",
+        client: "codex",
+        provider: "openai",
+        project: "project:south",
+        operations: ["hook:recall"],
+        expiresAtMs: Date.now() + 3_600_000,
       }]);
       const policy = loadScopedServicePolicy();
       expect(policy).not.toBeNull();
       const scopedApp = createApp({ scopedPolicy: policy });
-      const postScoped = (body: Record<string, unknown>) =>
+      const postScoped = (body: Record<string, unknown>, token = codexHookTok) =>
         scopedApp.request("/hooks/recall", {
           method: "POST",
-          headers: { Authorization: `Bearer ${codexHookTok}`, "Content-Type": "application/json" },
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: JSON.stringify(body),
         }, localPeer);
 
@@ -1223,12 +1232,16 @@ describe("POST /hooks/recall — sessionKind=opener bypass (Stage 4 T4s)", () =>
       expect(runHybridQueryWithEvidenceTable).not.toHaveBeenCalled();
 
       // Authorized Codex handoff from a worktree alias & colliding path: strict project:north,
-      // no strict client exclusion, no noema leg, linked exact-QA suppressed, _debug suppressed.
+      // no strict client exclusion, no noema leg, linked exact-QA suppressed, _debug suppressed,
+      // and Hexis session scope key namespaced by granted project (agentId & path dropped).
+      (runtime.db.query as Mock).mockClear();
       (runHybridQueryWithEvidenceTable as Mock).mockResolvedValueOnce([
         { id: "n1", text: "North migration paused for customer A on 3.2", score: 0.9, client: "claudecode" },
       ]);
       const okRes = await postScoped({
+        sessionId: "shared-recall-1",
         path: "/tmp/north-wt2",
+        agentId: "spoof-agent",
         hexisDebug: true,
         prompt: "Why did we pause the North v2 migration?",
       });
@@ -1237,6 +1250,7 @@ describe("POST /hooks/recall — sessionKind=opener bypass (Stage 4 T4s)", () =>
       const okJson = await okRes.json() as any;
       expect(okJson._debug).toBeUndefined();
       expect(okJson.sourceExcerpts).toBeUndefined();
+      expect(okJson.count).toBe(1);
       const hybridCall = (runHybridQueryWithEvidenceTable as Mock).mock.calls[0][0];
       expect(hybridCall.userId).toBe("u-north");
       expect(hybridCall.scopeFilter.whereClause).toContain("project_key = $grantedProject");
@@ -1247,6 +1261,41 @@ describe("POST /hooks/recall — sessionKind=opener bypass (Stage 4 T4s)", () =>
       expect(hybridCall.tuning.disableLinkedExactQa).toBe(true);
       expect(hybridCall.overlay.projectScope).toEqual({ projectKey: "project:north", mode: "strict" });
       expect(hybridCall.noemaRetrieval).toBeUndefined();
+
+      // Same sessionId under project:south queries its own project-namespaced Hexis scope key
+      // and never collides with project:north::shared-recall-1, raw session key, path, or agentId.
+      (runHybridQueryWithEvidenceTable as Mock).mockResolvedValueOnce([]);
+      const southRes = await postScoped({
+        sessionId: "shared-recall-1",
+        path: "/tmp/south-wt2",
+        agentId: "spoof-agent",
+        prompt: "Why did we pause the North v2 migration?",
+      }, southHookTok);
+      expect(southRes.status).toBe(200);
+      const hexisScopeKeys = (runtime.db.query as Mock).mock.calls
+        .filter(([sql]) => typeof sql === "string" && sql.includes("FROM hexis") && sql.includes("scope_key"))
+        .map(([, vars]) => (vars as Record<string, unknown> | undefined)?.scopeKey as string | undefined)
+        .filter((k): k is string => Boolean(k));
+      expect(hexisScopeKeys).toContain("u-north::session::project:north::shared-recall-1");
+      expect(hexisScopeKeys).toContain("u-north::session::project:south::shared-recall-1");
+      expect(hexisScopeKeys.some((k) => k === "u-north::session::shared-recall-1" || k.includes("spoof-agent") || k.includes("/tmp/"))).toBe(false);
+      // Recall parity check: when no sessionId is given, scoped Hexis falls back to project:north (not path/agentId).
+      (runtime.db.query as Mock).mockClear();
+      (runHybridQueryWithEvidenceTable as Mock).mockResolvedValueOnce([
+        { id: "n1", text: "North migration paused for customer A on 3.2", score: 0.9, client: "claudecode" },
+      ]);
+      const parityRes = await postScoped({
+        path: "/tmp/north-wt2",
+        prompt: "Why did we pause the North v2 migration?",
+      });
+      expect(parityRes.status).toBe(200);
+      expect((await parityRes.json() as any).count).toBe(1);
+      const projHexisKeys = (runtime.db.query as Mock).mock.calls
+        .filter(([sql]) => typeof sql === "string" && sql.includes("FROM hexis") && sql.includes("scope_key"))
+        .map(([, vars]) => (vars as Record<string, unknown> | undefined)?.scopeKey as string | undefined)
+        .filter((k): k is string => Boolean(k));
+      expect(projHexisKeys).toContain("u-north::project::project:north");
+      expect(projHexisKeys.some((k) => k.includes("/tmp/north-wt2"))).toBe(false);
 
       // Owner /hooks/recall with explicit projectId:"north" excludes foreign project_key rows even with no payload.path.
       (runHybridQueryWithEvidenceTable as Mock).mockClear();

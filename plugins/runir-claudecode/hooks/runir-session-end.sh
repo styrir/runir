@@ -3,9 +3,10 @@ set -euo pipefail
 
 # Configuration (set in your environment or ~/.claude/settings.json "env" block):
 #   RUNIR_USER_ID              — your runir userId (required; hook skips silently if unset)
-#   RUNIR_API_KEY              — bearer token for the configured Rúnir service. If unset,
-#                                hook still runs but the server will 401 — check
-#                                ~/.claude/state/runir/session-end.log for http=401.
+#   RUNIR_HOOK_TOKEN           — scoped rhk_ bearer token for the configured Rúnir service
+#                                (process env or explicit RUNIR_ENV_FILE; never falls back to
+#                                RUNIR_API_KEY). If unset, hook still runs and the server returns
+#                                401 — check ~/.claude/state/runir/session-end.log for http=401.
 #   RUNIR_BASE                 — service base URL (default: http://127.0.0.1:7700)
 #   RUNIR_SESSION_END_URL      — full endpoint URL (default: $RUNIR_BASE/hooks/session-end)
 #   RUNIR_CLIENT               — client identity tag sent to server (default: claudecode)

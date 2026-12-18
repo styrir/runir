@@ -752,10 +752,22 @@ def claim_bridge_sync(session_id: str) -> bool:
 def spawn_bridge_sync() -> None:
     """Run memory_bridge.py --sync detached; never blocks the awaited hook.
 
-    Never passes scoped RUNIR_HOOK_TOKEN to memory_bridge (/memory/list is owner-only;
-    without owner RUNIR_API_KEY, memory_bridge fails closed and preserves MEMORY.md).
+    Automatic hooks never pass scoped tokens, owner RUNIR_API_KEY, or RUNIR_ENV_FILE
+    to memory_bridge (/memory/list is owner-only; without an owner terminal credential,
+    memory_bridge fails closed and preserves MEMORY.md).
     """
-    env = dict(os.environ)
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k
+        not in (
+            "RUNIR_API_KEY",
+            "RUNIR_HOOK_TOKEN",
+            "RUNIR_STORE_TOKEN",
+            "RUNIR_CONTEXT_TOKEN",
+            "RUNIR_ENV_FILE",
+        )
+    }
     if RUNIR_USER_ID:
         env.setdefault("RUNIR_USER_ID", RUNIR_USER_ID)
     gh = (os.environ.get("GROK_HOME") or "").strip()
@@ -795,7 +807,7 @@ def native_publish_or_spawn(event: dict[str, Any]) -> None:
                     memory_root=grok_home() / "memory",
                     runir_base=RUNIR_BASE,
                     user_id=RUNIR_USER_ID,
-                    api_key=None,
+                    api_key="",
                     canary=False,
                     timeout=timeout,
                     state_dir=resolved_state_dir(),

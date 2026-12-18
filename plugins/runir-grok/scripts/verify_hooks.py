@@ -811,7 +811,7 @@ def main() -> int:
                 "reason": "no_credential",
                 "keySource": key_source,
                 "authed": False,
-                "hint": "set RUNIR_ENV_FILE via install --env-file, or RUNIR_API_KEY, or --env-file",
+                "hint": "set RUNIR_HOOK_TOKEN in env, or RUNIR_ENV_FILE via install --env-file, or --env-file",
             }
             _attach_identity_fields(live_detail, effective=effective)
             exit_code = 3
