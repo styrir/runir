@@ -17,7 +17,7 @@ export async function digest(file: string, signal: AbortSignal) {
 
 // Never execute the supplied path after checking it: pin a private snapshot.
 export async function stageExecutable(source: string, cwd: string, signal: AbortSignal) {
-  if (`${process.platform}-${process.arch}-${process.version}` !== "darwin-arm64-v26.13.1" ||
+  if (`${process.platform}-${process.arch}-${process.version}` !== "darwin-arm64-v26.15.1" ||
       !isAbsolute(source) || !(await lstat(source)).isFile()) throw Error("unsupported_backup_cli");
   const cli = join(cwd, "surreal");
   await copyFile(source, cli, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);

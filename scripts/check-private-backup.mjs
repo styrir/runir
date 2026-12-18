@@ -132,7 +132,7 @@ async function exercise(action) {
 }
 
 async function rehearse() {
-  assert.equal(`${process.platform}-${process.arch}-${process.version}`, "darwin-arm64-v26.13.1");
+  assert.equal(`${process.platform}-${process.arch}-${process.version}`, "darwin-arm64-v26.15.1");
   const scale = process.argv[3] === "--scale";
   const legacy = process.argv[3] === "--legacy";
   assert.ok(scale || legacy || !process.argv[3]);

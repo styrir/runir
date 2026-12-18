@@ -16,7 +16,7 @@ as described in [setup](../../README.md#setup).
 
 | Installation | Command and outcome |
 | --- | --- |
-| Confirmed new home, macOS arm64, native Node 26.13.1 | `npm run setup -- --fresh` installs the locked app, fetches the embedded SDK and engine through npm, verifies them and binds local SurrealKV. No database daemon or backup utility is installed. |
+| Confirmed new home, macOS arm64, native Node 26.15.1 | `npm run setup -- --fresh` installs the locked app, fetches the embedded SDK and engine through npm, verifies them and binds local SurrealKV. No database daemon or backup utility is installed. |
 | Bound embedded home, same runtime | `npm run setup` reinstalls the packages and checks the existing witness. Use `npm start` for normal restarts. |
 | Existing external configuration or binding | Keep the exact URL, credentials, namespace, database and home. `npm run setup` installs the JS client without the embedded adapter or native engine. It leaves external data alone. |
 | Intel Mac, Linux, Windows, other Node versions or unsupported home | Embedded setup stops. Configure an external server explicitly on a supported service runtime or restore the original embedded runtime. |
@@ -106,7 +106,7 @@ overwrite an existing identity. The next boot verifies the target and witness.
 ## Private qualification only
 
 `node scripts/check-private-owner.mjs` requires an ordinary external-only
-`npm ci`, cached private npm pins, Darwin arm64 and Node 26.13.1. It installs the separate
+`npm ci`, cached private npm pins, Darwin arm64 and Node 26.15.1. It installs the separate
 private SDK 2.2.2, adapter 3.2.0 and native 4.1.0 (BSL 1.1; no redistribution)
 in disposable storage. The rehearsal retains the private environment flags
 for compatibility. Normal installations use the setup path above.
@@ -156,7 +156,19 @@ fail-closed handling of a missing manifest, changed witness or failed preflight.
 All storage is disposable; the embedder probe is synthetic. This does not
 qualify an exporter, backup or restore.
 
-## Installation qualification · 14 December 2026
+## Runtime qualification · 18 December 2026
+
+Embedded setup, startup and offline backup require native Node 26.15.1
+on macOS arm64. No other Node patch is accepted. The storage pins and
+binding format are unchanged. Keep the existing service home.
+
+With npm 11.21.3 and the locked 4.1.0 engine, the disposable
+`node scripts/check-storage-install.mjs` rehearsal passed readiness and
+authenticated write and readback after reinstall and restart with an unchanged
+binding. The private owner rehearsal passed contention, SIGKILL recovery,
+committed search and witness refusal. These checks used synthetic data.
+
+## Historical installation qualification · 14 December 2026
 
 On 14 December 2026 the Rúnir release owner approved the
 [installation matrix](#install-and-maintain) for the SurrealDB 4.1.0 source

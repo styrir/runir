@@ -17,7 +17,7 @@ the lock, interruption marker and maintenance slot through cleanup, even
 while the service accepts normal queries. Do not equate readiness with
 publication. See [recovery qualification](private-recovery-qualification.md).
 
-Use **Darwin arm64 and exactly Node 26.13.1** (`unsupported_backup_cli` for an
+Use **Darwin arm64 and exactly Node 26.15.1** (`unsupported_backup_cli` for an
 unsupported runtime or invalid CLI path). Supply a canonical absolute path
 to the [4.1.0 executable](https://download.surrealdb.com/v4.1.0/surreal-v4.1.0.darwin-arm64.tgz), positive `retain` including the new copy, and a positive
 drain deadline in milliseconds. The operation checks a private snapshot of

@@ -7,7 +7,7 @@ import { createServer } from "node:net";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-assert.equal(process.platform + "-" + process.arch + "-" + process.version, "darwin-arm64-v26.13.1");
+assert.equal(process.platform + "-" + process.arch + "-" + process.version, "darwin-arm64-v26.15.1");
 const cache = execFileSync("npm", ["config", "get", "cache"], { encoding: "utf8" }).trim();
 mkdirSync(".styrir/tmp", { recursive: true });
 const cwd = mkdtempSync(resolve(".styrir/tmp/install-"));

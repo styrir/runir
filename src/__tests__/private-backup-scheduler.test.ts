@@ -56,7 +56,7 @@ beforeEach(() => {
   const target = createHash("sha256").update(JSON.stringify([store, cfg.surrealdb.namespace, cfg.surrealdb.database])).digest("hex");
   writeFileSync(join(root, "binding.json"), JSON.stringify({ mode: "embedded", witness, target }), { mode: 0o600 });
   vi.stubGlobal("process", Object.create(process, Object.getOwnPropertyDescriptors({
-    platform: "darwin", arch: "arm64", version: "v26.13.1", on: signals.on.bind(signals), exit,
+    platform: "darwin", arch: "arm64", version: "v26.15.1", on: signals.on.bind(signals), exit,
     env: { RUNIR_PRIVATE_EMBEDDED: "1", RUNIR_PRIVATE_BACKUP_INTERVAL_MS: "60000",
       RUNIR_PRIVATE_BACKUP_CLI: "/synthetic/cli", RUNIR_PRIVATE_BACKUP_RETAIN: "2" },
   })));

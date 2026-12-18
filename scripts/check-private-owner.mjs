@@ -1,4 +1,4 @@
-// Opt-in only. Node 26.13.1 on Darwin arm64. Uses cached BSL 1.1 native code
+// Opt-in only. Node 26.15.1 on Darwin arm64. Uses cached BSL 1.1 native code
 // for this private rehearsal; the product manifest and lock stay external-only.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -312,7 +312,7 @@ async function exercise(action) {
 }
 
 async function rehearse() {
-  assert.equal(`${process.platform}-${process.arch}-${process.version}`, "darwin-arm64-v26.13.1");
+  assert.equal(`${process.platform}-${process.arch}-${process.version}`, "darwin-arm64-v26.15.1");
   mkdirSync(".styrir/tmp", { recursive: true });
   const cwd = mkdtempSync(resolve(".styrir/tmp/embedded-"));
   const env = { HOME: cwd, PATH: process.env.PATH, RUNIR_PRIVATE_EMBEDDED: "1", RUNIR_API_KEY: "synthetic" };

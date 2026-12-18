@@ -112,7 +112,7 @@ Beyond the real-time turn lifecycle, Rúnir runs asynchronous maintenance:
 
 ### Install and configure
 
-For a **new service home on Apple silicon with Node.js 26.13.1**, setup installs
+For a **new service home on Apple silicon with Node.js 26.15.1**, setup installs
 embedded [SurrealDB 4.1.0](https://surrealdb.com/releases/4.1) with SurrealKV automatically. You need an embedding provider such as
 Ollama with `nomic-embed-text:v1.5` pulled. No separate database server is needed.
 Read the [platform limits and SurrealDB BSL 1.1 notice](docs/ops/storage-binding.md)

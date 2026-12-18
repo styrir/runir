@@ -236,7 +236,7 @@ export function planServiceStorage() {
   if (bound?.mode === "external" && inspect(join(root, "migration.json"))) throw Error("storage_migration_interrupted");
   if (inspect(join(root, "rocks"))) throw Error("legacy_store: keep the original engine and migrate an offline export separately");
   const local = inspect(store);
-  const qualified = process.platform === "darwin" && process.arch === "arm64" && process.version === "v26.13.1"
+  const qualified = process.platform === "darwin" && process.arch === "arm64" && process.version === "v26.15.1"
     && !env.RUNIR_TEST_NS && !/[^\w./-]/.test(store);
   const legacyExternalConfigured = ["URL", "NS", "DB", "USER", "PASS"].some(key => env[`SURREAL_${key}`] !== undefined);
   const decision = resolveStorageMode({
@@ -252,7 +252,7 @@ export function planServiceStorage() {
     if (decision.code === "ambiguous_install") {
       throw Error("ambiguous_install: restore existing settings or use npm run setup -- --fresh only for a new home");
     }
-    if (decision.code === "embedded_not_qualified") throw Error("embedded_not_qualified: check Node 26.13.1, Apple silicon and home requirements in docs/ops/storage-binding.md");
+    if (decision.code === "embedded_not_qualified") throw Error("embedded_not_qualified: check Node 26.15.1, Apple silicon and home requirements in docs/ops/storage-binding.md");
     throw Error(`${decision.code}: check the original storage home, binding and SURREAL_* settings`);
   }
   const { mode } = decision;
