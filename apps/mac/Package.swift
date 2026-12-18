@@ -38,7 +38,7 @@ let package = Package(
         .target(name: "FileLayerSupport", dependencies: ["CSQLite"], path: "Tests/FileLayerSupport"),
         .executableTarget(name: "store-helper", dependencies: ["MinniCore", "FileLayerSupport", "CSQLite"], path: "Tests/StoreHelper"),
         .executableTarget(name: "system-sqlite", path: "Tests/SystemSQLite"),
-        .testTarget(name: "RunirSessionSearchTests", dependencies: ["RunirSessionSearch", "RunirSources", "TestSupport"]),
+        .testTarget(name: "RunirSessionSearchTests", dependencies: ["RunirSessionSearch", "RunirSources", "TestSupport", "runir-session-searchd"]),
         .testTarget(name: "RunirSourcesTests", dependencies: ["RunirSources", "TestSupport", "CSQLite", "FileLayerSupport"]),
         .testTarget(name: "RunirReaderLinkTests", dependencies: ["RunirReaderLink", "TestSupport"]),
         .testTarget(name: "MinniCoreTests", dependencies: ["MinniCore", "TestSupport", "TestSupportLoad", "CSQLite", "CPageLayout", "system-sqlite", "store-helper"])
