@@ -1,5 +1,5 @@
 /**
- * Minimal MCP stdio server for runir_store and opt-in runir_context / runir_source (newline-delimited JSON-RPC).
+ * Minimal MCP stdio server for runir_store and opt-in runir_context / runir_source / runir_session_search (newline-delimited JSON-RPC).
  * No SDK dependency — esbuild emits a self-contained artifact for Claude/Codex.
  * Verified against https://modelcontextprotocol.io/specification/2026-07-28/:
  * basic/versioning: one era per process; unsupported inline version => -32022.
@@ -9,6 +9,7 @@
 
 import { createInterface } from "node:readline";
 import { callContext, contextTool, resolveContextConfig } from "./context.js";
+import { callSessionSearch, resolveSessionSearchConfig, sessionSearchTool } from "./session-search.js";
 import { callSource, resolveSourceConfig, sourceTool } from "./source.js";
 
 import {
@@ -23,6 +24,7 @@ type Session = {
   phase: "new" | "initializing" | "legacy" | "modern";
   readonly context: ReturnType<typeof resolveContextConfig>;
   readonly source: ReturnType<typeof resolveSourceConfig>;
+  readonly sessionSearch: ReturnType<typeof resolveSessionSearchConfig>;
 };
 
 function object(value: unknown): value is Fields {
@@ -192,6 +194,7 @@ async function dispatch(
           TOOL_DEF,
           ...(session.context ? [contextTool] : []),
           ...(session.source ? [sourceTool] : []),
+          ...(session.sessionSearch ? [sessionSearchTool] : []),
         ],
       });
     case "tools/call": {
@@ -204,6 +207,12 @@ async function dispatch(
       const source = params.name === sourceTool.name && session.source;
       if (source) {
         const { text, isError } = await callSource(source, object(params.arguments) ? params.arguments : {}, signal);
+        if (!signal.aborted) ok(id, { ...complete, content: [{ type: "text", text }], isError });
+        return;
+      }
+      const sessionSearch = params.name === sessionSearchTool.name && session.sessionSearch;
+      if (sessionSearch) {
+        const { text, isError } = await callSessionSearch(sessionSearch, object(params.arguments) ? params.arguments : {}, signal);
         if (!signal.aborted) ok(id, { ...complete, content: [{ type: "text", text }], isError });
         return;
       }
@@ -225,6 +234,7 @@ export async function runStdioServer(
     // The explicit store key file can change between listing and calling.
     get context() { return resolveContextConfig(); },
     get source() { return resolveSourceConfig(); },
+    get sessionSearch() { return resolveSessionSearchConfig(); },
   };
   const pending = new Map<JsonRpcId, AbortController>();
   let chain: Promise<void> = Promise.resolve();

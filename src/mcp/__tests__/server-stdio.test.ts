@@ -25,6 +25,7 @@ function parseNdjson(raw: string): unknown[] {
 describe("runir-mcp stdio", () => {
   const token = `rctx_${"a".repeat(64)}`;
   const sourceToken = `rpsg_${"e".repeat(64)}`;
+  const sessionToken = `rses_${"f".repeat(64)}`;
   const storeToken = `rst_${"b".repeat(64)}`;
   const storeToken2 = `rst_${"c".repeat(64)}`;
   const storeTokenFile = `rst_${"d".repeat(64)}`;
@@ -61,6 +62,49 @@ describe("runir-mcp stdio", () => {
   const missingLinkPassage = JSON.stringify({
     ok: true,
     value: { status: "missing_link", fact_id: "f-missing" },
+  });
+  const sessionRef = `sref_${"A".repeat(103)}`;
+  const sessionSearchResult = JSON.stringify({
+    ok: true,
+    value: {
+      untrusted: true,
+      masked: true,
+      hits: [
+        {
+          ref: sessionRef,
+          source: "codex",
+          label: "t3-code",
+          speaker: "agent",
+          occurred_at_ms: 1797596400000,
+          snippet: "🧭 North note: alpha beta older client 3.2; secret [masked:openai-key]",
+          snippet_truncated: false,
+        },
+      ],
+      truncated: false,
+      has_more: false,
+      freshness: {
+        authorized_newest_ms: 1797596400000,
+        sources: [
+          { source: "claude-code", status: "indexed" },
+          { source: "codex", status: "indexed" },
+        ],
+      },
+    },
+  });
+  const sessionSearchEmptyDelayed = JSON.stringify({
+    ok: true,
+    value: {
+      untrusted: true,
+      masked: true,
+      hits: [],
+      truncated: false,
+      has_more: false,
+      freshness: {
+        sources: [
+          { source: "claude-code", status: "indexing_delayed" },
+        ],
+      },
+    },
   });
   async function exchange(messages: object[], cancelled = 0, configure?: (base: string) => NodeJS.ProcessEnv,
     host: "127.0.0.1" | "::1" = "127.0.0.1") {
@@ -113,6 +157,27 @@ describe("runir-mcp stdio", () => {
             default: return res.end(verifiedPassage);
           }
         }
+        if (req.url === "/session/search") {
+          if (body.query === "non_json") {
+            res.setHeader("Content-Type", "text/plain");
+            return res.end(sessionSearchResult);
+          }
+          res.setHeader("Content-Type", "application/json");
+          switch (body.query) {
+            case "delayed": return res.end(sessionSearchEmptyDelayed);
+            case "denied": return res.writeHead(403).end(sessionToken);
+            case "bad_request": return res.writeHead(400).end(sessionToken);
+            case "redirect": return res.writeHead(307, { Location: "/leak" }).end(sessionToken);
+            case "down": return req.socket.destroy();
+            case "private": return res.end(sessionSearchResult.replace("🧭", sessionToken));
+            case "extra_field": return res.end(JSON.stringify({ ok: true, value: { untrusted: true, masked: true, hits: [], truncated: false, has_more: false, localOnlyWithheld: 2, freshness: { sources: [{ source: "codex", status: "indexed" }] } } }));
+            case "has_forgotten": return res.end(JSON.stringify({ ok: true, value: { untrusted: true, masked: true, hits: [], truncated: false, has_more: false, freshness: { hasForgotten: true, sources: [{ source: "codex", status: "indexed" }] } } }));
+            case "capture_source": return res.end(sessionSearchResult.replace('"source":"codex"', '"source":"capture"'));
+            case "malformed_speaker": return res.end(sessionSearchResult.replace('"speaker":"agent"', '"speaker":"automated"'));
+            case "oversize": return res.end(sessionSearchResult.replace("🧭", "🧭".repeat(8192)));
+            default: return res.end(sessionSearchResult);
+          }
+        }
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(
           JSON.stringify({
@@ -163,6 +228,7 @@ describe("runir-mcp stdio", () => {
 
     expect(stdout + stderr).not.toContain(token);
     expect(stdout + stderr).not.toContain(sourceToken);
+    expect(stdout + stderr).not.toContain(sessionToken);
     // No Content-Length headers on the wire.
     expect(stdout.includes("Content-Length")).toBe(false);
 
@@ -509,6 +575,199 @@ describe("runir-mcp stdio", () => {
     ], 1, base => ({ ...enableSource(base) }));
     expect(cancelledSrc.replies).toMatchObject([
       { id: 2, result: { tools: [{ name: "runir_store" }, { name: sourceName }] } },
+    ]);
+
+    // Slice 2 & 3: Opt-in runir_session_search discovery, deterministic listing, validation, tamper/leak guards, collisions, and rollback.
+    const sessionInput = { project: "project:north", query: "alpha beta", token_budget: 256 };
+    const sessionName = "runir_session_search";
+    const enableSession = (base: string) => ({
+      RUNIR_MCP_SESSION_SEARCH_ENABLED: "1",
+      RUNIR_SESSION_SEARCH_TOKEN: sessionToken,
+      RUNIR_SESSION_SEARCH_BASE: base,
+    });
+    for (const modern of [false, true]) {
+      const metadata = modern ? { _meta: meta } : {};
+      const callSes = (id: number, fields = {}) =>
+        rpc(id, "tools/call", { ...metadata, name: sessionName, arguments: { ...sessionInput, ...fields } });
+      const failedSes = [
+        "denied", "bad_request", "redirect", "down", "private", "extra_field",
+        "has_forgotten", "capture_source", "malformed_speaker", "oversize", "non_json",
+      ];
+      const { replies, requests } = await exchange([
+        ...(modern ? [rpc(0, "server/discover", metadata)] : [rpc(0, "initialize", { protocolVersion: "2024-11-05" }), initialized]),
+        rpc(1, "tools/list", metadata),
+        callSes(2),
+        callSes(3, { query: "delayed", from_ms: 1000, to_ms: 5000, sources: ["claude-code", "t3-code"] }),
+        callSes(4, { path: "/tmp/north" }),
+        callSes(5, { userId: "spoof" }),
+        callSes(6, { token_budget: 99 }),
+        callSes(7, { token_budget: 16385 }),
+        callSes(8, { from_ms: 5000, to_ms: 5000 }),
+        callSes(9, { from_ms: -1 }),
+        callSes(10, { sources: ["capture"] }),
+        callSes(11, { sources: ["codex", "codex"] }),
+        callSes(12, { sources: [] }),
+        callSes(13, { query: `find ${sessionToken}` }),
+        callSes(14, { project: `project:${sessionToken}` }),
+        ...failedSes.map((query, i) => callSes(15 + i, { query })),
+        callSes(26, { token_budget: 16384 }),
+      ], 0, base => ({
+        ...enable(base), ...enableSource(base), ...enableSession(base),
+        NODE_USE_ENV_PROXY: "1", HTTP_PROXY: base, RUNIR_BASE: `${base}/wrong`,
+      }));
+      expect(replies, `session:${modern}`).toMatchObject([
+        { id: 0, result: modern ? { resultType: "complete", ttlMs: 0, cacheScope: "private", supportedVersions: ["2026-07-28", "2024-11-05"], capabilities: { tools: {} } } : { protocolVersion: "2024-11-05" } },
+        { id: 1, result: {
+          ...(modern && { resultType: "complete", ttlMs: 0, cacheScope: "private" }),
+          tools: [
+            { name: "runir_store" },
+            { name: "runir_context" },
+            { name: "runir_source" },
+            { name: sessionName, inputSchema: {
+              additionalProperties: false,
+              required: ["project", "query", "token_budget"],
+              properties: { token_budget: { minimum: 100, maximum: 16384 } },
+            } },
+          ],
+        } },
+        { id: 2, result: { ...(modern && { resultType: "complete" }), content: [{ type: "text", text: sessionSearchResult }] } },
+        { id: 3, result: { ...(modern && { resultType: "complete" }), content: [{ type: "text", text: sessionSearchEmptyDelayed }] } },
+        ...[4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(id => failure(id, "session_search_invalid")),
+        failure(15, "session_search_denied"),
+        failure(16, "session_search_invalid"),
+        ...[17, 18, 19, 20, 21, 22, 23, 24, 25].map(id => failure(id, "session_search_unavailable")),
+        { id: 26, result: { ...(modern && { resultType: "complete" }), content: [{ type: "text", text: sessionSearchResult }] } },
+      ]);
+      for (const reply of replies.slice(4, 26) as Array<{ result?: { content?: Array<{ text: string }> } }>) {
+        expect(reply.result?.content?.[0]?.text ?? "").toContain("Do not retry via desktop or project search.");
+      }
+      for (const reply of replies.slice(2) as Array<{ result?: Record<string, unknown> }>) {
+        expect(reply.result ?? {}).not.toHaveProperty("structuredContent");
+      }
+      if (!modern) {
+        for (const reply of replies as Array<{ result?: Record<string, unknown> }>) {
+          for (const key of ["resultType", "ttlMs", "cacheScope", "_meta"]) {
+            expect(reply.result ?? {}).not.toHaveProperty(key);
+          }
+        }
+      }
+      expect(requests).toEqual([
+        { url: "/session/search", method: "POST", body: sessionInput, auth: `Bearer ${sessionToken}`, type: "application/json" },
+        { url: "/session/search", method: "POST", body: { ...sessionInput, query: "delayed", from_ms: 1000, to_ms: 5000, sources: ["claude-code", "t3-code"] }, auth: `Bearer ${sessionToken}`, type: "application/json" },
+        ...failedSes.map(query => ({
+          url: "/session/search", method: "POST", body: { ...sessionInput, query }, auth: `Bearer ${sessionToken}`, type: "application/json",
+        })),
+        { url: "/session/search", method: "POST", body: { ...sessionInput, token_budget: 16384 }, auth: `Bearer ${sessionToken}`, type: "application/json" },
+      ]);
+    }
+
+    // Refuse non-loopback, desktop capture port 39410, AND main Rúnir service port 7700.
+    for (const badBase of ["http://192.0.2.1:7700", "http://127.0.0.1:39410", "http://[::1]:39410", "http://127.0.0.1:7700", "http://[::1]:7700"]) {
+      const refused = await exchange([rpc(1, "tools/list", { _meta: meta })], 0, () => enableSession(badBase));
+      expect(refused.replies, badBase).toMatchObject([{ result: { tools: [{ name: "runir_store" }] } }]);
+    }
+
+    // Session-search-only opt-in + IPv6 [::1] + distinct store token.
+    const sesAndAll = [
+      rpc(1, "tools/list", { _meta: meta }),
+      rpc(2, "tools/call", { _meta: meta, name: sessionName, arguments: sessionInput }),
+      rpc(3, "tools/call", { _meta: meta, name: sourceName, arguments: sourceInput }),
+      rpc(4, "tools/call", { _meta: meta, name, arguments: input }),
+      rpc(5, "tools/call", { ...store, _meta: meta }),
+    ];
+    const sesOnly = await exchange(sesAndAll, 0, base => ({ ...enableSession(base) }), "::1");
+    expect(sesOnly.replies).toMatchObject([
+      { result: { tools: [{ name: "runir_store" }, { name: sessionName }] } },
+      { result: { content: [{ type: "text", text: sessionSearchResult }] } },
+      { error: { code: -32602 } },
+      { error: { code: -32602 } },
+      { result: { content } },
+    ]);
+    expect(sesOnly.requests).toMatchObject([
+      { url: "/session/search", auth: `Bearer ${sessionToken}` },
+      { url: "/memory/store", auth: `Bearer ${storeToken}` },
+    ]);
+
+    // Credential collision guards for RUNIR_SESSION_SEARCH_TOKEN (env, RUNIR_ENV_FILE, hook, context, source, owner key, wrong prefixes).
+    const sesDir = mkdtempSync(join(tmpdir(), "runir-mcp-ses-"));
+    try {
+      const sesFile = join(sesDir, "store.env");
+      writeFileSync(sesFile, `RUNIR_STORE_TOKEN="${sessionToken}"\n`);
+      for (const env of [
+        { RUNIR_STORE_TOKEN: "", RUNIR_ENV_FILE: sesFile },
+        { RUNIR_STORE_TOKEN: sessionToken },
+        { RUNIR_HOOK_TOKEN: sessionToken },
+        { RUNIR_API_KEY: sessionToken },
+        { RUNIR_SESSION_SEARCH_TOKEN: `rctx_${"9".repeat(64)}` },
+        { RUNIR_SESSION_SEARCH_TOKEN: `rpsg_${"8".repeat(64)}` },
+        { RUNIR_SESSION_SEARCH_TOKEN: `rst_${"7".repeat(64)}` },
+      ]) {
+        const { replies, requests } = await exchange([
+          rpc(1, "tools/list", { _meta: meta }),
+          rpc(2, "tools/call", { _meta: meta, name: sessionName, arguments: sessionInput }),
+        ], 0, base => ({ ...enableSession(base), ...env }));
+        expect(replies).toMatchObject([
+          { result: { tools: [{ name: "runir_store" }] } },
+          { error: { code: -32602 } },
+        ]);
+        expect(requests).toEqual([]);
+      }
+      // Reciprocal collisions with context and source disable both tools fail-closed.
+      const sesIntoCtx = await exchange([
+        rpc(1, "tools/list", { _meta: meta }),
+        rpc(2, "tools/call", { _meta: meta, name, arguments: input }),
+        rpc(3, "tools/call", { _meta: meta, name: sessionName, arguments: sessionInput }),
+      ], 0, base => ({ ...enable(base), ...enableSession(base), RUNIR_SESSION_SEARCH_TOKEN: token }));
+      expect(sesIntoCtx.replies).toMatchObject([
+        { result: { tools: [{ name: "runir_store" }] } },
+        { error: { code: -32602 } },
+        { error: { code: -32602 } },
+      ]);
+      expect(sesIntoCtx.requests).toEqual([]);
+      const sesIntoSrc = await exchange([
+        rpc(1, "tools/list", { _meta: meta }),
+        rpc(2, "tools/call", { _meta: meta, name: sourceName, arguments: sourceInput }),
+        rpc(3, "tools/call", { _meta: meta, name: sessionName, arguments: sessionInput }),
+      ], 0, base => ({ ...enableSource(base), ...enableSession(base), RUNIR_SESSION_SEARCH_TOKEN: sourceToken }));
+      expect(sesIntoSrc.replies).toMatchObject([
+        { result: { tools: [{ name: "runir_store" }] } },
+        { error: { code: -32602 } },
+        { error: { code: -32602 } },
+      ]);
+      expect(sesIntoSrc.requests).toEqual([]);
+    } finally {
+      rmSync(sesDir, { recursive: true, force: true });
+    }
+
+    // Independent rollback of runir_session_search preserves runir_source, runir_context, and runir_store.
+    for (const configure of [
+      (base: string) => ({ ...enable(base), ...enableSource(base), ...enableSession(base), RUNIR_MCP_SESSION_SEARCH_ENABLED: "0" }),
+      (base: string) => ({ ...enable(base), ...enableSource(base), ...enableSession(base), RUNIR_SESSION_SEARCH_TOKEN: "" }),
+      (base: string) => ({ ...enable(base), ...enableSource(base), ...enableSession(base.replace("//", "//127.0.0.1@")) }),
+    ]) {
+      const { replies, requests } = await exchange(sesAndAll, 0, configure);
+      expect(replies).toMatchObject([
+        { result: { tools: [{ name: "runir_store" }, { name }, { name: sourceName }] } },
+        { error: { code: -32602 } },
+        { result: { content: [{ type: "text", text: verifiedPassage }] } },
+        { result: { content: [{ type: "text", text: evidence }] } },
+        { result: { content } },
+      ]);
+      expect(requests).toMatchObject([
+        { url: "/context/passage", auth: `Bearer ${sourceToken}` },
+        { url: "/context", auth: `Bearer ${token}` },
+        { url: "/memory/store", auth: `Bearer ${storeToken}` },
+      ]);
+    }
+
+    // Cancellation aborts an in-flight runir_session_search call cleanly.
+    const cancelledSes = await exchange([
+      rpc(1, "tools/call", { _meta: meta, name: sessionName, arguments: sessionInput }),
+      { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } },
+      rpc(2, "tools/list", { _meta: meta }),
+    ], 1, base => ({ ...enableSession(base) }));
+    expect(cancelledSes.replies).toMatchObject([
+      { id: 2, result: { tools: [{ name: "runir_store" }, { name: sessionName }] } },
     ]);
   });
 

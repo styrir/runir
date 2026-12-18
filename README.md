@@ -504,6 +504,26 @@ never retries denied or failed calls via search. To roll back passage lookup alo
 `RUNIR_MCP_SOURCE_ENABLED` (or set it to `0`) and restart stdio; `runir_context` and `runir_store`
 remain operational.
 
+**Authorized Mac session search (`runir_session_search`, opt-in):** When the Mac-side
+session search endpoint is separately enabled and granted (see
+[authorized Mac session search](docs/ops/mac-session-search.md)), give only the intended
+recipient's stdio process these three separate environment variables and restart it:
+
+- `RUNIR_MCP_SESSION_SEARCH_ENABLED=1`
+- `RUNIR_SESSION_SEARCH_BASE=http://127.0.0.1:<port>` (literal `127.0.0.1` or `[::1]` with an
+  explicit port; ignores `RUNIR_BASE`, `RUNIR_CONTEXT_BASE`, and `RUNIR_SOURCE_BASE`, never uses
+  desktop capture port `39410` or default service port `7700`, no proxy)
+- `RUNIR_SESSION_SEARCH_TOKEN` (`rses_<64-hex>`), distinct from `RUNIR_STORE_TOKEN`,
+  `RUNIR_HOOK_TOKEN`, `RUNIR_CONTEXT_TOKEN`, `RUNIR_SOURCE_TOKEN`, and `RUNIR_API_KEY`.
+
+Pass `{"project":"project:north","query":"older client","token_budget":256}` (plus optional
+`from_ms`, `to_ms`, `sources`; `100`–`16384` `cl100k_base` tokens covering the complete compact
+JSON envelope). The adapter returns the compact masked untrusted JSON envelope verbatim as a
+single text block with opaque grant/revision-bound references (`sref_*`) and coarsened per-source
+freshness, and never retries denied or failed calls via desktop or project search. To roll back
+session search alone, unset `RUNIR_MCP_SESSION_SEARCH_ENABLED` (or set it to `0`) and restart
+stdio; `runir_source`, `runir_context`, and `runir_store` remain operational.
+
 ### Admin / internal endpoints
 
 Operator surfaces, not client surfaces: `GET /admin/rejection-stats`, `GET /admin/retrieval-stats`, `POST /admin/enrich`, `POST /admin/backfill`. `GET /admin/export` is not supported. `POST /hooks/maintenance` forces a consolidation/staleness run (`MAINTENANCE_SECRET` bearer; `400` without a capture API key). `POST /debug/ping` exists only when `RUNIR_DEBUG=1`.
@@ -516,11 +536,11 @@ Supported clients:
 
 Packaged plugin under `plugins/runir-claudecode/` (`.claude-plugin/marketplace.json` is the repo-local marketplace catalog; install truth is the Claude-installed plugin copy created by `claude plugin install`). Lifecycle hooks authenticate with scoped `RUNIR_HOOK_TOKEN` (`rhk_<64-hex>`) rather than owner `RUNIR_API_KEY`. Release gate: `npm run test:hooks:contract:local`.
 
-The plugin also ships the scoped `runir-search` skill — guiding agents to use opt-in exact-project `runir_context`, opt-in verified-passage `runir_source`, and explicit `runir_store` (never broad shell `curl` recipes with `RUNIR_API_KEY`) — and the `runir_store` / opt-in `runir_context` / opt-in `runir_source` MCP server (`mcp/runir-mcp.mjs`, wired via `.mcp.json`), using separate scoped `RUNIR_STORE_TOKEN` (`rst_<64-hex>`), `RUNIR_CONTEXT_TOKEN` (`rctx_<64-hex>`), and `RUNIR_SOURCE_TOKEN` (`rpsg_<64-hex>`). See [docs/ops/scoped-service-permissions.md](docs/ops/scoped-service-permissions.md) and [docs/ops/verified-project-passages.md](docs/ops/verified-project-passages.md). Build both bundles together with `npm run build:runir-mcp`; smoke the installed copies with `npm run test:runir-mcp:installed`.
+The plugin also ships the scoped `runir-search` skill — guiding agents to use opt-in exact-project `runir_context`, opt-in verified-passage `runir_source`, opt-in authorized session search `runir_session_search`, and explicit `runir_store` (never broad shell `curl` recipes with `RUNIR_API_KEY`) — and the `runir_store` / opt-in `runir_context` / opt-in `runir_source` / opt-in `runir_session_search` MCP server (`mcp/runir-mcp.mjs`, wired via `.mcp.json`), using separate scoped `RUNIR_STORE_TOKEN` (`rst_<64-hex>`), `RUNIR_CONTEXT_TOKEN` (`rctx_<64-hex>`), `RUNIR_SOURCE_TOKEN` (`rpsg_<64-hex>`), and `RUNIR_SESSION_SEARCH_TOKEN` (`rses_<64-hex>`). See [docs/ops/scoped-service-permissions.md](docs/ops/scoped-service-permissions.md), [docs/ops/verified-project-passages.md](docs/ops/verified-project-passages.md), and [docs/ops/mac-session-search.md](docs/ops/mac-session-search.md). Build both bundles together with `npm run build:runir-mcp`; smoke the installed copies with `npm run test:runir-mcp:installed`.
 
 ### Codex — SUPPORTED WITH SMOKE GATE
 
-Package under `plugins/runir-codex/`: `hooks/runir_session_start.py`, `hooks/runir_user_prompt.py`, and `hooks/runir_stop_capture.py` authenticate with scoped `RUNIR_HOOK_TOKEN` (`rhk_<64-hex>`). It ships the same `runir_store` / opt-in `runir_context` / opt-in `runir_source` MCP adapter as the Claude Code plugin (`mcp/runir-mcp.mjs` is byte-identical across the two plugins; each stages its own `.mcp.json` and uses separate `RUNIR_STORE_TOKEN` / `RUNIR_CONTEXT_TOKEN` / `RUNIR_SOURCE_TOKEN`). Plugin installation and companion-hook activation are separate steps (`scripts/activate_companion_hooks.py` / `verify_companion_hooks.py`). Gate at each cut: `npm run test:hooks:contract:codex:local`.
+Package under `plugins/runir-codex/`: `hooks/runir_session_start.py`, `hooks/runir_user_prompt.py`, and `hooks/runir_stop_capture.py` authenticate with scoped `RUNIR_HOOK_TOKEN` (`rhk_<64-hex>`). It ships the same `runir_store` / opt-in `runir_context` / opt-in `runir_source` / opt-in `runir_session_search` MCP adapter as the Claude Code plugin (`mcp/runir-mcp.mjs` is byte-identical across the two plugins; each stages its own `.mcp.json` and uses separate `RUNIR_STORE_TOKEN` / `RUNIR_CONTEXT_TOKEN` / `RUNIR_SOURCE_TOKEN` / `RUNIR_SESSION_SEARCH_TOKEN`). Plugin installation and companion-hook activation are separate steps (`scripts/activate_companion_hooks.py` / `verify_companion_hooks.py`). Gate at each cut: `npm run test:hooks:contract:codex:local`.
 
 ### Other integrations
 

@@ -1,14 +1,20 @@
 # Installed MCP compatibility
 
-**Latest qualification at product revision `006cff94` (base `baf361ee`, service reference `4a228ed`): both protocols passed across `runir_store`, opt-in `runir_context`, opt-in `runir_source`, independent `runir_source` rollback, and full rollback, including schema-valid `2026-07-28` discovery.**
+**Latest qualification: both protocols (`2024-11-05` and `2026-07-28`) passed across `runir_store`, opt-in `runir_context`, opt-in `runir_source`, opt-in `runir_session_search`, independent rollbacks, and full rollback, including schema-valid `2026-07-28` discovery.**
 Both shipped stdio bundles (`plugins/runir-claudecode/mcp/runir-mcp.mjs` and
-`plugins/runir-codex/mcp/runir-mcp.mjs`) are byte-identical (24,550 bytes) and
+`plugins/runir-codex/mcp/runir-mcp.mjs`) are byte-identical (33,637 bytes) and
 match an offline clean rebuild from `src/mcp`:
-`6e28418308e7f9e4eb97922a0ff87acb7ce727691b11ce82420f7b77cea571ed`
-(Node 26.13.1, esbuild 0.28.1). A subsequent proof/test follow-up commit on top
-of `006cff94` left `src/mcp/` and both shipped bundles unchanged at
-`6e284183…`. The matrix covers stdio only; no SDK rewrite or HTTP MCP endpoint
-was added.
+`93ff7175c4245d040acd08b1ba72538e34317c5b0b807ca70c94c23a061bd5c1`.
+See [authorized Mac session search](mac-session-search.md) for the full
+`runir_session_search` Mac-side and end-to-end qualification record, including
+hidden-row invariance, masking, opaque grant/revision-bound references,
+freshness, revocation, and rollback. The matrix covers stdio only; no SDK
+rewrite or HTTP MCP endpoint was added.
+
+Prior `runir_source` qualification at product revision `006cff94` (base
+`baf361ee`, service reference `4a228ed`) verified byte-identical 24,550-byte
+bundles at `6e28418308e7f9e4eb97922a0ff87acb7ce727691b11ce82420f7b77cea571ed`
+(Node 26.13.1, esbuild 0.28.1).
 
 ## Bounded source passage lookup (`runir_source`, `baf361ee` → `006cff94`)
 
@@ -282,14 +288,17 @@ same-uid hosts.
   distinct bearer credentials (`rst_*`, `rctx_*`, `rpsg_*`) and store after
   failure. The bundle has no DB dependency. Route authorization is tested
   separately in `src/__tests__/project-context.test.ts`.
-- To roll back `runir_source` alone, set `RUNIR_MCP_SOURCE_ENABLED=0` (or unset
-  it and `RUNIR_SOURCE_TOKEN`) and restart stdio; `runir_context` and
-  `runir_store` remain operational. To roll back `runir_context` too, remove
-  its enable flag and token and restart stdio. The smoke exercises both
-  `source-rollback` and full `rollback` with the other settings intact to
-  isolate each switch. No hook or service change is required. See
-  [local setup](../../README.md#local-project-context-opt-in) and
-  [verified project passages](verified-project-passages.md).
+- To roll back `runir_session_search` alone, set `RUNIR_MCP_SESSION_SEARCH_ENABLED=0`
+  (or unset it and `RUNIR_SESSION_SEARCH_TOKEN`) and restart stdio; `runir_source`,
+  `runir_context`, and `runir_store` remain operational. To roll back `runir_source`
+  alone, set `RUNIR_MCP_SOURCE_ENABLED=0` (or unset it and `RUNIR_SOURCE_TOKEN`) and
+  restart stdio; `runir_context` and `runir_store` remain operational. To roll back
+  `runir_context` too, remove its enable flag and token and restart stdio. The smoke
+  exercises `session-search-rollback`, `source-rollback`, and full `rollback` with
+  the other settings intact to isolate each switch. No hook or service change is
+  required. See [local setup](../../README.md#local-project-context-opt-in),
+  [verified project passages](verified-project-passages.md), and
+  [authorized Mac session search](mac-session-search.md).
 
 ## Reproduce from a clean checkout
 

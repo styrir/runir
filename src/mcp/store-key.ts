@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 const STORE_TOKEN_RE = /^rst_[a-f0-9]{64}$/;
 const HOOK_TOKEN_RE = /^rhk_[a-f0-9]{64}$/;
 const BEARER_RE = /\b(bearer)\s+[^\s"']+/gi;
-const SCOPED_TOKEN_LITERAL_RE = /\b(rhk|rst|rctx|rpsg)_[a-f0-9]{64}\b/g;
+const SCOPED_TOKEN_LITERAL_RE = /\b(rhk|rst|rctx|rpsg|rses)_[a-f0-9]{64}\b/g;
 
 function readEnvFileKey(filePath: string, key: string): string | undefined {
   try {
@@ -66,7 +66,7 @@ export function redactStoreSecrets(text: string): string {
     .replace(SCOPED_TOKEN_LITERAL_RE, "[REDACTED]");
 }
 
-export type ScopedTokenRole = "store" | "hook" | "context" | "source";
+export type ScopedTokenRole = "store" | "hook" | "context" | "source" | "session_search";
 
 /** True when `token` matches any other scoped credential slot in `env`. */
 export function hasScopedTokenCollision(
@@ -79,6 +79,7 @@ export function hasScopedTokenCollision(
     ["hook", readRawHookToken(env)],
     ["context", env.RUNIR_CONTEXT_TOKEN?.trim()],
     ["source", env.RUNIR_SOURCE_TOKEN?.trim()],
+    ["session_search", env.RUNIR_SESSION_SEARCH_TOKEN?.trim()],
   ];
   return peers.some(([other, value]) => other !== role && value !== undefined && token === value);
 }

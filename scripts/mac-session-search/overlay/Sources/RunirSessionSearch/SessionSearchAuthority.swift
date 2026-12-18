@@ -1,0 +1,353 @@
+import CryptoKit
+import Foundation
+import RunirSources
+
+public enum RecipientLocality: String, Codable, Sendable, Equatable {
+    case sameDevice = "same_device"
+    case cloud
+}
+
+public struct SessionSearchGrant: Decodable, Sendable, Equatable {
+    public let grantID: String
+    public let tokenSha256: String
+    public let userID: String
+    public let client: String
+    public let provider: String
+    public let locality: RecipientLocality
+    public let logicalProject: String
+    public let macProjectID: String
+    public let allowedSources: Set<SourceID>
+    public let expiresAtMs: Int64
+    public let ownerEmails: [String]
+
+    private enum CodingKeys: String, CodingKey {
+        case grantID, tokenSha256, userID, client, provider, locality
+        case logicalProject, macProjectID, allowedSources, expiresAtMs, ownerEmails
+    }
+
+    public init(
+        grantID: String,
+        tokenSha256: String,
+        userID: String,
+        client: String,
+        provider: String,
+        locality: RecipientLocality,
+        logicalProject: String,
+        macProjectID: String,
+        allowedSources: Set<SourceID>,
+        expiresAtMs: Int64,
+        ownerEmails: [String] = []
+    ) {
+        self.grantID = grantID
+        self.tokenSha256 = tokenSha256
+        self.userID = userID
+        self.client = client
+        self.provider = provider
+        self.locality = locality
+        self.logicalProject = logicalProject
+        self.macProjectID = macProjectID
+        self.allowedSources = allowedSources
+        self.expiresAtMs = expiresAtMs
+        self.ownerEmails = ownerEmails
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        grantID = try c.decode(String.self, forKey: .grantID)
+        tokenSha256 = try c.decode(String.self, forKey: .tokenSha256)
+        userID = try c.decode(String.self, forKey: .userID)
+        client = try c.decode(String.self, forKey: .client)
+        provider = try c.decode(String.self, forKey: .provider)
+        locality = try c.decode(RecipientLocality.self, forKey: .locality)
+        logicalProject = try c.decode(String.self, forKey: .logicalProject)
+        macProjectID = try c.decode(String.self, forKey: .macProjectID)
+        let rawSources = try c.decode([String].self, forKey: .allowedSources)
+        allowedSources = Set(rawSources.map(SourceID.init(rawValue:)))
+        expiresAtMs = try c.decode(Int64.self, forKey: .expiresAtMs)
+        ownerEmails = try c.decodeIfPresent([String].self, forKey: .ownerEmails) ?? []
+    }
+}
+
+public enum SessionPolicyError: Error, Equatable {
+    case invalidPolicy(String)
+}
+
+public final class SessionGrantPolicy: @unchecked Sendable {
+    private let lock = NSLock()
+    private let grants: [SessionSearchGrant]
+    private let grantsByID: [String: SessionSearchGrant]
+    private var revokedGrantIDs = Set<String>()
+
+    private static let hex64Chars = CharacterSet(charactersIn: "0123456789abcdef")
+
+    private static func isValidHex64(_ value: String) -> Bool {
+        value.count == 64 && value.unicodeScalars.allSatisfy { hex64Chars.contains($0) }
+    }
+
+    private static func isValidIdentifier(_ value: String) -> Bool {
+        !value.isEmpty && value.count <= 256 && value.trimmingCharacters(in: .whitespacesAndNewlines) == value
+    }
+
+    private static func isValidBearerToken(_ token: String) -> Bool {
+        guard token.hasPrefix("rses_") else { return false }
+        return isValidHex64(String(token.dropFirst(5)))
+    }
+
+    public init(grants: [SessionSearchGrant], forbiddenTokenHashes: Set<String> = []) throws {
+        guard !grants.isEmpty else {
+            throw SessionPolicyError.invalidPolicy("grant list must not be empty")
+        }
+        var seenIDs = Set<String>()
+        var seenHashes = Set<String>()
+        var byID: [String: SessionSearchGrant] = [:]
+
+        for grant in grants {
+            guard Self.isValidIdentifier(grant.grantID),
+                  Self.isValidIdentifier(grant.userID),
+                  Self.isValidIdentifier(grant.client),
+                  Self.isValidIdentifier(grant.provider),
+                  Self.isValidIdentifier(grant.logicalProject),
+                  Self.isValidIdentifier(grant.macProjectID) else {
+                throw SessionPolicyError.invalidPolicy("invalid grant identifier")
+            }
+            guard Self.isValidHex64(grant.tokenSha256) else {
+                throw SessionPolicyError.invalidPolicy("invalid tokenSha256")
+            }
+            guard grant.expiresAtMs > 0 else {
+                throw SessionPolicyError.invalidPolicy("expiresAtMs must be positive")
+            }
+            guard !grant.allowedSources.isEmpty,
+                  grant.allowedSources.isSubset(of: ActivityStore.supportedSessionSources) else {
+                throw SessionPolicyError.invalidPolicy("allowedSources must be a non-empty subset of supported session sources")
+            }
+            guard seenIDs.insert(grant.grantID).inserted else {
+                throw SessionPolicyError.invalidPolicy("duplicate grantID")
+            }
+            guard seenHashes.insert(grant.tokenSha256).inserted else {
+                throw SessionPolicyError.invalidPolicy("duplicate tokenSha256")
+            }
+            guard !forbiddenTokenHashes.contains(grant.tokenSha256) else {
+                throw SessionPolicyError.invalidPolicy("tokenSha256 collides with another credential class")
+            }
+            byID[grant.grantID] = grant
+        }
+
+        self.grants = grants
+        self.grantsByID = byID
+    }
+
+    public static func sha256Hex(_ text: String) -> String {
+        SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func constantTimeEqual(_ lhs: String, _ rhs: String) -> Bool {
+        let a = Array(lhs.utf8), b = Array(rhs.utf8)
+        guard a.count == b.count else { return false }
+        var diff: UInt8 = 0
+        for i in 0..<a.count { diff |= a[i] ^ b[i] }
+        return diff == 0
+    }
+
+    public func authenticate(bearerToken: String, project: String, nowMs: Int64) -> SessionSearchGrant? {
+        guard Self.isValidBearerToken(bearerToken) else { return nil }
+        let presentedHash = Self.sha256Hex(bearerToken)
+        return lock.withLock {
+            var matched: SessionSearchGrant?
+            for grant in grants {
+                if Self.constantTimeEqual(grant.tokenSha256, presentedHash) {
+                    matched = grant
+                }
+            }
+            guard let grant = matched else { return nil }
+            guard !revokedGrantIDs.contains(grant.grantID) else { return nil }
+            guard nowMs < grant.expiresAtMs else { return nil }
+            guard grant.logicalProject == project else { return nil }
+            return grant
+        }
+    }
+
+    public func isActive(grantID: String, nowMs: Int64) -> Bool {
+        lock.withLock {
+            guard let grant = grantsByID[grantID] else { return false }
+            guard !revokedGrantIDs.contains(grantID) else { return false }
+            return nowMs < grant.expiresAtMs
+        }
+    }
+
+    public func revoke(grantID: String) {
+        lock.withLock {
+            _ = revokedGrantIDs.insert(grantID)
+        }
+    }
+}
+
+/// Deterministic AES-256-GCM opaque reference cipher bound to `(grant, recipient, locality, logicalProject, macProjectID, recordID, revisionDigest)`.
+/// Identical inputs yield identical opaque references (preserving hidden-row invariance), while any change in grant,
+/// recipient, locality, project, record text, prompt origin, attribution, or source revision yields a distinct reference and fails verification.
+public struct SessionReferenceCipher: Sendable {
+    private static let revisionPrefixBytes = 8
+    private let key: SymmetricKey
+    private let nonceKey: SymmetricKey
+
+    public init(secretKeyData: Data) throws {
+        guard secretKeyData.count == 32 else {
+            throw SessionPolicyError.invalidPolicy("reference cipher key must be 32 bytes")
+        }
+        self.key = SymmetricKey(data: secretKeyData)
+        let derivedNonceKey = Data(HMAC<SHA256>.authenticationCode(for: Data("runir-session-ref-nonce-key-v2".utf8), using: self.key))
+        self.nonceKey = SymmetricKey(data: derivedNonceKey)
+    }
+
+    public init(secretHex: String) throws {
+        guard let data = Self.decodeHex32(secretHex.lowercased()) else {
+            throw SessionPolicyError.invalidPolicy("reference cipher secretHex must be 64 hex chars (32 bytes)")
+        }
+        try self.init(secretKeyData: data)
+    }
+
+    private static func lengthPrefixed(_ fields: [String]) -> Data {
+        var out = Data()
+        for field in fields {
+            let utf8 = Data(field.utf8)
+            out.append(contentsOf: "\(utf8.count):".utf8)
+            out.append(utf8)
+            out.append(0x7C)
+        }
+        return out
+    }
+
+    public static func revisionDigest(of hit: AuthorizedSessionHit) -> Data {
+        var hasher = SHA256()
+        func feed(_ value: String) {
+            let utf8 = Data(value.utf8)
+            hasher.update(data: Data("\(utf8.count):".utf8))
+            hasher.update(data: utf8)
+            hasher.update(data: Data([0]))
+        }
+        feed(hit.source.rawValue)
+        feed(hit.sourceReference)
+        feed(hit.kind.rawValue)
+        feed(String(hit.startMs))
+        feed(String(hit.endMs))
+        feed(hit.startedFrom ?? "")
+        feed(hit.sourceRevision ?? "")
+        feed(hit.projectID)
+        feed(String(hit.projectConfidence))
+        feed(hit.projectRule.rawValue)
+        feed(hit.promptOrigin?.rawValue ?? "")
+        feed(hit.text)
+        return Data(hasher.finalize())
+    }
+
+    private static func aad(for grant: SessionSearchGrant) -> Data {
+        lengthPrefixed([
+            "runir-session-ref-v2",
+            grant.grantID,
+            grant.userID,
+            grant.client,
+            grant.provider,
+            grant.locality.rawValue,
+            grant.logicalProject,
+            grant.macProjectID
+        ])
+    }
+
+    public func mintReference(grant: SessionSearchGrant, hit: AuthorizedSessionHit) throws -> String {
+        let revDigest = Self.revisionDigest(of: hit)
+        let revPrefix = Data(revDigest.prefix(Self.revisionPrefixBytes))
+        var plaintext = Data()
+        if let rawRecordBytes = Self.decodeHex32(hit.recordID) {
+            plaintext.append(0x01)
+            plaintext.append(rawRecordBytes)
+        } else {
+            let utf8 = Data(hit.recordID.utf8)
+            var len = UInt16(utf8.count).bigEndian
+            plaintext.append(0x02)
+            plaintext.append(Data(bytes: &len, count: 2))
+            plaintext.append(utf8)
+        }
+        plaintext.append(revPrefix)
+
+        let aadData = Self.aad(for: grant)
+        var nonceInput = aadData
+        nonceInput.append(0)
+        nonceInput.append(plaintext)
+        let nonceBytes = Data(HMAC<SHA256>.authenticationCode(for: nonceInput, using: nonceKey)).prefix(12)
+        let nonce = try AES.GCM.Nonce(data: nonceBytes)
+        let sealed = try AES.GCM.seal(plaintext, using: key, nonce: nonce, authenticating: aadData)
+        guard let combined = sealed.combined else {
+            throw SessionPolicyError.invalidPolicy("failed to encode opaque reference")
+        }
+        return "sref_" + Self.base64URLEncode(combined)
+    }
+
+    public func verifyReference(_ ref: String, grant: SessionSearchGrant) -> (recordID: String, revisionPrefixHex: String)? {
+        guard ref.hasPrefix("sref_"),
+              let combined = Self.base64URLDecode(String(ref.dropFirst(5))),
+              let box = try? AES.GCM.SealedBox(combined: combined),
+              let plaintext = try? AES.GCM.open(box, using: key, authenticating: Self.aad(for: grant)),
+              let version = plaintext.first else {
+            return nil
+        }
+        let body = plaintext.dropFirst()
+        let revLen = Self.revisionPrefixBytes
+        switch version {
+        case 0x01:
+            guard body.count == 32 + revLen else { return nil }
+            let idBytes = body.prefix(32)
+            let revBytes = body.suffix(revLen)
+            return (Self.hexEncode(idBytes), Self.hexEncode(revBytes))
+        case 0x02:
+            guard body.count >= 2 + revLen else { return nil }
+            let len = Int(body[body.startIndex]) << 8 | Int(body[body.index(after: body.startIndex)])
+            guard body.count == 2 + len + revLen else { return nil }
+            let idStart = body.index(body.startIndex, offsetBy: 2)
+            let idEnd = body.index(idStart, offsetBy: len)
+            guard let id = String(data: Data(body[idStart..<idEnd]), encoding: .utf8) else { return nil }
+            return (id, Self.hexEncode(body[idEnd...]))
+        default:
+            return nil
+        }
+    }
+
+    private static func decodeHex32(_ hex: String) -> Data? {
+        let chars = Array(hex.utf8)
+        guard chars.count == 64 else { return nil }
+        var out = Data(capacity: 32)
+        for i in stride(from: 0, to: 64, by: 2) {
+            guard let hi = hexNibble(chars[i]), let lo = hexNibble(chars[i + 1]) else { return nil }
+            out.append((hi << 4) | lo)
+        }
+        return out
+    }
+
+    private static func hexNibble(_ byte: UInt8) -> UInt8? {
+        switch byte {
+        case 48...57: return byte - 48
+        case 97...102: return byte - 87
+        default: return nil
+        }
+    }
+
+    private static func hexEncode<S: Sequence>(_ bytes: S) -> String where S.Element == UInt8 {
+        bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func base64URLEncode(_ data: Data) -> String {
+        data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    private static func base64URLDecode(_ string: String) -> Data? {
+        var b64 = string
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        let rem = b64.count % 4
+        if rem == 2 { b64 += "==" }
+        else if rem == 3 { b64 += "=" }
+        else if rem == 1 { return nil }
+        return Data(base64Encoded: b64)
+    }
+}

@@ -90,6 +90,7 @@ describe("runir mcp store", () => {
     const hookTok = `rhk_${"c".repeat(64)}`;
     const ctxTok = `rctx_${"d".repeat(64)}`;
     const srcTok = `rpsg_${"e".repeat(64)}`;
+    const sesTok = `rses_${"a".repeat(64)}`;
     expect(() => resolveStoreConfig({})).toThrow(/RUNIR_USER_ID is required/);
     expect(() =>
       resolveStoreConfig({ RUNIR_USER_ID: "u" }),
@@ -111,6 +112,12 @@ describe("runir mcp store", () => {
       resolveStoreConfig({ RUNIR_USER_ID: "u", RUNIR_STORE_TOKEN: srcTok }),
     ).toThrow(/scoped rst_ credential/);
     expect(() =>
+      resolveStoreConfig({ RUNIR_USER_ID: "u", RUNIR_STORE_TOKEN: sesTok, RUNIR_SESSION_SEARCH_TOKEN: sesTok }),
+    ).toThrow(/separate scoped RUNIR_STORE_TOKEN/);
+    expect(() =>
+      resolveStoreConfig({ RUNIR_USER_ID: "u", RUNIR_STORE_TOKEN: sesTok }),
+    ).toThrow(/scoped rst_ credential/);
+    expect(() =>
       resolveStoreConfig({ RUNIR_USER_ID: "u", RUNIR_STORE_TOKEN: "plain-owner-key" }),
     ).toThrow(/scoped rst_ credential/);
     const cfg = resolveStoreConfig({
@@ -130,9 +137,11 @@ describe("runir mcp store", () => {
     expect(s.length).toBe(201);
     const tok = `rst_${"f".repeat(64)}`;
     const srcTok = `rpsg_${"e".repeat(64)}`;
-    const redacted = httpBodySnippet(`Authorization: Bearer ${tok} echoed ${tok} and ${srcTok}`);
+    const sesTok = `rses_${"a".repeat(64)}`;
+    const redacted = httpBodySnippet(`Authorization: Bearer ${tok} echoed ${tok}, ${srcTok}, and ${sesTok}`);
     expect(redacted).not.toContain(tok);
     expect(redacted).not.toContain(srcTok);
+    expect(redacted).not.toContain(sesTok);
     expect(redacted).toContain("[REDACTED]");
   });
 
