@@ -23,17 +23,20 @@ private final class ListenerReadiness: @unchecked Sendable {
     }
 }
 
-/// Loopback-only HTTP server exposing strictly `POST /session/search` with
+/// Loopback-only HTTP server exposing strictly `POST /session/search` and `POST /session/read` with
 /// `Cache-Control: no-store`, proxy-header rejection, port separation from desktop
 /// capture (`39410`) and Rúnir service (`7700`), and redacted diagnostics.
 public final class SessionSearchHTTPServer: @unchecked Sendable {
     public static let forbiddenPorts: Set<UInt16> = [39410, 7700]
     private static let allowedBodyKeys: Set<String> = ["project", "query", "token_budget", "from_ms", "to_ms", "sources"]
+    private static let allowedReadBodyKeys: Set<String> = ["ref", "token_budget"]
     private static let maxRequestBytes = 64 * 1024
 
     private let service: SessionSearchService
     private let host: String
+    private let onBeforeRequest: (@Sendable () -> Void)?
     private let readerContextProvider: @Sendable () -> SessionReaderContext
+    private let clockProvider: (@Sendable () -> Int64)?
     private let beforeDeliveryHook: (@Sendable () -> Void)?
     private let logSink: (@Sendable (String) -> Void)?
     private let queue = DispatchQueue(label: "runir.session.search.http")
@@ -43,7 +46,9 @@ public final class SessionSearchHTTPServer: @unchecked Sendable {
     public init(
         service: SessionSearchService,
         host: String = "127.0.0.1",
+        onBeforeRequest: (@Sendable () -> Void)? = nil,
         readerContextProvider: @escaping @Sendable () -> SessionReaderContext = { SessionReaderContext() },
+        clockProvider: (@Sendable () -> Int64)? = nil,
         beforeDeliveryHook: (@Sendable () -> Void)? = nil,
         logSink: (@Sendable (String) -> Void)? = nil
     ) throws {
@@ -52,7 +57,9 @@ public final class SessionSearchHTTPServer: @unchecked Sendable {
         }
         self.service = service
         self.host = host
+        self.onBeforeRequest = onBeforeRequest
         self.readerContextProvider = readerContextProvider
+        self.clockProvider = clockProvider
         self.beforeDeliveryHook = beforeDeliveryHook
         self.logSink = logSink
         queue.setSpecific(key: queueKey, value: true)
@@ -197,9 +204,10 @@ public final class SessionSearchHTTPServer: @unchecked Sendable {
             bodyData: Data(bodyData),
             isLoopbackPeer: isLoopbackPeer
         )
-        // Redacted log only: sanitized method, route, and status; NEVER bearer tokens, queries, snippets, or hidden counts.
+        // Redacted log only: sanitized method, route, and status; NEVER bearer tokens, refs, queries, snippets, or hidden counts.
         let safeMethod = (method == "POST" || method == "GET" || method == "HEAD" || method == "OPTIONS") ? method : "<other>"
-        logSink?("\(safeMethod) \(path == "/session/search" ? path : "<other>") status=\(reply.status)")
+        let safePath = (path == "/session/search" || path == "/session/read") ? path : "<other>"
+        logSink?("\(safeMethod) \(safePath) status=\(reply.status)")
         return reply
     }
 
@@ -210,28 +218,62 @@ public final class SessionSearchHTTPServer: @unchecked Sendable {
         bodyData: Data,
         isLoopbackPeer: Bool
     ) -> (status: Int, body: String) {
-        guard method == "POST", path == "/session/search" else {
+        guard method == "POST", path == "/session/search" || path == "/session/read" else {
             return (404, Self.errorJSON(.unavailable))
         }
-        // Refresh control/readiness context before checking `service.isEnabled` so live disable and re-enable take effect immediately.
-        let readerContext = readerContextProvider()
-        guard service.isEnabled else {
-            return (404, Self.errorJSON(.unavailable))
+        let isRead = path == "/session/read"
+        func err(_ status: Int, searchCode: SessionSearchErrorCode, readCode: SessionReadErrorCode) -> (Int, String) {
+            (status, isRead ? Self.readErrorJSON(readCode) : Self.errorJSON(searchCode))
+        }
+
+        // Refresh control state before checking enable flags so live disable and re-enable take effect immediately
+        // without running unneeded background-checks disk lookups on `/session/read`.
+        onBeforeRequest?()
+        let readerContext: SessionReaderContext?
+        if isRead {
+            guard service.isReadEnabled else {
+                return err(404, searchCode: .unavailable, readCode: .unavailable)
+            }
+            readerContext = nil
+        } else {
+            readerContext = readerContextProvider()
+            guard service.isEnabled else {
+                return err(404, searchCode: .unavailable, readCode: .unavailable)
+            }
         }
         guard isLoopbackPeer,
               headers["forwarded"] == nil,
               headers["x-forwarded-for"] == nil else {
-            return (403, Self.errorJSON(.denied))
+            return err(403, searchCode: .denied, readCode: .denied)
         }
         let contentType = headers["content-type"]?.split(separator: ";").first?.trimmingCharacters(in: .whitespaces).lowercased()
         guard contentType == "application/json" else {
-            return (400, Self.errorJSON(.invalid))
+            return err(400, searchCode: .invalid, readCode: .invalid)
         }
         guard let authHeader = headers["authorization"],
               authHeader.hasPrefix("Bearer ") else {
-            return (403, Self.errorJSON(.denied))
+            return err(403, searchCode: .denied, readCode: .denied)
         }
         let bearerToken = String(authHeader.dropFirst("Bearer ".count))
+
+        if isRead {
+            guard let readRequest = Self.parseReadBody(bodyData) else {
+                return (400, Self.readErrorJSON(.invalid))
+            }
+            let outcome = service.read(
+                bearerToken: bearerToken,
+                request: readRequest,
+                clock: clockProvider,
+                onBeforeDelivery: beforeDeliveryHook
+            )
+            switch outcome {
+            case .ok(let json):
+                return (200, json)
+            case .error(let status, let code):
+                return (status, Self.readErrorJSON(code))
+            }
+        }
+
         guard let request = Self.parseBody(bodyData) else {
             return (400, Self.errorJSON(.invalid))
         }
@@ -239,7 +281,8 @@ public final class SessionSearchHTTPServer: @unchecked Sendable {
         let outcome = service.search(
             bearerToken: bearerToken,
             request: request,
-            readerContext: readerContext,
+            clock: clockProvider,
+            readerContext: readerContext ?? SessionReaderContext(),
             onBeforeDelivery: beforeDeliveryHook
         )
         switch outcome {
@@ -258,15 +301,20 @@ public final class SessionSearchHTTPServer: @unchecked Sendable {
         return num.int64Value
     }
 
-    private static func parseBody(_ data: Data) -> SessionSearchRequest? {
+    private static func parseStrictObject(_ data: Data, allowedKeys: Set<String>) -> [String: Any]? {
         guard let obj = try? JSONSerialization.jsonObject(with: data, options: []),
               let dict = obj as? [String: Any] else {
             return nil
         }
         for key in dict.keys {
-            guard allowedBodyKeys.contains(key) else { return nil }
+            guard allowedKeys.contains(key) else { return nil }
         }
-        guard let project = dict["project"] as? String,
+        return dict
+    }
+
+    private static func parseBody(_ data: Data) -> SessionSearchRequest? {
+        guard let dict = parseStrictObject(data, allowedKeys: allowedBodyKeys),
+              let project = dict["project"] as? String,
               let query = dict["query"] as? String,
               let rawBudget = dict["token_budget"],
               let budget64 = strictInt64(rawBudget),
@@ -298,8 +346,28 @@ public final class SessionSearchHTTPServer: @unchecked Sendable {
         )
     }
 
+    private static func parseReadBody(_ data: Data) -> SessionReadRequest? {
+        guard let dict = parseStrictObject(data, allowedKeys: allowedReadBodyKeys),
+              dict.count == 2,
+              let ref = dict["ref"] as? String,
+              let rawBudget = dict["token_budget"],
+              let budget64 = strictInt64(rawBudget),
+              budget64 >= Int64(Int.min), budget64 <= Int64(Int.max) else {
+            return nil
+        }
+        return SessionReadRequest(ref: ref, tokenBudget: Int(budget64))
+    }
+
+    private static func errorJSON(_ code: String) -> String {
+        "{\"ok\":false,\"code\":\"\(code)\"}"
+    }
+
     private static func errorJSON(_ code: SessionSearchErrorCode) -> String {
-        "{\"ok\":false,\"code\":\"\(code.rawValue)\"}"
+        errorJSON(code.rawValue)
+    }
+
+    private static func readErrorJSON(_ code: SessionReadErrorCode) -> String {
+        errorJSON(code.rawValue)
     }
 
     private func send(_ connection: NWConnection, status: Int, body: String) {

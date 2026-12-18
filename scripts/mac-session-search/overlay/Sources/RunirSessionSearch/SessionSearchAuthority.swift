@@ -149,6 +149,16 @@ public final class SessionGrantPolicy: @unchecked Sendable {
     }
 
     public func authenticate(bearerToken: String, project: String, nowMs: Int64) -> SessionSearchGrant? {
+        guard let grant = authenticateSession(bearerToken: bearerToken, nowMs: nowMs),
+              grant.logicalProject == project else {
+            return nil
+        }
+        return grant
+    }
+
+    /// Authenticates the separate session authority bearer token without accepting caller-supplied project
+    /// authority. Used by `runir_session_read(ref, token_budget)` where the opaque ref's AAD binds project.
+    public func authenticateSession(bearerToken: String, nowMs: Int64) -> SessionSearchGrant? {
         guard Self.isValidBearerToken(bearerToken) else { return nil }
         let presentedHash = Self.sha256Hex(bearerToken)
         return lock.withLock {
@@ -161,7 +171,6 @@ public final class SessionGrantPolicy: @unchecked Sendable {
             guard let grant = matched else { return nil }
             guard !revokedGrantIDs.contains(grant.grantID) else { return nil }
             guard nowMs < grant.expiresAtMs else { return nil }
-            guard grant.logicalProject == project else { return nil }
             return grant
         }
     }
@@ -181,10 +190,17 @@ public final class SessionGrantPolicy: @unchecked Sendable {
     }
 }
 
-/// Deterministic AES-256-GCM opaque reference cipher bound to `(grant, recipient, locality, logicalProject, macProjectID, recordID, revisionDigest)`.
+public struct VerifiedSessionReference: Sendable, Equatable {
+    public let recordID: String
+    public let metaPrefixHex: String
+    public let revisionPrefixHex: String
+}
+
+/// Deterministic AES-256-GCM opaque reference cipher bound to `(grant, recipient, locality, logicalProject, macProjectID, recordID, metaRevisionDigest, revisionDigest)`.
 /// Identical inputs yield identical opaque references (preserving hidden-row invariance), while any change in grant,
 /// recipient, locality, project, record text, prompt origin, attribution, or source revision yields a distinct reference and fails verification.
 public struct SessionReferenceCipher: Sendable {
+    private static let metaPrefixBytes = 4
     private static let revisionPrefixBytes = 8
     private let key: SymmetricKey
     private let nonceKey: SymmetricKey
@@ -216,32 +232,56 @@ public struct SessionReferenceCipher: Sendable {
         return out
     }
 
-    public static func revisionDigest(of hit: AuthorizedSessionHit) -> Data {
+    private static func feedString(_ value: String, into hasher: inout SHA256) {
+        let utf8 = Data(value.utf8)
+        hasher.update(data: Data("\(utf8.count):".utf8))
+        hasher.update(data: utf8)
+        hasher.update(data: Data([0]))
+    }
+
+    private static func feedMetadata(_ meta: AuthorizedSessionMetadata, into hasher: inout SHA256) {
+        feedString(meta.source.rawValue, into: &hasher)
+        feedString(meta.sourceReference, into: &hasher)
+        feedString(meta.kind.rawValue, into: &hasher)
+        feedString(String(meta.startMs), into: &hasher)
+        feedString(String(meta.endMs), into: &hasher)
+        feedString(meta.startedFrom ?? "", into: &hasher)
+        feedString(meta.sourceRevision ?? "", into: &hasher)
+        feedString(meta.projectID, into: &hasher)
+        feedString(String(meta.projectConfidence), into: &hasher)
+        feedString(meta.projectRule.rawValue, into: &hasher)
+        feedString(meta.promptOrigin?.rawValue ?? "", into: &hasher)
+    }
+
+    /// Metadata-only digest checked unconditionally BEFORE loading `records.text` in Stage 1 of `runir_session_read`.
+    public static func metadataRevisionDigest(of meta: AuthorizedSessionMetadata) -> Data {
         var hasher = SHA256()
-        func feed(_ value: String) {
-            let utf8 = Data(value.utf8)
-            hasher.update(data: Data("\(utf8.count):".utf8))
-            hasher.update(data: utf8)
-            hasher.update(data: Data([0]))
-        }
-        feed(hit.source.rawValue)
-        feed(hit.sourceReference)
-        feed(hit.kind.rawValue)
-        feed(String(hit.startMs))
-        feed(String(hit.endMs))
-        feed(hit.startedFrom ?? "")
-        feed(hit.sourceRevision ?? "")
-        feed(hit.projectID)
-        feed(String(hit.projectConfidence))
-        feed(hit.projectRule.rawValue)
-        feed(hit.promptOrigin?.rawValue ?? "")
-        feed(hit.text)
+        feedMetadata(meta, into: &hasher)
         return Data(hasher.finalize())
+    }
+
+    public static func metadataRevisionPrefixHex(of meta: AuthorizedSessionMetadata) -> String {
+        hexEncode(metadataRevisionDigest(of: meta).prefix(metaPrefixBytes))
+    }
+
+    private static func fullRevisionDigest(metadata: AuthorizedSessionMetadata, text: String) -> Data {
+        var hasher = SHA256()
+        feedMetadata(metadata, into: &hasher)
+        feedString(text, into: &hasher)
+        return Data(hasher.finalize())
+    }
+
+    public static func revisionDigest(of hit: AuthorizedSessionHit) -> Data {
+        fullRevisionDigest(metadata: hit.metadata, text: hit.text)
+    }
+
+    public static func revisionPrefixHex(of passage: AuthorizedSessionPassage) -> String {
+        hexEncode(fullRevisionDigest(metadata: passage.metadata, text: passage.text).prefix(revisionPrefixBytes))
     }
 
     private static func aad(for grant: SessionSearchGrant) -> Data {
         lengthPrefixed([
-            "runir-session-ref-v2",
+            "runir-session-ref-v3",
             grant.grantID,
             grant.userID,
             grant.client,
@@ -253,19 +293,20 @@ public struct SessionReferenceCipher: Sendable {
     }
 
     public func mintReference(grant: SessionSearchGrant, hit: AuthorizedSessionHit) throws -> String {
-        let revDigest = Self.revisionDigest(of: hit)
-        let revPrefix = Data(revDigest.prefix(Self.revisionPrefixBytes))
+        let metaPrefix = Data(Self.metadataRevisionDigest(of: hit.metadata).prefix(Self.metaPrefixBytes))
+        let revPrefix = Data(Self.revisionDigest(of: hit).prefix(Self.revisionPrefixBytes))
         var plaintext = Data()
         if let rawRecordBytes = Self.decodeHex32(hit.recordID) {
-            plaintext.append(0x01)
+            plaintext.append(0x03)
             plaintext.append(rawRecordBytes)
         } else {
             let utf8 = Data(hit.recordID.utf8)
             var len = UInt16(utf8.count).bigEndian
-            plaintext.append(0x02)
+            plaintext.append(0x04)
             plaintext.append(Data(bytes: &len, count: 2))
             plaintext.append(utf8)
         }
+        plaintext.append(metaPrefix)
         plaintext.append(revPrefix)
 
         let aadData = Self.aad(for: grant)
@@ -282,6 +323,11 @@ public struct SessionReferenceCipher: Sendable {
     }
 
     public func verifyReference(_ ref: String, grant: SessionSearchGrant) -> (recordID: String, revisionPrefixHex: String)? {
+        guard let verified = verifyReadReference(ref, grant: grant) else { return nil }
+        return (verified.recordID, verified.revisionPrefixHex)
+    }
+
+    public func verifyReadReference(_ ref: String, grant: SessionSearchGrant) -> VerifiedSessionReference? {
         guard ref.hasPrefix("sref_"),
               let combined = Self.base64URLDecode(String(ref.dropFirst(5))),
               let box = try? AES.GCM.SealedBox(combined: combined),
@@ -290,21 +336,31 @@ public struct SessionReferenceCipher: Sendable {
             return nil
         }
         let body = plaintext.dropFirst()
+        let metaLen = Self.metaPrefixBytes
         let revLen = Self.revisionPrefixBytes
         switch version {
-        case 0x01:
-            guard body.count == 32 + revLen else { return nil }
-            let idBytes = body.prefix(32)
-            let revBytes = body.suffix(revLen)
-            return (Self.hexEncode(idBytes), Self.hexEncode(revBytes))
-        case 0x02:
-            guard body.count >= 2 + revLen else { return nil }
+        case 0x03:
+            guard body.count == 32 + metaLen + revLen else { return nil }
+            let idEnd = body.index(body.startIndex, offsetBy: 32)
+            let metaEnd = body.index(idEnd, offsetBy: metaLen)
+            return VerifiedSessionReference(
+                recordID: Self.hexEncode(body[..<idEnd]),
+                metaPrefixHex: Self.hexEncode(body[idEnd..<metaEnd]),
+                revisionPrefixHex: Self.hexEncode(body[metaEnd...])
+            )
+        case 0x04:
+            guard body.count >= 2 + metaLen + revLen else { return nil }
             let len = Int(body[body.startIndex]) << 8 | Int(body[body.index(after: body.startIndex)])
-            guard body.count == 2 + len + revLen else { return nil }
+            guard body.count == 2 + len + metaLen + revLen else { return nil }
             let idStart = body.index(body.startIndex, offsetBy: 2)
             let idEnd = body.index(idStart, offsetBy: len)
+            let metaEnd = body.index(idEnd, offsetBy: metaLen)
             guard let id = String(data: Data(body[idStart..<idEnd]), encoding: .utf8) else { return nil }
-            return (id, Self.hexEncode(body[idEnd...]))
+            return VerifiedSessionReference(
+                recordID: id,
+                metaPrefixHex: Self.hexEncode(body[idEnd..<metaEnd]),
+                revisionPrefixHex: Self.hexEncode(body[metaEnd...])
+            )
         default:
             return nil
         }
