@@ -7,6 +7,11 @@ public enum RecipientLocality: String, Codable, Sendable, Equatable {
     case cloud
 }
 
+public enum SessionOperation: Sendable, Equatable {
+    case search
+    case read
+}
+
 public struct SessionSearchGrant: Decodable, Sendable, Equatable {
     public let grantID: String
     public let tokenSha256: String
@@ -19,10 +24,13 @@ public struct SessionSearchGrant: Decodable, Sendable, Equatable {
     public let allowedSources: Set<SourceID>
     public let expiresAtMs: Int64
     public let ownerEmails: [String]
+    public let allowSearch: Bool
+    public let allowRead: Bool
 
     private enum CodingKeys: String, CodingKey {
         case grantID, tokenSha256, userID, client, provider, locality
         case logicalProject, macProjectID, allowedSources, expiresAtMs, ownerEmails
+        case allowSearch, allowRead
     }
 
     public init(
@@ -36,7 +44,9 @@ public struct SessionSearchGrant: Decodable, Sendable, Equatable {
         macProjectID: String,
         allowedSources: Set<SourceID>,
         expiresAtMs: Int64,
-        ownerEmails: [String] = []
+        ownerEmails: [String] = [],
+        allowSearch: Bool = true,
+        allowRead: Bool = false
     ) {
         self.grantID = grantID
         self.tokenSha256 = tokenSha256
@@ -49,6 +59,8 @@ public struct SessionSearchGrant: Decodable, Sendable, Equatable {
         self.allowedSources = allowedSources
         self.expiresAtMs = expiresAtMs
         self.ownerEmails = ownerEmails
+        self.allowSearch = allowSearch
+        self.allowRead = allowRead
     }
 
     public init(from decoder: Decoder) throws {
@@ -65,6 +77,28 @@ public struct SessionSearchGrant: Decodable, Sendable, Equatable {
         allowedSources = Set(rawSources.map(SourceID.init(rawValue:)))
         expiresAtMs = try c.decode(Int64.self, forKey: .expiresAtMs)
         ownerEmails = try c.decodeIfPresent([String].self, forKey: .ownerEmails) ?? []
+        allowSearch = try c.decodeIfPresent(Bool.self, forKey: .allowSearch) ?? true
+        // Fail closed when `allowRead` is omitted so search-only grants never silently gain read access.
+        allowRead = try c.decodeIfPresent(Bool.self, forKey: .allowRead) ?? false
+    }
+
+    public func allows(_ operation: SessionOperation) -> Bool {
+        switch operation {
+        case .search: return allowSearch
+        case .read: return allowRead
+        }
+    }
+
+    /// Verifies that masking and recipient-scope attributes have not changed between auth and delivery.
+    public func matchesDeliveryScope(of earlier: SessionSearchGrant, requiredSource: SourceID? = nil) -> Bool {
+        guard locality == earlier.locality,
+              ownerEmails == earlier.ownerEmails else {
+            return false
+        }
+        if let requiredSource {
+            return allowedSources.contains(requiredSource)
+        }
+        return allowedSources == earlier.allowedSources
     }
 }
 
@@ -74,9 +108,14 @@ public enum SessionPolicyError: Error, Equatable {
 
 public final class SessionGrantPolicy: @unchecked Sendable {
     private let lock = NSLock()
-    private let grants: [SessionSearchGrant]
-    private let grantsByID: [String: SessionSearchGrant]
-    private var revokedGrantIDs = Set<String>()
+    private let startupGrantsByID: [String: SessionSearchGrant]
+    private let startupForbiddenHashes: Set<String>
+    /// Persistent monotonic narrowing high-water mark per grantID — NEVER cleared by `failClosed()`.
+    private var monotonicBoundsByID: [String: SessionSearchGrant]
+    private var currentGrants: [SessionSearchGrant]
+    private var currentGrantsByID: [String: SessionSearchGrant]
+    private var revokedGrantIDs: Set<String>
+    private var configHealthy = true
 
     private static let hex64Chars = CharacterSet(charactersIn: "0123456789abcdef")
 
@@ -93,7 +132,11 @@ public final class SessionGrantPolicy: @unchecked Sendable {
         return isValidHex64(String(token.dropFirst(5)))
     }
 
-    public init(grants: [SessionSearchGrant], forbiddenTokenHashes: Set<String> = []) throws {
+    public init(
+        grants: [SessionSearchGrant],
+        forbiddenTokenHashes: Set<String> = [],
+        revokedGrantIDs: Set<String> = []
+    ) throws {
         guard !grants.isEmpty else {
             throw SessionPolicyError.invalidPolicy("grant list must not be empty")
         }
@@ -116,6 +159,9 @@ public final class SessionGrantPolicy: @unchecked Sendable {
             guard grant.expiresAtMs > 0 else {
                 throw SessionPolicyError.invalidPolicy("expiresAtMs must be positive")
             }
+            guard grant.allowSearch || grant.allowRead else {
+                throw SessionPolicyError.invalidPolicy("grant must allow at least one session operation")
+            }
             guard !grant.allowedSources.isEmpty,
                   grant.allowedSources.isSubset(of: ActivityStore.supportedSessionSources) else {
                 throw SessionPolicyError.invalidPolicy("allowedSources must be a non-empty subset of supported session sources")
@@ -132,8 +178,13 @@ public final class SessionGrantPolicy: @unchecked Sendable {
             byID[grant.grantID] = grant
         }
 
-        self.grants = grants
-        self.grantsByID = byID
+        self.startupGrantsByID = byID
+        self.startupForbiddenHashes = forbiddenTokenHashes
+        self.monotonicBoundsByID = byID
+        self.revokedGrantIDs = revokedGrantIDs
+        let activeByID = byID.filter { !revokedGrantIDs.contains($0.key) }
+        self.currentGrantsByID = activeByID
+        self.currentGrants = Array(activeByID.values)
     }
 
     public static func sha256Hex(_ text: String) -> String {
@@ -148,44 +199,157 @@ public final class SessionGrantPolicy: @unchecked Sendable {
         return diff == 0
     }
 
-    public func authenticate(bearerToken: String, project: String, nowMs: Int64) -> SessionSearchGrant? {
-        guard let grant = authenticateSession(bearerToken: bearerToken, nowMs: nowMs),
-              grant.logicalProject == project else {
-            return nil
+    private func failClosedUnlocked() {
+        configHealthy = false
+        currentGrantsByID = [:]
+        currentGrants = []
+    }
+
+    private func authenticateUnlocked(bearerToken: String, operation: SessionOperation, nowMs: Int64) -> SessionSearchGrant? {
+        guard configHealthy, Self.isValidBearerToken(bearerToken) else { return nil }
+        let presentedHash = Self.sha256Hex(bearerToken)
+        var matched: SessionSearchGrant?
+        for grant in currentGrants {
+            if Self.constantTimeEqual(grant.tokenSha256, presentedHash) {
+                matched = grant
+            }
         }
+        guard let grant = matched else { return nil }
+        guard !revokedGrantIDs.contains(grant.grantID) else { return nil }
+        guard nowMs < grant.expiresAtMs else { return nil }
+        guard grant.allows(operation) else { return nil }
         return grant
+    }
+
+    public func authenticate(bearerToken: String, project: String, nowMs: Int64) -> SessionSearchGrant? {
+        lock.withLock {
+            guard let grant = authenticateUnlocked(bearerToken: bearerToken, operation: .search, nowMs: nowMs),
+                  grant.logicalProject == project else {
+                return nil
+            }
+            return grant
+        }
     }
 
     /// Authenticates the separate session authority bearer token without accepting caller-supplied project
     /// authority. Used by `runir_session_read(ref, token_budget)` where the opaque ref's AAD binds project.
     public func authenticateSession(bearerToken: String, nowMs: Int64) -> SessionSearchGrant? {
-        guard Self.isValidBearerToken(bearerToken) else { return nil }
-        let presentedHash = Self.sha256Hex(bearerToken)
-        return lock.withLock {
-            var matched: SessionSearchGrant?
-            for grant in grants {
-                if Self.constantTimeEqual(grant.tokenSha256, presentedHash) {
-                    matched = grant
-                }
+        lock.withLock {
+            authenticateUnlocked(bearerToken: bearerToken, operation: .read, nowMs: nowMs)
+        }
+    }
+
+    public func activeGrant(grantID: String, for operation: SessionOperation, nowMs: Int64) -> SessionSearchGrant? {
+        lock.withLock {
+            guard configHealthy,
+                  !revokedGrantIDs.contains(grantID),
+                  let grant = currentGrantsByID[grantID],
+                  nowMs < grant.expiresAtMs,
+                  grant.allows(operation) else {
+                return nil
             }
-            guard let grant = matched else { return nil }
-            guard !revokedGrantIDs.contains(grant.grantID) else { return nil }
-            guard nowMs < grant.expiresAtMs else { return nil }
             return grant
         }
     }
 
     public func isActive(grantID: String, nowMs: Int64) -> Bool {
         lock.withLock {
-            guard let grant = grantsByID[grantID] else { return false }
-            guard !revokedGrantIDs.contains(grantID) else { return false }
-            return nowMs < grant.expiresAtMs
+            guard configHealthy,
+                  !revokedGrantIDs.contains(grantID),
+                  let grant = currentGrantsByID[grantID],
+                  nowMs < grant.expiresAtMs else {
+                return false
+            }
+            return grant.allowSearch || grant.allowRead
         }
     }
 
     public func revoke(grantID: String) {
         lock.withLock {
             _ = revokedGrantIDs.insert(grantID)
+            currentGrantsByID.removeValue(forKey: grantID)
+            currentGrants = Array(currentGrantsByID.values)
+        }
+    }
+
+    /// Fails closed on unreadable, malformed, or untrusted live configuration without falling back to cached grants
+    /// and without discarding persistent monotonic narrowing bounds.
+    public func failClosed() {
+        lock.withLock {
+            failClosedUnlocked()
+        }
+    }
+
+    /// Applies a live reloaded grant snapshot monotonically without ever widening authority beyond startup
+    /// or prior narrowed bounds (including across transient `failClosed()` periods). Unknown new grant IDs
+    /// are never admitted; withdrawn or widened grants are permanently revoked for the lifetime of this policy.
+    @discardableResult
+    public func applyReload(
+        grants newGrants: [SessionSearchGrant],
+        revokedGrantIDs newRevoked: Set<String>,
+        forbiddenTokenHashes newForbidden: Set<String>
+    ) -> Bool {
+        lock.withLock {
+            var seenIDs = Set<String>()
+            var seenHashes = Set<String>()
+            var incomingByID: [String: SessionSearchGrant] = [:]
+            for grant in newGrants {
+                guard seenIDs.insert(grant.grantID).inserted,
+                      seenHashes.insert(grant.tokenSha256).inserted else {
+                    failClosedUnlocked()
+                    return false
+                }
+                if startupGrantsByID[grant.grantID] != nil {
+                    incomingByID[grant.grantID] = grant
+                }
+            }
+
+            revokedGrantIDs.formUnion(newRevoked)
+            let forbidden = startupForbiddenHashes.union(newForbidden)
+            var nextActiveByID: [String: SessionSearchGrant] = [:]
+
+            for (grantID, startupGrant) in startupGrantsByID {
+                if revokedGrantIDs.contains(grantID) {
+                    continue
+                }
+                guard let next = incomingByID[grantID] else {
+                    // Grant removed from live config -> permanently withdrawn for this daemon lifetime.
+                    revokedGrantIDs.insert(grantID)
+                    continue
+                }
+                let bound = monotonicBoundsByID[grantID] ?? startupGrant
+                let identityUnchanged =
+                    next.tokenSha256 == bound.tokenSha256 &&
+                    !forbidden.contains(next.tokenSha256) &&
+                    next.userID == bound.userID &&
+                    next.client == bound.client &&
+                    next.provider == bound.provider &&
+                    next.logicalProject == bound.logicalProject &&
+                    next.macProjectID == bound.macProjectID
+                let nonWidening =
+                    !(next.locality == .sameDevice && bound.locality == .cloud) &&
+                    next.expiresAtMs > 0 && next.expiresAtMs <= bound.expiresAtMs &&
+                    !next.allowedSources.isEmpty &&
+                    next.allowedSources.isSubset(of: bound.allowedSources) &&
+                    next.allowedSources.isSubset(of: ActivityStore.supportedSessionSources) &&
+                    Set(next.ownerEmails).isSubset(of: Set(bound.ownerEmails)) &&
+                    !(next.allowSearch && !bound.allowSearch) &&
+                    !(next.allowRead && !bound.allowRead) &&
+                    (next.allowSearch || next.allowRead)
+
+                if identityUnchanged && nonWidening {
+                    monotonicBoundsByID[grantID] = next
+                    nextActiveByID[grantID] = next
+                } else {
+                    // Any widening attempt or full capability withdrawal fails closed permanently.
+                    revokedGrantIDs.insert(grantID)
+                }
+            }
+
+            currentGrantsByID = nextActiveByID
+            currentGrants = Array(nextActiveByID.values)
+            configHealthy = true
+            return true
         }
     }
 }

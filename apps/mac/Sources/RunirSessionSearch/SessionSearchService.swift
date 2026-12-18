@@ -155,6 +155,7 @@ public final class SessionSearchService: @unchecked Sendable {
     private let storeDirectory: URL
     private let policy: SessionGrantPolicy
     private let cipher: SessionReferenceCipher
+    private let refreshPolicy: (@Sendable () -> Void)?
     private let lock = NSLock()
     private var enabled: Bool
     private var readEnabled: Bool
@@ -164,13 +165,15 @@ public final class SessionSearchService: @unchecked Sendable {
         policy: SessionGrantPolicy,
         cipher: SessionReferenceCipher,
         enabled: Bool = true,
-        readEnabled: Bool = false
+        readEnabled: Bool = false,
+        refreshPolicy: (@Sendable () -> Void)? = nil
     ) {
         self.storeDirectory = storeDirectory
         self.policy = policy
         self.cipher = cipher
         self.enabled = enabled
         self.readEnabled = readEnabled
+        self.refreshPolicy = refreshPolicy
     }
 
     public func setEnabled(_ value: Bool) {
@@ -197,6 +200,7 @@ public final class SessionSearchService: @unchecked Sendable {
         readerContext: SessionReaderContext = SessionReaderContext(),
         onBeforeDelivery: (() -> Void)? = nil
     ) -> SessionSearchOutcome {
+        refreshPolicy?()
         guard isEnabled else {
             return .error(status: 404, code: .unavailable)
         }
@@ -265,24 +269,28 @@ public final class SessionSearchService: @unchecked Sendable {
         )
 
         // Assemble budgeted canonical JSON envelope strictly within request.tokenBudget.
-        guard let serialized = buildBudgetedEnvelope(
+        let candidate = buildBudgetedEnvelope(
             grant: grant,
             query: validated.query,
             snapshot: snapshot,
             freshnessSources: freshnessSources,
             tokenBudget: validated.tokenBudget
-        ) else {
-            return .error(status: 400, code: .invalid)
-        }
+        )
 
-        // Revalidate disable switch, active grant, and fresh clock expiry right before delivery.
+        // Revalidate disable switch, live reloaded grant/scope/masking bounds, and fresh clock expiry
+        // BEFORE returning any result (including 400 budget errors, avoiding a 400-vs-403 metadata oracle).
         onBeforeDelivery?()
+        refreshPolicy?()
         guard isEnabled else {
             return .error(status: 404, code: .unavailable)
         }
         let deliveryNowMs = readClock()
-        guard policy.isActive(grantID: grant.grantID, nowMs: deliveryNowMs) else {
+        guard let liveGrant = policy.activeGrant(grantID: grant.grantID, for: .search, nowMs: deliveryNowMs),
+              liveGrant.matchesDeliveryScope(of: grant) else {
             return .error(status: 403, code: .denied)
+        }
+        guard let serialized = candidate else {
+            return .error(status: 400, code: .invalid)
         }
 
         return .ok(json: serialized)
@@ -298,6 +306,7 @@ public final class SessionSearchService: @unchecked Sendable {
         clock: (() -> Int64)? = nil,
         onBeforeDelivery: (() -> Void)? = nil
     ) -> SessionReadOutcome {
+        refreshPolicy?()
         guard isReadEnabled else {
             return .error(status: 404, code: .unavailable)
         }
@@ -329,8 +338,10 @@ public final class SessionSearchService: @unchecked Sendable {
             guard let loaded = try store.authorizedSessionRead(
                 readQuery,
                 verifyPreLoad: { meta in
+                    self.refreshPolicy?()
                     guard self.isReadEnabled,
-                          policy.isActive(grantID: grant.grantID, nowMs: readClock()) else {
+                          let liveGrant = policy.activeGrant(grantID: grant.grantID, for: .read, nowMs: readClock()),
+                          liveGrant.matchesDeliveryScope(of: grant, requiredSource: meta.source) else {
                         return false
                     }
                     // Unconditional Stage-1 metadata & source-revision check BEFORE records.text is loaded.
@@ -384,13 +395,15 @@ public final class SessionSearchService: @unchecked Sendable {
             tokenBudget: request.tokenBudget
         )
 
-        // Revalidate disable switch, active grant + live clock expiry, current store eligibility/revision,
+        // Revalidate disable switch, live reloaded grant + live clock expiry, current store eligibility/revision,
         // AND delivery-time masking BEFORE returning any result (including 400 budget errors, avoiding a 400-vs-403 oracle).
         onBeforeDelivery?()
+        refreshPolicy?()
         guard isReadEnabled else {
             return .error(status: 404, code: .unavailable)
         }
-        guard policy.isActive(grantID: grant.grantID, nowMs: readClock()) else {
+        guard let liveGrant = policy.activeGrant(grantID: grant.grantID, for: .read, nowMs: readClock()),
+              liveGrant.matchesDeliveryScope(of: grant, requiredSource: passage.source) else {
             return .error(status: 403, code: .denied)
         }
         do {

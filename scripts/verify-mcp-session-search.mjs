@@ -8,13 +8,15 @@
  * Never touches port 7700, port 39410, real user profiles, or ~/Library/Application Support/.
  * Writes redacted JSON evidence under `.styrir/runs/mcp-session-search-qualification/` (ignored).
  */
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -270,12 +272,17 @@ function deriveStagedInvocation(pluginRoot, tokens) {
   return { args, cwd, env: { ...(server.env ?? {}) }, mjsPath };
 }
 
-async function startDaemon({ binPath, configPath, controlPath, env }) {
+function atomicWriteConfig(cfgPath, configObj) {
+  const tmpPath = `${cfgPath}.${randomBytes(6).toString("hex")}.tmp`;
+  writeFileSync(tmpPath, JSON.stringify(configObj, null, 2), { mode: 0o600 });
+  renameSync(tmpPath, cfgPath);
+}
+
+async function startDaemon({ binPath, configPath, env }) {
   const child = spawn(binPath, [
     "--config", configPath,
     "--host", "127.0.0.1",
     "--port", "0",
-    ...(controlPath ? ["--control-file", controlPath] : []),
   ], { env, stdio: ["ignore", "pipe", "pipe"] });
   let stderr = "";
   child.stderr.setEncoding("utf8").on("data", (d) => { stderr += d; });
@@ -357,6 +364,7 @@ async function main() {
   const isoTmp = join(workDir, "tmp");
   mkdirSync(isoHome, { recursive: true });
   mkdirSync(isoTmp, { recursive: true });
+  chmodSync(workDir, 0o700);
 
   const isoEnv = {
     ...process.env,
@@ -457,6 +465,13 @@ async function main() {
     const seedOut = execFileSync(join(macBin, "SeedSessionCorpus"), [corpusDir], { env: isoEnv, encoding: "utf8" }).trim();
     check("corpus_seeded_via_bundled_sqlite", seedOut.includes("SEEDED_OK"));
     const corpusMeta = JSON.parse(readFileSync(join(corpusDir, "corpus-meta.json"), "utf8"));
+    // Create real `background-checks-allowed` files in synthetic stores that expect `indexed`
+    // (never `state-bg-checks`, which explicitly tests absence -> presence).
+    for (const storeName of ["state-a", "state-b", "state-c", "state-live", "state-empty", "state-coverage"]) {
+      const dirPath = join(corpusDir, storeName);
+      mkdirSync(dirPath, { recursive: true, mode: 0o700 });
+      writeFileSync(join(dirPath, "background-checks-allowed"), "", { mode: 0o600 });
+    }
 
     // 6. Stage both Claude Code and Codex plugins in disposable homes.
     const stagedRoot = join(workDir, "staged");
@@ -541,21 +556,49 @@ async function main() {
     });
 
     const daemonBin = join(macBin, "runir-session-searchd");
-    const spawnFor = async (name, storeDirName, { withControl = false, configExtra = { checksAllowed: true } } = {}) => {
+    const spawnFor = async (name, storeDirName, { configExtra = {} } = {}) => {
       const cfgPath = join(workDir, `daemon-${name}.json`);
-      writeFileSync(cfgPath, JSON.stringify(makeConfig(storeDirName, configExtra)), { mode: 0o600 });
-      const ctrlPath = withControl ? join(workDir, `ctrl-${name}.json`) : undefined;
-      if (ctrlPath) writeFileSync(ctrlPath, JSON.stringify({}), { mode: 0o600 });
-      const d = await startDaemon({ binPath: daemonBin, configPath: cfgPath, controlPath: ctrlPath, env: isoEnv });
+      let currentCfg = makeConfig(storeDirName, configExtra);
+      atomicWriteConfig(cfgPath, currentCfg);
+      const d = await startDaemon({ binPath: daemonBin, configPath: cfgPath, env: isoEnv });
       daemons.push(d);
-      return { ...d, ctrlPath };
+      return {
+        ...d,
+        cfgPath,
+        getConfig: () => currentCfg,
+        updateConfig: (patch) => {
+          currentCfg = { ...currentCfg, ...patch };
+          atomicWriteConfig(cfgPath, currentCfg);
+        },
+      };
     };
 
-    const daemonA = await spawnFor("a", "state-a", { withControl: true });
+    // Production daemon MUST actively refuse `--control-file` and simulated-clock keys in `--config`.
+    const dummyCfgPath = join(workDir, "dummy-refuse-cfg.json");
+    const dummyCtrlPath = join(workDir, "dummy-refuse-ctrl.json");
+    atomicWriteConfig(dummyCfgPath, makeConfig("state-a", { checksAllowed: true }));
+    atomicWriteConfig(dummyCtrlPath, { nowMs: 100 });
+    const ctrlRefused = spawnSync(daemonBin, ["--config", dummyCfgPath, "--control-file", dummyCtrlPath, "--host", "127.0.0.1", "--port", "0"], {
+      env: isoEnv,
+      encoding: "utf8",
+      timeout: 5_000,
+    });
+    check("daemon_refuses_control_file_flag", ctrlRefused.status === 2, `status=${ctrlRefused.status}`);
+
+    const clockCfgPath = join(workDir, "bad-clock-cfg.json");
+    atomicWriteConfig(clockCfgPath, { ...makeConfig("state-a", { checksAllowed: true }), nowMs: 100 });
+    const clockRefused = spawnSync(daemonBin, ["--config", clockCfgPath, "--host", "127.0.0.1", "--port", "0"], {
+      env: isoEnv,
+      encoding: "utf8",
+      timeout: 5_000,
+    });
+    check("daemon_refuses_simulated_clock_in_config", clockRefused.status === 1, `status=${clockRefused.status}`);
+
+    const daemonA = await spawnFor("a", "state-a");
     const daemonB = await spawnFor("b", "state-b");
     const daemonC = await spawnFor("c", "state-c");
     const daemonLive = await spawnFor("live", "state-live");
-    const daemonEmpty = await spawnFor("empty", "state-empty", { withControl: true });
+    const daemonEmpty = await spawnFor("empty", "state-empty");
     const daemonCov = await spawnFor("cov", "state-coverage");
     const daemonBg = await spawnFor("bg", "state-bg-checks", { configExtra: {} });
 
@@ -674,7 +717,7 @@ async function main() {
         check(`${tag}_revision_change_rotates_ref`, liveOwnerHit && liveOwnerHit.ref !== envA.value.hits[3].ref);
 
         // 8f. Empty vs real unreadable_inputs + indexing_delayed (time-invariant) vs checks_not_allowed vs reader_unavailable.
-        writeFileSync(daemonEmpty.ctrlPath, JSON.stringify({ checksAllowed: true, readerAvailable: true }));
+        daemonEmpty.updateConfig({ checksAllowed: true, readerAvailable: true });
         const repEmpty = await queryState(daemonEmpty.baseUrl, localToken, {
           project: "project:north", query: "alpha beta", token_budget: 256,
         });
@@ -694,14 +737,14 @@ async function main() {
         });
         check(`${tag}_coverage_time_invariant_no_oracle`, repCovNarrow[2].result.content[0].text === repCov[2].result.content[0].text);
 
-        writeFileSync(daemonEmpty.ctrlPath, JSON.stringify({ checksAllowed: false, readerAvailable: true }));
+        daemonEmpty.updateConfig({ checksAllowed: false, readerAvailable: true });
         const repChecks = await queryState(daemonEmpty.baseUrl, localToken, {
           project: "project:north", query: "alpha beta", token_budget: 256,
         });
         const envChecks = JSON.parse(repChecks[2].result.content[0].text);
         check(`${tag}_checks_not_allowed`, envChecks.value.freshness.sources.every((s) => s.status === "checks_not_allowed"));
 
-        writeFileSync(daemonEmpty.ctrlPath, JSON.stringify({ checksAllowed: true, readerAvailable: false }));
+        daemonEmpty.updateConfig({ checksAllowed: true, readerAvailable: false });
         const repDownReader = await queryState(daemonEmpty.baseUrl, localToken, {
           project: "project:north", query: "alpha beta", token_budget: 256,
         });
@@ -750,41 +793,37 @@ async function main() {
     const bgAfter = JSON.parse((await callBg()).replies[0].result.content[0].text);
     check("real_background_checks_present_reports_indexed", bgAfter.value.freshness.sources.every((s) => s.status === "indexed"));
 
-    // 10. Live revocation during delivery + server-side disable AND recovery on daemonA (via Claude modern bundle).
-    writeFileSync(daemonA.ctrlPath, JSON.stringify({ revokeBeforeDeliveryGrantIDs: ["g-north-revoke"] }));
-    const revRes = await mcpExchange(hosts[0].inv, [
+    // 10. Live trusted-config withdrawal (without restart or control-file), non-widening reload,
+    // plus server-side disable AND recovery on daemonA (via Claude modern bundle).
+    const callDaemonA = (tok) => mcpExchange(hosts[0].inv, [
       rpc(1, "tools/call", { _meta: MODERN_META, name: "runir_session_search", arguments: { project: "project:north", query: "alpha beta", token_budget: 2048 } }),
     ], {
       RUNIR_USER_ID: "u-owner",
       RUNIR_STORE_TOKEN: storeToken,
       RUNIR_MCP_SESSION_SEARCH_ENABLED: "1",
       RUNIR_SESSION_SEARCH_BASE: daemonA.baseUrl,
-      RUNIR_SESSION_SEARCH_TOKEN: revokeToken,
+      RUNIR_SESSION_SEARCH_TOKEN: tok,
     }, isoHome);
-    check("inflight_revocation_denied_zero_hits", revRes.replies[0].result.isError && revRes.replies[0].result.content[0].text.includes("session_search_denied"));
 
-    writeFileSync(daemonA.ctrlPath, JSON.stringify({ enabled: false }));
-    const disRes = await mcpExchange(hosts[0].inv, [
-      rpc(1, "tools/call", { _meta: MODERN_META, name: "runir_session_search", arguments: { project: "project:north", query: "alpha beta", token_budget: 2048 } }),
-    ], {
-      RUNIR_USER_ID: "u-owner",
-      RUNIR_STORE_TOKEN: storeToken,
-      RUNIR_MCP_SESSION_SEARCH_ENABLED: "1",
-      RUNIR_SESSION_SEARCH_BASE: daemonA.baseUrl,
-      RUNIR_SESSION_SEARCH_TOKEN: cloudToken,
-    }, isoHome);
+    const revBefore = await callDaemonA(revokeToken);
+    check("live_withdrawal_grant_initially_succeeds", !revBefore.replies[0].result.isError && JSON.parse(revBefore.replies[0].result.content[0].text).value.hits.length >= 1);
+
+    const origGrantsA = daemonA.getConfig().grants;
+    daemonA.updateConfig({ grants: origGrantsA.filter((g) => g.grantID !== "g-north-revoke") });
+    const revRes = await callDaemonA(revokeToken);
+    check("live_config_withdrawal_denied_zero_hits", revRes.replies[0].result.isError && revRes.replies[0].result.content[0].text.includes("session_search_denied"));
+
+    // Non-widening monotonic reload: re-adding withdrawn grant without restart MUST NOT revive it.
+    daemonA.updateConfig({ grants: origGrantsA });
+    const reviveRes = await callDaemonA(revokeToken);
+    check("live_config_revive_attempt_still_denied", reviveRes.replies[0].result.isError && reviveRes.replies[0].result.content[0].text.includes("session_search_denied"));
+
+    daemonA.updateConfig({ enabled: false });
+    const disRes = await callDaemonA(cloudToken);
     check("server_disable_returns_unavailable", disRes.replies[0].result.isError && disRes.replies[0].result.content[0].text.includes("session_search_unavailable"));
 
-    writeFileSync(daemonA.ctrlPath, JSON.stringify({ enabled: true }));
-    const reEnRes = await mcpExchange(hosts[0].inv, [
-      rpc(1, "tools/call", { _meta: MODERN_META, name: "runir_session_search", arguments: { project: "project:north", query: "alpha beta", token_budget: 2048 } }),
-    ], {
-      RUNIR_USER_ID: "u-owner",
-      RUNIR_STORE_TOKEN: storeToken,
-      RUNIR_MCP_SESSION_SEARCH_ENABLED: "1",
-      RUNIR_SESSION_SEARCH_BASE: daemonA.baseUrl,
-      RUNIR_SESSION_SEARCH_TOKEN: cloudToken,
-    }, isoHome);
+    daemonA.updateConfig({ enabled: true });
+    const reEnRes = await callDaemonA(cloudToken);
     check("server_reenable_recovers_ok", !reEnRes.replies[0].result.isError && JSON.parse(reEnRes.replies[0].result.content[0].text).value.hits.length === 4);
 
     // 11. Server log redaction & hidden-row log invariance check.
