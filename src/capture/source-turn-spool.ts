@@ -400,12 +400,9 @@ export class SourceTurnSpool {
 
   async forgetSession(userId: string, sessionId: string): Promise<string[]> {
     await this.initialize();
-    const scopedSuffix = sessionId.includes("::") ? null : `::${sessionId}`;
-    const matches = (entrySessionId: string) =>
-      entrySessionId === sessionId || (scopedSuffix !== null && entrySessionId.endsWith(scopedSuffix));
     const ids = [...new Set([
-      ...[...this.pending.entries()].filter(([, entry]) => entry.userId === userId && matches(entry.sessionId)).map(([id]) => id),
-      ...[...this.extracted.entries()].filter(([, entry]) => entry.userId === userId && matches(entry.sessionId)).map(([id]) => id),
+      ...[...this.pending.entries()].filter(([, entry]) => entry.userId === userId && entry.sessionId === sessionId).map(([id]) => id),
+      ...[...this.extracted.entries()].filter(([, entry]) => entry.userId === userId && entry.sessionId === sessionId).map(([id]) => id),
     ])];
     await this.forget(ids);
     return ids;

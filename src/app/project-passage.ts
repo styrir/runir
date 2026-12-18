@@ -38,6 +38,7 @@ export type ProjectPassageResult =
   | { ok: true; value: ProjectPassageValue }
   | { ok: false; code: "passage_denied" | "passage_invalid" | "passage_unavailable" };
 
+// Matches the exact semiote locator ID grammar enforced by /context (project-context.ts, ranked-project-reader.ts).
 const SAFE_FACT_ID_RE = /^[A-Za-z0-9_-]{1,256}$/;
 const denied = Object.freeze({ ok: false, code: "passage_denied" } as const);
 const invalid = Object.freeze({ ok: false, code: "passage_invalid" } as const);

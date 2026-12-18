@@ -10,6 +10,10 @@ const PASSAGE_TOKEN_RE = /^Bearer (rpsg_[a-f0-9]{64})$/;
 const denied = { ok: false, code: "passage_denied" } as const;
 const unavailable = { ok: false, code: "passage_unavailable" } as const;
 
+function identifier(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 256 && value.trim() === value;
+}
+
 // Resolve the active storage binding only inside an authorized passage read.
 const readPassage: ProjectPassageReader = async ({ scope, factId }) => {
   const { db } = runtime;
@@ -34,8 +38,8 @@ function loadPassagePolicy() {
       if (
         typeof tokenSha256 !== "string" || !SHA256_HEX_RE.test(tokenSha256)
         || forbidden.has(tokenSha256) || recipients.has(tokenSha256)
-        || typeof userId !== "string" || typeof client !== "string"
-        || typeof provider !== "string" || typeof project !== "string"
+        || !identifier(userId) || !identifier(client)
+        || !identifier(provider) || !identifier(project)
         || !Number.isSafeInteger(expiresAtMs) || (expiresAtMs as number) <= 0
       ) {
         return;

@@ -703,27 +703,14 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
       gate.resolve([{ id: "north-1", text: "North old value.", active: true, scope: "user", projectKey: "project:north", createdAt: NOW }]);
       expect((await pending).status).toBe(403);
 
-      // Owner-only POST /memory/forget sourceSessionId validation & memoryId suppressedDependents
-      // (scoped store tokens remain denied on /memory/forget).
+      // Owner-only POST /memory/forget memoryId suppresses sole-supported derived dependents
+      // while scoped store tokens remain denied on /memory/forget.
       const scopedForget = await scopedApp.request("/memory/forget", {
         method: "POST",
         headers: { Authorization: `Bearer ${userPrefStoreTok}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ sourceSessionId: "north-s1" }),
+        body: JSON.stringify({ memoryId: "north-1" }),
       }, localPeer);
       expect(scopedForget.status).toBe(403);
-      const badSourceSession = await scopedApp.request("/memory/forget", {
-        method: "POST",
-        headers: { Authorization: "Bearer owner-key-for-store-test", "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: "u-north", sourceSessionId: "   " }),
-      }, localPeer);
-      expect(badSourceSession.status).toBe(400);
-      const okSourceSession = await scopedApp.request("/memory/forget", {
-        method: "POST",
-        headers: { Authorization: "Bearer owner-key-for-store-test", "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: "u-north", sourceSessionId: "north-s-empty" }),
-      }, localPeer);
-      expect(okSourceSession.status).toBe(200);
-      expect(await okSourceSession.json()).toMatchObject({ success: true, forgottenTurns: 0, suppressedFacts: [] });
       const okMemForget = await scopedApp.request("/memory/forget", {
         method: "POST",
         headers: { Authorization: "Bearer owner-key-for-store-test", "Content-Type": "application/json" },

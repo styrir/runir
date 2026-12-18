@@ -181,10 +181,10 @@ export async function suppressUnsupportedDerivedFacts(
     if (!candidates.length) break;
     const supportRows = (await db.query<{ id: string; supported: boolean }>(
       `SELECT record::id(in) AS id,
-        (out IN (SELECT VALUE id FROM semiote WHERE ${ACTIVE_SUPPORTER_PREDICATE})) AS supported
+        (out IN (SELECT VALUE id FROM semiote WHERE ${ACTIVE_SUPPORTER_PREDICATE} AND record::id(id) NOT IN $excludedIds)) AS supported
        FROM semiote_relations
        WHERE kind == 'derived_from' AND user_id == $userId AND in IN $candidates;`,
-      { userId, candidates: candidates.map((id) => new RecordId("semiote", id)) },
+      { userId, candidates: candidates.map((id) => new RecordId("semiote", id)), excludedIds: [...seen] },
     ))[0] ?? [];
     const hasSupport = new Map<string, boolean>();
     for (const row of supportRows) {
@@ -210,8 +210,8 @@ export async function suppressUnsupportedDerivedFacts(
 
 /** Erase bypasses both retention clocks. Tombstone the local spool first so
  * a queued replay cannot recreate a forgotten turn after the DB deletion.
- * Matches both native session IDs and scoped `${project}::${sessionId}` turns,
- * and suppresses derived semiote facts (including pending spool-only links)
+ * Matches only the exact `sessionId` (never wildcards across projects) and
+ * suppresses derived semiote facts (including pending spool-only links)
  * whose sole supporting source turn was erased. */
 export async function forgetSourceSession(
   db: SurrealClient, userId: string, sessionId: string,
@@ -219,16 +219,10 @@ export async function forgetSourceSession(
   nowIso = new Date().toISOString(),
 ): Promise<{ forgottenTurns: number; suppressedFacts: string[] }> {
   const spooledIds = (await spool.forgetSession(userId, sessionId)) ?? [];
-  const scopedSuffix = sessionId.includes("::") ? null : `::${sessionId}`;
-  const rows = scopedSuffix
-    ? await db.query<any>(
-      "SELECT VALUE record::id(id) FROM session_turn WHERE user_id = $userId AND (session_id = $sessionId OR string::ends_with(session_id, $scopedSuffix));",
-      { userId, sessionId, scopedSuffix },
-    )
-    : await db.query<any>(
-      "SELECT VALUE record::id(id) FROM session_turn WHERE user_id = $userId AND session_id = $sessionId;",
-      { userId, sessionId },
-    );
+  const rows = await db.query<any>(
+    "SELECT VALUE record::id(id) FROM session_turn WHERE user_id = $userId AND session_id = $sessionId;",
+    { userId, sessionId },
+  );
   const dbIds = (rows[0] ?? []) as string[];
   await spool.forget(dbIds);
   const allTurnIds = [...new Set([...dbIds, ...spooledIds].filter(Boolean))];

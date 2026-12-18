@@ -28,6 +28,8 @@ import { scoreExactQaCandidate } from "../domain/memory/exact-qa.js";
 import { createRankedProjectReader } from "../recall/query/ranked-project-reader.js";
 import { ensurePhase2Schema, upsertSemioteRelation } from "../storage/surreal/phase2-store.js";
 import { ensureEntityTables } from "../entities/entity-store.js";
+import { deleteMemoryById } from "../storage/surreal/memory-crud-store.js";
+import { suppressUnsupportedDerivedFacts } from "../storage/surreal/source-turn-link-store.js";
 
 const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
 const namespace = `slice4${suffix}`;
@@ -268,9 +270,6 @@ it("reads primary and evidence-only links with tenant, session, team, project an
     await reconcileSourceTurnLinks(db, southTurn);
     await markFactSourceLink(db, "north_survivor", "owner-1", survivorTurn, "pending");
     await reconcileSourceTurnLinks(db, survivorTurn);
-    // Queue pendingUndrainedTurn in spool WITHOUT draining to DB, and mark fact link pending.
-    await spool.append(pendingUndrainedTurn);
-    await markFactSourceLink(db, "north_pending_undrained", "owner-1", pendingUndrainedTurn, "pending");
 
     // Positive North quote, negative South/archived/guessed, honest missing_link for manual North.
     const verifiedNorth = await readVerifiedProjectPassage(db, "north_pause", northBoundary, "synthetic-key");
@@ -302,10 +301,35 @@ it("reads primary and evidence-only links with tenant, session, team, project an
     expect(beforeIds.has("north_archived")).toBe(false);
     expect(beforeIds.has("south_prod")).toBe(false);
 
-    // Forget sole supporting source session by native sessionId -> matches scoped project:north::north-sess-1
-    // and undrained pending turn, suppressing north_pause, north_pending_undrained, north_derived_sole, AND 2-hop north_derived_hop2,
-    // while preserving north_survivor and north_derived_dual (still supported by north_survivor).
-    await forgetSourceSession(db, "owner-1", "north-sess-1", spool);
+    // Forget sole supporting source session by exact scoped sessionId -> matches ONLY project:north::north-sess-1
+    // (never wildcards across projects when another project reuses the same native session ID!).
+    await db.query(makeFactSql("south_same_sess", "project:south", "South turn reusing native session ID north-sess-1"), { vec: unitVec });
+    const southSameSessTurn = prepareSourceTurn({
+      userId: "owner-1", client: "claudecode", sessionId: "project:south::north-sess-1", sessionEpoch: "e1",
+      turnKey: "t-south-same", role: "user",
+      content: "South independent session sharing native ID north-sess-1.",
+      occurredAt: "2026-12-18T08:02:00Z", scope: "user", projectKey: "project:south",
+    }, "synthetic-key");
+    await spool.append(southSameSessTurn);
+    await spool.drain(async (t) => { await upsertSourceTurn(db, t); });
+    await markFactSourceLink(db, "south_same_sess", "owner-1", southSameSessTurn, "pending");
+    await reconcileSourceTurnLinks(db, southSameSessTurn);
+    // Queue pendingUndrainedTurn in spool WITHOUT draining to DB, and mark fact link pending.
+    await spool.append(pendingUndrainedTurn);
+    await markFactSourceLink(db, "north_pending_undrained", "owner-1", pendingUndrainedTurn, "pending");
+
+    // Forgetting unscoped native "north-sess-1" MUST NOT erase scoped project:north::north-sess-1 or project:south::north-sess-1.
+    const unscopedForget = await forgetSourceSession(db, "owner-1", "north-sess-1", spool);
+    expect(unscopedForget.forgottenTurns).toBe(0);
+    expect(await readVerifiedProjectPassage(db, "north_pause", northBoundary, "synthetic-key")).toMatchObject({ status: "verified" });
+    expect(await readVerifiedProjectPassage(db, "south_same_sess", { userId: "owner-1", project: "project:south" }, "synthetic-key"))
+      .toMatchObject({ status: "verified" });
+
+    // Exact scoped forget erases ONLY project:north::north-sess-1 (plus its undrained pending turn),
+    // leaving project:south::north-sess-1 completely intact!
+    await forgetSourceSession(db, "owner-1", "project:north::north-sess-1", spool);
+    expect(await readVerifiedProjectPassage(db, "south_same_sess", { userId: "owner-1", project: "project:south" }, "synthetic-key"))
+      .toMatchObject({ status: "verified", passage: { factId: "south_same_sess" } });
     expect(await readVerifiedProjectPassage(db, "north_pause", northBoundary, "synthetic-key")).toStrictEqual({ status: "denied" });
     expect(await readVerifiedProjectPassage(db, "north_pending_undrained", northBoundary, "synthetic-key")).toStrictEqual({ status: "denied" });
     expect(await readVerifiedProjectPassage(db, "north_derived_sole", northBoundary, "synthetic-key")).toStrictEqual({ status: "denied" });
@@ -362,6 +386,91 @@ it("reads primary and evidence-only links with tenant, session, team, project an
     expect(rtIds.has("rt_leaf")).toBe(false);
     expect(rtIds.has("cycle_a")).toBe(false);
     expect(rtIds.has("cycle_b")).toBe(false);
+
+    // Live-SQL zero-chunk-hydration proof across South, guessed, archived, stale, superseded,
+    // broken link (dangling turn & chunk-count mismatch), mismatched redaction version,
+    // correction/supersession, and hard-delete derived-claim suppression.
+    let liveChunkQueries = 0;
+    const countedDb: Pick<SurrealClient, "query"> = {
+      query: async <T>(sql: string, vars?: Record<string, unknown>) => {
+        if (sql.includes("session_turn_chunk")) liveChunkQueries++;
+        return db.query<T>(sql, vars);
+      },
+    };
+    const corrOldTurn = prepareSourceTurn({
+      userId: "owner-1", client: "claudecode", sessionId: "project:north::corr-1", sessionEpoch: "e1",
+      turnKey: "t-old", role: "user", content: "Old North estimate before staging check.",
+      occurredAt: "2026-12-18T08:20:00Z", scope: "user", projectKey: "project:north",
+    }, "synthetic-key");
+    const corrNewTurn = prepareSourceTurn({
+      userId: "owner-1", client: "claudecode", sessionId: "project:north::corr-2", sessionEpoch: "e1",
+      turnKey: "t-new", role: "user", content: "Owner correction: customer A upgraded on staging only.",
+      occurredAt: "2026-12-18T08:25:00Z", scope: "user", projectKey: "project:north",
+    }, "synthetic-key");
+    await upsertSourceTurn(db, corrOldTurn);
+    await upsertSourceTurn(db, corrNewTurn);
+    await db.query([
+      makeFactSql("north_stale", "project:north", "North stale fact", ", payload.isStale = true"),
+      makeFactSql("north_corr_old", "project:north", "Old North estimate", ", active = false, payload.active = false, superseded_by = 'north_corr_new', payload.supersededById = 'north_corr_new'"),
+      makeFactSql("north_corr_new", "project:north", "North staging-only owner correction"),
+      makeFactSql("north_broken_turn", "project:north", "North broken turn link"),
+      makeFactSql("north_bad_chunks", "project:north", "North chunk-count mismatch"),
+      makeFactSql("north_bad_redaction", "project:north", "North redaction version mismatch"),
+      makeFactSql("north_hard_root", "project:north", "North hard-deleted root supporter"),
+      makeFactSql("north_hard_dep", "project:north", "North claim derived solely from hard-deleted root"),
+    ].join("\n"), { vec: unitVec });
+    await markFactSourceLink(db, "north_stale", "owner-1", corrOldTurn, "pending");
+    await reconcileSourceTurnLinks(db, corrOldTurn);
+    await markFactSourceLink(db, "north_corr_old", "owner-1", corrOldTurn, "pending");
+    await reconcileSourceTurnLinks(db, corrOldTurn);
+    await markFactSourceLink(db, "north_corr_new", "owner-1", corrNewTurn, "pending");
+    await reconcileSourceTurnLinks(db, corrNewTurn);
+    await db.query(
+      "UPDATE semiote:north_broken_turn SET source_turn_id = 'missing_turn_id', source_turn_link_state = 'linked', source_turn_hmac = $h, source_turn_key_fingerprint = $fp, source_turn_redaction_version = 1;",
+      { h: corrOldTurn.contentHmac, fp: corrOldTurn.keyFingerprint },
+    );
+    const badChunkTurn = prepareSourceTurn({
+      userId: "owner-1", client: "claudecode", sessionId: "project:north::bad-chunk", sessionEpoch: "e1",
+      turnKey: "t-bad-chunk", role: "user", content: "Chunk mismatch turn.",
+      occurredAt: "2026-12-18T08:26:00Z", scope: "user", projectKey: "project:north",
+    }, "synthetic-key");
+    await upsertSourceTurn(db, badChunkTurn);
+    await markFactSourceLink(db, "north_bad_chunks", "owner-1", badChunkTurn, "pending");
+    await reconcileSourceTurnLinks(db, badChunkTurn);
+    await db.query("UPDATE type::record('session_turn', $id) SET chunk_count = 0;", { id: badChunkTurn.id });
+    await markFactSourceLink(db, "north_bad_redaction", "owner-1", corrNewTurn, "pending");
+    await reconcileSourceTurnLinks(db, corrNewTurn);
+    await db.query("UPDATE semiote:north_bad_redaction SET source_turn_redaction_version = 99;");
+
+    liveChunkQueries = 0;
+    for (const deniedId of [
+      "south_prod", "guessed_live_id", "north_archived", "north_stale", "north_corr_old",
+      "north_broken_turn", "north_bad_chunks", "north_bad_redaction", "north_pause",
+    ]) {
+      expect(await readVerifiedProjectPassage(countedDb, deniedId, northBoundary, "synthetic-key"), deniedId)
+        .toStrictEqual({ status: "denied" });
+    }
+    expect(liveChunkQueries).toBe(0);
+
+    // Correction: new fact resolves ONLY its own verified turn.
+    const corrPassage = await readVerifiedProjectPassage(countedDb, "north_corr_new", northBoundary, "synthetic-key");
+    expect(corrPassage).toMatchObject({
+      status: "verified",
+      passage: { factId: "north_corr_new", text: "Owner correction: customer A upgraded on staging only." },
+    });
+    expect(liveChunkQueries).toBe(1);
+
+    // Hard-delete of sole supporter suppresses derived claim BEFORE record deletion so relation cascade cannot orphan it.
+    await upsertSemioteRelation(db, { in: "north_hard_dep", out: "north_hard_root", kind: "derived_from", userId: "owner-1", scope: "user" });
+    const hardSuppressed = await suppressUnsupportedDerivedFacts(db, "owner-1", ["north_hard_root"]);
+    await deleteMemoryById(db, "north_hard_root", "owner-1", "hard-delete", "semiote");
+    expect(hardSuppressed).toContain("north_hard_dep");
+    expect(await readVerifiedProjectPassage(db, "north_hard_dep", northBoundary, "synthetic-key")).toStrictEqual({ status: "denied" });
+    const afterHardDel = await reader({
+      scope: northScope, task: "North hard-deleted root", includeActivity: false,
+      expandProjects: false, order: "score-desc,id-asc", limit: 20,
+    });
+    expect(afterHardDel.hits.some((h) => h.id === "north_hard_dep")).toBe(false);
   } finally {
     rmSync(spoolDir, { recursive: true, force: true });
   }

@@ -123,11 +123,6 @@ export function takeSourceStoreTimingsForTesting(): Array<{ fingerprintMs: numbe
   return sourceStoreTimings.splice(0);
 }
 
-/** Server-internal access for owner forget paths that must tombstone the active source spool. */
-export function getSourceTurnSpool(): SourceTurnSpool {
-  return sourceTurnSpool;
-}
-
 /** Fixture-only access for tombstone/append-fault gates; never exposed as an HTTP route. */
 export function sourceTurnSpoolForTesting(): SourceTurnSpool {
   if (process.env.RUNIR_TEST_MODE !== "1") throw new Error("source spool test seam unavailable");
