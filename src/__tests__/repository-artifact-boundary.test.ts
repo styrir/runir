@@ -16,6 +16,7 @@ const ALLOWED_DOCUMENTS: readonly RegExp[] = [
   /^\.env\.example$/u,
   /(?:^|\/)fixtures\//u,
   /^scripts\/judge-benchmark\/labeler-protocol\.md$/u,
+  /^apps\/mac\/Sources\/CSQLite\/BUILD\.txt$/u,
 ];
 // Old tracker ids in every form found in the history of tracked documents:
 // digit-bearing slugs (`Rúnir-pn1l`, `Rúnir-41z`, `Rúnir-5hug`), letter-only

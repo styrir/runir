@@ -3,8 +3,8 @@
  * Isolated end-to-end qualification for opt-in MCP `runir_session_read(ref, token_budget)`
  * through both staged plugin manifests (Claude Code & Codex) in legacy (2024-11-05) and
  * modern (2026-07-28) protocols against the real Mac-side `runir-session-searchd` binary
- * reading real bundled-CSQLite `ActivityStore` databases built from verbatim `1ecff63:apps/mac`
- * + `scripts/mac-session-search/overlay/`.
+ * reading real bundled-CSQLite `ActivityStore` databases built from integrated
+ * `apps/mac/`.
  *
  * Exercises Claude Code, Codex (T3), Pi, and Grok Build (T3 + sourceRevision) passages via
  * real Mac adapters & `ActivityStore`, T3 deduplication, qualification recovery beyond snippet
@@ -19,18 +19,37 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { get_encoding } from "tiktoken";
-import { MAC_BASE_COMMIT, prepareMacOverlayWorkspace } from "./mac-session-search/apply-overlay.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const INTEGRATED_MAC_DIR = join(ROOT, "apps/mac");
+
+const MAC_STAGE_SKIP = new Set([".build", ".swiftpm", ".codesign-identity", ".codesign-keychain"]);
+
+function stageIntegratedMacScratch(destRoot) {
+  const macDir = join(resolve(destRoot), "apps/mac");
+  rmSync(macDir, { recursive: true, force: true });
+  mkdirSync(macDir, { recursive: true });
+  cpSync(INTEGRATED_MAC_DIR, macDir, {
+    recursive: true,
+    filter: (src) => {
+      const rel = relative(INTEGRATED_MAC_DIR, src);
+      if (!rel) return true;
+      const top = rel.split(/[\\/]/)[0];
+      return !MAC_STAGE_SKIP.has(top);
+    },
+  });
+  return macDir;
+}
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const sha256File = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
 const randHex = (bytes = 32) => randomBytes(bytes).toString("hex");
@@ -324,11 +343,12 @@ async function mcpExchange(inv, messages, extraEnv, homeDir) {
   return { code, replies, stderr };
 }
 
-async function startDaemon(binPath, configObj, workDir, label) {
+async function startDaemon(binPath, configObj, workDir, label, env) {
   const cfgPath = join(workDir, `daemon-${label}.json`);
   const ctrlPath = join(workDir, `ctrl-${label}.json`);
   writeFileSync(cfgPath, JSON.stringify(configObj, null, 2));
   const child = spawn(binPath, ["--config", cfgPath, "--control-file", ctrlPath, "--host", "127.0.0.1", "--port", "0"], {
+    env,
     stdio: ["ignore", "pipe", "pipe"],
   });
   let logs = "";
@@ -371,13 +391,24 @@ const MODERN_META = {
 const rpc = (id, method, params) => ({ jsonrpc: "2.0", id, method, params });
 
 async function main() {
+  const keepWork = process.argv.includes("--keep-work");
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const outRoot = join(ROOT, ".styrir/runs/mcp-session-read-qualification", stamp);
-  const scratchDir = join(ROOT, ".styrir/runs/mcp-session-read-scratch");
-  const corpusDir = join(outRoot, "corpus");
-  const isoHome = join(outRoot, "home");
+  const workDir = join(outRoot, "work");
+  const scratchDir = join(workDir, "mac-src");
+  const corpusDir = join(workDir, "corpus");
+  const isoHome = join(workDir, "home");
+  const isoTmp = join(workDir, "tmp");
   mkdirSync(corpusDir, { recursive: true });
   mkdirSync(isoHome, { recursive: true });
+  mkdirSync(isoTmp, { recursive: true });
+
+  const isoEnv = {
+    ...process.env,
+    HOME: isoHome,
+    TMPDIR: isoTmp,
+    MINNI_DATA_DIR: join(isoTmp, "minni-data"),
+  };
 
   const assertions = [];
   const check = (name, cond, detail = "") => {
@@ -400,47 +431,52 @@ async function main() {
     const codexSha = sha256File(codexInv.mjsPath);
     check("staged_bundles_byte_identical", claudeSha === codexSha, `sha256=${claudeSha}`);
 
-    // 2. Apply scoped Swift overlay onto verbatim 1ecff63:apps/mac in isolated scratch.
-    const macDir = prepareMacOverlayWorkspace(scratchDir);
+    // 2. Stage integrated apps/mac into isolated scratch (never mutating repo apps/mac).
+    const macDir = stageIntegratedMacScratch(scratchDir);
     const seederDir = join(macDir, "Sources/SeedSessionReadCorpus");
     mkdirSync(seederDir, { recursive: true });
     writeFileSync(join(seederDir, "main.swift"), SEEDER_MAIN_SWIFT);
     const pkgPath = join(macDir, "Package.swift");
     let pkg = readFileSync(pkgPath, "utf8");
+    const targetAnchor = '.executableTarget(name: "runir-session-searchd", dependencies: ["RunirSessionSearch", "RunirSources"]),';
     if (!pkg.includes('"SeedSessionReadCorpus"')) {
+      if (!pkg.includes(targetAnchor)) {
+        throw new Error("Unexpected apps/mac/Package.swift layout when adding scratch SeedSessionReadCorpus");
+      }
       pkg = pkg.replace(
-        '.executableTarget(name: "runir-session-searchd", dependencies: ["RunirSessionSearch", "RunirSources"]),',
-        '.executableTarget(name: "runir-session-searchd", dependencies: ["RunirSessionSearch", "RunirSources"]),\n        .executableTarget(name: "SeedSessionReadCorpus", dependencies: ["RunirSources"]),',
+        targetAnchor,
+        `${targetAnchor}\n        .executableTarget(name: "SeedSessionReadCorpus", dependencies: ["RunirSources"]),`,
       );
       writeFileSync(pkgPath, pkg);
     }
 
     // 3. Build binaries, run Mac tests, verify CSQLite & reader dependency rules & zero MinniCore linkage.
-    execFileSync("swift", ["build", "--disable-sandbox", "--product", "runir-session-searchd"], { cwd: macDir, stdio: "inherit" });
-    execFileSync("swift", ["build", "--disable-sandbox", "--product", "runir-reader"], { cwd: macDir, stdio: "inherit" });
-    execFileSync("swift", ["build", "--disable-sandbox", "--target", "SeedSessionReadCorpus"], { cwd: macDir, stdio: "inherit" });
+    execFileSync("swift", ["build", "--disable-sandbox", "--product", "runir-session-searchd"], { cwd: macDir, env: isoEnv, stdio: "inherit" });
+    execFileSync("swift", ["build", "--disable-sandbox", "--product", "runir-reader"], { cwd: macDir, env: isoEnv, stdio: "inherit" });
+    execFileSync("swift", ["build", "--disable-sandbox", "--target", "SeedSessionReadCorpus"], { cwd: macDir, env: isoEnv, stdio: "inherit" });
     const swiftTestOut = execFileSync(
       "swift",
       ["test", "--disable-sandbox", "--filter", "RunirSessionSearchTests|QueryTests|CoverageTests|RecollectionTests"],
-      { cwd: macDir, encoding: "utf8" },
+      { cwd: macDir, env: isoEnv, encoding: "utf8" },
     );
     check("swift_tests_passed", swiftTestOut.includes("passed"), "RunirSessionSearchTests + Query/Coverage/Recollection");
 
-    const binDir = execFileSync("swift", ["build", "--disable-sandbox", "--show-bin-path"], { cwd: macDir, encoding: "utf8" }).trim();
+    const binDir = execFileSync("swift", ["build", "--disable-sandbox", "--show-bin-path"], { cwd: macDir, env: isoEnv, encoding: "utf8" }).trim();
     const daemonBin = join(binDir, "runir-session-searchd");
     const readerBin = join(binDir, "runir-reader");
     const seederBin = join(binDir, "SeedSessionReadCorpus");
 
-    execFileSync("zsh", ["scripts/check-sqlite.sh", daemonBin, readerBin, seederBin], { cwd: macDir, stdio: "inherit" });
+    execFileSync("zsh", ["scripts/check-sqlite.sh", daemonBin, seederBin], { cwd: macDir, env: isoEnv, stdio: "inherit" });
+    execFileSync("zsh", ["scripts/check-sqlite.sh", "--smoke", readerBin], { cwd: macDir, env: isoEnv, stdio: "inherit" });
     check("check_sqlite_bundled_only", true);
-    execFileSync("zsh", ["scripts/check-reader-dependencies.sh", readerBin], { cwd: macDir, stdio: "inherit" });
+    execFileSync("zsh", ["scripts/check-reader-dependencies.sh", readerBin], { cwd: macDir, env: isoEnv, stdio: "inherit" });
     check("check_reader_dependencies_preserved", true);
 
     const nmOut = execFileSync("nm", ["-u", daemonBin], { encoding: "utf8" });
     check("daemon_zero_minnicore_or_capture_linkage", !nmOut.includes("MinniCore") && !nmOut.includes("RunirCaptureSource"));
 
     // 4. Seed real 4-harness corpus via real Mac adapters.
-    const seedOut = execFileSync(seederBin, ["seed", corpusDir], { encoding: "utf8" });
+    const seedOut = execFileSync(seederBin, ["seed", corpusDir], { env: isoEnv, encoding: "utf8" });
     check("corpus_seeded_via_real_adapters", seedOut.includes("SEEDED_OK"));
     const corpusMeta = JSON.parse(readFileSync(join(corpusDir, "corpus-meta.json"), "utf8"));
     const storeDir = join(corpusDir, "store");
@@ -495,7 +531,7 @@ async function main() {
           allowedSources: allSources, expiresAtMs: farFuture,
         },
       ],
-    }, outRoot, "main");
+    }, workDir, "main", isoEnv);
     daemons.push(daemon);
 
     const secretLiterals = [
@@ -700,7 +736,7 @@ async function main() {
     check("server_read_recovers_after_reenable", !srvReadRecovered.replies[2].result.isError);
 
     // 11. Mutate store: Grok sourceRevision rev-1->rev-2, Codex project omitted (NULL), Pi in-place text edit.
-    const mutOut = execFileSync(seederBin, ["mutate", corpusDir], { encoding: "utf8" });
+    const mutOut = execFileSync(seederBin, ["mutate", corpusDir], { env: isoEnv, encoding: "utf8" });
     check("corpus_mutated", mutOut.includes("MUTATED_OK"));
     const staleGrok = await callTool(hosts[0], "modern", cloudToken, "runir_session_read", { ref: savedRefs.grokRev, token_budget: 256 });
     const omittedCodex = await callTool(hosts[0], "modern", cloudToken, "runir_session_read", { ref: savedRefs.codex, token_budget: 256 });
@@ -711,7 +747,7 @@ async function main() {
     }
 
     // 12. Forget then rebuild (finishErasing + resetCursors + re-ingest): old Claude owner ref permanently denied; surviving sibling still readable.
-    const fgOut = execFileSync(seederBin, ["forget-rebuild", corpusDir], { encoding: "utf8" });
+    const fgOut = execFileSync(seederBin, ["forget-rebuild", corpusDir], { env: isoEnv, encoding: "utf8" });
     check("corpus_forgotten_and_rebuilt", fgOut.includes("FORGOT_REBUILT_OK"));
     const forgotRead = await callTool(hosts[0], "modern", cloudToken, "runir_session_read", { ref: savedRefs.claudeOwner, token_budget: 256 });
     const forgotTxt = forgotRead.replies[2].result.content[0].text;
@@ -734,7 +770,7 @@ async function main() {
       ok: true,
       timestamp: stamp,
       serviceHeadSha: headSha,
-      macBaseCommit: MAC_BASE_COMMIT,
+      macSource: "apps/mac",
       bundleSha256: claudeSha,
       assertionsTotal: assertions.length,
       assertionsPassed: assertions.filter((a) => a.ok).length,
@@ -746,8 +782,7 @@ async function main() {
   } finally {
     for (const d of daemons) await d.stop();
     encoder.free();
-    if (existsSync(corpusDir)) rmSync(corpusDir, { recursive: true, force: true });
-    if (existsSync(isoHome)) rmSync(isoHome, { recursive: true, force: true });
+    if (!keepWork && existsSync(workDir)) rmSync(workDir, { recursive: true, force: true });
   }
 }
 

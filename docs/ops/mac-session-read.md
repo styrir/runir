@@ -4,12 +4,12 @@ Rúnir exposes opt-in **`runir_session_read(ref, token_budget)`** over stdio MCP
 
 ## Integration boundary and gating
 
-- **Pinned pre-change integrated base (`refs/remotes/origin/main`):** `a5af64f30fc7e52411761d71559b367347d910a0` (`a5af64f`, includes authorized Mac session search and service reference `4a228ed`). `origin/main` does **not** currently contain `apps/mac`.
-- **Mac source base (`companion-proto`):** `1ecff636b5020239bb2dc3ccf6aa2c8d67f55edf` (`1ecff63`).
-- **Narrow, task-only integration path:** Neither `companion-proto` nor unrelated Mac app files are merged or published onto `origin/main`:
+- **Original pre-integration base (`refs/remotes/origin/main`):** `a5af64f30fc7e52411761d71559b367347d910a0` (`a5af64f`, includes authorized Mac session search and service reference `4a228ed`). At `a5af64f`, `origin/main` did not yet contain `apps/mac`.
+- **Mac source provenance (`companion-proto`):** `1ecff636b5020239bb2dc3ccf6aa2c8d67f55edf` (`1ecff63`).
+- **Scoped Mac backend integration:** Only the minimal session/desktop backend targets were ported to integrated `apps/mac/`; unrelated GUI apps, installers, and prototype targets remain excluded:
   - Canonical stdio MCP tool `runir_session_read` lives in `src/mcp/session-read.ts` (sharing authority/validation helpers with `src/mcp/session-search.ts`, wired through `src/mcp/server.ts`) and is bundled byte-identically into `plugins/runir-claudecode/mcp/runir-mcp.mjs` and `plugins/runir-codex/mcp/runir-mcp.mjs` (`sha256: 0140fad78a14a43d3addb47325e43df691c5ceb7065c9d5baf598fc8564e78d4`, 38,214 bytes).
-  - The scoped Mac-side Swift read path extends `scripts/mac-session-search/overlay/` (`Sources/RunirSources/ActivityStore+AuthorizedSessionSearch.swift`, `Sources/RunirSessionSearch/{SessionSearchAuthority,SessionSearchService,SessionSearchHTTPServer}.swift`, `Sources/runir-session-searchd/main.swift`, and `Tests/RunirSessionSearchTests/AuthorizedSessionSearchTests.swift`), applied onto a verbatim `git archive 1ecff63 apps/mac` scratch workspace by `scripts/mac-session-search/apply-overlay.mjs` and qualified end-to-end by `scripts/verify-mcp-session-read.mjs`.
-  - **Evidence separation:** All Mac-side Swift tests and `runir-session-searchd` runs are local `1ecff63`-overlay branch qualification in isolated `.styrir/` scratch, distinct from `origin/main` publication, staged plugin bundles, published packages, and installed macOS app/host behavior.
+- **Integrated Mac backend package (`apps/mac/`):** The scoped Mac-side Swift read path (`Sources/RunirSources/ActivityStore+AuthorizedSessionSearch.swift`, `Sources/RunirSessionSearch/{SessionSearchAuthority,SessionSearchService,SessionSearchHTTPServer}.swift`, `Sources/runir-session-searchd/main.swift`, and `Tests/RunirSessionSearchTests/AuthorizedSessionSearchTests.swift`) now lives directly inside integrated `apps/mac/` (with duplicate Swift sources under `scripts/mac-session-search/` removed) and is qualified end-to-end by `scripts/verify-mcp-session-read.mjs` plus the repository `mac` check. See [integrated Mac session and desktop backends](mac-backend-integration.md).
+  - **Evidence separation:** Isolated `apps/mac/` Swift tests, `runir-session-searchd` runs, and staged plugin bundle checks do not establish signed installed macOS app/LaunchAgent behavior or live `:7700`/`:39410` deployments. Session and desktop delivery remain held OFF pending follow-up revocation and desktop repairs.
 
 ## Configuration, trust boundary, and independent rollback
 
@@ -66,7 +66,7 @@ All runs used isolated synthetic data, ephemeral loopback ports, and disposable 
 ## Limits and vision alignment
 
 - **No recall changes:** `src/app/`, `src/recall/`, `src/capture/`, and `src/storage/` are untouched; turn-by-turn recall replay is not triggered.
-- **Limits:** Local `1ecff63`-overlay branch qualification in isolated scratch proves neither `apps/mac` trunk publication, signed installed macOS app/LaunchAgent behavior, live `:7700`/`:39410` services, real owner profiles, nor fresh-agent model decisions (handled by separate downstream cross-source and handoff evaluations).
+- **Limits:** Isolated `apps/mac/` Swift tests and `runir-session-searchd` runs in disposable scratch (originally qualified as a `1ecff63` overlay before [Mac backend integration](mac-backend-integration.md)) prove neither signed installed macOS app/LaunchAgent behavior, live `:7700`/`:39410` services, real owner profiles, nor fresh-agent model decisions. Session and desktop delivery remain held OFF pending downstream revocation and desktop repairs.
 - **No drift against `STRATEGY.md` or `IDEAL_STATE.md`:** Preserves inspectable original evidence on demand without broad search, keeps agent guesses distinguished from owner decisions, enforces revocation and permanent Forget across rebuilds without hints, and keeps desktop capture isolated.
 
 ## Reproduce deterministically from a clean checkout
