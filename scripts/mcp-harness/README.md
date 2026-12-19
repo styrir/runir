@@ -71,3 +71,28 @@ Use separate checks for those claims. The integrated session reader checks are i
 - P4 checks a clarification and a bounded timeline call against a separate synthetic MCP peer. It cannot qualify the Mac database.
 - P5 varies only the authorized correction or the excluded receipt. It checks the evidence that would support a decision, not a model's judgment.
 - P6 checks a disposable edit against a literal expected file and checks for unwanted memory traffic. It cannot prove arbitrary edits are safe.
+
+## Qualification with the staged repair
+
+On 19 December 2026 the harness at `a230f17` exercised the installed CLIs
+with the tracked plugin contents of `0174ba59` plus working changes.
+The snapshot digest was
+`97da2263d07b09dd1dd96e378a41a525f8452c190ad837cfb41cd1cbdc2cc136`.
+The plugin changes were local. Replaying the commit without those changes
+is a different experiment.
+
+The earlier project check on integrated packages at `61e3c619` observed
+a stale Claude close offset of two after four messages and a Codex tool
+approval refusal. Pi needed the compatibility bundle. On the repair
+snapshot all 36 scripted profiles passed, twelve per host. Each host
+ran five no-memory controls, one paired project/resume history, one
+session search/read, one desktop clarification and follow-up, three
+decision histories and one unrelated edit. No control reached a backend.
+Claude closed at two then four. The South-only mutation preserved the
+North evidence digest and production clearance changed it. The new
+regression cases and independent review caught stale capture, lost
+follow-up evidence, empty opener pings and changed search arguments.
+
+These results cover the staged transport and file effects. No paid or
+local inference, operator profile, production listener or deployment
+was involved. A live decision or an installed product needs separate proof.
