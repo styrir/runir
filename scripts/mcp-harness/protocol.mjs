@@ -51,3 +51,26 @@ export function reply(host, res, model, text, call) {
   }
   res.end()
 }
+
+// Only the invented repository file can be targeted. The expected final bytes
+// are checked separately from the host's acknowledgement.
+export function editCall(host, list, file, step) {
+  const oldText = '  const tmp = input.trim();\n  return tmp.toLowerCase();'
+  const newText = '  const formatted = input.trim();\n  return formatted.toLowerCase();'
+  const id = 'call_' + randomUUID()
+  const name = host === 'codex' ? 'exec_command' : host === 'pi' ? 'edit' : step
+  const tool = list.find(t => t.name === name)
+  if (!tool) return null
+  if (host === 'codex') {
+    return { id, name, args: {
+      login: false, cmd: "sed 's/tmp/formatted/g' north/fmt.ts > north/edited && mv -f north/edited north/fmt.ts",
+    } }
+  }
+  if (host === 'pi') {
+    const args = tool.parameters.properties.edits
+      ? { path: 'north/fmt.ts', edits: [{ oldText, newText }] } : { path: 'north/fmt.ts', oldText, newText }
+    return { id, name, args }
+  }
+  return { id, name, args: step === 'Read' ? { file_path: file }
+    : { file_path: file, old_string: oldText, new_string: newText } }
+}

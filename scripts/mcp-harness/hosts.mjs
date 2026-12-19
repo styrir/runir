@@ -50,7 +50,7 @@ async function codexHooks(env, cwd, plugin) {
   }
 }
 
-export async function profile(host, home, cwd, base, keys, stage) {
+export async function profile(host, home, cwd, base, keys, stage, scenario) {
   const plugin = join(stage, 'plugins/runir-' + host)
   const bundle = join(plugin, 'mcp/runir-mcp.mjs')
   const compatibility = host === 'pi' && !existsSync(bundle)
@@ -59,28 +59,44 @@ export async function profile(host, home, cwd, base, keys, stage) {
   const mcp = keys && {
     RUNIR_MCP_CONTEXT_ENABLED: '1', RUNIR_CONTEXT_BASE: base, RUNIR_CONTEXT_TOKEN: keys.context,
     RUNIR_MCP_SOURCE_ENABLED: '1', RUNIR_SOURCE_BASE: base, RUNIR_SOURCE_TOKEN: keys.source,
+    RUNIR_MCP_SESSION_SEARCH_ENABLED: '1', RUNIR_MCP_SESSION_READ_ENABLED: '1',
+    RUNIR_SESSION_SEARCH_BASE: base, RUNIR_SESSION_SEARCH_TOKEN: keys.session,
     RUNIR_MCP_PROJECT: 'project:north',
   }
   if (keys) Object.assign(env, { RUNIR_BASE: base, RUNIR_USER_ID: 'fixture', RUNIR_HOOK_TOKEN: keys.hook })
+  const desktop = keys && scenario === 'P4' && {
+    command: process.execPath, args: [join(import.meta.dirname, 'desktop.mjs')],
+    env: { TEST_BASE: base, TEST_GRANT: keys.desktop },
+  }
   const sid = randomUUID()
   if (host === 'claudecode') {
     Object.assign(env, { ANTHROPIC_API_KEY: 'fixture', ANTHROPIC_BASE_URL: base,
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', ENABLE_TOOL_SEARCH: 'false', ...mcp })
-    const names = ['context', 'source'].map(k => 'mcp__plugin_runir-claudecode_runir__runir_' + k)
+    const names = !keys ? [] : ['context', 'source', 'session_search', 'session_read'].map(k => 'mcp__plugin_runir-claudecode_runir__runir_' + k)
+    if (scenario === 'P6') names.push('Read', 'Edit')
+    if (desktop) {
+      names.push('mcp__minni__timeline')
+      save(join(home, 'desktop.json'), { mcpServers: { minni: desktop } })
+    }
     return { bin: 'claude', env, args: (prompt, resume) => ['-p', prompt, '--output-format', 'json',
-      '--model', 'claude-sonnet-4-6', '--tools', '', '--max-turns', '6', resume ? '--resume' : '--session-id', sid,
-      ...(keys ? ['--plugin-dir', plugin, '--allowedTools', names.join(',')] : ['--bare'])] }
+      '--model', 'claude-sonnet-4-6', '--tools', scenario === 'P6' ? 'Read,Edit' : '', '--max-turns', '6', resume ? '--resume' : '--session-id', sid,
+      ...(desktop ? ['--mcp-config', join(home, 'desktop.json')] : []),
+      ...(names.length ? ['--allowedTools', names.join(',')] : []),
+      ...(keys ? ['--plugin-dir', plugin] : ['--bare'])] }
   }
   if (host === 'codex') {
     const dir = join(home, '.codex')
     mkdirSync(dir)
     Object.assign(env, { CODEX_HOME: dir, OPENAI_API_KEY: 'fixture' })
-    const lines = ['model="fixture"', 'model_provider="fixture"', '[model_providers.fixture]',
+    const lines = [...(scenario === 'P6' ? ['sandbox_mode="workspace-write"'] : []), 'model="fixture"', 'model_provider="fixture"', '[model_providers.fixture]',
       'name="Fixture"', 'wire_api="responses"', 'env_key="OPENAI_API_KEY"', 'base_url=' + json(base + '/v1'),
       '[projects.' + json(cwd) + ']', 'trust_level="trusted"']
     if (keys) lines.push('[features]', 'hooks=true', await codexHooks(env, cwd, plugin),
       '[mcp_servers.runir]', 'command=' + json(process.execPath), 'args=' + json([script]),
       '[mcp_servers.runir.env]', ...Object.entries(mcp).map(([key, value]) => key + '=' + json(value)))
+    if (desktop) lines.push('[mcp_servers.minni]', 'command=' + json(desktop.command),
+      'args=' + json(desktop.args), '[mcp_servers.minni.env]',
+      ...Object.entries(desktop.env).map(([k, v]) => k + '=' + json(v)))
     save(join(dir, 'config.toml'), lines.join('\n'))
     return { bin: 'codex', env, args: (prompt, resume) => ['exec', ...(resume ? ['resume', '--last'] : []),
       '--skip-git-repo-check', '-c', 'approval_policy="never"', prompt] }
@@ -90,7 +106,7 @@ export async function profile(host, home, cwd, base, keys, stage) {
   Object.assign(env, { PI_CODING_AGENT_DIR: dir, RUNIR_OM_DISABLED: '1' })
   save(join(dir, 'models.json'), { providers: { fixture: { baseUrl: base + '/v1',
     api: 'openai-completions', apiKey: 'fixture', models: [{ id: 'fixture', name: 'Fixture' }] } } })
-  if (keys) save(join(dir, 'mcp.json'), { mcpServers: { runir: {
+  if (keys) save(join(dir, 'mcp.json'), { mcpServers: { ...(desktop && { minni: { ...desktop, exposure: 'direct' } }), runir: {
     command: process.execPath, args: [script], exposure: 'direct', env: mcp } } })
   return { bin: 'pi', env, compatibility, args: prompt => ['-p', '--offline', '--no-skills',
     '--no-context-files', '--no-prompt-templates', '--no-themes', '--provider', 'fixture',
