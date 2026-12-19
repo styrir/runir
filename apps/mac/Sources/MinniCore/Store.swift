@@ -183,6 +183,15 @@ public final class EventStore: @unchecked Sendable {
             BEGIN
                 DELETE FROM event_observations WHERE event_id=old.id;
             END;
+            CREATE TABLE IF NOT EXISTS forgotten_ranges(
+                start_ms INTEGER NOT NULL,
+                end_ms INTEGER NOT NULL,
+                CHECK(start_ms <= end_ms),
+                UNIQUE(start_ms, end_ms)
+            );
+            CREATE TABLE IF NOT EXISTS forgotten_event_hashes(
+                id_hash TEXT PRIMARY KEY
+            );
             """)
             try exec("COMMIT")
         } catch {
@@ -520,9 +529,50 @@ public final class EventStore: @unchecked Sendable {
         guard let pointer = sqlite3_column_text(statement, index) else { return nil }
         return Data(bytes: pointer, count: Int(sqlite3_column_bytes(statement, index)))
     }
+    static func eventIDHash(_ id: String) -> String {
+        SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+    private func inWriteTransaction<T>(_ work: () throws -> T) throws -> T {
+        try requireWritable()
+        lock.lock()
+        let inTransaction = sqlite3_get_autocommit(db) == 0
+        if inTransaction {
+            defer { lock.unlock() }
+            return try work()
+        }
+        lock.unlock()
+        return try holdingWriteLock { try work() }
+    }
+    func isForgottenRange(start: Int64, end: Int64) throws -> Bool {
+        let low = min(start, end), high = max(start, end)
+        return try readingSnapshot {
+            let hasTable = try query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='forgotten_ranges'") { _ in 1 }.isEmpty == false
+            guard hasTable else { return false }
+            return (try query("SELECT EXISTS(SELECT 1 FROM forgotten_ranges WHERE start_ms<=? AND end_ms>=?)", [high, low]) { Int(sqlite3_column_int64($0, 0)) }.first ?? 0) != 0
+        }
+    }
+    func hasForgottenEventReference(_ eventIDs: [String]) throws -> Bool {
+        let hashes = Array(Set(eventIDs.filter { !$0.isEmpty }.map(Self.eventIDHash)))
+        guard !hashes.isEmpty else { return false }
+        return try readingSnapshot {
+            let hasTable = try query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='forgotten_event_hashes'") { _ in 1 }.isEmpty == false
+            guard hasTable else { return false }
+            for chunkStart in stride(from: 0, to: hashes.count, by: 200) {
+                let chunk = Array(hashes[chunkStart..<min(chunkStart + 200, hashes.count)])
+                let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ",")
+                let hit = (try query("SELECT EXISTS(SELECT 1 FROM forgotten_event_hashes WHERE id_hash IN (\(placeholders)))", chunk) { Int(sqlite3_column_int64($0, 0)) }.first ?? 0) != 0
+                if hit { return true }
+            }
+            return false
+        }
+    }
     @discardableResult func insertImportedEvent(_ input: EventInput) throws -> Bool {
+        try requireWritable()
         guard input.source == "pieces-import" else { throw MinniError.invalid("Import source required") }
-        return try insertEvent(input)
+        return try inWriteTransaction {
+            if try isForgottenRange(start: input.ts, end: input.ts) { return false }
+            return try insertEvent(input)
+        }
     }
     private func insertEvent(_ input: EventInput, observation: StoredOCRObservationV1? = nil) throws -> Bool {
         lock.lock(); defer { lock.unlock() }
@@ -552,13 +602,22 @@ public final class EventStore: @unchecked Sendable {
         return sqlite3_changes(db) > 0
     }
     public func insertSummary(id: String, start: Int64, end: Int64, name: String, text: String, apps: [String], eventIDs: [String], source: String = "pieces-import", flags: [String] = []) throws {
-        try run("INSERT OR IGNORE INTO summaries VALUES(?,?,?,?,?,?,?,?,?)", [id,start,end,TextMask.credentials(name),TextMask.credentials(text),json(apps.map(TextMask.credentials)),json(eventIDs),source,json(flags)])
+        try inWriteTransaction {
+            if source == "pieces-import", try isForgottenRange(start: start, end: end) { return }
+            if try hasForgottenEventReference(eventIDs) { return }
+            try run("INSERT OR IGNORE INTO summaries VALUES(?,?,?,?,?,?,?,?,?)", [id,start,end,TextMask.credentials(name),TextMask.credentials(text),json(apps.map(TextMask.credentials)),json(eventIDs),source,json(flags)])
+        }
     }
     public func insertConversation(id: String, name: String, type: String, created: Int64, updated: Int64, annotations: [String], flags: [String] = []) throws {
-        try run("INSERT OR IGNORE INTO conversations VALUES(?,?,?,?,?,?,?,?)", [id,TextMask.credentials(name),type,created,updated,json(annotations.map(TextMask.credentials)),"pieces-import",json(flags)])
+        try inWriteTransaction {
+            try run("INSERT OR IGNORE INTO conversations VALUES(?,?,?,?,?,?,?,?)", [id,TextMask.credentials(name),type,created,updated,json(annotations.map(TextMask.credentials)),"pieces-import",json(flags)])
+        }
     }
     public func insertMessage(id: String, conversationID: String, role: String, created: Int64, text: String, sentiment: String?, flags: [String] = []) throws {
-        try run("INSERT OR IGNORE INTO messages VALUES(?,?,?,?,?,?,?,?)", [id,conversationID,role,created,TextMask.credentials(text),sentiment,"pieces-import",json(flags)])
+        try inWriteTransaction {
+            if try isForgottenRange(start: created, end: created) { return }
+            try run("INSERT OR IGNORE INTO messages VALUES(?,?,?,?,?,?,?,?)", [id,conversationID,role,created,TextMask.credentials(text),sentiment,"pieces-import",json(flags)])
+        }
     }
     public func eventIDs() throws -> Set<String> { Set(try query("SELECT id FROM events") { self.string($0, 0) }) }
     public func count(_ table: String) throws -> Int {
@@ -632,7 +691,7 @@ public final class EventStore: @unchecked Sendable {
     }
     /// The Forget functions return when nothing the store keeps holds the items any more: not the store, its log, its
     /// snapshots nor the copies of a restore. They throw if that could not be finished; a writer then finishes it in the background.
-    @discardableResult public func forgetRange(start: Int64, end: Int64, allSources: Bool = false) throws -> Int {
+    @discardableResult public func forgetRange(start: Int64, end: Int64, allSources: Bool = true) throws -> Int {
         guard start <= end else { throw MinniError.invalid("start after end") }
         return try retractingMutation(.range(start: start, end: end, allSources: allSources))
     }

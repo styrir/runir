@@ -60,6 +60,7 @@ public enum PiecesImporter {
         var report = ImportReport()
         let gate = CaptureGate(config: config)
         var droppedIDs = Set<String>()
+        var forgottenEventIDs = Set<String>()
         var audioIDs = Set<String>()
         var eventApps: [String:String] = [:]
         try lines(at: eventsURL, store: store, onMalformedLine: { report.dropEvent("unknown","malformed") }) { line in
@@ -69,6 +70,14 @@ public enum PiecesImporter {
             let isAudio = rawKind == "native_audio"
             guard isAudio || event["urls"] == nil || event["urls"] is [String] else {
                 droppedIDs.insert(id); report.dropEvent(rawKind,"malformed"); return
+            }
+            guard let created = time(event["created"]) ?? time(event["updated"]) else {
+                droppedIDs.insert(id); report.dropEvent(rawKind,"bad-time"); return
+            }
+            // Check forgotten ranges BEFORE consent/exclusion gates so later app/domain exclusions
+            // cannot turn a forgotten event into a "contaminated" local-only derived summary.
+            if try store.isForgottenRange(start: created, end: created) {
+                forgottenEventIDs.insert(id); report.dropEvent(rawKind,"forgotten"); return
             }
             let app = isAudio ? AppIdentity(bundleID:"",name:"Audio (Pieces)") : AppIdentity(bundleID: event["bundle_id"] as? String ?? "", name: event["app"] as? String ?? "")
             let urls = event["urls"] as? [String] ?? []
@@ -91,9 +100,6 @@ public enum PiecesImporter {
             case "native_audio": kind = "audio"
             default: droppedIDs.insert(id); report.dropEvent(rawKind,"malformed"); return
             }
-            guard let created = time(event["created"]) ?? time(event["updated"]) else {
-                droppedIDs.insert(id); report.dropEvent(rawKind,"bad-time"); return
-            }
             let text = event["text"] as? String ?? ""
             let readable = event["readable"] as? String ?? ""
             let audio = event["audio"] as? String ?? ""
@@ -114,6 +120,11 @@ public enum PiecesImporter {
             let end = time(summary["updated"]) ?? start
             let malformedEventIDs = summary["event_ids"] != nil && !(summary["event_ids"] is [String])
             let eventIDs = summary["event_ids"] as? [String] ?? []
+            if try store.isForgottenRange(start: start, end: end) ||
+                eventIDs.contains(where: { forgottenEventIDs.contains($0) }) ||
+                store.hasForgottenEventReference(eventIDs) {
+                report.drop("summaries","forgotten"); return
+            }
             let contaminated = malformedEventIDs || eventIDs.contains { droppedIDs.contains($0) }
             let audioDerived = eventIDs.contains { audioIDs.contains($0) }
             var flags = ["previously-processed-by=google,xai,openai"]
@@ -132,28 +143,63 @@ public enum PiecesImporter {
             } catch { report.drop("summaries","malformed") }
         }
         if !conversations.isEmpty {
-            for conversation in conversations {
-                guard let id = conversation["id"] as? String, !id.isEmpty else { report.drop("conversations","malformed"); continue }
-                guard let created = time(conversation["created"]) ?? time(conversation["updated"]) else {
-                    report.drop("conversations","bad-time")
-                    for _ in conversation["messages"] as? [[String:Any]] ?? [] { report.drop("messages","bad-time") }
-                    continue
-                }
-                let updated = time(conversation["updated"]) ?? created
-                do {
-                    let before = try store.count("conversations")
-                    try store.insertConversation(id:id,name:conversation["name"] as? String ?? "",type:conversation["type"] as? String ?? "",created:created,updated:updated,annotations:conversation["annotation_texts"] as? [String] ?? [])
-                    if try store.count("conversations") > before { report.conversations += 1 } else { report.duplicates += 1 }
-                } catch { report.drop("conversations","malformed"); continue }
-                for message in conversation["messages"] as? [[String:Any]] ?? [] {
-                    guard let messageID = message["id"] as? String, !messageID.isEmpty else { report.drop("messages","malformed"); continue }
-                    let original = message["text"] as? String ?? ""
-                    report.mask("messages",original)
-                    do {
-                        let before = try store.count("messages")
-                        try store.insertMessage(id:messageID,conversationID:id,role:message["role"] as? String ?? "",created:time(message["created"]) ?? created,text:original,sentiment:message["sentiment"] as? String)
-                        if try store.count("messages") > before { report.messages += 1 } else { report.duplicates += 1 }
-                    } catch { report.drop("messages","malformed") }
+            for chunkStart in stride(from: 0, to: conversations.count, by: 200) {
+                let chunk = conversations[chunkStart..<min(chunkStart + 200, conversations.count)]
+                try store.importBatch {
+                    for conversation in chunk {
+                        guard let id = conversation["id"] as? String, !id.isEmpty else { report.drop("conversations","malformed"); continue }
+                        guard let created = time(conversation["created"]) ?? time(conversation["updated"]) else {
+                            report.drop("conversations","bad-time")
+                            for _ in conversation["messages"] as? [[String:Any]] ?? [] { report.drop("messages","bad-time") }
+                            continue
+                        }
+                        let updated = time(conversation["updated"]) ?? created
+                        let rawMessages = conversation["messages"] as? [[String:Any]] ?? []
+                        var validCount = 0
+                        var forgottenCount = 0
+                        var surviving: [(id: String, role: String, created: Int64, text: String, sentiment: String?)] = []
+                        var malformedCount = 0
+                        for message in rawMessages {
+                            guard let messageID = message["id"] as? String, !messageID.isEmpty else { malformedCount += 1; continue }
+                            validCount += 1
+                            let messageCreated = time(message["created"]) ?? created
+                            if try store.isForgottenRange(start: messageCreated, end: messageCreated) {
+                                forgottenCount += 1
+                            } else {
+                                surviving.append((
+                                    id: messageID,
+                                    role: message["role"] as? String ?? "",
+                                    created: messageCreated,
+                                    text: message["text"] as? String ?? "",
+                                    sentiment: message["sentiment"] as? String
+                                ))
+                            }
+                        }
+                        let dropConversation = try (validCount > 0 && surviving.isEmpty) ||
+                            (validCount == 0 && store.isForgottenRange(start: created, end: updated))
+                        if dropConversation {
+                            report.drop("conversations","forgotten")
+                            for _ in 0..<malformedCount { report.drop("messages","malformed") }
+                            for _ in 0..<forgottenCount { report.drop("messages","forgotten") }
+                            continue
+                        }
+                        let annotations = forgottenCount > 0 ? [] : (conversation["annotation_texts"] as? [String] ?? [])
+                        do {
+                            let before = try store.count("conversations")
+                            try store.insertConversation(id:id,name:conversation["name"] as? String ?? "",type:conversation["type"] as? String ?? "",created:created,updated:updated,annotations:annotations)
+                            if try store.count("conversations") > before { report.conversations += 1 } else { report.duplicates += 1 }
+                        } catch { report.drop("conversations","malformed"); continue }
+                        for _ in 0..<malformedCount { report.drop("messages","malformed") }
+                        for _ in 0..<forgottenCount { report.drop("messages","forgotten") }
+                        for message in surviving {
+                            report.mask("messages",message.text)
+                            do {
+                                let before = try store.count("messages")
+                                try store.insertMessage(id:message.id,conversationID:id,role:message.role,created:message.created,text:message.text,sentiment:message.sentiment)
+                                if try store.count("messages") > before { report.messages += 1 } else { report.duplicates += 1 }
+                            } catch { report.drop("messages","malformed") }
+                        }
+                    }
                 }
             }
         }

@@ -179,6 +179,10 @@ final class StoreUpkeep: @unchecked Sendable {
         var through: [String: Int64] = [:]
         /// Earlier builds kept their place here.
         var after: [String: Int64] = [:]
+        /// Integer rowids of conversations whose messages fall in a forgotten range, so emptied
+        /// conversations (even with non-overlapping metadata timestamps) are deleted and surviving
+        /// cross-range conversations have controlled `annotation_texts` cleared.
+        var touchedConversations: [Int64]? = nil
     }
 
     private enum Pending: Equatable { case none, request(PendingForget), deleted, unreadable }
@@ -281,6 +285,8 @@ final class StoreUpkeep: @unchecked Sendable {
         try connection.turn(patience: patience) {
             var work = PendingForget(request: request)
             for table in request.tables { work.through[table] = try connection.int("SELECT max(rowid) FROM \(table)") }
+            let touched = try request.touchedConversations(in: connection)
+            if !touched.isEmpty { work.touchedConversations = touched }
             // Takes the place of an earlier one whose rows are gone. What that left to do is done for both.
             try connection.exec("DELETE FROM pending_forget")
             try connection.run("INSERT INTO pending_forget VALUES(?)", [String(decoding: JSONEncoder().encode(work), as: UTF8.self)])
@@ -317,6 +323,10 @@ final class StoreUpkeep: @unchecked Sendable {
             var unclear = 0
             try withRestoreCopies { unclear += try RestoreCopy.apply(work.request, to: $0) }
             afterTurn?("copies")
+            // Record non-reversible SHA-256 digests of targeted event IDs before deleting any event rows
+            // so out-of-range derived summaries cannot resurrect on partial or post-exclusion re-imports.
+            try work.request.recordEventHashes(in: connection, patience: patience, through: work.through["events"])
+            let touchedConversations = try work.touchedConversations ?? work.request.touchedConversations(in: connection)
             var queue: [(table: String, sql: String, values: [Any?], rows: [Int64])] = []
             for table in work.request.tables {
                 guard let through = work.through[table] else { throw MinniError.database("Incomplete Forget") }
@@ -325,6 +335,20 @@ final class StoreUpkeep: @unchecked Sendable {
                 let (condition, values) = work.request.condition(table)
                 // The condition again: by now a number can have come to mean another row.
                 queue.append((table, "DELETE FROM \(table) NOT INDEXED WHERE rowid=? AND \(condition)", values, rows))
+                if table == "conversations", !touchedConversations.isEmpty {
+                    queue.append((
+                        "conversations_touched_empty",
+                        RestoreCopy.Retraction.deleteEmptyTouchedConversationSQL,
+                        [],
+                        touchedConversations
+                    ))
+                    queue.append((
+                        "conversations_touched_scrub",
+                        RestoreCopy.Retraction.scrubTouchedConversationAnnotationsSQL,
+                        [],
+                        touchedConversations
+                    ))
+                }
             }
             var removed = 0, part = 0, next = 0, isDone = false
             while !isDone {
@@ -340,6 +364,7 @@ final class StoreUpkeep: @unchecked Sendable {
                         part += 1
                         next = 0
                     }
+                    try work.request.recordForgottenRange(in: connection)
                     try connection.run("UPDATE pending_forget SET work=?", [Self.deletedMark])
                     try record(Cleanup(step: .merge, unclear: unclear), connection)
                     return true
@@ -710,6 +735,7 @@ final class StoreUpkeep: @unchecked Sendable {
         do {
             let connection = try StoreConnection(reading: file, isAlone: log == 0)
             return try request.tables.contains { table in
+                guard try connection.hasTable(table) else { return false }
                 let (condition, values) = request.condition(table)
                 return try connection.int("SELECT EXISTS(SELECT 1 FROM \(table) WHERE \(condition))", values) != 0
             }
@@ -776,6 +802,8 @@ extension RestoreCopy.Retraction {
         switch self {
         case .clear(true): ["messages", "conversations", "summaries", "events"]
         case .clear(false): ["summaries", "events"]
+        case .range(_, _, true): ["messages", "conversations", "summaries", "events"]
+        case .range(_, _, false): ["summaries", "events"]
         case .purge: ["access_log", "events"]
         default: ["events"]
         }
@@ -791,7 +819,20 @@ extension RestoreCopy.Retraction {
             if let end { parts.append("ts_ms<=?"); values.append(end) }
         }
         switch self {
-        case .range(let start, let end, let all): scope(all, start, end)
+        case .range(let start, let end, let all):
+            let sourceFilter = all ? "" : "source='minni' AND "
+            switch table {
+            case "messages":
+                return ("\(sourceFilter)created_ms>=? AND created_ms<=?", [start, end])
+            case "conversations":
+                let msgSource = all ? "" : "m.source='minni' AND "
+                return ("(\(sourceFilter)min(created_ms,updated_ms)<=? AND max(created_ms,updated_ms)>=? AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=conversations.id AND NOT (\(msgSource)m.created_ms>=? AND m.created_ms<=?)))", [end, start, start, end])
+            case "summaries":
+                let evSource = all ? "" : "e.source='minni' AND "
+                return ("((\(sourceFilter)min(t0_ms,t1_ms)<=? AND max(t0_ms,t1_ms)>=?) OR (CASE WHEN json_valid(event_ids) THEN EXISTS (SELECT 1 FROM json_each(event_ids) j JOIN events e ON e.id=j.value WHERE \(evSource)e.ts_ms>=? AND e.ts_ms<=?) ELSE 0 END))", [end, start, start, end])
+            default:
+                scope(all, start, end)
+            }
         case .app(let value, let start, let end, let all):
             scope(all, start, end)
             parts.append("(lower(bundle_id)=lower(?) OR lower(app)=lower(?))")
@@ -807,5 +848,71 @@ extension RestoreCopy.Retraction {
             values.append(now - (table == "events" ? 30 : 90) * 86_400_000)
         }
         return (parts.isEmpty ? "1" : parts.joined(separator: " AND "), values)
+    }
+
+    static let deleteEmptyTouchedConversationSQL = "DELETE FROM conversations NOT INDEXED WHERE rowid=? AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=conversations.id)"
+    static let scrubTouchedConversationAnnotationsSQL = "UPDATE conversations SET annotation_texts='[]' WHERE rowid=? AND annotation_texts<>'[]'"
+
+    func touchedConversations(in connection: StoreConnection) throws -> [Int64] {
+        guard case .range(let start, let end, true) = self,
+              try connection.hasTable("conversations"),
+              try connection.hasTable("messages") else { return [] }
+        var ids: [Int64] = []
+        try connection.rows("SELECT DISTINCT c.rowid FROM conversations c JOIN messages m ON m.conversation_id=c.id WHERE m.created_ms>=? AND m.created_ms<=?", [start, end]) {
+            ids.append(sqlite3_column_int64($0, 0))
+        }
+        return ids.sorted()
+    }
+
+    /// Scrubs cross-range conversation annotations and atomically removes all-in-range conversations
+    /// (cascading their in-range messages via FK) before deleting surviving conversations' in-range
+    /// messages, so a crash/retry on a restore copy still discovers every uncleaned conversation.
+    func cleanTouchedConversationsBeforeMessageDelete(in connection: StoreConnection, rows: [Int64], between: () throws -> Void) throws {
+        guard case .range(let start, let end, true) = self, !rows.isEmpty else { return }
+        for offset in stride(from: 0, to: rows.count, by: 1_000) {
+            let chunk = rows[offset..<min(offset + 1_000, rows.count)]
+            try connection.turn(patience: 0) {
+                for row in chunk {
+                    _ = try connection.run(Self.scrubTouchedConversationAnnotationsSQL, [row])
+                    _ = try connection.run(
+                        "DELETE FROM conversations WHERE rowid=? AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=conversations.id AND NOT (m.created_ms>=? AND m.created_ms<=?))",
+                        [row, start, end]
+                    )
+                }
+            }
+            try between()
+        }
+    }
+
+    func recordEventHashes(in connection: StoreConnection, patience: TimeInterval, through: Int64? = nil) throws {
+        guard case .range = self,
+              try connection.hasTable("events"),
+              try connection.hasTable("forgotten_event_hashes") else { return }
+        let (condition, values) = self.condition("events")
+        let sql = through == nil
+            ? "SELECT id FROM events WHERE \(condition)"
+            : "SELECT id FROM events WHERE \(condition) AND +rowid<=?"
+        let queryValues = through.map { values + [$0] } ?? values
+        var hashes: [String] = []
+        try connection.rows(sql, queryValues) { row in
+            if let ptr = sqlite3_column_text(row, 0) {
+                hashes.append(EventStore.eventIDHash(String(cString: ptr)))
+            }
+        }
+        guard !hashes.isEmpty else { return }
+        for start in stride(from: 0, to: hashes.count, by: 500) {
+            let chunk = hashes[start..<min(start + 500, hashes.count)]
+            try connection.turn(patience: patience) {
+                for digest in chunk {
+                    _ = try connection.run("INSERT OR IGNORE INTO forgotten_event_hashes(id_hash) VALUES(?)", [digest])
+                }
+            }
+        }
+    }
+
+    func recordForgottenRange(in connection: StoreConnection) throws {
+        guard case .range(let start, let end, true) = self,
+              try connection.hasTable("forgotten_ranges") else { return }
+        _ = try connection.run("INSERT OR IGNORE INTO forgotten_ranges(start_ms,end_ms) VALUES(?,?)", [start, end])
     }
 }

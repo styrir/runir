@@ -7,6 +7,7 @@ import MinniCore
 // Plays the agent or the command line in a process of its own, so that a test can kill it or run it beside another.
 //   store-helper forget <folder> <app> [change <n> | step <name> <n>]   dies before the n-th change to a file, or
 //                                                                       after the n-th turn of a step
+//   store-helper forget-range <folder> <start-ms> <end-ms> [change <n> | step <name> <n>]
 //   store-helper expire <folder> [change <n>]
 //   store-helper clean <folder> [change <n> | step <name> <n>]          the one clean, until it is finished
 //   store-helper capture <folder> <prefix> <milliseconds between>       until its input ends; then says how it went
@@ -22,7 +23,10 @@ func finish(_ store: EventStore) throws {
 }
 
 switch arguments[1] {
-case "forget", "expire", "clean":
+case "forget", "forget-range", "expire", "clean":
+    if arguments[1] == "forget-range" {
+        guard arguments.count >= 5, Int64(arguments[3]) != nil, Int64(arguments[4]) != nil else { exit(2) }
+    }
     let at = arguments.firstIndex(of: "change"), step = arguments.firstIndex(of: "step")
     KillingVFS.install(.init(change: at.flatMap { Int(arguments[$0 + 1]) } ?? 0, mainFileOnly: false))
     let store = try EventStore(directory: folder)
@@ -35,6 +39,7 @@ case "forget", "expire", "clean":
     var removed = 0
     switch arguments[1] {
     case "forget": removed = try store.forgetApp(arguments[3])
+    case "forget-range": removed = try store.forgetRange(start: Int64(arguments[3])!, end: Int64(arguments[4])!)
     case "expire": try store.retentionPurge(now: Int64(arguments[3])!)
     default: try store.cleanOnce(); try finish(store)
     }

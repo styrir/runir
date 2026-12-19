@@ -75,6 +75,11 @@ public enum RestoreCopy {
         let connection = try StoreConnection(file, keepsLog: false)
         guard try connection.text("PRAGMA journal_mode=WAL")?.lowercased() == "wal" else { throw MinniError.database("Restore copy is in use") }
         if let retraction {
+            try retraction.recordEventHashes(in: connection, patience: 0)
+            let touchedConversations = try retraction.touchedConversations(in: connection)
+            try retraction.cleanTouchedConversationsBeforeMessageDelete(in: connection, rows: touchedConversations) {
+                try shorten(connection)
+            }
             for table in retraction.tables where try connection.hasTable(table) {
                 let (condition, values) = retraction.condition(table)
                 var rows: [Int64] = []
@@ -85,6 +90,9 @@ public enum RestoreCopy {
                     }
                     try shorten(connection)
                 }
+            }
+            try connection.turn(patience: 0) {
+                try retraction.recordForgottenRange(in: connection)
             }
         }
         var unclear = try StoreUpkeep.mergeSearch(connection, patience: 0) { try shorten(connection) }

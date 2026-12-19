@@ -5,7 +5,7 @@ import Darwin
 @_silgen_name("flock") func fileLock(_ descriptor: Int32, _ operation: Int32) -> Int32
 
 private let snapshotTables = ["events", "summaries", "conversations", "messages", "access_log"]
-private let optionalSnapshotTables = ["event_observations"]
+private let optionalSnapshotTables = ["event_observations", "forgotten_ranges", "forgotten_event_hashes"]
 /// Every search table.
 let snapshotFTS = ["events_fts", "summaries_fts", "messages_fts"]
 
