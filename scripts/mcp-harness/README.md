@@ -124,13 +124,13 @@ starting an agent or provider with this separate local command.
 node scripts/mcp-harness/live/run.mjs --preflight --candidate=../candidate --host=claudecode --arm=original --probe=P3 --history=staging
 ```
 
-Only an already authorized vk-4800 or vk-4802 owner may invoke the following command.
+Only an already authorized retrieval or handoff evaluation owner may invoke the following command.
 Connect the approved credential producer's stdout directly to the command's stdin
-through a private pipe. Supply only the NanoGPT key. Keep it out of files, environment
+through a private pipe. Set AUTHORIZED_SCOPE to the approved evaluation ID. Supply only the NanoGPT key. Keep it out of files, environment
 variables, shell history and arguments. A scope label grants no permission.
 
 ```sh
-node scripts/mcp-harness/live/run.mjs --live --scope=vk-4800 --candidate=../candidate --host=claudecode --arm=candidate --probe=P1_P2 --history=staging
+node scripts/mcp-harness/live/run.mjs --live --scope="$AUTHORIZED_SCOPE" --candidate=../candidate --host=claudecode --arm=candidate --probe=P1_P2 --history=staging
 ```
 
 Select one of `claudecode`, `codex`, `pi`, one arm and one probe per invocation.
