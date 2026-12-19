@@ -148,16 +148,16 @@ do {
         try put("ev-large-raw", tsOffset: 0, text: large16492)
 
         for idx in 2...6 {
-            let body = "MULTI_EVENT_\\(idx) " + String(repeating: "detail-word-\\(idx) ", count: 600) + "TAIL_\\(idx)"
+            let body = "MULTI_EVENT_\\(idx) " + String(repeating: "detail-word-\\(idx) ", count: 350) + "TAIL_\\(idx)"
             try put("ev-large-\\(idx)", tsOffset: Int64(idx * 1_000), text: body)
         }
 
         let multiUnit = "日本語テスト🚀👩🏽‍🔬e\\u{0301} "
-        let multibyte = "MULTIBYTE_START " + String(repeating: multiUnit, count: 400) + "MULTIBYTE_END"
+        let multibyte = "MULTIBYTE_START " + String(repeating: multiUnit, count: 600) + "MULTIBYTE_END"
         try put("ev-multibyte", tsOffset: 10_000, text: multibyte)
 
-        let hugeWindow = "WINDOW_START " + String(repeating: "wtitle-", count: 900) + "WINDOW_END"
-        let hugeUrl = "https://docs.synth.test/" + String(repeating: "path-", count: 900)
+        let hugeWindow = "WINDOW_START " + String(repeating: "wtitle-", count: 1_500) + "WINDOW_END"
+        let hugeUrl = "https://docs.synth.test/" + String(repeating: "path-", count: 2_000)
         let ocrBody = "SHORT_BODY_WITH_HUGE_META_EV"
         let hugeLangs = (0..<120).map { "en-US-synth-pad-\\($0)-" + String(repeating: "x", count: 30) }
         let hugeObs = OCRObservationAcquisition(
@@ -188,7 +188,9 @@ do {
         try put("ev-short", tsOffset: 12_000, text: "SHORT_PERMITTED_EVENT_EV owner@north-synth.test")
         let midText = "MID_START " + String(repeating: "progress ", count: 310) + "MID_FAILURE_SENTINEL_EV"
         try put("ev-mid", tsOffset: 13_000, text: midText)
-        try put("ev-local-only", tsOffset: 14_000, text: "LOCAL_ONLY_SECRET_EV " + String(repeating: "L", count: 6_000), flags: ["local-only"])
+        let cjkDrilldown = "日本語開始" + String(repeating: "記録", count: 1_245) + "日本語終了"
+        try put("ev-cjk-drilldown", tsOffset: 13_500, text: cjkDrilldown)
+        try put("ev-local-only", tsOffset: 14_000, text: "LOCAL_ONLY_SECRET_EV " + String(repeating: "L", count: 18_000), flags: ["local-only"])
 
         let registry = try ConsumerRegistry(directory: dir)
         let review = Clock.iso(Clock.milliseconds() + 86_400_000)
@@ -457,7 +459,7 @@ async function main() {
     const singleLargeEval = evaluateDesktopEventDetailBudget(singleLargeObs, {
       maxResponseBytes: 16_384,
       maxResponseTokens: 16_384,
-      maxItemBytes: 4_000,
+      maxItemBytes: 16_384,
       exactItems: 1,
       expectTopTruncated: true,
       expectItemTruncated: true,
@@ -465,7 +467,8 @@ async function main() {
       forbiddenTokens: ["peer@vendor-synth.test", "synth-secret-ev", "LARGE_TAIL_SENTINEL_EV"],
       requiredTokens: ["SYNTH_LARGE_HEADER", "[masked:email]", "owner@north-synth.test", "SynthEditor", "ev-large-raw"],
     });
-    record("arm2_single_16492_bounded", singleLargeEval.ok, singleLargeEval.reasons.join("; "));
+    const singleLargeChars = (singleLargeObs.payload?.items?.[0]?.text ?? "").length;
+    record("arm2_single_16492_bounded", singleLargeEval.ok && singleLargeChars > 15_000, `${singleLargeEval.reasons.join("; ")} chars=${singleLargeChars}`);
 
     const shortEv = await postMcp(port, seeded.cloudRaw, {
       jsonrpc: "2.0", id: 5, method: "tools/call",
@@ -477,7 +480,7 @@ async function main() {
     const shortEval = evaluateDesktopEventDetailBudget(shortObs, {
       maxResponseBytes: 16_384,
       maxResponseTokens: 16_384,
-      maxItemBytes: 4_000,
+      maxItemBytes: 16_384,
       exactItems: 1,
       expectTopTruncated: false,
       expectItemTruncated: false,
@@ -496,7 +499,7 @@ async function main() {
     const midEval = evaluateDesktopEventDetailBudget(midObs, {
       maxResponseBytes: 16_384,
       maxResponseTokens: 16_384,
-      maxItemBytes: 4_000,
+      maxItemBytes: 16_384,
       exactItems: 1,
       expectTopTruncated: false,
       expectItemTruncated: false,
@@ -505,14 +508,33 @@ async function main() {
     });
     record("arm2_mid_drilldown_untruncated", midEval.ok, midEval.reasons.join("; "));
 
-    // Arm 3: Multi-event, multibyte, and huge metadata
-    const multi6 = await postMcp(port, seeded.cloudRaw, {
-      jsonrpc: "2.0", id: 7, method: "tools/call",
-      params: { name: "get_events", arguments: { ids: ["ev-large-raw", "ev-large-2", "ev-large-3", "ev-large-4", "ev-large-5", "ev-large-6"] } },
+    const cjkEv = await postMcp(port, seeded.cloudRaw, {
+      jsonrpc: "2.0", id: 61, method: "tools/call",
+      params: { name: "get_events", arguments: { ids: ["ev-cjk-drilldown"] } },
     });
-    bump("arm3_multi_mb_meta", "cloudRaw", "get_events_multi6", multi6.status, multi6.json);
-    const multiObs = inspectTool(multi6);
-    measurements.multiLarge6 = {
+    bump("arm2_single", "cloudRaw", "get_events_cjk_drilldown", cjkEv.status, cjkEv.json);
+    const cjkObs = inspectTool(cjkEv);
+    measurements.cjkDrilldown = { toolTextBytes: cjkObs.toolTextBytes, toolTextCl100kTokens: cjkObs.toolTextCl100kTokens };
+    const cjkEval = evaluateDesktopEventDetailBudget(cjkObs, {
+      maxResponseBytes: 16_384,
+      maxResponseTokens: 16_384,
+      maxItemBytes: 16_384,
+      exactItems: 1,
+      expectTopTruncated: false,
+      expectItemTruncated: false,
+      expectedWithheld: 0,
+      requiredTokens: ["日本語開始", "日本語終了"],
+    });
+    record("arm2_cjk_2500_drilldown_untruncated", cjkEval.ok, cjkEval.reasons.join("; "));
+
+    // Arm 3: Multi-event, multibyte, and huge metadata
+    const multi5 = await postMcp(port, seeded.cloudRaw, {
+      jsonrpc: "2.0", id: 7, method: "tools/call",
+      params: { name: "get_events", arguments: { ids: ["ev-large-2", "ev-large-3", "ev-large-4", "ev-large-5", "ev-large-6"] } },
+    });
+    bump("arm3_multi_mb_meta", "cloudRaw", "get_events_multi5", multi5.status, multi5.json);
+    const multiObs = inspectTool(multi5);
+    measurements.multiLarge5 = {
       toolTextBytes: multiObs.toolTextBytes,
       toolTextCl100kTokens: multiObs.toolTextCl100kTokens,
       itemCount: multiObs.payload?.items?.length ?? 0,
@@ -521,17 +543,16 @@ async function main() {
     const multiEval = evaluateDesktopEventDetailBudget(multiObs, {
       maxResponseBytes: 16_384,
       maxResponseTokens: 16_384,
-      maxItemBytes: 4_000,
+      maxItemBytes: 16_384,
       minItems: 3,
-      maxItems: 5,
-      expectedIdsPrefix: ["ev-large-raw", "ev-large-2", "ev-large-3", "ev-large-4", "ev-large-5", "ev-large-6"],
+      maxItems: 4,
+      expectedIdsPrefix: ["ev-large-2", "ev-large-3", "ev-large-4", "ev-large-5", "ev-large-6"],
       expectTopTruncated: true,
       expectItemTruncated: true,
       expectedWithheld: 0,
-      forbiddenTokens: ["peer@vendor-synth.test", "synth-secret-ev"],
-      requiredTokens: ["ev-large-raw", "ev-large-2"],
+      requiredTokens: ["ev-large-2", "ev-large-3"],
     });
-    record("arm3_multi6_bounded_and_ordered", multiEval.ok, multiEval.reasons.join("; "));
+    record("arm3_multi5_bounded_and_ordered", multiEval.ok, multiEval.reasons.join("; "));
 
     const mbReply = await postMcp(port, seeded.cloudRaw, {
       jsonrpc: "2.0", id: 8, method: "tools/call",
@@ -545,7 +566,7 @@ async function main() {
     const mbEval = evaluateDesktopEventDetailBudget(mbObs, {
       maxResponseBytes: 16_384,
       maxResponseTokens: 16_384,
-      maxItemBytes: 4_000,
+      maxItemBytes: 16_384,
       exactItems: 1,
       expectTopTruncated: true,
       expectItemTruncated: true,
@@ -555,7 +576,7 @@ async function main() {
     });
     record(
       "arm3_multibyte_bounded_grapheme_safe",
-      mbEval.ok && mbText.endsWith("…") && multibyteSeed.startsWith(mbNoEllipsis) && !mbText.includes("\uFFFD"),
+      mbEval.ok && mbText.endsWith("…") && multibyteSeed.startsWith(mbNoEllipsis) && !mbText.includes("\uFFFD") && [...mbText].length > 3_000,
       mbEval.reasons.join("; "),
     );
 
@@ -569,7 +590,7 @@ async function main() {
     const metaEval = evaluateDesktopEventDetailBudget(metaObs, {
       maxResponseBytes: 16_384,
       maxResponseTokens: 16_384,
-      maxItemBytes: 4_000,
+      maxItemBytes: 16_384,
       exactItems: 1,
       expectTopTruncated: true,
       expectItemTruncated: true,
@@ -661,7 +682,7 @@ async function main() {
     const cmDefEval = evaluateDesktopEventDetailBudget(cmDefObs, {
       maxResponseBytes: 16_384,
       maxResponseTokens: 16_384,
-      maxItemBytes: 4_000,
+      maxItemBytes: 16_384,
       exactItems: 1,
       expectedIdsPrefix: ["ev-short"],
       expectTopTruncated: false,
@@ -699,7 +720,7 @@ async function main() {
     const lpEval = evaluateDesktopEventDetailBudget(lpObs, {
       maxResponseBytes: 16_384,
       maxResponseTokens: 16_384,
-      maxItemBytes: 4_000,
+      maxItemBytes: 16_384,
       exactItems: 1,
       expectTopTruncated: true,
       expectItemTruncated: true,
@@ -715,7 +736,7 @@ async function main() {
   const integrity = runHelper("integrity", minniDir);
   record(
     "arm5_sqlite_integrity_and_bundled_version",
-    integrity.integrityCheck === "ok" && integrity.sqliteVersion === "3.55.0" && integrity.events === 11 && integrity.accessLog === 23,
+    integrity.integrityCheck === "ok" && integrity.sqliteVersion === "3.55.0" && integrity.events === 12 && integrity.accessLog === 24,
     JSON.stringify(integrity),
   );
 
