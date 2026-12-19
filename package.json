@@ -33,6 +33,7 @@
     "workspace:check": "node --import tsx/esm cli/index.ts workspace check --repo . --json",
     "build:plugin-archives": "python3 scripts/build-plugin-marketplace-archives.py",
     "build:runir-mcp": "node scripts/build-runir-mcp.mjs",
+    "test:mcp:hosts": "node --import tsx/esm scripts/mcp-harness/run.mjs",
     "test:runir-mcp:installed": "tsx scripts/runir-mcp-installed-smoke.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "audit": "npm audit",
