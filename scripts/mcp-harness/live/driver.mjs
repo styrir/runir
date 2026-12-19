@@ -1437,7 +1437,7 @@ async function runSingleHistoryTrial(cfg) {
       }
     }
 
-    if(cfg.preflight) return {...canary,registered:[...allowedToolsByName.keys()]};
+    if(cfg.preflight) return {...canary,host:cfg.host,arm:cfg.arm,probe:cfg.probe,history:cfg.history,registered:[...allowedToolsByName.keys()]};
     const priorAccess=readMinniAccessLog(stack.minniDir);
     if(!priorAccess.rows) throw Error("missing access log");
     const afterId=priorAccess.rows.at(-1)?.id??0;
@@ -1881,7 +1881,7 @@ export async function run(cfg) {
   if(!cfg.preflight && (!cfg.live || !["vk-4800","vk-4802"].includes(cfg.scope))) throw Error("live authorization missing")
   const harness=path.resolve(import.meta.dirname,"../../..")
   const started=Date.now()
-  let stage="candidate", workDir, report, output
+  let stage="candidate", workDir, report, output, manifest
   try {
     ROOT=realpathSync(cfg.candidate)
     if(existsSync(path.join(ROOT,".env"))) throw Error()
@@ -1895,7 +1895,7 @@ export async function run(cfg) {
     MINNI_BIN=path.join(ROOT,"apps/mac/.build/debug/minni")
     SESSION_DAEMON_BIN=path.join(ROOT,"apps/mac/.build/debug/runir-session-searchd")
     const revision=cfg.arm==="original"?BASE_PIN:"HEAD"
-    const manifest={
+    manifest={
       harness:git(harness,"rev-parse","HEAD"),service:git(ROOT,"rev-parse","HEAD"),
       package:cfg.arm==="no-memory"?null:git(ROOT,"rev-parse",revision+":plugins/runir-"+cfg.host),
       node:process.version, host:digest(host),minni:digest(MINNI_BIN),daemon:digest(SESSION_DAEMON_BIN),
@@ -1914,12 +1914,13 @@ export async function run(cfg) {
     if(report.probe==="P5") report.northEvidence=northEvidence(report)
   } catch (error) {
     if(error.message==="unavailable native bundle") stage="native bundle absent"
-    console.error("blocked: "+stage)
+    const errorClass=["Error","TypeError","RangeError","SyntaxError","PrivacyGateError","AbortError","TimeoutError"].includes(error.name)?error.name:"Error"
+    report={status:"blocked",stage,errorClass,manifest,host:cfg.host,arm:cfg.arm,probe:cfg.probe,history:cfg.history}
+    console.error("blocked: "+stage+" ("+errorClass+")")
     process.exitCode=1
   } finally {
     if(workDir) rmSync(workDir,{recursive:true,force:true})
     if(output){
-      report??={status:"blocked",stage}
       report.cleanup=!existsSync(workDir)
       report.totalMs=Date.now()-started
       report.status=cfg.preflight && report.allPass && report.cleanup?"preflight":assess(report)

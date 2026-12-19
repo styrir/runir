@@ -15,7 +15,7 @@
     "test:guard": "node scripts/test-guard.mjs",
     "check": "npm run lint && npm run typecheck && npm run test:ci",
     "deploy:preflight": "node --env-file-if-exists=.env --import tsx/esm scripts/deploy-preflight.ts",
-    "test": "vitest run",
+    "test": "node scripts/mcp-harness/live/check.mjs && vitest run",
     "test:ci": "npm run test:ci:fast",
     "test:ci:fast": "vitest run",
     "test:ci:slow": "RUNIR_TEST_SLOW_LANE=1 vitest run test/integration/containerized-deps.test.ts src/__tests__/source-redaction-live-sql.test.ts src/__tests__/source-turn-live-sql.test.ts src/__tests__/source-turn-lookup-live-sql.test.ts src/__tests__/source-layer-gates-live.test.ts src/__tests__/source-layer-privacy-live-sql.test.ts src/__tests__/nightly-entity-repair-live-sql.test.ts",

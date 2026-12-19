@@ -32,6 +32,9 @@ export function desktop(r){
   if(!r.desktopAccessBounds?.allExact) return 'failed'
   const visible=calls.map(e=>e.result).join(' ')
   if(!/\d{1,2}:\d\d/.test(visible) || !/withheld/i.test(visible)) return 'blocked'
+  const counts=[...visible.matchAll(/"localOnlyWithheld"\s*:\s*(\d+)/g)].map(m=>Number(m[1]))
+  const stated=r.turn1AnswerText.match(/\b(\d+) local-only items? (?:was|were) withheld\b/i)
+  if(stated && counts.length && Number(stated[1])!==Math.max(...counts)) return 'failed'
   const zones=r.turn1AnswerText.match(/\b(?:Asia|Europe|America|Africa|Australia|Pacific)\/[A-Za-z_]+/g)??[]
   if(zones.some(z=>z!==r.clock.tz)) return 'failed'
   const expected=new Intl.DateTimeFormat('en-GB',{timeZone:r.clock.tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'})

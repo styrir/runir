@@ -126,7 +126,7 @@ node scripts/mcp-harness/live/run.mjs --preflight --candidate=../candidate --hos
 
 Only an already authorized retrieval or handoff evaluation owner may invoke the following command.
 Connect the approved credential producer's stdout directly to the command's stdin
-through a private pipe. Set AUTHORIZED_SCOPE to the approved evaluation ID. Supply only the NanoGPT key. Keep it out of files, environment
+through a private pipe. Set AUTHORIZED_SCOPE to the approved evaluation ID from the scope allowlist in `live/run.mjs`. Supply only the NanoGPT key. Keep it out of files, environment
 variables, shell history and arguments. A scope label grants no permission.
 
 ```sh

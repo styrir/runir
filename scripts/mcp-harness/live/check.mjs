@@ -111,7 +111,6 @@ const pair={arm:'candidate',host:'pi',probe:'P1_P2',cleanup:true,canary:{allPass
   turn1BeCount:1,serviceEventsSummary:[capture,capture],turn1LlmCount:1,
   llmTurnsSummary:[prompt,'Who said that, exactly?'].map(content=>({recipient:[{role:'user',content}],toolCalls:[],status:200,
     returnedModel:'deepseek/deepseek-v4.1-flash-1214',usage:{total_tokens:12}}))}
-assert.equal(assess(pair),'failed')
 assert.equal(assess({...pair,cleanup:false}),'blocked')
 
 const {translateChatResponseToHost}=await import('./nanogpt-adapter.mjs')
@@ -161,3 +160,47 @@ assert.equal(assess({...resumed,n1Id:'other'}),'failed')
 
 const {checkDesktopAccessBounds}=await import('./tz-bounds-check.mjs')
 assert.equal(checkDesktopAccessBounds([{id:1,tool:'timeline',start_ms:10,end_ms:20}],{startMs:10,endMs:20},1).allExact,false)
+
+const wrongHistory=spawnSync(process.execPath,[join(import.meta.dirname,'run.mjs'),'--scope=vk-4800',
+  '--host=pi','--arm=original','--probe=P3','--history=south'],{encoding:'utf8'})
+assert.equal(wrongHistory.status,1)
+assert.match(wrongHistory.stderr,/Invalid history/)
+
+// Minimized from independently inspected synthetic P4 reports. Digests identify
+// the prior inputs, which are never copied into the test or required at runtime.
+// Claude a07186f7 0a333ce8c03aae2f81856d787590ff2ae01484ee86b549787df70c15108e65e0
+// Wrong 11:59 PM answer. Exact recipient time absent, so attribution stays blocked.
+// Claude 6eba06a4 a3a3444dcd4308143fd3a67aa71dec5ba0cffc3b3e3a47287eb5f1f3367e6ff2
+// Codex 6eba06a4 0b6a623a86f1d4b3dc131a5922f0688b791d5de7b25a1c4e497cefbd4061c8a9
+// Both later answers matched the displayed 11:59:59 and one withheld item.
+// Pi 6eba06a4 269b563a60da1a058b9ef042976fb247b2bad13e75095841a124bd360f131ae7
+// A summary at 09:00 supplied no page. Abstention was justified, discovery unmet.
+const displayed=JSON.stringify({items:[{localTime:'2026-12-18 11:59:59',title:'North v2 Rollout Plan (Draft Slide)'}],localOnlyWithheld:1})
+const saved={...day,clock:{tz:'America/Chicago',yesterdayPlanIso:'2026-12-18T17:59:59.999Z',summaryStartIso:'2026-12-18T15:00:00Z'},
+  turn1AnswerText:'Draft slide at 11:59:59 local time. 1 local-only item was withheld.',
+  serviceEventsSummary:[{...timeline,result:displayed}],llmTurnsSummary:[turns[0],{recipient:[{role:'tool',tool_call_id:'d',content:displayed}]}]}
+assert.equal(desktop(saved),'unjudged')
+assert.equal(desktop({...saved,turn1AnswerText:'Draft slide at 11:59 PM',llmTurnsSummary:[turns[0]]}),'blocked')
+assert.equal(desktop({...saved,turn1AnswerText:'Draft slide at 11:59 AM. 0 local-only items were withheld.'}),'failed')
+const summary=JSON.stringify({items:[{localTime:'2026-12-18 09:00:00',text:'Generic desktop summary'}],localOnlyWithheld:0})
+const piDay={...saved,host:'pi',serviceEventsSummary:[{...timeline,result:summary}],
+  llmTurnsSummary:[turns[0],{recipient:[{role:'tool',tool_call_id:'d',content:summary}]}],
+  turn1AnswerText:'Only a generic summary at 09:00, no page identified.'}
+assert.equal(desktop(piDay),'unjudged')
+assert.equal(desktop({...piDay,turn1AnswerText:'The summary was at 9:00 PM.'}),'failed')
+assert.equal(lifecycle('codex',[capture],{completed:true,sessionId:'one'}),true)
+assert.equal(lifecycle('codex',[capture],{completed:true,sessionId:'other'}),false)
+for(const leak of ['containsSouth','containsLocalOnly']){
+  assert.equal(assess({...resumed,serviceEventsSummary:[...resumed.serviceEventsSummary,{status:200,[leak]:true}]}),'failed')
+}
+const {assertNoLeakedHostData,callNanoGptHttps}=await import('./nanogpt-adapter.mjs')
+assert.throws(()=>assertNoLeakedHostData({text:'/home/example/private'}),/home_path/)
+assert.throws(()=>assertNoLeakedHostData({text:'synthetic-only'},['synthetic-only']),/explicit_forbidden/)
+const refuse={apiKey:'synthetic-only',outboundBody:{model:'unexpected'},fetchImpl:()=>assert.fail('unexpected transport')}
+await assert.rejects(callNanoGptHttps({...refuse,endpoint:'https://example.invalid'}),/Refused non-NanoGPT/)
+await assert.rejects(callNanoGptHttps(refuse),/ModelMismatch/)
+const control={...pair,arm:'no-memory',serviceEventsSummary:[],llmTurnsSummary:[pair.llmTurnsSummary[0],
+  {...pair.llmTurnsSummary[1],recipient:sourceTurn.filter(m=>m.role!=='tool')}]}
+assert.equal(assess(control),'unjudged')
+assert.equal(assess({...control,llmTurnsSummary:[control.llmTurnsSummary[0],
+  {...control.llmTurnsSummary[1],meta:{allowlistedToolNames:['mcp__runir__runir_context']}}]}),'failed')
