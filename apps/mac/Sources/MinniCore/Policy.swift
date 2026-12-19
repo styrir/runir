@@ -462,25 +462,34 @@ public enum TextMask {
     private static let protectedSpans = compiled(
         #"(?<![A-Za-z0-9])(?:"# +
         #"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}|"# +
-        #"\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?|"# +
-        #"(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?::\d{1,5})?"# +
+        #"(?<![+\d.\-\u2010-\u2013])(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?(?![\-\u2010-\u2013]\d)|"# +
+        #"(?<![+\d.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?!\.\d)(?::\d{1,5})?|"# +
+        #"(?<![+\d.\-\u2010-\u2013)])(?<!\)[ \u00A0.\-\u2010-\u2013])-?(?:0|[1-9]\d*)\.\d+(?![.\-\u2010-\u2013/]\d)(?![ \u00A0](?:\d{1,4}[ \u00A0\-\u2010-\u2013]\d{2,8}|\(\d{2,4}\)[ \u00A0\-\u2010-\u2013]\d{3,4}|\/[ \u00A0]?\d))"# +
         #")(?![A-Za-z0-9])"#
     )
-    private static let phone = compiled(
+    private static let structuredPhone = compiled(
         #"(?<![A-Za-z0-9])(?:"# +
-        #"(?:(?:\+|00)\d{1,3}[ \u00A0.\-\u2010-\u2013]?|1[ \u00A0.\-\u2010-\u2013]?)?\(\d{1,4}\)[ \u00A0.\-\u2010-\u2013]?\d{2,4}(?:[\-\u2010-\u2013]\d{3,4}|[ \u00A0]\d{3,4}(?:[ \u00A0]\d{4})?|\.\d{3,4}|[ \u00A0]\d{5,8})|"# +
+        #"(?:(?:\+|00)\d{1,3}[ \u00A0.\-\u2010-\u2013]?|1[ \u00A0.\-\u2010-\u2013]?)?\(\d{1,4}\)[ \u00A0.\-\u2010-\u2013]?\d{2,4}(?:[\-\u2010-\u2013]\d{3,8}|[ \u00A0]\d{3,4}(?:[ \u00A0]\d{4})?|\.\d{3,4}|[ \u00A0]\d{5,8})|"# +
         #"(?:\+|00)\d{1,3}[ \u00A0.\-\u2010-\u2013]\d{1,3}[ \u00A0.\-\u2010-\u2013]\(\d{2,4}\)[ \u00A0.\-\u2010-\u2013]\d{3,4}|"# +
         #"(?:\+|00)\d{1,3}[ \u00A0.\-\u2010-\u2013]\d{1,4}[ \u00A0]?\/[ \u00A0]?\d{5,9}|"# +
         #"(?:\+|00)\d{1,3}[ \u00A0.\-\u2010-\u2013]\d{1,2}(?:[ \u00A0.\-\u2010-\u2013]\d{2}){4}|"# +
-        #"(?:\+|00)\d{1,3}[ \u00A0.\-\u2010-\u2013]\d{2,4}[ \u00A0.\-\u2010-\u2013]\d{3,4}[ \u00A0.\-\u2010-\u2013]\d{3,4}|"# +
-        #"(?:\+|00)\d{1,3}[ \u00A0.\-\u2010-\u2013]\d{2,4}[ \u00A0.\-\u2010-\u2013]\d{6,9}|"# +
+        #"(?:\+|00)\d{1,3}[ \u00A0.\-\u2010-\u2013]\d{1,4}[ \u00A0.\-\u2010-\u2013]\d{3,5}[ \u00A0.\-\u2010-\u2013]\d{3,5}|"# +
+        #"(?:\+|00)\d{1,3}[ \u00A0.\-\u2010-\u2013]\d{1,5}[ \u00A0.\-\u2010-\u2013]\d{5,9}|"# +
+        #"(?:\+|00)\d{1,3}[ \u00A0.\-\u2010-\u2013]\d{8,12}|"# +
         #"\+\d{9,15}|"# +
-        #"(?<!\d[\-\u2010-\u2013])(?:1[\-\u2010-\u2013])?\d{3}[\-\u2010-\u2013]\d{3,4}[\-\u2010-\u2013]\d{4}(?![\-\u2010-\u2013]\d)|"# +
+        #"(?<!\d[\-\u2010-\u2013])(?:1[.\-\u2010-\u2013])?\d{3}[ \u00A0\-\u2010-\u2013]\d{3,4}[\-\u2010-\u2013]\d{4}(?![\-\u2010-\u2013]\d)|"# +
         #"(?<!\d\.)(?:1\.)?\d{3}\.\d{3,4}\.\d{4}(?!\.\d)|"# +
         #"0\d{1,4}[ \u00A0]?\/[ \u00A0]?\d{5,9}|"# +
-        #"(?:1[ \u00A0])?\d{3}[ \u00A0]\d{3,4}[ \u00A0]\d{4}"# +
+        #"(?:1[ \u00A0.])?\d{3,4}[ \u00A0]\d{3,4}[ \u00A0]\d{4}|"# +
+        #"0\d{2,4}[ \u00A0]\d{6,8}"# +
         #")(?![A-Za-z0-9])"#
     )
+    private static let fallbackPhone = compiled(
+        #"(?<![A-Za-z0-9])(?:\+\d|\(\d{1,4}\)|\d)[\d \u00A0()\-\u2010-\u2013]{7,}\d(?![A-Za-z0-9])"#
+    )
+    private static let leadingPhoneContinuation = compiled(#"(?:\+|\d[ \u00A0()\-\u2010-\u2013]+)$"#)
+    private static let trailingContinuation = compiled(#"^(?:[ \u00A0()\-\u2010-\u2013]+\d|[./]\d)"#)
+    private static let trailingSingleSpace = compiled(#"^[ \u00A0](?![ \u00A0])"#)
     private static let patterns: [(NSRegularExpression, String)] = [
         (#"-----BEGIN (?:[A-Z ]*PRIVATE KEY)-----[\s\S]*?-----END (?:[A-Z ]*PRIVATE KEY)-----"#, "private-key"),
         (#"(?im)^\s*[A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|APIKEY|PRIVATE_KEY|ACCESS_KEY|CLIENT_SECRET)[A-Z0-9_]*\s*[:=]\s*[^\r\n]+"#, "secret-value"),
@@ -508,15 +517,76 @@ public enum TextMask {
     static func normalizeOwnerEmails(_ ownerEmails: [String]) -> Set<String> {
         Set(ownerEmails.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty })
     }
-    private static func maskPhonesInSegment(_ segment: String) -> String {
-        var result = segment
-        for match in phone.matches(in: result, range: NSRange(result.startIndex..., in: result)).reversed() {
+    private static func maskMatches(_ regex: NSRegularExpression, in text: String) -> String {
+        var result = text
+        for match in regex.matches(in: result, range: NSRange(result.startIndex..., in: result)).reversed() {
             guard let range = Range(match.range, in: result) else { continue }
-            let digitCount = result[range].filter(\.isNumber).count
-            guard digitCount >= 9, digitCount <= 15 else { continue }
+            guard result[range].filter(\.isNumber).count >= 9 else { continue }
             result.replaceSubrange(range, with: "[masked:phone]")
         }
         return result
+    }
+    private static func maskPhonesInSegment(_ segment: String) -> String {
+        // Pass 1: collect complete >= 9-digit structured phone matches, validating right-to-left
+        // against fallback-consumable trailing continuations (allowing a split only before an
+        // adjacent accepted structured phone separated by a single space) and left-to-right against
+        // leading phone prefixes. Dot/slash matches bypass fallback deferral because fallbackPhone
+        // does not cross '.' or '/'.
+        let candidates = structuredPhone
+            .matches(in: segment, range: NSRange(segment.startIndex..., in: segment))
+            .compactMap { Range($0.range, in: segment) }
+            .filter { segment[$0].filter(\.isNumber).count >= 9 }
+        var rightValid = Array(repeating: false, count: candidates.count)
+        var acceptedStarts: Set<String.Index> = []
+        for idx in candidates.indices.reversed() {
+            let range = candidates[idx]
+            let hasDotOrSlash = segment[range].contains(".") || segment[range].contains("/")
+            if !hasDotOrSlash {
+                let tail = String(segment[range.upperBound...].prefix(16))
+                let tailRange = NSRange(tail.startIndex..., in: tail)
+                if trailingContinuation.firstMatch(in: tail, range: tailRange) != nil {
+                    let isAdjacentAcceptedPhone =
+                        trailingSingleSpace.firstMatch(in: tail, range: tailRange) != nil &&
+                        acceptedStarts.contains(segment.index(after: range.upperBound))
+                    if !isAdjacentAcceptedPhone {
+                        continue
+                    }
+                }
+            }
+            rightValid[idx] = true
+            acceptedStarts.insert(range.lowerBound)
+        }
+        var structuredMatches: [Range<String.Index>] = []
+        var scanCursor = segment.startIndex
+        for (idx, range) in candidates.enumerated() where rightValid[idx] {
+            let hasDotOrSlash = segment[range].contains(".") || segment[range].contains("/")
+            if !hasDotOrSlash {
+                let prefix = String(segment[scanCursor..<range.lowerBound])
+                if leadingPhoneContinuation.firstMatch(in: prefix, range: NSRange(prefix.startIndex..., in: prefix)) != nil {
+                    continue
+                }
+            }
+            structuredMatches.append(range)
+            scanCursor = range.upperBound
+        }
+        guard !structuredMatches.isEmpty else {
+            return maskMatches(fallbackPhone, in: segment)
+        }
+        // Pass 2: run the 9+ digit strict-superset fallback on every remaining unmasked sub-segment.
+        var output = ""
+        output.reserveCapacity(segment.count)
+        var cursor = segment.startIndex
+        for range in structuredMatches {
+            if cursor < range.lowerBound {
+                output.append(maskMatches(fallbackPhone, in: String(segment[cursor..<range.lowerBound])))
+            }
+            output.append("[masked:phone]")
+            cursor = range.upperBound
+        }
+        if cursor < segment.endIndex {
+            output.append(maskMatches(fallbackPhone, in: String(segment[cursor..<segment.endIndex])))
+        }
+        return output
     }
     public static func thirdPartyContacts(_ input: String, ownerEmails: [String]) -> String {
         var result = input
@@ -527,7 +597,7 @@ public enum TextMask {
                 result.replaceSubrange(range, with: "[masked:email]")
             }
         }
-        // Preserve UUIDs, ISO dates/timestamps, and IPv4 addresses untouched by phone masking.
+        // Preserve UUIDs, ISO dates/timestamps, IPv4 addresses, and standalone single-dot decimals untouched by phone masking.
         let protected = protectedSpans.matches(in: result, range: NSRange(result.startIndex..., in: result))
         guard !protected.isEmpty else { return maskPhonesInSegment(result) }
         var output = ""
