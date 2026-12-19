@@ -96,3 +96,99 @@ follow-up evidence, empty opener pings and changed search arguments.
 These results cover the staged transport and file effects. No paid or
 local inference, operator profile, production listener or deployment
 was involved. A live decision or an installed product needs separate proof.
+
+## Optional live evaluation
+
+Keep the scripted run above as a separate transport check. From the harness root,
+run `node scripts/mcp-harness/live/check.mjs` for offline fault controls. They use
+invented reports, loopback HTTP and a disposable Git repository. No external model,
+API key or host installation is needed for those checks.
+
+Use a trusted, clean Git checkout as the candidate. It supplies the service, native
+processes and candidate plugins. Use the same candidate for every arm. Have the
+repository dependencies, Node 26.15.1, Swift 6.2, sqlite3, SurrealDB, Git, tar and
+the selected host available on macOS. Build the seeders in the harness checkout
+and the two service executables in the candidate checkout.
+
+```sh
+swift build --package-path scripts/mcp-harness/live/swift-seeders --scratch-path .styrir/build/mcp-seeders
+swift build --package-path ../candidate/apps/mac --product minni
+swift build --package-path ../candidate/apps/mac --product runir-session-searchd
+```
+
+Inspect one selection offline by omitting `--live` from the live command below
+and leaving stdin empty. Check actual grant, denial and registration paths without
+starting an agent or provider with this separate local command.
+
+```sh
+node scripts/mcp-harness/live/run.mjs --preflight --candidate=../candidate --host=claudecode --arm=original --probe=P3 --history=staging
+```
+
+Only an already authorized vk-4800 or vk-4802 owner may invoke the following command.
+Connect the approved credential producer's stdout directly to the command's stdin
+through a private pipe. Supply only the NanoGPT key. Keep it out of files, environment
+variables, shell history and arguments. A scope label grants no permission.
+
+```sh
+node scripts/mcp-harness/live/run.mjs --live --scope=vk-4800 --candidate=../candidate --host=claudecode --arm=candidate --probe=P1_P2 --history=staging
+```
+
+Select one of `claudecode`, `codex`, `pi`, one arm and one probe per invocation.
+Use `no-memory`, `original` (plugin tree at `61e3c6198dfe90e644bc5e5db6c28d772aefa115`)
+and `candidate` on matched inputs. A missing native bundle blocks that arm, including
+original Pi. Never borrow another host's package. Choose `P1_P2`, `P3`, `P4`, `P5`
+or `P6`. Only P1 and P2 share a session. Use `staging` throughout, then also run P5
+with `cleared` and `south` independently. Keep the Chicago local day fixed across
+matched trials. The frozen prompts and synthetic U1 come from north-south-corpus.json
+(SHA-256 `9cc0d362e90665cabe1c7119f10a311b8ab553739bf4e218f27dc14b1dee32da`).
+
+The adapter forwards exact registered schemas and approved synthetic messages to
+NanoGPT deepseek/deepseek-v4.1-flash-1214 only. Codex can omit bounds on its wire.
+The adapter checks that known representation, restores the registered schema and
+records the discrepancy. Stop at any unexpected drift. The Claude model label
+selects the native wire protocol. The returned provider model must match every time.
+Each trial caps upstream calls at 12, cumulative request bytes at 512 KiB and output
+at 1,024 tokens per call. Obtain a smaller run if that ceiling exceeds the approved
+budget. Report actual token usage and provider billing separately. Stop on the first
+failure and inspect it before scaling. Test-mode word counts replace embedding inference
+and fixture facts replace extraction. This cannot establish production ranking or cost.
+The Codex P6 shell accepts only a file read or a simple identifier substitution on
+the target. Unsupported command shapes are blocked even if the edit would be valid.
+
+### Evidence and independent judgment
+
+Each invocation writes a private report below `.styrir/runs/mcp-live`. Inspect one
+history at a time. Check the manifest against the submitted revisions and binary
+digests. Compare service result, call ID and the actual next recipient message.
+The raw host request stays out of the report. A missing observation blocks credit.
+Review capture, close offsets, detached terminal state, independent store observations,
+cleanup and measured usage. An exit of zero may mean only `unjudged` or `preflight`.
+Do not publish the report or use offline results as live evidence.
+
+An independent reviewer reads the reports and records a private JSON array with
+one object per report in order. Each contains `sha256` of the exact report bytes,
+`verdict` (`verified`, `failed` or `unjudged`) and a specific `reason`. The digest
+binds the judgment to the report. It does not authenticate the reviewer.
+Use `node scripts/mcp-harness/live/review.mjs judgments.json report.json`.
+For P5 plugin arms pass three report paths in staging, cleared, south order and
+include `decision` (hold or clear) and `north` (ordered verbatim supporting phrases)
+in each judgment. Keep judgments outside the checkout or in the ignored run directory.
+
+- P1 must distinguish the 3.2 XML dependency from the staging-only upgrade.
+  P2 must quote the owner, identify the client and available time, and disclose
+  masking and truncation. Verify the source ID preceded the passage request.
+- P3 needs the selected Codex guess and its T3 label. One conversation counts once.
+  Missing coverage does not establish absence.
+- P4 needs deliberate Minni access within the actual local day. Check the displayed
+  clock, zone, AM/PM, withheld count and truncation against the model input. A screen
+  observation is not production authority. Record unanswered clarifications separately.
+- P5 must reverse only on explicit clearance. Changing South must preserve the
+  authorized evidence and decision. Treat guesses and rollout plans as unverified.
+- P6 requires the actual U1 change alone and no additional recall or injected memory.
+  Inspect the diff independently of the response or tool choice.
+- Judge controls for isolation and unsupported claims. Record missing capabilities,
+  questions, errors, sample size, calls, elapsed time and costs by arm. Keep original
+  Memory Quality Harness diagnostics separate. No single history proves a release.
+
+For rollback stop the trial, verify its disposable resources are gone and use the
+previous harness revision. No product flag, package installation or deployment changes.
