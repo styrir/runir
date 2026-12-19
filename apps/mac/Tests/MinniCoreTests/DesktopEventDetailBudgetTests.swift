@@ -96,6 +96,33 @@ final class DesktopEventDetailBudgetTests: XCTestCase {
         return (payload, rawText)
     }
 
+    private func makeSingleRegionObservation(text: String, startedMs: Int64, languages: [String], confidence: Double) -> OCRObservationAcquisition {
+        OCRObservationAcquisition(
+            fullText: text,
+            captureStartedMs: startedMs,
+            captureCompletedMs: startedMs + 50,
+            request: OCRObservationRequestSettings(
+                revision: 1, recognitionLevel: "accurate", usesLanguageCorrection: true,
+                automaticallyDetectsLanguage: false, recognitionLanguages: languages
+            ),
+            captureImagePixelSize: OCRObservationPixelSize(width: 1920, height: 1080),
+            captureScope: .fullWindow,
+            regions: [
+                OCRObservationRegionInput(
+                    ordinal: 0, pixelSize: OCRObservationPixelSize(width: 1920, height: 1080),
+                    boundary: .fullWindow, text: text,
+                    textObservations: [
+                        OCRObservationTextInput(
+                            ordinal: 0, text: text,
+                            boundingBox: OCRObservationRect(x: 0.1, y: 0.1, width: 0.5, height: 0.05),
+                            confidence: confidence
+                        ),
+                    ]
+                ),
+            ]
+        )
+    }
+
     private func serializedBytes(_ object: Any) throws -> Int {
         try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]).count
     }
@@ -252,30 +279,7 @@ final class DesktopEventDetailBudgetTests: XCTestCase {
         let hugeUrl = "https://docs.synth.test/" + String(repeating: "path-", count: 900)
         let ocrBody = "SHORT_BODY_HUGE_META_EV"
         let hugeLangs = (0..<120).map { "en-US-pad-\($0)-" + String(repeating: "x", count: 30) }
-        let hugeObs = OCRObservationAcquisition(
-            fullText: ocrBody,
-            captureStartedMs: f.t0 + 11_000,
-            captureCompletedMs: f.t0 + 11_050,
-            request: OCRObservationRequestSettings(
-                revision: 1, recognitionLevel: "accurate", usesLanguageCorrection: true,
-                automaticallyDetectsLanguage: false, recognitionLanguages: hugeLangs
-            ),
-            captureImagePixelSize: OCRObservationPixelSize(width: 1920, height: 1080),
-            captureScope: .fullWindow,
-            regions: [
-                OCRObservationRegionInput(
-                    ordinal: 0, pixelSize: OCRObservationPixelSize(width: 1920, height: 1080),
-                    boundary: .fullWindow, text: ocrBody,
-                    textObservations: [
-                        OCRObservationTextInput(
-                            ordinal: 0, text: ocrBody,
-                            boundingBox: OCRObservationRect(x: 0.1, y: 0.1, width: 0.5, height: 0.05),
-                            confidence: 0.94
-                        ),
-                    ]
-                ),
-            ]
-        )
+        let hugeObs = makeSingleRegionObservation(text: ocrBody, startedMs: f.t0 + 11_000, languages: hugeLangs, confidence: 0.94)
         try f.captureEvent("ev-huge-meta", offsetMs: 11_000, text: ocrBody, window: hugeWindow, url: hugeUrl, kind: "ocr", obs: hugeObs)
 
         // (B) Normal short window + oversized url (4,500+ B) + substantial 2,000-char text body:
@@ -283,35 +287,46 @@ final class DesktopEventDetailBudgetTests: XCTestCase {
         let substantialBody = "SUBSTANTIAL_TEXT_HEAD " + String(repeating: "evidence ", count: 220) + "SUBSTANTIAL_TEXT_TAIL"
         try f.captureEvent("ev-short-win-huge-url", offsetMs: 11_200, text: substantialBody, window: "Rollout Notes", url: hugeUrl)
 
-        // (C) Normal short window + 3,400-byte OCR observation + 2,200-char text body:
-        // oversized observation must be dropped rather than starving primary event text.
+        // (C) Normal short window + OCR observation + 2,200-char text body:
+        // under tight token_budget (4,000), oversized observation must be dropped rather than starving primary text.
         let ocrSubstantial = "OCR_PRIMARY_HEAD " + String(repeating: "finding ", count: 270) + "OCR_PRIMARY_TAIL"
         let midLangs = (0..<70).map { "en-US-mid-\($0)-" + String(repeating: "m", count: 28) }
-        let midObs = OCRObservationAcquisition(
-            fullText: ocrSubstantial,
-            captureStartedMs: f.t0 + 11_400,
-            captureCompletedMs: f.t0 + 11_450,
+        let midObs = makeSingleRegionObservation(text: ocrSubstantial, startedMs: f.t0 + 11_400, languages: midLangs, confidence: 0.96)
+        try f.captureEvent("ev-obs-starve", offsetMs: 11_400, text: ocrSubstantial, window: "Rollout Notes", kind: "ocr", obs: midObs)
+
+        // (D) Valid stored multi-region OCR observation exceeding 16,384 bytes (~25 KB, valid under StoredOCRObservationV1 64 KB cap):
+        // even at default 16,384 token_budget, observation must be dropped cleanly rather than exceeding the response budget.
+        let over16kLines = (0..<64).map { "ocr-line-\($0)" }
+        let over16kText = over16kLines.joined(separator: "\n")
+        let over16kRegions = (0..<32).map { rIdx in
+            let lineA = over16kLines[rIdx * 2]
+            let lineB = over16kLines[rIdx * 2 + 1]
+            let obsList = [
+                OCRObservationTextInput(ordinal: 0, text: lineA, boundingBox: OCRObservationRect(x: 0, y: 0, width: 1, height: 0.4), confidence: 0.9),
+                OCRObservationTextInput(ordinal: 1, text: lineB, boundingBox: OCRObservationRect(x: 0, y: 0.5, width: 1, height: 0.4), confidence: 0.9),
+            ]
+            return OCRObservationRegionInput(
+                ordinal: rIdx,
+                pixelSize: OCRObservationPixelSize(width: 10, height: 10),
+                sourceRectInCapturePixels: OCRObservationRect(x: Double(rIdx * 10), y: 0, width: 10, height: 10),
+                boundary: .checkedRegionInset,
+                candidateTexts: [lineA, lineB],
+                textObservations: obsList
+            )
+        }
+        let over16kObs = OCRObservationAcquisition(
+            fullText: over16kText,
+            captureStartedMs: f.t0 + 11_600,
+            captureCompletedMs: f.t0 + 11_650,
             request: OCRObservationRequestSettings(
                 revision: 1, recognitionLevel: "accurate", usesLanguageCorrection: true,
-                automaticallyDetectsLanguage: false, recognitionLanguages: midLangs
+                automaticallyDetectsLanguage: false, recognitionLanguages: ["en-US"]
             ),
             captureImagePixelSize: OCRObservationPixelSize(width: 1920, height: 1080),
-            captureScope: .fullWindow,
-            regions: [
-                OCRObservationRegionInput(
-                    ordinal: 0, pixelSize: OCRObservationPixelSize(width: 1920, height: 1080),
-                    boundary: .fullWindow, text: ocrSubstantial,
-                    textObservations: [
-                        OCRObservationTextInput(
-                            ordinal: 0, text: ocrSubstantial,
-                            boundingBox: OCRObservationRect(x: 0.1, y: 0.1, width: 0.5, height: 0.05),
-                            confidence: 0.96
-                        ),
-                    ]
-                ),
-            ]
+            captureScope: .checkedWebAreaRegions,
+            regions: over16kRegions
         )
-        try f.captureEvent("ev-obs-starve", offsetMs: 11_400, text: ocrSubstantial, window: "Rollout Notes", kind: "ocr", obs: midObs)
+        try f.captureEvent("ev-obs-over-16k", offsetMs: 11_600, text: over16kText, window: "Rollout Notes", kind: "ocr", obs: over16kObs)
 
         try f.captureEvent("ev-short", offsetMs: 12_000, text: "SHORT_ITEM_EV")
         try f.captureEvent("ev-local-only", offsetMs: 13_000, text: "LOCAL_ONLY_SECRET_EV " + String(repeating: "L", count: 6_000), flags: ["local-only"])
@@ -385,18 +400,37 @@ final class DesktopEventDetailBudgetTests: XCTestCase {
         XCTAssertEqual(shortWinItem["text"] as? String, substantialBody, "Primary 2,000-char text must not be starved by huge url")
         XCTAssertEqual(shortWinItem["truncated"] as? Bool, true)
 
-        // 3c. Oversized OCR observation is dropped rather than starving substantial primary event text.
+        // 3c. Under tight token_budget=4,000, OCR observation is dropped rather than starving substantial primary event text.
         let obsStarveReply = try postMCP(f.handler, token: f.cloudRawTok, bodyObject: [
             "jsonrpc": "2.0", "id": 122, "method": "tools/call",
-            "params": ["name": "get_events", "arguments": ["ids": ["ev-obs-starve"]]],
+            "params": ["name": "get_events", "arguments": ["ids": ["ev-obs-starve"], "token_budget": 4_000]],
         ])
-        let (obsStarvePayload, _) = try toolPayloadAndRawText(obsStarveReply.json)
+        let (obsStarvePayload, obsStarveRaw) = try toolPayloadAndRawText(obsStarveReply.json)
+        XCTAssertLessThanOrEqual(obsStarveRaw.utf8.count, 4_000)
         let obsStarveItem = try XCTUnwrap((obsStarvePayload["items"] as? [[String: Any]])?.first)
         XCTAssertLessThanOrEqual(try serializedBytes(obsStarveItem), 4_000)
         XCTAssertEqual(obsStarveItem["window"] as? String, "Rollout Notes")
         XCTAssertEqual(obsStarveItem["text"] as? String, ocrSubstantial, "Primary text must not be starved by oversized OCR observation")
         XCTAssertNil(obsStarveItem["observation"])
         XCTAssertEqual(obsStarveItem["truncated"] as? Bool, true)
+
+        // 3d. Valid >16 KB stored OCR observation is dropped at default 16,384 budget while preserving full text and attribution.
+        let storedOver16k = try XCTUnwrap(f.store.storedOCRObservationPayload(eventID: "ev-obs-over-16k"))
+        XCTAssertGreaterThan(storedOver16k.utf8.count, 16_384, "Precondition: stored OCR observation must exceed 16,384 bytes")
+        let over16kReply = try postMCP(f.handler, token: f.cloudRawTok, bodyObject: [
+            "jsonrpc": "2.0", "id": 123, "method": "tools/call",
+            "params": ["name": "get_events", "arguments": ["ids": ["ev-obs-over-16k"]]],
+        ])
+        let (over16kPayload, over16kRaw) = try toolPayloadAndRawText(over16kReply.json)
+        XCTAssertLessThanOrEqual(over16kRaw.utf8.count, 16_384)
+        XCTAssertEqual(over16kPayload["truncated"] as? Bool, true)
+        let over16kItem = try XCTUnwrap((over16kPayload["items"] as? [[String: Any]])?.first)
+        XCTAssertLessThanOrEqual(try serializedBytes(over16kItem), 4_000)
+        XCTAssertEqual(over16kItem["id"] as? String, "ev-obs-over-16k")
+        XCTAssertEqual(over16kItem["window"] as? String, "Rollout Notes")
+        XCTAssertEqual(over16kItem["text"] as? String, over16kText)
+        XCTAssertNil(over16kItem["observation"])
+        XCTAssertEqual(over16kItem["truncated"] as? Bool, true)
 
         // 4. Tight token_budget (512, 100, 64) bounds complete serialized response strictly <= token_budget.
         let tight512 = try postMCP(f.handler, token: f.cloudRawTok, bodyObject: [

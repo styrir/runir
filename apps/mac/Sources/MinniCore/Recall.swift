@@ -474,7 +474,7 @@ public final class MCPHandler: @unchecked Sendable {
         }
         if suffix.hasPrefix("[masked:") {
             let kindPart = suffix.dropFirst("[masked:".count)
-            if kindPart.allSatisfy({ ($0 >= "a" && $0 <= "z") || $0 == "-" }) {
+            if kindPart.allSatisfy({ $0.isASCII && ($0.isLowercase || $0 == "-") }) {
                 return String(text[..<openIdx])
             }
         }
@@ -513,7 +513,8 @@ public final class MCPHandler: @unchecked Sendable {
         guard best > 0 else { return nil }
         var cut = trimIncompleteMaskPlaceholder(String(chars[0..<best]))
         if let lastSpace = cut.lastIndex(of: " "),
-           cut.distance(from: cut.startIndex, to: lastSpace) >= max(1, cut.count * 6 / 10) {
+           cut.distance(from: cut.startIndex, to: lastSpace) >= max(1, cut.count * 6 / 10),
+           !String(cut[..<lastSpace]).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             cut = String(cut[..<lastSpace])
         }
         let trimmed = cut.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -534,17 +535,21 @@ public final class MCPHandler: @unchecked Sendable {
 
     private static func fitEventPayload(
         _ payload: [String: Any],
-        maxBytes: Int
+        maxBodyBytes: Int,
+        maxTotalBytes: Int
     ) throws -> (payload: [String: Any], truncated: Bool)? {
-        guard maxBytes > 0 else { return nil }
-        if try serializedJSONBytes(payload) <= maxBytes {
+        guard maxBodyBytes > 0, maxTotalBytes > 0 else { return nil }
+        let bodyCap = min(maxBodyBytes, maxTotalBytes)
+        var bodyOnly = payload
+        let optionalObservation = bodyOnly.removeValue(forKey: "observation")
+        if try serializedJSONBytes(bodyOnly) <= bodyCap,
+           try serializedJSONBytes(payload) <= maxTotalBytes {
             return (payload, false)
         }
         let originalText = (payload["text"] as? String) ?? ""
-        var working = payload
+        var working = bodyOnly
         working["truncated"] = true
         working["text"] = ""
-        let optionalObservation = working.removeValue(forKey: "observation")
         let descriptiveKeys = ["window", "url", "name"]
         var optionalMeta: [(key: String, value: String)] = []
         for key in descriptiveKeys {
@@ -553,11 +558,11 @@ public final class MCPHandler: @unchecked Sendable {
             }
         }
         let coreBytes = try serializedJSONBytes(working)
-        guard coreBytes <= maxBytes else { return nil }
+        guard coreBytes <= bodyCap else { return nil }
 
         // Reserve primary text bytes proportionally so oversized metadata/observations cannot starve text,
         // while short bodies leave remaining space for attribution metadata.
-        let available = maxBytes - coreBytes
+        let available = bodyCap - coreBytes
         let originalTextEncodedBytes: Int
         if originalText.isEmpty {
             originalTextEncodedBytes = 0
@@ -566,7 +571,7 @@ public final class MCPHandler: @unchecked Sendable {
         }
         let desiredTextReserve = min(originalTextEncodedBytes, max(min(64, originalTextEncodedBytes), available * 3 / 4))
         let reservedTextBytes = min(available, desiredTextReserve)
-        let metaBudget = maxBytes - reservedTextBytes
+        let metaBudget = bodyCap - reservedTextBytes
 
         // Allocate descriptive metadata in ascending size order so short fields (e.g. window) stay intact
         // before oversized fields (e.g. huge url) are bounded cleanly to their remaining share.
@@ -596,13 +601,13 @@ public final class MCPHandler: @unchecked Sendable {
         }
 
         if originalText.isEmpty {
-            return (try serializedJSONBytes(working) <= maxBytes) ? (working, true) : nil
+            return (try serializedJSONBytes(working) <= bodyCap) ? (working, true) : nil
         }
-        guard let fittedText = try fitStringField(originalText, into: working, key: "text", maxTotalBytes: maxBytes) else {
+        guard let fittedText = try fitStringField(originalText, into: working, key: "text", maxTotalBytes: bodyCap) else {
             return nil
         }
         working["text"] = fittedText
-        return (try serializedJSONBytes(working) <= maxBytes) ? (working, true) : nil
+        return (try serializedJSONBytes(working) <= bodyCap) ? (working, true) : nil
     }
 
     private func executeCall(_ tool: String, args: [String:Any], bearerToken: String?, consumer: Consumer, config: MinniConfig) throws -> (response: [String:Any], log: PendingAccessLog) {
@@ -696,17 +701,25 @@ public final class MCPHandler: @unchecked Sendable {
                 let untruncatedRemaining = getEventsBudget - emptyBytes - usedItemsBytes - commaBytes
                 let truncatedRemaining = getEventsBudget - emptyTruncatedBytes - usedItemsBytes - commaBytes
                 let chosen: (payload: [String: Any], truncated: Bool)?
-                if !reserveForTruncation,
-                   untruncatedRemaining > 0,
-                   try Self.serializedJSONBytes(rawPayload) <= min(Self.getEventsMaxEventBytes, untruncatedRemaining) {
-                    chosen = (rawPayload, false)
-                } else {
-                    let allowedItemBytes = min(Self.getEventsMaxEventBytes, truncatedRemaining)
-                    if allowedItemBytes > 0 {
-                        chosen = try Self.fitEventPayload(rawPayload, maxBytes: allowedItemBytes)
+                if !reserveForTruncation, untruncatedRemaining > 0 {
+                    var rawBodyOnly = rawPayload
+                    rawBodyOnly.removeValue(forKey: "observation")
+                    if try Self.serializedJSONBytes(rawBodyOnly) <= min(Self.getEventsMaxEventBytes, untruncatedRemaining),
+                       try Self.serializedJSONBytes(rawPayload) <= untruncatedRemaining {
+                        chosen = (rawPayload, false)
                     } else {
-                        chosen = nil
+                        chosen = try Self.fitEventPayload(
+                            rawPayload,
+                            maxBodyBytes: Self.getEventsMaxEventBytes,
+                            maxTotalBytes: truncatedRemaining
+                        )
                     }
+                } else {
+                    chosen = try Self.fitEventPayload(
+                        rawPayload,
+                        maxBodyBytes: Self.getEventsMaxEventBytes,
+                        maxTotalBytes: truncatedRemaining
+                    )
                 }
                 guard let fitted = chosen else {
                     responseTruncated = true
@@ -776,7 +789,7 @@ public final class MCPHandler: @unchecked Sendable {
     public static var tools: [[String:Any]] { [
         ["name":"timeline","description":"Time ordered recall. Default 50 items, maximum 500. Text is capped at 2,000 characters; truncated=true means use get_events for full event text. Follow nextCursor for more. \(timeDescription)","inputSchema":["type":"object","properties":["start":["type":"string"],"end":["type":"string"],"apps":["type":"array","items":["type":"string"]],"limit":["type":"integer"],"cursor":["type":"string"]],"required":["start","end"]]],
         ["name":"search","description":"Full-text recall. Default 20 items, maximum 500. Text is capped at 2,000 characters; truncated=true means use get_events for full event text. Follow nextCursor for more. \(timeDescription)","inputSchema":["type":"object","properties":["query":["type":"string"],"start":["type":"string"],"end":["type":"string"],"apps":["type":"array","items":["type":"string"]],"limit":["type":"integer"],"cursor":["type":"string"]],"required":["query"]]],
-        ["name":"get_events","description":"Drill down into raw masked event text by IDs (maximum 500). Per-event serialized size is capped at 4,000 UTF-8 bytes and the complete serialized response is capped at optional token_budget (64–16,384, default 16,384 UTF-8 bytes / cl100k_base upper bound); truncated=true indicates text, metadata, or items were bounded. \(timeDescription)","inputSchema":["type":"object","properties":["ids":["type":"array","items":["type":"string"]],"token_budget":["type":"integer","minimum":getEventsMinTokenBudget,"maximum":getEventsMaxTokenBudget]],"required":["ids"]]],
+        ["name":"get_events","description":"Drill down into raw masked event text by IDs (maximum 500). Each event's body and descriptive metadata are capped at 4,000 UTF-8 bytes and the complete serialized response (including any OCR observation metadata) is capped at optional token_budget (64–16,384, default 16,384 UTF-8 bytes / cl100k_base upper bound); truncated=true indicates text, metadata, or items were bounded. \(timeDescription)","inputSchema":["type":"object","properties":["ids":["type":"array","items":["type":"string"]],"token_budget":["type":"integer","minimum":getEventsMinTokenBudget,"maximum":getEventsMaxTokenBudget]],"required":["ids"]]],
         ["name":"get_conversation","description":"Read imported conversation messages after finding one by search. Default 20 items, maximum 500. Text is capped at 2,000 characters; follow nextCursor for more. \(timeDescription)","inputSchema":["type":"object","properties":["id":["type":"string"],"limit":["type":"integer"],"cursor":["type":"string"]],"required":["id"]]]
     ] }
 }
