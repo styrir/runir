@@ -1911,7 +1911,7 @@ export async function run(cfg) {
     report=await runSingleHistoryTrial({...cfg,workDir,tz:"America/Chicago",refNowIso:new Date(started).toISOString(),
       piAddSummary:cfg.host==="pi",historyKind:cfg.history==="cleared"?"cleared_prod":"staging_only",southMutated:cfg.history==="south"})
     report.manifest=manifest
-    if(report.probe==="P5") report.northEvidence=northEvidence(report)
+    if(!cfg.preflight && report.probe==="P5") report.northEvidence=northEvidence(report)
   } catch (error) {
     if(error.message==="unavailable native bundle") stage="native bundle absent"
     const errorClass=["Error","TypeError","RangeError","SyntaxError","PrivacyGateError","AbortError","TimeoutError"].includes(error.name)?error.name:"Error"
