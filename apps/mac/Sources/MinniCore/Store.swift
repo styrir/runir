@@ -977,7 +977,7 @@ public final class EventStore: @unchecked Sendable {
         return matches.first
     }
     public func conversation(id: String, limit: Int = 500, cursor: (Int64,String)? = nil, includeWithheld: Bool = true) throws -> [RecallItem] {
-        var sql = "SELECT m.id,m.created_ms,m.text,m.source,m.flags,c.name,c.id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE c.id=?" + (includeWithheld ? "" : " AND NOT \(withholdingPredicate(alias:"m"))")
+        var sql = "SELECT m.id,m.created_ms,m.text,m.source,m.flags,c.name,c.id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE c.id=?" + (includeWithheld ? "" : " AND NOT \(withholdingPredicate(alias:"m")) AND NOT \(withholdingPredicate(alias:"c"))")
         var values: [Any?] = [id]
         if let cursor { sql += " AND (m.created_ms > ? OR (m.created_ms = ? AND m.id > ?))"; values += [cursor.0,cursor.0,cursor.1] }
         sql += " ORDER BY m.created_ms,m.id LIMIT ?"; values.append(max(1,min(limit,500)))
@@ -1035,7 +1035,7 @@ public final class EventStore: @unchecked Sendable {
         return total
     }
     public func withheldConversation(id: String) throws -> Int {
-        try query("SELECT count(*) FROM messages m WHERE m.conversation_id=? AND \(withholdingPredicate(alias:"m"))",[id]) { Int(sqlite3_column_int64($0,0)) }.first ?? 0
+        try query("SELECT count(*) FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.conversation_id=? AND (\(withholdingPredicate(alias:"m")) OR \(withholdingPredicate(alias:"c")))",[id]) { Int(sqlite3_column_int64($0,0)) }.first ?? 0
     }
     public func log(consumer: String, tool: String, start: Int64?, end: Int64?, count: Int, withheld: Int) throws {
         try run("INSERT INTO access_log(ts_ms,consumer_id,tool,start_ms,end_ms,result_count,withheld_count) VALUES(?,?,?,?,?,?,?)", [Clock.milliseconds(),consumer,tool,start,end,count,withheld])

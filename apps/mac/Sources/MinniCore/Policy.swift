@@ -459,7 +459,28 @@ public enum TextMask {
     }
     private static let bullets = compiled("[•●]{3,}")
     private static let email = compiled(#"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b"#, .caseInsensitive)
-    private static let phone = compiled(#"(?<![\w])\+?\d[\d ()-]{7,}\d(?![\w])"#)
+    private static let protectedSpans = compiled(
+        #"(?<![A-Za-z0-9])(?:"# +
+        #"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}|"# +
+        #"\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?|"# +
+        #"(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?::\d{1,5})?"# +
+        #")(?![A-Za-z0-9])"#
+    )
+    private static let phone = compiled(
+        #"(?<![A-Za-z0-9])(?:"# +
+        #"(?:(?:\+|00)\d{1,3}[ \u00A0.\-\u2010-\u2013]?|1[ \u00A0.\-\u2010-\u2013]?)?\(\d{1,4}\)[ \u00A0.\-\u2010-\u2013]?\d{2,4}(?:[\-\u2010-\u2013]\d{3,4}|[ \u00A0]\d{3,4}(?:[ \u00A0]\d{4})?|\.\d{3,4}|[ \u00A0]\d{5,8})|"# +
+        #"(?:\+|00)\d{1,3}[ \u00A0.\-\u2010-\u2013]\d{1,3}[ \u00A0.\-\u2010-\u2013]\(\d{2,4}\)[ \u00A0.\-\u2010-\u2013]\d{3,4}|"# +
+        #"(?:\+|00)\d{1,3}[ \u00A0.\-\u2010-\u2013]\d{1,4}[ \u00A0]?\/[ \u00A0]?\d{5,9}|"# +
+        #"(?:\+|00)\d{1,3}[ \u00A0.\-\u2010-\u2013]\d{1,2}(?:[ \u00A0.\-\u2010-\u2013]\d{2}){4}|"# +
+        #"(?:\+|00)\d{1,3}[ \u00A0.\-\u2010-\u2013]\d{2,4}[ \u00A0.\-\u2010-\u2013]\d{3,4}[ \u00A0.\-\u2010-\u2013]\d{3,4}|"# +
+        #"(?:\+|00)\d{1,3}[ \u00A0.\-\u2010-\u2013]\d{2,4}[ \u00A0.\-\u2010-\u2013]\d{6,9}|"# +
+        #"\+\d{9,15}|"# +
+        #"(?<!\d[\-\u2010-\u2013])(?:1[\-\u2010-\u2013])?\d{3}[\-\u2010-\u2013]\d{3,4}[\-\u2010-\u2013]\d{4}(?![\-\u2010-\u2013]\d)|"# +
+        #"(?<!\d\.)(?:1\.)?\d{3}\.\d{3,4}\.\d{4}(?!\.\d)|"# +
+        #"0\d{1,4}[ \u00A0]?\/[ \u00A0]?\d{5,9}|"# +
+        #"(?:1[ \u00A0])?\d{3}[ \u00A0]\d{3,4}[ \u00A0]\d{4}"# +
+        #")(?![A-Za-z0-9])"#
+    )
     private static let patterns: [(NSRegularExpression, String)] = [
         (#"-----BEGIN (?:[A-Z ]*PRIVATE KEY)-----[\s\S]*?-----END (?:[A-Z ]*PRIVATE KEY)-----"#, "private-key"),
         (#"(?im)^\s*[A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|APIKEY|PRIVATE_KEY|ACCESS_KEY|CLIENT_SECRET)[A-Z0-9_]*\s*[:=]\s*[^\r\n]+"#, "secret-value"),
@@ -484,16 +505,45 @@ public enum TextMask {
         }
         return result
     }
-    public static func thirdPartyContacts(_ input: String, ownerEmails: [String]) -> String {
-        var result = input
-        for match in email.matches(in: result, range: NSRange(result.startIndex..., in: result)).reversed() {
-            guard let range = Range(match.range, in: result) else { continue }
-            if !ownerEmails.contains(where: { $0.caseInsensitiveCompare(String(result[range])) == .orderedSame }) { result.replaceSubrange(range, with: "[masked:email]") }
-        }
+    static func normalizeOwnerEmails(_ ownerEmails: [String]) -> Set<String> {
+        Set(ownerEmails.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty })
+    }
+    private static func maskPhonesInSegment(_ segment: String) -> String {
+        var result = segment
         for match in phone.matches(in: result, range: NSRange(result.startIndex..., in: result)).reversed() {
-            guard let range = Range(match.range, in: result), result[range].filter(\.isNumber).count >= 9 else { continue }
+            guard let range = Range(match.range, in: result) else { continue }
+            let digitCount = result[range].filter(\.isNumber).count
+            guard digitCount >= 9, digitCount <= 15 else { continue }
             result.replaceSubrange(range, with: "[masked:phone]")
         }
         return result
+    }
+    public static func thirdPartyContacts(_ input: String, ownerEmails: [String]) -> String {
+        var result = input
+        let normalizedOwners = normalizeOwnerEmails(ownerEmails)
+        for match in email.matches(in: result, range: NSRange(result.startIndex..., in: result)).reversed() {
+            guard let range = Range(match.range, in: result) else { continue }
+            if !normalizedOwners.contains(String(result[range]).lowercased()) {
+                result.replaceSubrange(range, with: "[masked:email]")
+            }
+        }
+        // Preserve UUIDs, ISO dates/timestamps, and IPv4 addresses untouched by phone masking.
+        let protected = protectedSpans.matches(in: result, range: NSRange(result.startIndex..., in: result))
+        guard !protected.isEmpty else { return maskPhonesInSegment(result) }
+        var output = ""
+        output.reserveCapacity(result.count)
+        var cursor = result.startIndex
+        for match in protected {
+            guard let range = Range(match.range, in: result) else { continue }
+            if cursor < range.lowerBound {
+                output.append(maskPhonesInSegment(String(result[cursor..<range.lowerBound])))
+            }
+            output.append(contentsOf: result[range])
+            cursor = range.upperBound
+        }
+        if cursor < result.endIndex {
+            output.append(maskPhonesInSegment(String(result[cursor..<result.endIndex])))
+        }
+        return output
     }
 }

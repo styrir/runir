@@ -294,8 +294,8 @@ public final class MCPHandler: @unchecked Sendable {
             throw DeliveryAuthorityError.authorityChanged
         }
         if !admittedConsumer.local {
-            let admittedOwnerEmails = Set(admittedConfig.ownerEmails.map { $0.lowercased() })
-            let currentOwnerEmails = Set(currentConfig.ownerEmails.map { $0.lowercased() })
+            let admittedOwnerEmails = TextMask.normalizeOwnerEmails(admittedConfig.ownerEmails)
+            let currentOwnerEmails = TextMask.normalizeOwnerEmails(currentConfig.ownerEmails)
             guard admittedOwnerEmails.isSubset(of: currentOwnerEmails) else {
                 throw DeliveryAuthorityError.authorityChanged
             }
@@ -405,7 +405,7 @@ public final class MCPHandler: @unchecked Sendable {
             } catch {
                 try verifyPreDeliveryAuthority(bearerToken: bearerToken, admittedConsumer: consumer, admittedConfig: config)
                 let errLog = PendingAccessLog(consumerID: consumer.id, tool: tool, start: (args["start"] as? String).flatMap { try? Clock.parse($0) }, end: (args["end"] as? String).flatMap { try? Clock.parse($0) }, count: 0, withheld: 0)
-                return (failure(-32602,String(describing:error)), errLog)
+                return (failure(-32602, secureText(String(describing: error), consumer: consumer, config: config)), errLog)
             }
         default: return (failure(-32601,"Method not found"), nil)
         }
@@ -423,9 +423,21 @@ public final class MCPHandler: @unchecked Sendable {
               Set(liveConsumer.tiers) == Set(consumer.tiers) else {
             throw DeliveryAuthorityError.authorityChanged
         }
-        let (response, pendingLog) = try executeCall(tool, args: args, bearerToken: nil, consumer: liveConsumer, config: activeConfig)
-        try store.log(consumer: pendingLog.consumerID, tool: pendingLog.tool, start: pendingLog.start, end: pendingLog.end, count: pendingLog.count, withheld: pendingLog.withheld)
-        return response
+        do {
+            let (response, pendingLog) = try executeCall(tool, args: args, bearerToken: nil, consumer: liveConsumer, config: activeConfig)
+            try store.log(consumer: pendingLog.consumerID, tool: pendingLog.tool, start: pendingLog.start, end: pendingLog.end, count: pendingLog.count, withheld: pendingLog.withheld)
+            return response
+        } catch let failure as DeliveryAuthorityError {
+            throw failure
+        } catch let error as MinniError {
+            let safe = secureText(error.description, consumer: liveConsumer, config: activeConfig)
+            switch error {
+            case .invalid: throw MinniError.invalid(safe)
+            case .database: throw MinniError.database(safe)
+            }
+        } catch {
+            throw MinniError.invalid(secureText(String(describing: error), consumer: liveConsumer, config: activeConfig))
+        }
     }
     private func executeCall(_ tool: String, args: [String:Any], bearerToken: String?, consumer: Consumer, config: MinniConfig) throws -> (response: [String:Any], log: PendingAccessLog) {
         var start: Int64?; var end: Int64?
@@ -480,8 +492,7 @@ public final class MCPHandler: @unchecked Sendable {
         let lastReturned = items.last
         let rendered: [[String:Any]] = items.map { item in
             func secure(_ value: String) -> String {
-                let masked = TextMask.credentials(value)
-                return consumer.local || item.type == "summary" ? masked : TextMask.thirdPartyContacts(masked,ownerEmails:config.ownerEmails)
+                secureText(value, consumer: consumer, config: config)
             }
             var payload: [String:Any] = ["id":secure(item.id),"type":secure(item.type),"ts":secure(item.ts),"source":secure(item.source),"flags":item.flags.map(secure)]
             if let end = item.end { payload["end"] = secure(end) }
@@ -498,7 +509,7 @@ public final class MCPHandler: @unchecked Sendable {
             payload[tool == "search" ? "snippet" : "text"] = bounded
             if tool != "get_events" && text.count > bounded.count { payload["truncated"] = true }
             if tool == "get_events", item.type == "event", item.source == "minni", item.kind == "ocr",
-               let observation = recallObservationPayload(eventID: item.id) {
+               let observation = recallObservationPayload(eventID: item.id, consumer: consumer, config: config) {
                 payload["observation"] = observation
             }
             return payload
@@ -506,23 +517,42 @@ public final class MCPHandler: @unchecked Sendable {
         resultCount = rendered.count
         let pendingLog = PendingAccessLog(consumerID: consumer.id, tool: tool, start: start, end: end, count: resultCount, withheld: withheld)
         var response: [String:Any] = ["items":rendered,"localOnlyWithheld":withheld]
-        if tool == "timeline", let last = lastReturned, TextMask.credentials(last.id) == last.id {
+        if (tool == "timeline" || tool == "get_conversation"),
+           let last = lastReturned,
+           rendered.last?["id"] as? String == last.id {
             response["nextCursor"] = Data("\(try Clock.parse(last.ts))|\(last.id)".utf8).base64EncodedString()
         }
         if tool == "search", !items.isEmpty {
             response["nextCursor"] = Data("search:\(searchOffset + items.count)".utf8).base64EncodedString()
         }
-        if tool == "get_conversation", let last = lastReturned {
-            response["nextCursor"] = Data("\(try Clock.parse(last.ts))|\(last.id)".utf8).base64EncodedString()
-        }
         beforeDeliveryHook?()
         try verifyPreDeliveryAuthority(bearerToken: bearerToken, admittedConsumer: consumer, admittedConfig: config)
         return (response, pendingLog)
     }
-    private func recallObservationPayload(eventID: String) -> [String: Any]? {
+    private func secureText(_ value: String, consumer: Consumer, config: MinniConfig) -> String {
+        let masked = TextMask.credentials(value)
+        return consumer.local ? masked : TextMask.thirdPartyContacts(masked, ownerEmails: config.ownerEmails)
+    }
+    /// Masks string values in JSON-serialized recall metadata (keys are fixed Codable property names).
+    private func secureJSONValue(_ value: Any, consumer: Consumer, config: MinniConfig) -> Any {
+        if let text = value as? String {
+            return secureText(text, consumer: consumer, config: config)
+        }
+        if let array = value as? [Any] {
+            return array.map { secureJSONValue($0, consumer: consumer, config: config) }
+        }
+        if let dict = value as? [String: Any] {
+            var out: [String: Any] = [:]
+            for (k, v) in dict { out[k] = secureJSONValue(v, consumer: consumer, config: config) }
+            return out
+        }
+        return value
+    }
+    private func recallObservationPayload(eventID: String, consumer: Consumer, config: MinniConfig) -> [String: Any]? {
         do {
-            guard let observation = try store.recallOCRObservation(eventID: eventID) else { return nil }
-            return observation.jsonObject()
+            guard let observation = try store.recallOCRObservation(eventID: eventID),
+                  let object = observation.jsonObject() else { return nil }
+            return secureJSONValue(object, consumer: consumer, config: config) as? [String: Any]
         } catch {
             // Metadata is optional. A corrupt or unavailable sidecar must not
             // make an otherwise permitted raw event disappear.
