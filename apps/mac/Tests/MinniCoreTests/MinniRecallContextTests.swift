@@ -232,7 +232,11 @@ final class MinniRecallContextTests: XCTestCase {
         try capture("bounded", text: "synthetic bounded detail", into: f)
         let boundary = try payload(rpc(f, token: f.rawToken, tool: "get_events",
             args: ["ids": Array(repeating: "bounded", count: 500)]))
-        XCTAssertEqual(try items(boundary).count, 500)
+        let boundaryItems = try items(boundary)
+        XCTAssertGreaterThan(boundaryItems.count, 0)
+        XCTAssertLessThan(boundaryItems.count, 500)
+        XCTAssertEqual(boundary["truncated"] as? Bool, true)
+        XCTAssertLessThanOrEqual(try JSONSerialization.data(withJSONObject: boundary, options: [.sortedKeys]).count, MCPHandler.getEventsDefaultTokenBudget)
         let invalidIDs: [Any] = [Array(repeating: "bounded", count: 501), [17], "bounded"]
         for invalid in invalidIDs {
             let response = try rpc(f, token: f.rawToken, tool: "get_events", args: ["ids": invalid])

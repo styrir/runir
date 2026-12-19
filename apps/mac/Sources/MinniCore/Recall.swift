@@ -439,6 +439,172 @@ public final class MCPHandler: @unchecked Sendable {
             throw MinniError.invalid(secureText(String(describing: error), consumer: liveConsumer, config: activeConfig))
         }
     }
+    static let getEventsMinTokenBudget = 64
+    static let getEventsMaxTokenBudget = 16_384
+    static let getEventsDefaultTokenBudget = 16_384
+    static let getEventsMaxEventBytes = 4_000
+
+    private static func parseGetEventsTokenBudget(_ rawValue: Any?) throws -> Int {
+        guard let rawValue else { return getEventsDefaultTokenBudget }
+        let errorMessage = "token_budget must be an integer between \(getEventsMinTokenBudget) and \(getEventsMaxTokenBudget)"
+        if rawValue is Bool { throw MinniError.invalid(errorMessage) }
+        guard let num = rawValue as? NSNumber, CFGetTypeID(num) != CFBooleanGetTypeID() else {
+            throw MinniError.invalid(errorMessage)
+        }
+        let doubleVal = num.doubleValue
+        guard doubleVal.isFinite, doubleVal == floor(doubleVal),
+              doubleVal >= Double(getEventsMinTokenBudget), doubleVal <= Double(getEventsMaxTokenBudget) else {
+            throw MinniError.invalid(errorMessage)
+        }
+        return Int(doubleVal)
+    }
+
+    private static func serializedJSONBytes(_ object: Any) throws -> Int {
+        try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]).count
+    }
+
+    /// Removes any trailing incomplete `[masked]` / `[masked:<kind>]` placeholder produced by truncation,
+    /// without disturbing ordinary prose like `[masked note: ...]`.
+    private static func trimIncompleteMaskPlaceholder(_ text: String) -> String {
+        guard let openIdx = text.lastIndex(of: "[") else { return text }
+        let suffix = text[openIdx...]
+        guard !suffix.contains("]"), suffix.count <= 24 else { return text }
+        if "[masked]".hasPrefix(suffix) {
+            return String(text[..<openIdx])
+        }
+        if suffix.hasPrefix("[masked:") {
+            let kindPart = suffix.dropFirst("[masked:".count)
+            if kindPart.allSatisfy({ ($0 >= "a" && $0 <= "z") || $0 == "-" }) {
+                return String(text[..<openIdx])
+            }
+        }
+        return text
+    }
+
+    private static func fitStringField(
+        _ fullText: String,
+        into template: [String: Any],
+        key: String,
+        maxTotalBytes: Int
+    ) throws -> String? {
+        guard maxTotalBytes > 0 else { return nil }
+        var checkFull = template
+        checkFull[key] = fullText
+        if try serializedJSONBytes(checkFull) <= maxTotalBytes {
+            return fullText
+        }
+        let chars = Array(fullText)
+        guard !chars.isEmpty else { return nil }
+        var low = 1
+        var high = min(chars.count, maxTotalBytes)
+        var best = 0
+        while low <= high {
+            let mid = (low + high) >> 1
+            let candidate = String(chars[0..<mid]) + "…"
+            var probe = template
+            probe[key] = candidate
+            if try serializedJSONBytes(probe) <= maxTotalBytes {
+                best = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        guard best > 0 else { return nil }
+        var cut = trimIncompleteMaskPlaceholder(String(chars[0..<best]))
+        if let lastSpace = cut.lastIndex(of: " "),
+           cut.distance(from: cut.startIndex, to: lastSpace) >= max(1, cut.count * 6 / 10) {
+            cut = String(cut[..<lastSpace])
+        }
+        let trimmed = cut.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let finalText = trimmed + "…"
+        var verify = template
+        verify[key] = finalText
+        if try serializedJSONBytes(verify) <= maxTotalBytes {
+            return finalText
+        }
+        // Fallback without word-boundary adjustment if trimming somehow changed JSON escaping length.
+        let fallback = trimIncompleteMaskPlaceholder(String(chars[0..<best])).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !fallback.isEmpty else { return nil }
+        let fallbackText = fallback + "…"
+        verify[key] = fallbackText
+        return (try serializedJSONBytes(verify) <= maxTotalBytes) ? fallbackText : nil
+    }
+
+    private static func fitEventPayload(
+        _ payload: [String: Any],
+        maxBytes: Int
+    ) throws -> (payload: [String: Any], truncated: Bool)? {
+        guard maxBytes > 0 else { return nil }
+        if try serializedJSONBytes(payload) <= maxBytes {
+            return (payload, false)
+        }
+        let originalText = (payload["text"] as? String) ?? ""
+        var working = payload
+        working["truncated"] = true
+        working["text"] = ""
+        let optionalObservation = working.removeValue(forKey: "observation")
+        let descriptiveKeys = ["window", "url", "name"]
+        var optionalMeta: [(key: String, value: String)] = []
+        for key in descriptiveKeys {
+            if let value = working.removeValue(forKey: key) as? String {
+                optionalMeta.append((key, value))
+            }
+        }
+        let coreBytes = try serializedJSONBytes(working)
+        guard coreBytes <= maxBytes else { return nil }
+
+        // Reserve primary text bytes proportionally so oversized metadata/observations cannot starve text,
+        // while short bodies leave remaining space for attribution metadata.
+        let available = maxBytes - coreBytes
+        let originalTextEncodedBytes: Int
+        if originalText.isEmpty {
+            originalTextEncodedBytes = 0
+        } else {
+            originalTextEncodedBytes = (try serializedJSONBytes(["t": originalText])) - (try serializedJSONBytes(["t": ""]))
+        }
+        let desiredTextReserve = min(originalTextEncodedBytes, max(min(64, originalTextEncodedBytes), available * 3 / 4))
+        let reservedTextBytes = min(available, desiredTextReserve)
+        let metaBudget = maxBytes - reservedTextBytes
+
+        // Allocate descriptive metadata in ascending size order so short fields (e.g. window) stay intact
+        // before oversized fields (e.g. huge url) are bounded cleanly to their remaining share.
+        optionalMeta.sort { $0.value.utf8.count < $1.value.utf8.count }
+        for (idx, entry) in optionalMeta.enumerated() {
+            let currentBytes = try serializedJSONBytes(working)
+            let remainingMeta = metaBudget - currentBytes
+            guard remainingMeta > 0 else { break }
+            let remainingCount = optionalMeta.count - idx
+            let shareLimit = currentBytes + (remainingCount == 1 ? remainingMeta : remainingMeta / remainingCount)
+            var candidateWhole = working
+            candidateWhole[entry.key] = entry.value
+            if try serializedJSONBytes(candidateWhole) <= shareLimit {
+                working[entry.key] = entry.value
+            } else if let fittedMeta = try fitStringField(entry.value, into: working, key: entry.key, maxTotalBytes: shareLimit) {
+                working[entry.key] = fittedMeta
+            }
+        }
+
+        // Keep optional OCR observation only when it fits within the metadata budget without starving text.
+        if let observation = optionalObservation {
+            var withObs = working
+            withObs["observation"] = observation
+            if try serializedJSONBytes(withObs) <= metaBudget {
+                working["observation"] = observation
+            }
+        }
+
+        if originalText.isEmpty {
+            return (try serializedJSONBytes(working) <= maxBytes) ? (working, true) : nil
+        }
+        guard let fittedText = try fitStringField(originalText, into: working, key: "text", maxTotalBytes: maxBytes) else {
+            return nil
+        }
+        working["text"] = fittedText
+        return (try serializedJSONBytes(working) <= maxBytes) ? (working, true) : nil
+    }
+
     private func executeCall(_ tool: String, args: [String:Any], bearerToken: String?, consumer: Consumer, config: MinniConfig) throws -> (response: [String:Any], log: PendingAccessLog) {
         var start: Int64?; var end: Int64?
         var resultCount = 0; var withheld = 0
@@ -449,6 +615,7 @@ public final class MCPHandler: @unchecked Sendable {
         let apps = args["apps"] as? [String] ?? []
         var searchOffset = 0
         var conversationCursor: (Int64,String)?
+        var getEventsBudget = Self.getEventsDefaultTokenBudget
         var items: [RecallItem]
         switch tool {
         case "timeline":
@@ -474,6 +641,7 @@ public final class MCPHandler: @unchecked Sendable {
         case "get_events":
             guard consumer.canReadRaw else { throw MinniError.invalid("raw tier required") }
             guard let ids = args["ids"] as? [String], ids.count <= 500 else { throw MinniError.invalid("ids required, maximum 500") }
+            getEventsBudget = try Self.parseGetEventsTokenBudget(args["token_budget"])
             items = try ids.compactMap { try store.event(id:$0,includeWithheld:consumer.local) }
             if !consumer.local { withheld = try store.withheldEvents(ids:ids) }
         case "get_conversation":
@@ -490,7 +658,7 @@ public final class MCPHandler: @unchecked Sendable {
         default: throw MinniError.invalid("Unknown tool")
         }
         let lastReturned = items.last
-        let rendered: [[String:Any]] = items.map { item in
+        func renderBasePayload(_ item: RecallItem) -> [String:Any] {
             func secure(_ value: String) -> String {
                 secureText(value, consumer: consumer, config: config)
             }
@@ -514,9 +682,54 @@ public final class MCPHandler: @unchecked Sendable {
             }
             return payload
         }
+        var rendered: [[String:Any]] = []
+        var responseTruncated = false
+        if tool == "get_events" {
+            let emptyBytes = try Self.serializedJSONBytes(["items": [] as [Any], "localOnlyWithheld": withheld])
+            let emptyTruncatedBytes = try Self.serializedJSONBytes(["items": [] as [Any], "localOnlyWithheld": withheld, "truncated": true])
+            var usedItemsBytes = 0
+            for (index, item) in items.enumerated() {
+                let rawPayload = renderBasePayload(item)
+                let commaBytes = rendered.isEmpty ? 0 : 1
+                let hasMoreAfter = (index + 1) < items.count
+                let reserveForTruncation = responseTruncated || hasMoreAfter
+                let untruncatedRemaining = getEventsBudget - emptyBytes - usedItemsBytes - commaBytes
+                let truncatedRemaining = getEventsBudget - emptyTruncatedBytes - usedItemsBytes - commaBytes
+                let chosen: (payload: [String: Any], truncated: Bool)?
+                if !reserveForTruncation,
+                   untruncatedRemaining > 0,
+                   try Self.serializedJSONBytes(rawPayload) <= min(Self.getEventsMaxEventBytes, untruncatedRemaining) {
+                    chosen = (rawPayload, false)
+                } else {
+                    let allowedItemBytes = min(Self.getEventsMaxEventBytes, truncatedRemaining)
+                    if allowedItemBytes > 0 {
+                        chosen = try Self.fitEventPayload(rawPayload, maxBytes: allowedItemBytes)
+                    } else {
+                        chosen = nil
+                    }
+                }
+                guard let fitted = chosen else {
+                    responseTruncated = true
+                    break
+                }
+                rendered.append(fitted.payload)
+                usedItemsBytes += commaBytes + (try Self.serializedJSONBytes(fitted.payload))
+                if fitted.truncated { responseTruncated = true }
+            }
+        } else {
+            rendered = items.map(renderBasePayload)
+        }
+        var response: [String:Any] = ["items":rendered,"localOnlyWithheld":withheld]
+        if tool == "get_events" {
+            if responseTruncated { response["truncated"] = true }
+            while try Self.serializedJSONBytes(response) > getEventsBudget, !rendered.isEmpty {
+                rendered.removeLast()
+                response["items"] = rendered
+                response["truncated"] = true
+            }
+        }
         resultCount = rendered.count
         let pendingLog = PendingAccessLog(consumerID: consumer.id, tool: tool, start: start, end: end, count: resultCount, withheld: withheld)
-        var response: [String:Any] = ["items":rendered,"localOnlyWithheld":withheld]
         if (tool == "timeline" || tool == "get_conversation"),
            let last = lastReturned,
            rendered.last?["id"] as? String == last.id {
@@ -563,7 +776,7 @@ public final class MCPHandler: @unchecked Sendable {
     public static var tools: [[String:Any]] { [
         ["name":"timeline","description":"Time ordered recall. Default 50 items, maximum 500. Text is capped at 2,000 characters; truncated=true means use get_events for full event text. Follow nextCursor for more. \(timeDescription)","inputSchema":["type":"object","properties":["start":["type":"string"],"end":["type":"string"],"apps":["type":"array","items":["type":"string"]],"limit":["type":"integer"],"cursor":["type":"string"]],"required":["start","end"]]],
         ["name":"search","description":"Full-text recall. Default 20 items, maximum 500. Text is capped at 2,000 characters; truncated=true means use get_events for full event text. Follow nextCursor for more. \(timeDescription)","inputSchema":["type":"object","properties":["query":["type":"string"],"start":["type":"string"],"end":["type":"string"],"apps":["type":"array","items":["type":"string"]],"limit":["type":"integer"],"cursor":["type":"string"]],"required":["query"]]],
-        ["name":"get_events","description":"Drill down into raw masked event text by IDs. \(timeDescription)","inputSchema":["type":"object","properties":["ids":["type":"array","items":["type":"string"]]],"required":["ids"]]],
+        ["name":"get_events","description":"Drill down into raw masked event text by IDs (maximum 500). Per-event serialized size is capped at 4,000 UTF-8 bytes and the complete serialized response is capped at optional token_budget (64–16,384, default 16,384 UTF-8 bytes / cl100k_base upper bound); truncated=true indicates text, metadata, or items were bounded. \(timeDescription)","inputSchema":["type":"object","properties":["ids":["type":"array","items":["type":"string"]],"token_budget":["type":"integer","minimum":getEventsMinTokenBudget,"maximum":getEventsMaxTokenBudget]],"required":["ids"]]],
         ["name":"get_conversation","description":"Read imported conversation messages after finding one by search. Default 20 items, maximum 500. Text is capped at 2,000 characters; follow nextCursor for more. \(timeDescription)","inputSchema":["type":"object","properties":["id":["type":"string"],"limit":["type":"integer"],"cursor":["type":"string"]],"required":["id"]]]
     ] }
 }
