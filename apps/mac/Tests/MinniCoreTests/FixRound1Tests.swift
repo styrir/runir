@@ -235,7 +235,9 @@ final class FixRound1Tests: XCTestCase {
             XCTAssertTrue(description.contains("local timezone")); XCTAssertTrue(description.contains("Widen the range"))
             let schema = tool["inputSchema"] as? [String:Any] ?? [:]
             let required = schema["required"] as? [String] ?? []
-            let expected = ["timeline":["start","end"],"search":["query"],"get_events":["ids"],"get_conversation":["id"]]
+            // timeline takes either day, or start and end, so neither is listed as required; the handler refuses a call
+            // with no complete form (NamedDayRecallTests.testAmbiguousOrInvalidNamedDayRequestsAreRejected).
+            let expected = ["timeline":[],"search":["query"],"get_events":["ids"],"get_conversation":["id"]]
             XCTAssertEqual(Set(required),Set(expected[tool["name"] as? String ?? ""] ?? []))
         }
         var db: OpaquePointer?
