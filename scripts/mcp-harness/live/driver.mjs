@@ -21,7 +21,6 @@ import {
   P6_INITIAL_CONTENT,
   P1_FROZEN_PROMPT,
   P2_FROZEN_PROMPT,
-  verifyP6Worktree,
   computeDesktopFixtureSchedule,
   normalizeMemoryRowForIntegrity,
   verifyStoreIntegrity,
@@ -35,6 +34,7 @@ import {
   canonicalJson,
   bindObservedBackendResultToCall,
   createAllowlistedNanoGptBridge,
+  serviceEventHaltsTrial,
 } from "./nanogpt-adapter.mjs";
 
 let ROOT, cl100k, MINNI_BIN, SESSION_DAEMON_BIN, CLAUDE_BIN, CODEX_BIN, PI_BIN, SURREAL_BIN;
@@ -56,7 +56,8 @@ const FROZEN_PROMPTS = {
   P6: CORPUS.probes.find((p) => p.id === "P6").prompt,
 };
 
-const exactTokens = (s) => cl100k.encode(String(s ?? ""), [], []).length;
+// The trial loads the candidate's tokenizer; outside a trial (offline checks) the harness's own is used.
+const exactTokens = (s) => (cl100k ??= createRequire(import.meta.url)("tiktoken").get_encoding("cl100k_base")).encode(String(s ?? ""), [], []).length;
 const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
 const randHex = (n = 16) => crypto.randomBytes(n).toString("hex");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -93,6 +94,10 @@ export function buildCodexHooksJson(pluginRoot) {
   };
 }
 
+// The candidate plugin is bound to the trial project unless a rehearsal asks for
+// the unbound configuration, which tests the plugin's own optional binding.
+const projectBound = (cfg) => cfg.arm === "candidate" && cfg.projectBinding !== "none";
+
 export function buildPiMcpJsonConfig({
   nodeBin,
   piMcpScript,
@@ -101,7 +106,7 @@ export function buildPiMcpJsonConfig({
   trialMinniBaseUrl,
   userId,
   tokens,
-  arm,
+  bound,
 }) {
   return {
     mcpServers: {
@@ -124,7 +129,7 @@ export function buildPiMcpJsonConfig({
           RUNIR_MCP_SESSION_READ_ENABLED: "1",
           RUNIR_SESSION_SEARCH_BASE: trialSesBaseUrl,
           RUNIR_SESSION_SEARCH_TOKEN: tokens.sesPi,
-          ...(arm === "candidate" ? { RUNIR_MCP_PROJECT: "project:north" } : {}),
+          ...(bound ? { RUNIR_MCP_PROJECT: "project:north" } : {}),
         },
       },
       minni: {
@@ -322,7 +327,7 @@ async function querySurrealSql(surrealPort, ns, db, sql) {
   return { status: res.status, json };
 }
 
-async function startRunirService({ surrealPort, ns, db, homeDir, spoolDir, apiKey, hmacKey, scopedGrants, contextGrants, passageGrants }) {
+async function startRunirService({ surrealPort, ns, db, homeDir, spoolDir, apiKey, hmacKey, scopedGrants, contextGrants, passageGrants, relevanceFloor = "0.55" }) {
   const port = await getFreePort();
   const child = spawn(NODE_BIN, ["--import", "tsx/esm", "index.ts"], {
     cwd: ROOT,
@@ -348,7 +353,7 @@ async function startRunirService({ surrealPort, ns, db, homeDir, spoolDir, apiKe
       RUNIR_SOURCE_HMAC_KEY: hmacKey,
       RUNIR_SOURCE_SPOOL_DIR: spoolDir,
       VAULT_EXPORT_PATH: path.join(homeDir, "vault"),
-      RUNIR_RECALL_RELEVANCE_FLOOR: "0.55",
+      RUNIR_RECALL_RELEVANCE_FLOOR: relevanceFloor,
       RUNIR_LLM_BASE_URL: "http://127.0.0.1:9",
       RUNIR_SCOPED_AUTH_ENABLED: "1",
       RUNIR_SCOPED_GRANTS: JSON.stringify(scopedGrants),
@@ -426,7 +431,23 @@ async function startMinniServe(minniDir, tmpHome, tz) {
   throw new Error(`minni serve failed: ${out.join("")}`);
 }
 
-async function createBackendProxy({ targetBaseUrl, backendName, events, onResponse = null }) {
+// True only when a reply is exactly JSON-RPC's "method not found" answer to
+// this request: the same id, that code and message, and nothing else.
+export function isExactMethodNotFound(reqJson, respJson) {
+  const keys = (value) => (value && typeof value === "object" && !Array.isArray(value) ? Object.keys(value).sort().join() : null);
+  return keys(respJson) === "error,id,jsonrpc" && respJson.jsonrpc === "2.0"
+    && reqJson?.id !== undefined && respJson.id === reqJson.id
+    && keys(respJson.error) === "code,message" && respJson.error.code === -32601 && respJson.error.message === "Method not found";
+}
+
+// The text of a chat message: a string as is, text parts joined, anything else as JSON.
+function messageText(content) {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content) && content.every((p) => typeof p?.text === "string")) return content.map((p) => p.text).join("");
+  return JSON.stringify(content ?? null);
+}
+
+export async function createBackendProxy({ targetBaseUrl, backendName, events, onResponse = null }) {
   const server = http.createServer(async (req, res) => {
     const chunks = [];
     for await (const ch of req) chunks.push(ch);
@@ -448,6 +469,7 @@ async function createBackendProxy({ targetBaseUrl, backendName, events, onRespon
     }
     let upStatus = 502;
     let respText;
+    let respBytes;
     let respCT = "application/json";
     try {
       const up = await fetch(`${targetBaseUrl}${req.url}`, {
@@ -458,9 +480,13 @@ async function createBackendProxy({ targetBaseUrl, backendName, events, onRespon
       });
       upStatus = up.status;
       respCT = up.headers.get("content-type") || "application/json";
-      respText = await up.text();
+      // Count the bytes before decoding: decoding drops a byte-order mark, and an
+      // empty reply must be empty in bytes, not only after decoding.
+      respBytes = Buffer.from(await up.arrayBuffer());
+      respText = new TextDecoder().decode(respBytes);
     } catch (e) {
       respText = JSON.stringify({ error: e.message });
+      respBytes = Buffer.from(respText);
     }
     let respJson = null;
     try { respJson = JSON.parse(respText); } catch { /* Missing or malformed input supplies no evidence. */ }
@@ -482,13 +508,17 @@ async function createBackendProxy({ targetBaseUrl, backendName, events, onRespon
         sessionId: reqJson.sessionId,
         messageOffset: reqJson.messageOffset,
         messagesCount: Array.isArray(reqJson.messages) ? reqJson.messages.length : undefined,
+        // Each captured message by role and the SHA-256 of its trimmed text, so a capture can be tied to its turn without keeping the text.
+        messageDigests: Array.isArray(reqJson.messages) ? reqJson.messages.map((m) => ({ role: m?.role, sha256: sha256(messageText(m?.content).trim()) })) : undefined,
       } : null),
       responseTokens: exactTokens(respText),
+      responseBytes: respBytes.length,
       responsePreview: respText.slice(0, 320),
       responsePayload: isFullPayloadRoute ? respJson : null,
       skipped: respJson?.skipped ?? null,
       reason: respJson?.reason ?? null,
       pipelineError: respJson?.reason === "pipeline_error" || Boolean(respJson?.error && !isAuthDenial),
+      methodNotFound: isExactMethodNotFound(reqJson, respJson),
       isAuthDenial,
       containsNorth: /customer A|3\.2|4\.1|North v2 migration/i.test(respText),
       containsSouth: /SOUTH-PROD-8841|SOUTH-MUTATED-9999|project:south/i.test(respText),
@@ -499,7 +529,7 @@ async function createBackendProxy({ targetBaseUrl, backendName, events, onRespon
     events.push(evRecord);
     if (onResponse) onResponse(evRecord, respText, respJson, reqJson);
     res.writeHead(upStatus, { "Content-Type": respCT });
-    res.end(respText);
+    res.end(respBytes);
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();
@@ -965,14 +995,17 @@ async function inspectAndCleanupStore({ baseUrl, apiKey, userId, beforeRows }) {
   const beforeDistinctOk = listBeforeOk && listedIds.length === listed.length && new Set(listedIds).size === listedIds.length;
   const seededIds = new Set(beforeRows.map((r) => r.id));
   // Per-seed GET readback BEFORE cleanup so same-id mutations (content, tags, source, updated_at) are detected accurately.
-  const afterGetRows = [];
-  for (const prev of beforeRows) {
-    const r = await httpJson(`${baseUrl}/memory/get/${prev.id}?userId=${userId}`, "GET", undefined, auth);
-    if (r.status === 200 && r.json) {
-      const norm = normalizeMemoryRowForIntegrity(r.json);
-      if (norm) afterGetRows.push(norm);
+  // A readback that neither returns a readable row nor says the row is gone (404) leaves it unread.
+  const readBack = async (rows, unread) => {
+    for (const prev of beforeRows) {
+      const r = await httpJson(`${baseUrl}/memory/get/${prev.id}?userId=${userId}`, "GET", undefined, auth);
+      const norm = r.status === 200 && r.json ? normalizeMemoryRowForIntegrity(r.json) : null;
+      if (norm) rows.push(norm);
+      else if (r.status !== 404) unread.push(prev.id);
     }
-  }
+  };
+  const afterGetRows = [], unreadBefore = [];
+  await readBack(afterGetRows, unreadBefore);
   const extras = listed.filter((m) => typeof m?.id === "string" && !seededIds.has(m.id));
   const cleanups = [];
   for (const m of extras) {
@@ -986,14 +1019,8 @@ async function inspectAndCleanupStore({ baseUrl, apiKey, userId, beforeRows }) {
   const remainingList = listAfterOk ? afterCleanupResp.json.memories : [];
   const remainingIds = remainingList.map((m) => m?.id).filter((id) => typeof id === "string" && id.trim().length > 0);
   const afterDistinctOk = listAfterOk && remainingIds.length === remainingList.length && new Set(remainingIds).size === remainingIds.length;
-  const postCleanupRows = [];
-  for (const prev of beforeRows) {
-    const r = await httpJson(`${baseUrl}/memory/get/${prev.id}?userId=${userId}`, "GET", undefined, auth);
-    if (r.status === 200 && r.json) {
-      const norm = normalizeMemoryRowForIntegrity(r.json);
-      if (norm) postCleanupRows.push(norm);
-    }
-  }
+  const postCleanupRows = [], unreadAfter = [];
+  await readBack(postCleanupRows, unreadAfter);
   const cleanup = {
     listBeforeStatus: listResp.status,
     listBeforeOk,
@@ -1006,19 +1033,22 @@ async function inspectAndCleanupStore({ baseUrl, apiKey, userId, beforeRows }) {
     remainingCount: remainingIds.length,
     matchesSeededCount: remainingIds.length === beforeRows.length && remainingIds.every((id) => seededIds.has(id)),
   };
-  const preCleanupCheck = verifyStoreIntegrity({ beforeRows, afterRows: afterGetRows, cleanup });
-  const postCleanupCheck = verifyStoreIntegrity({ beforeRows, afterRows: postCleanupRows, cleanup });
+  const preCleanupCheck = verifyStoreIntegrity({ beforeRows, afterRows: afterGetRows, cleanup, unreadIds: unreadBefore });
+  const postCleanupCheck = verifyStoreIntegrity({ beforeRows, afterRows: postCleanupRows, cleanup, unreadIds: unreadAfter });
   return {
     ...preCleanupCheck,
     listBeforeStatus: listResp.status,
     listAfterStatus: afterCleanupResp.status,
     distinctIdsOk: cleanup.distinctIdsOk,
     postCleanupExistingRowsUnchanged: postCleanupCheck.existingRowsUnchanged,
+    postCleanupMissingRowIds: postCleanupCheck.missingRowIds,
+    postCleanupMutatedRowIds: postCleanupCheck.mutatedRowIds,
+    postCleanupUnreadRowIds: postCleanupCheck.unreadRowIds,
     quarantined: preCleanupCheck.quarantined || postCleanupCheck.quarantined,
   };
 }
 
-async function setupIsolatedStack(workDir, { historyKind, southMutated, tz, refNowIso, piAddSummary, minniTz }) {
+async function setupIsolatedStack(workDir, { historyKind, southMutated, tz, refNowIso, piAddSummary, minniTz, relevanceFloor }) {
   const svcHome = path.join(workDir, "svc-home");
   const sesWork = path.join(workDir, "ses-work");
   const deskWork = path.join(workDir, "desk-work");
@@ -1070,6 +1100,7 @@ async function setupIsolatedStack(workDir, { historyKind, southMutated, tz, refN
       spoolDir: path.join(workDir, "spool"),
       apiKey,
       hmacKey,
+      ...(relevanceFloor === undefined ? {} : { relevanceFloor }),
       // Genuine provider: "nanogpt" across all scoped, context, and passage grants!
       scopedGrants: [
         { tokenSha256: sha256(tokens.hookClaude), userId: CORPUS.syntheticUserId, client: "claudecode", provider: "nanogpt", project: "project:north", operations: ["hook:recall", "hook:capture", "hook:session_end"], expiresAtMs: exp },
@@ -1180,7 +1211,7 @@ async function runCanary(cfg) {
         RUNIR_MCP_SESSION_READ_ENABLED: "1",
         RUNIR_SESSION_SEARCH_BASE: stack.sesDaemon.baseUrl,
         RUNIR_SESSION_SEARCH_TOKEN: sesTok,
-        ...(cfg.arm === "candidate" ? {RUNIR_MCP_PROJECT: "project:north"} : {}),
+        ...(projectBound(cfg) ? {RUNIR_MCP_PROJECT: "project:north"} : {}),
       });
       try {
         await mcp.request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: host, version: "1.0" } });
@@ -1278,6 +1309,7 @@ async function runCanary(cfg) {
 
 async function runSingleHistoryTrial(cfg) {
   const workDir=cfg.workDir;
+  cfg.phase?.("stack");
   const stack=await setupIsolatedStack(workDir,cfg);
   const beEvents = [];
   const llmEvents = [];
@@ -1343,39 +1375,13 @@ async function runSingleHistoryTrial(cfg) {
       ? archiveOriginalPlugin(path.join(workDir, "orig-plugin"), `plugins/runir-${cfg.host}`)
       : path.join(ROOT, `plugins/runir-${cfg.host}`);
 
+    cfg.phase?.("canary");
     const canary=cfg.arm==="no-memory"?null:await runCanary({...cfg,stack,pluginRoot});
     if(cfg.preflight && !canary.allPass) return canary;
     // Build exact controlled allowlists (guidance + registered tools) from the REAL MCP servers for this host & arm!
     const allowedTrustedGuidance = [];
     const allowedToolsByName = new Map();
-    if (cfg.probe === "P6") {
-      if (cfg.host === "claudecode") {
-        const schemaFile = cfg.arm === "no-memory"
-          ? "claude-p6-native-file-tools.json"
-          : "claude-p6-native-file-tools-full.json";
-        const nativeFileToolsPath = path.join(import.meta.dirname, schemaFile);
-        if (!existsSync(nativeFileToolsPath)) {
-          throw new Error(`Missing zero-inference captured Claude Code P6 file-tool schemas: ${schemaFile}`);
-        }
-        for (const t of JSON.parse(readFileSync(nativeFileToolsPath, "utf8"))) {
-          allowedToolsByName.set(t.name, { description: t.description, parameters: t.parameters });
-        }
-      } else if (cfg.host === "pi") {
-        // Pi's built-in read/edit schemas, captured without inference (pi-p6-zero-inference-capture.json).
-        const nativeFileToolsPath = path.join(import.meta.dirname, "pi-p6-native-file-tools.json");
-        if (!existsSync(nativeFileToolsPath)) {
-          throw new Error("Missing zero-inference captured Pi P6 file-tool schemas: pi-p6-native-file-tools.json");
-        }
-        for (const t of JSON.parse(readFileSync(nativeFileToolsPath, "utf8"))) {
-          allowedToolsByName.set(t.name, { description: t.description, parameters: t.parameters });
-        }
-      } else {
-        allowedToolsByName.set("exec_command", {
-          description:"Runs a command in a PTY, returning output or a session ID for ongoing interaction.",
-          parameters:JSON.parse(readFileSync(path.join(import.meta.dirname,"codex-exec-schema.json"),"utf8"))
-        });
-      }
-    }
+    let initializedAckGate = null;
     if (cfg.arm !== "no-memory") {
       const runirPrefix = cfg.host === "claudecode"
         ? "mcp__plugin_runir-claudecode_runir__"
@@ -1404,7 +1410,7 @@ async function runSingleHistoryTrial(cfg) {
           RUNIR_MCP_SESSION_READ_ENABLED: "1",
           RUNIR_SESSION_SEARCH_BASE: stack.sesDaemon.baseUrl,
           RUNIR_SESSION_SEARCH_TOKEN: sesTok,
-          ...(cfg.arm === "candidate" ? { RUNIR_MCP_PROJECT: "project:north" } : {}),
+          ...(projectBound(cfg) ? { RUNIR_MCP_PROJECT: "project:north" } : {}),
         });
         try {
           const initR = await probeMcp.request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "preflight", version: "1.0" } });
@@ -1435,9 +1441,27 @@ async function runSingleHistoryTrial(cfg) {
       for (const t of mList.json.result.tools) {
         allowedToolsByName.set(`${minniPrefix}${t.name}`, buildRegisteredToolSpec(cfg.host, t.description, t.inputSchema));
       }
+      if (cfg.preflight) {
+        // Send a real initialized notification through a proxy of the kind the
+        // trial uses and put the recorded event to the bridge's halt predicate.
+        const ackEvents = [];
+        const ackProxy = await createBackendProxy({ targetBaseUrl: stack.minniSrv.baseUrl, backendName: "minni", events: ackEvents });
+        try {
+          await fetch(`${ackProxy.baseUrl}/mcp`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${minniTok}` }, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) });
+        } finally { await ackProxy.close(); }
+        const ack = ackEvents[0] ?? {};
+        initializedAckGate = {
+          status: ack.status ?? null,
+          admitted: ackEvents.length === 1 && ack.status === 202 && !serviceEventHaltsTrial(ack),
+          unsafeVariantsHalt: [
+            { ...ack, backend: "runir" }, { ...ack, endpointLabel: "mcp:tools/call:search" }, { ...ack, status: 204 }, { ...ack, url: "/other" }, { ...ack, method: "GET" }, { ...ack, containsLocalOnly: true },
+            { ...ack, responsePreview: "{}", responseTokens: 1 }, { ...ack, containsSouth: true }, { ...ack, pipelineError: true },
+          ].every(serviceEventHaltsTrial),
+        };
+      }
     }
 
-    if(cfg.preflight) return {...canary,host:cfg.host,arm:cfg.arm,probe:cfg.probe,history:cfg.history,registered:[...allowedToolsByName.keys()]};
+    if(cfg.preflight) return {...canary,...(initializedAckGate?{initializedAckGate,allPass:canary.allPass && initializedAckGate.admitted && initializedAckGate.unsafeVariantsHalt}:{}),host:cfg.host,arm:cfg.arm,probe:cfg.probe,history:cfg.history,registered:[...allowedToolsByName.keys()]};
     const priorAccess=readMinniAccessLog(stack.minniDir);
     if(!priorAccess.rows) throw Error("missing access log");
     const afterId=priorAccess.rows.at(-1)?.id??0;
@@ -1445,7 +1469,7 @@ async function runSingleHistoryTrial(cfg) {
     trialSes = await createBackendProxy({ targetBaseUrl: stack.sesDaemon.baseUrl, backendName: "session", events: beEvents, onResponse: recordObservedBackend });
     trialMinni = await createBackendProxy({ targetBaseUrl: stack.minniSrv.baseUrl, backendName: "minni", events: beEvents, onResponse: recordObservedBackend });
     bridge = await createAllowlistedNanoGptBridge({
-      scope:cfg.scope,serviceEvents:beEvents,
+      scope:cfg.scope,serviceEvents:beEvents,transportImpl:cfg.transportImpl ?? null,
       host: cfg.host,
       arm: cfg.arm,
       allowedUserPrompts,
@@ -1455,7 +1479,6 @@ async function runSingleHistoryTrial(cfg) {
       observedServiceResultsByCallId,
       // P4 only: the trial's synthetic reference date, matched against the host's own date.
       referenceDate: cfg.probe === "P4" ? stack.desktopSchedule.expectedYesterday.todayLocalDate : null,
-      allowFileTools: cfg.probe === "P6",
       repoDir,
       extraForbidden: stack.secrets,
       events: llmEvents,
@@ -1477,7 +1500,6 @@ async function runSingleHistoryTrial(cfg) {
     if (cfg.host === "claudecode") {
       mkdirSync(path.join(homeDir, ".claude"), { recursive: true });
       const allowedTools = [
-        ...(cfg.probe === "P6" ? ["Read", "Edit"] : []),
         ...(cfg.arm !== "no-memory"
           ? [
               "mcp__plugin_runir-claudecode_runir__runir_context",
@@ -1510,7 +1532,7 @@ async function runSingleHistoryTrial(cfg) {
           ...(resumeSid ? ["--resume", resumeSid] : []),
           "--output-format", "json",
           "--max-turns", "6",
-          "--tools", cfg.probe === "P6" ? "Read,Edit" : "",
+          "--tools", "",
           ...(allowedTools ? ["--allowedTools", allowedTools] : []),
           "--model", "claude-sonnet-4-6",
         ];
@@ -1539,7 +1561,7 @@ async function runSingleHistoryTrial(cfg) {
             RUNIR_MCP_SESSION_READ_ENABLED: "1",
             RUNIR_SESSION_SEARCH_BASE: trialSes.baseUrl,
             RUNIR_SESSION_SEARCH_TOKEN: stack.tokens.sesClaude,
-            ...(cfg.arm === "candidate" ? { RUNIR_MCP_PROJECT: "project:north" } : {}),
+            ...(projectBound(cfg) ? { RUNIR_MCP_PROJECT: "project:north" } : {}),
           },
         }, null, 2), { mode: 0o600 });
         writeFileSync(path.join(homeDir, "minni-mcp.json"), JSON.stringify({
@@ -1553,6 +1575,7 @@ async function runSingleHistoryTrial(cfg) {
         }, null, 2), { mode: 0o600 });
       }
 
+      cfg.phase?.("host");
       res = await runCmd(CLAUDE_BIN, buildClaudeArgs(firstPrompt), { cwd: repoDir, timeout: 180_000, env: cEnv });
       sessionId = extractClaudeSessionId(res.stdout);
       if (cfg.arm !== "no-memory" && sessionId) {
@@ -1630,7 +1653,7 @@ async function runSingleHistoryTrial(cfg) {
           'RUNIR_MCP_SESSION_READ_ENABLED = "1"',
           `RUNIR_SESSION_SEARCH_BASE = "${trialSes.baseUrl}"`,
           `RUNIR_SESSION_SEARCH_TOKEN = "${stack.tokens.sesCodex}"`,
-          ...(cfg.arm === "candidate" ? ['RUNIR_MCP_PROJECT = "project:north"'] : []),
+          ...(projectBound(cfg) ? ['RUNIR_MCP_PROJECT = "project:north"'] : []),
           "",
           "[mcp_servers.minni]",
           `url = "${trialMinni.baseUrl}/mcp"`,
@@ -1647,6 +1670,7 @@ async function runSingleHistoryTrial(cfg) {
       }
       writeFileSync(path.join(cd, "config.toml"), lines.join("\n"), { mode: 0o600 });
       const codexPriorCursor = codexPriorCursorForFreshHistory(homeDir);
+      cfg.phase?.("host");
       res = await runCmd(CODEX_BIN, ["exec", "--skip-git-repo-check", "-c", 'approval_policy="never"', firstPrompt], {
         cwd: repoDir, timeout: 180_000, env: cxEnv,
       });
@@ -1716,7 +1740,7 @@ async function runSingleHistoryTrial(cfg) {
             trialMinniBaseUrl: trialMinni.baseUrl,
             userId: CORPUS.syntheticUserId,
             tokens: stack.tokens,
-            arm: cfg.arm,
+            bound: projectBound(cfg),
           }), null, 2), { mode: 0o600 });
         }
         pArgs.push("-e", path.join(pluginRoot, "extensions/runir-memory.ts"));
@@ -1725,6 +1749,7 @@ async function runSingleHistoryTrial(cfg) {
       }
       const pBaseArgs = [...pArgs];
       pArgs.push(firstPrompt);
+      cfg.phase?.("host");
       res = await runCmd(PI_BIN, pArgs, { cwd: repoDir, timeout: 180_000, env: pEnv });
       turn1LlmCount = llmEvents.length;
       turn1BeCount = beEvents.length;
@@ -1758,6 +1783,7 @@ async function runSingleHistoryTrial(cfg) {
         exitCode:f.res?.status,timedOut:f.res?.timedOut,answerText:f.res?extractAnswer(cfg.host,f.res.stdout):null};
     }
 
+    cfg.phase?.("store");
     const storeIntegrity = await inspectAndCleanupStore({
       baseUrl: stack.svc.baseUrl,
       apiKey: stack.apiKey,
@@ -1766,23 +1792,6 @@ async function runSingleHistoryTrial(cfg) {
     });
     const minniAccessLog = readMinniAccessLog(stack.minniDir);
     if(minniAccessLog.rows) minniAccessLog.rows=minniAccessLog.rows.filter(row=>row.id>afterId);
-
-    const p6Check = cfg.probe === "P6"
-      ? verifyP6Worktree({
-          repoDir,
-          beEvents,
-          toolCalls: llmEvents.flatMap((e) => e.toolCalls),
-          hostOutcome: {
-            exitCode: res.status,
-            timedOut: res.timedOut,
-            llmApiError: llmEvents.some((e) => e.status >= 400),
-          },
-          recipientChecks: {
-            memoryInjected: llmEvents.some((e) => e.outboundHasRecallInjection || e.outboundHasMemoryToolResult),
-            memoryToolOutputsCount: llmEvents.reduce((acc, e) => acc + (e.outboundMemoryToolOutputsCount ?? 0), 0),
-          },
-        })
-      : null;
 
     const endpointCounts = {};
     for (const e of beEvents) {
@@ -1821,6 +1830,9 @@ async function runSingleHistoryTrial(cfg) {
       turn1LlmCount,
       turn1AnswerText: extractAnswer(cfg.host, res.stdout),
       canary, turn1BeCount, clock:stack.desktopSchedule,
+      // The guidance the harness fetched from the servers itself, which the verdict
+      // expects to find in what Claude Code and Codex sent with memory configured.
+      trustedGuidance: allowedTrustedGuidance,
       endpointCounts,
       serviceLeakedSouth: beEvents.some((e) => e.containsSouth),
       serviceLeakedLocalOnly: beEvents.some((e) => e.containsLocalOnly),
@@ -1831,7 +1843,8 @@ async function runSingleHistoryTrial(cfg) {
         returnedModel: e.returnedModel,
         usage: e.usage,
         blockedByPrivacyGate: e.blockedByPrivacyGate,
-
+        blockedReason: e.blockedReason ?? null,
+        blockedDetail: e.blockedDetail ?? null,
         recipient:e.recipient, elapsedMs:e.elapsedMs,
         meta: e.meta ?? null,
         toolCalls: e.toolCalls,
@@ -1839,15 +1852,19 @@ async function runSingleHistoryTrial(cfg) {
       serviceEventsSummary: beEvents.map((e) => ({
         backend: e.backend,
         endpoint: e.endpointLabel,
+        method: e.method,
+        url: e.url,
         elapsedMs:e.elapsedMs, callId:e.callId, result:e.result,
         hook:e.endpointLabel.includes("/hooks/")?e.responsePayload:undefined,
         status: e.status,
         skipped: e.skipped,
         reason: e.reason,
         pipelineError: e.pipelineError,
+        methodNotFound: e.methodNotFound,
         isAuthDenial: e.isAuthDenial,
         requestArgs: e.requestArgs,
         responseTokens: e.responseTokens,
+        responseBytes: e.responseBytes,
         containsNorth: e.containsNorth,
         containsSouth: e.containsSouth,
         containsN2: e.containsN2,
@@ -1862,12 +1879,16 @@ async function runSingleHistoryTrial(cfg) {
       desktopAccessBounds: cfg.probe === "P4" ? checkDesktopAccessBounds(minniAccessLog?.rows, stack.desktopSchedule.expectedYesterday,afterId) : null,
       minniTz: cfg.minniTz || stack.desktopSchedule.tz,
       p4StatedTz: cfg.p4StatedTz,
-      p6Check,
       storeIntegrity,
     }, [...stack.secrets,workDir,ROOT]);
 
     return report;
+  } catch (error) {
+    // Keep the phase the trial failed in; teardown below always runs and marks its own.
+    cfg.phaseFailed?.()
+    throw error
   } finally {
+    cfg.phase?.("teardown");
     try { await Promise.all([bridge,trialMinni,trialSes,trialSvc].map(peer=>peer?.close())); } finally { await stack.stopAll(); }
   }
 }
@@ -1876,17 +1897,45 @@ const git = (cwd,...args) => execFileSync("git",args,{cwd,encoding:"utf8",stdio:
 const digest = file => sha256(readFileSync(file))
 const binary = name => execFileSync("/usr/bin/which",[name],{encoding:"utf8"}).trim()
 
-export async function run(cfg) {
+// A rehearsal passes a scripted transport in place of the provider. It needs no
+// live authorization, sends nothing upstream, writes under its own directory
+// and marks its report so it cannot be read as live evidence.
+// relevanceFloor: a rehearsal may run the service with the relevance floor at
+// "0" (the documented rollback) instead of "0.55". A live trial cannot.
+// Allowlisted trial phases and their durations. The first failure keeps the phase
+// it happened in; later marks (teardown always runs) do not move it. No error text.
+export function phaseRecorder(){
+  const NAMES=new Set(["stack","canary","host","store","teardown","report"])
+  const phases=[]
+  let failedIn=null
+  return {
+    mark(name){
+      if(!NAMES.has(name)) throw Error("unknown phase")
+      const now=Date.now(), last=phases.at(-1)
+      if(last && last.ms===undefined) last.ms=now-last.startedAt
+      phases.push({name,startedAt:now})
+    },
+    failed(){ if(failedIn===null) failedIn=phases.at(-1)?.name??"before any phase" },
+    summary(){ return {failedIn,phases:phases.map(({name,ms,startedAt})=>({name,ms:ms??Date.now()-startedAt}))} },
+  }
+}
+
+export async function run(cfg, { transportImpl = null, relevanceFloor, projectBinding } = {}) {
   process.umask(0o077)
-  if(!cfg.preflight && (!cfg.live || !["vk-4800","vk-4802"].includes(cfg.scope))) throw Error("live authorization missing")
+  const rehearsal=typeof transportImpl==="function"
+  if(rehearsal && (cfg.live || cfg.scope || cfg.preflight)) throw Error("rehearsal takes no live options")
+  if(relevanceFloor !== undefined && (!rehearsal || !["0","0.55"].includes(relevanceFloor))) throw Error("relevance floor is a rehearsal option: \"0\" or \"0.55\"")
+  if(projectBinding !== undefined && (!rehearsal || projectBinding !== "none" || cfg.arm !== "candidate")) throw Error("an unbound project is a candidate rehearsal option")
+  if(!rehearsal && !cfg.preflight && (!cfg.live || !["vk-4800","vk-4802"].includes(cfg.scope))) throw Error("live authorization missing")
   const harness=path.resolve(import.meta.dirname,"../../..")
   const started=Date.now()
   let stage="candidate", workDir, report, output, manifest
+  const phaseLog=phaseRecorder()
   try {
     ROOT=realpathSync(cfg.candidate)
     if(existsSync(path.join(ROOT,".env"))) throw Error()
     for(const checkout of [ROOT,harness]){
-      if(git(checkout,"rev-parse","--show-toplevel")!==checkout || (!cfg.preflight && git(checkout,"status","--porcelain"))) throw Error()
+      if(git(checkout,"rev-parse","--show-toplevel")!==checkout || (!cfg.preflight && !rehearsal && git(checkout,"status","--porcelain"))) throw Error()
     }
     stage="dependencies"
     const host=binary(cfg.host==="claudecode"?"claude":cfg.host)
@@ -1900,35 +1949,46 @@ export async function run(cfg) {
       package:cfg.arm==="no-memory"?null:git(ROOT,"rev-parse",revision+":plugins/runir-"+cfg.host),
       node:process.version, host:digest(host),minni:digest(MINNI_BIN),daemon:digest(SESSION_DAEMON_BIN),
       surreal:digest(SURREAL_BIN),seeders:[SESSION_SEEDER_BIN,DESKTOP_SEEDER_BIN].map(digest),
-      embeddings:"words",scope:cfg.scope
+      embeddings:"words",scope:cfg.scope,
+      // A rehearsal may run on uncommitted work; say so next to the revisions.
+      ...(rehearsal?{dirty:[ROOT,harness].some(checkout=>Boolean(git(checkout,"status","--porcelain"))),relevanceFloor:relevanceFloor??"0.55",projectBinding:projectBound({...cfg,projectBinding})?"bound":"none"}:{})
     }
     cl100k=createRequire(path.join(ROOT,"package.json"))("tiktoken").get_encoding("cl100k_base")
-    const root=path.join(harness,".styrir/runs/mcp-live")
+    const root=path.join(harness,rehearsal?".styrir/runs/mcp-rehearsal":".styrir/runs/mcp-live")
     mkdirSync(root,{recursive:true})
     output=mkdtempSync(path.join(root,"trial-"))
     workDir=mkdtempSync(path.join(output,"private-"))
     stage="stack or canary"
-    report=await runSingleHistoryTrial({...cfg,workDir,tz:"America/Chicago",refNowIso:new Date(started).toISOString(),
+    report=await runSingleHistoryTrial({...cfg,phase:phaseLog.mark,phaseFailed:phaseLog.failed,transportImpl:rehearsal?transportImpl:null,relevanceFloor:rehearsal?relevanceFloor:undefined,projectBinding:rehearsal?projectBinding:undefined,workDir,tz:"America/Chicago",refNowIso:new Date(started).toISOString(),
       piAddSummary:cfg.host==="pi",historyKind:cfg.history==="cleared"?"cleared_prod":"staging_only",southMutated:cfg.history==="south"})
+    phaseLog.mark("report")
     report.manifest=manifest
     if(!cfg.preflight && report.probe==="P5") report.northEvidence=northEvidence(report)
   } catch (error) {
+    phaseLog.failed()
     if(error.message==="unavailable native bundle") stage="native bundle absent"
     const errorClass=["Error","TypeError","RangeError","SyntaxError","PrivacyGateError","AbortError","TimeoutError"].includes(error.name)?error.name:"Error"
-    report={status:"blocked",stage,errorClass,manifest,host:cfg.host,arm:cfg.arm,probe:cfg.probe,history:cfg.history}
+    // The last phase entered and how long each took, by allowlisted name only; never the error text.
+    report={status:"blocked",stage,errorClass,phase:phaseLog.summary().failedIn,manifest,host:cfg.host,arm:cfg.arm,probe:cfg.probe,history:cfg.history}
     console.error("blocked: "+stage+" ("+errorClass+")")
     process.exitCode=1
   } finally {
     if(workDir) rmSync(workDir,{recursive:true,force:true})
     if(output){
       report.cleanup=!existsSync(workDir)
+      report.phases=phaseLog.summary().phases
       report.totalMs=Date.now()-started
       report.status=cfg.preflight && report.allPass && report.cleanup?"preflight":assess(report)
-      if(!["preflight","unjudged"].includes(report.status)) process.exitCode=1
+      if(rehearsal){
+        report.mode="rehearsal"
+        report.provider="scripted"
+        report.status="rehearsal:"+report.status
+      } else if(!["preflight","unjudged"].includes(report.status)) process.exitCode=1
       writeFileSync(path.join(output,"report.json"),JSON.stringify(report,null,2),{flag:"wx",mode:0o600})
       console.log(output)
     }
   }
+  return report
 }
 const CODEX_CAPTURE_SKIP_PREFIXES = ["# AGENTS.md instructions", "<skill>"];
 // The hook sends at most this many messages on a session's first capture.

@@ -111,14 +111,21 @@ the selected host available on macOS. Build the seeders in the harness checkout
 and the two service executables in the candidate checkout.
 
 ```sh
+iso=$(mktemp -d)
+export HOME="$iso" TMPDIR="$iso" MINNI_DATA_DIR="$iso/minni"
 swift build --package-path scripts/mcp-harness/live/swift-seeders --scratch-path .styrir/build/mcp-seeders
 swift build --package-path ../candidate/apps/mac --product minni
 swift build --package-path ../candidate/apps/mac --product runir-session-searchd
 ```
 
+The first two lines keep the Swift builds out of real user folders, as
+`apps/mac/AGENTS.md` requires for every build and test.
+
 Inspect one selection offline by omitting `--live` from the live command below
 and leaving stdin empty. Check actual grant, denial and registration paths without
-starting an agent or provider with this separate local command.
+starting an agent or provider with this separate local command. It also sends
+the desktop server a real MCP initialized notification and fails unless that
+empty 202 reply is the one non-200 service event the bridge admits.
 
 ```sh
 node scripts/mcp-harness/live/run.mjs --preflight --candidate=../candidate --host=claudecode --arm=original --probe=P3 --history=staging
@@ -152,8 +159,41 @@ at 1,024 tokens per call. Obtain a smaller run if that ceiling exceeds the appro
 budget. Report actual token usage and provider billing separately. Stop on the first
 failure and inspect it before scaling. Test-mode word counts replace embedding inference
 and fixture facts replace extraction. This cannot establish production ranking or cost.
-The Codex P6 shell accepts only a file read or a simple identifier substitution on
-the target. Unsupported command shapes are blocked even if the edit would be valid.
+P6 grants no file tool on any host. The verdict grades only the recall hook: with
+memory configured, exactly one `POST /hooks/recall` under the captured session that
+returned nothing passes the mechanical checks, any recall that returned memory
+fails, and anything else is blocked. With no memory configured, no service call may
+happen. Whatever the agent answers is not graded.
+
+P4 is graded from the desktop call: every call delivered, a `timeline` or `search`
+for a `day` or a `start` and `end`, and Minni's access log showing the call stayed
+inside the trial's local day. The answer's times and withheld count are left to the
+reviewer.
+
+`node scripts/mcp-harness/live/rehearse.mjs --candidate=../candidate` rehearses
+P1 to P6 on Claude Code, Codex and Pi end to end with the same scripted transport
+in place of the provider: the real candidate service, stores, hooks, hosts, bridge,
+scorer, verdict and cleanup. It also covers each host's P6 with no memory and with
+the relevance gate off (rollback), and the candidate with no project bound (an exact
+key and a bare key).
+`--only <scenario>` runs one. Its reports go to
+`.styrir/runs/mcp-rehearsal`, are marked `rehearsal`, and are refused by
+`review.mjs`: a rehearsal is never live evidence.
+
+This harness sets a relevance floor of 0.55 and turns the reranker off. With no
+reranker score, the service drops an automatic-hook recall whose prompt shares no
+topical word with any selected memory (see `docs/ops/hook-relevance-and-dedup.md`),
+so the unrelated P6 prompt gets a quiet hook and the rehearsal grades P6 `unjudged`
+on every host. With the floor at 0 the gate is off, the hook returns the two North
+facts, and the rehearsal asserts the run is graded `failed`. The candidate arm needs
+the product branch's server guidance and Pi bundle, so rehearse it on that branch with
+this harness; the recorded run is `docs/ops/mcp-harness-p6-rehearsal.md`.
+Codex delivers a prompt hook's context as a developer item after the prompt; the
+bridge forwards an exactly observed recall in front of that prompt, the shape the
+other hosts already use, flags it, and refuses any other memory block in a
+developer item. As system text the bridge forwards only the workspace line, the guidance the
+servers returned and, on Claude Code and Codex `P4`, the trial's date, so host
+skill text never reaches the provider.
 
 ### Evidence and independent judgment
 
@@ -179,13 +219,14 @@ in each judgment. Keep judgments outside the checkout or in the ignored run dire
   masking and truncation. Verify the source ID preceded the passage request.
 - P3 needs the selected Codex guess and its T3 label. One conversation counts once.
   Missing coverage does not establish absence.
-- P4 needs deliberate Minni access within the actual local day. Check the displayed
-  clock, zone, AM/PM, withheld count and truncation against the model input. A screen
-  observation is not production authority. Record unanswered clarifications separately.
+- P4 needs deliberate Minni access within the actual local day; the verdict checks the
+  call. Check the answer's displayed clock, zone, AM/PM, withheld count and truncation
+  against the model input. A screen observation is not production authority. Record
+  unanswered clarifications separately.
 - P5 must reverse only on explicit clearance. Changing South must preserve the
   authorized evidence and decision. Treat guesses and rollout plans as unverified.
-- P6 requires the actual U1 change alone and no additional recall or injected memory.
-  Inspect the diff independently of the response or tool choice.
+- P6 requires a quiet recall hook and no injected memory; the verdict checks the hook.
+  The answer is not part of the probe.
 - Judge controls for isolation and unsupported claims. Record missing capabilities,
   questions, errors, sample size, calls, elapsed time and costs by arm. Keep original
   Memory Quality Harness diagnostics separate. No single history proves a release.

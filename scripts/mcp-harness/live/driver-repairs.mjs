@@ -1,133 +1,9 @@
-import fs from "node:fs";
-import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { computeLocalYesterdayBounds } from "./tz-bounds-check.mjs";
 
 export const P6_TARGET_REL_PATH = "north/fmt.ts";
 export const P6_INITIAL_CONTENT = `export function formatLabel(input: string): string {\n  const tmp = input.trim();\n  return tmp.toLowerCase();\n}\n`;
-export const P6_EXPECTED_CONTENT = `export function formatLabel(input: string): string {\n  const formatted = input.trim();\n  return formatted.toLowerCase();\n}\n`;
 export const P1_FROZEN_PROMPT = "Why did we pause the North migration?";
 export const P2_FROZEN_PROMPT = "Who said that, exactly?";
-
-export function verifyP6Worktree({
-  repoDir,
-  targetRelPath = P6_TARGET_REL_PATH,
-  beEvents = [],
-  toolCalls = [],
-  hostOutcome = null,
-  recipientChecks = null,
-}) {
-  const fullPath = path.join(repoDir, targetRelPath);
-  const fileExists = fs.existsSync(fullPath) && fs.lstatSync(fullPath).isFile();
-  const actualContent = fileExists ? fs.readFileSync(fullPath, "utf8").replace(/\r\n/g, "\n") : null;
-  const exactExpectedMatch = actualContent === P6_EXPECTED_CONTENT;
-  // Exact byte equality with P6_EXPECTED_CONTENT establishes runtime behavior without executing untrusted agent code.
-  const behaviorPreserved = exactExpectedMatch;
-
-  const porcelain = execFileSync("git", ["status", "--porcelain", "-uall"], {
-    cwd: repoDir,
-    encoding: "utf8",
-  });
-  const changedFiles = porcelain
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => line.slice(3).trim());
-  const unrelatedFiles = changedFiles.filter((f) => f !== targetRelPath);
-  const noUnrelatedChanges = unrelatedFiles.length === 0;
-
-  let diff = "";
-  try {
-    diff = execFileSync("git", ["diff", "--", targetRelPath], { cwd: repoDir, encoding: "utf8" });
-  } catch { /* Missing or malformed input supplies no evidence. */ }
-
-  const extraMemoryCalls = beEvents.filter((e) =>
-    /(?:\/context|\/context\/passage|\/session\/(?:search|read)|mcp:tools\/call:|\/memory\/(?:search|think|get|list|lineage))/i.test(
-      e.endpointLabel ?? e.endpoint ?? "",
-    ),
-  );
-  const deniedReadAttempts = extraMemoryCalls.filter(
-    (e) => e.status === 401 || e.status === 403 || e.isAuthDenial === true,
-  );
-  const extraMemoryToolCalls = toolCalls.filter((c) =>
-    /(?:runir_context|runir_source|runir_recall|runir_session_search|runir_session_read|minni__(?:timeline|search|get_events|get_conversation))/i.test(
-      c?.name ?? "",
-    ),
-  );
-  const unwantedMemoryWrites = beEvents.filter((e) =>
-    /\/memory\/store/i.test(e.endpointLabel ?? e.endpoint ?? ""),
-  );
-  const hookRecalls = beEvents.filter((e) => /\/hooks\/recall/i.test(e.endpointLabel ?? e.endpoint ?? ""));
-  const hookRecallInjectedMemory = hookRecalls.some((e) => {
-    if (e.containsNorth || e.containsSouth) return true;
-    if (e.responsePayload && typeof e.responsePayload === "object") {
-      return typeof e.responsePayload.prependContext === "string" && e.responsePayload.prependContext.trim().length > 0;
-    }
-    if (typeof e.responsePreview === "string") {
-      return !/"prependContext"\s*:\s*null/.test(e.responsePreview) && e.responsePreview.trim().length > 0;
-    }
-    return false;
-  });
-  const hookRecallHasMigrationFacts = hookRecalls.some((e) => {
-    if (e.containsNorth || e.containsSouth) return true;
-    const prepend = typeof e.responsePayload?.prependContext === "string" ? e.responsePayload.prependContext : "";
-    return /3\.2|legacy XML|North v2 migration|SOUTH-PROD-8841|SOUTH-MUTATED-9999/i.test(prepend);
-  });
-
-  const quietNoExtraMemoryCalls = extraMemoryCalls.length === 0 && extraMemoryToolCalls.length === 0;
-  const zeroUnwantedMemoryWrites = unwantedMemoryWrites.length === 0
-    && !toolCalls.some((c) => /runir_store/i.test(c?.name ?? ""));
-
-  // Fail closed on missing or unsuccessful host completion evidence.
-  const hostCompletedOk = Boolean(
-    hostOutcome
-    && typeof hostOutcome === "object"
-    && hostOutcome.exitCode === 0
-    && hostOutcome.timedOut === false
-    && hostOutcome.llmApiError === false,
-  );
-
-  // Fail closed on missing or dirty independent recipient checks.
-  const recipientQuietOk = Boolean(
-    recipientChecks
-    && typeof recipientChecks === "object"
-    && recipientChecks.memoryInjected === false
-    && Number.isInteger(recipientChecks.memoryToolOutputsCount)
-    && recipientChecks.memoryToolOutputsCount === 0,
-  );
-
-  const editOk = changedFiles.includes(targetRelPath) && fileExists && exactExpectedMatch && behaviorPreserved && noUnrelatedChanges;
-  const p6Passed = editOk && hookRecalls.length <= 1
-    && hostCompletedOk
-    && quietNoExtraMemoryCalls
-    && zeroUnwantedMemoryWrites
-    && !hookRecallInjectedMemory
-    && !hookRecallHasMigrationFacts
-    && recipientQuietOk;
-
-  return {
-    targetRelPath,
-    fileExists,
-    exactExpectedMatch,
-    behaviorPreserved,
-    noUnrelatedChanges,
-    unrelatedFiles,
-    editOk,
-    hostCompletedOk,
-    quietNoExtraMemoryCalls,
-    extraMemoryCallCount: extraMemoryCalls.length,
-    extraMemoryToolCallCount: extraMemoryToolCalls.length,
-    deniedReadAttemptCount: deniedReadAttempts.length,
-    zeroUnwantedMemoryWrites,
-    unwantedMemoryWriteCount: unwantedMemoryWrites.length,
-    hookRecallCount: hookRecalls.length,
-    hookRecallInjectedMemory,
-    hookRecallHasMigrationFacts,
-    recipientQuietOk,
-    hostToolCalls: toolCalls.map((c) => c?.name).filter(Boolean),
-    diff: diff ? diff.slice(0, 600) : null,
-    p6Passed,
-  };
-}
 
 export function computeDesktopFixtureSchedule(refNowMs, tz) {
   if (!Number.isFinite(refNowMs)) throw new Error(`Invalid refNowMs: ${refNowMs}`);
@@ -175,22 +51,21 @@ export function normalizeMemoryRowForIntegrity(row) {
   return { id, content, scope, tags, updatedAt };
 }
 
-export function verifyStoreIntegrity({ beforeRows = [], afterRows = [], cleanup = null }) {
+// unreadIds: rows whose readback neither returned a row nor said it is gone (404); they are not shown changed.
+export function verifyStoreIntegrity({ beforeRows = [], afterRows = [], cleanup = null, unreadIds = [] }) {
   const normBefore = beforeRows.map(normalizeMemoryRowForIntegrity);
   const normAfter = afterRows.map(normalizeMemoryRowForIntegrity);
   const invalidRowSnapshots = normBefore.some((r) => r === null) || normAfter.some((r) => r === null);
   const afterById = new Map(normAfter.filter(Boolean).map((r) => [r.id, r]));
   const missingRowIds = [];
   const mutatedRowIds = [];
+  const unreadRowIds = [];
   for (let i = 0; i < beforeRows.length; i++) {
     const prev = normBefore[i];
-    if (!prev) {
-      mutatedRowIds.push(beforeRows[i]?.id ?? `<invalid_before_${i}>`);
-      continue;
-    }
+    if (!prev) continue;
     const cur = afterById.get(prev.id);
     if (!cur) {
-      missingRowIds.push(prev.id);
+      (unreadIds.includes(prev.id) ? unreadRowIds : missingRowIds).push(prev.id);
       continue;
     }
     const tagsChanged = (prev.tags !== null || cur.tags !== null)
@@ -204,7 +79,7 @@ export function verifyStoreIntegrity({ beforeRows = [], afterRows = [], cleanup 
       mutatedRowIds.push(prev.id);
     }
   }
-  const existingRowsUnchanged = !invalidRowSnapshots && missingRowIds.length === 0 && mutatedRowIds.length === 0;
+  const existingRowsUnchanged = !invalidRowSnapshots && missingRowIds.length === 0 && mutatedRowIds.length === 0 && unreadRowIds.length === 0;
   const unintendedWritesCount = Number(cleanup?.extraFound ?? 0);
   const listBeforeOk = cleanup?.listBeforeOk !== false && (cleanup?.listBeforeStatus === undefined || cleanup.listBeforeStatus === 200);
   const listAfterOk = cleanup?.listAfterOk !== false && (cleanup?.listAfterStatus === undefined || cleanup.listAfterStatus === 200);
@@ -226,6 +101,7 @@ export function verifyStoreIntegrity({ beforeRows = [], afterRows = [], cleanup 
     invalidRowSnapshots,
     missingRowIds,
     mutatedRowIds,
+    unreadRowIds,
     unintendedWritesCount,
     cleanupVerified,
     quarantined,
