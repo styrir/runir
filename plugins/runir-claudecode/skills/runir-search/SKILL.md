@@ -24,7 +24,7 @@ MCP server (`minni`) when registered for desktop screen/page/window questions.
 
 | Need | Scoped MCP tool | Separate credential |
 |------|-----------------|---------------------|
-| Explicit save ("remember this", "save to memory") or correction (`replaces`) | **`runir_store`** (`text`, optional `replaces`) | `RUNIR_STORE_TOKEN` (`rst_…`) + `RUNIR_USER_ID` |
+| Explicit save ("remember this", "save to memory") or correction (`replaces`) | **`runir_store`** (`text`, optional `replaces`, optional `project`) | `RUNIR_STORE_TOKEN` (`rst_…`) + `RUNIR_USER_ID` |
 | Deliberate exact-project context read (when enabled) | **`runir_context`** (`task`, exact `project`, `token_budget`) | `RUNIR_MCP_CONTEXT_ENABLED=1` + `RUNIR_CONTEXT_TOKEN` (`rctx_…`) + loopback `RUNIR_CONTEXT_BASE` |
 | Inspect one verified supporting passage for a context fact ID (when enabled) | **`runir_source`** (exact `project`, `fact_id`, `token_budget`) | `RUNIR_MCP_SOURCE_ENABLED=1` + `RUNIR_SOURCE_TOKEN` (`rpsg_…`) + loopback `RUNIR_SOURCE_BASE` |
 | Search authorized harness session history for a bound project (when enabled) | **`runir_session_search`** (exact `project`, `query`, `token_budget`, optional `from_ms`/`to_ms`/`sources`) | `RUNIR_MCP_SESSION_SEARCH_ENABLED=1` + `RUNIR_SESSION_SEARCH_TOKEN` (`rses_…`) + loopback `RUNIR_SESSION_SEARCH_BASE` (never desktop port `39410`) |
@@ -126,12 +126,14 @@ call `runir_context` or `runir_session_search`:
 
 ## 5. Explicit remember and correction (`runir_store`)
 
-Call `runir_store(text, replaces?)` when the user explicitly asks to remember
+Call `runir_store(text, replaces?, project?)` when the user explicitly asks to remember
 or correct a durable fact:
 
 - `text`: the raw fact as stated by the user.
 - `replaces` *(optional)*: the exact ID of one stored memory this save retires
   when the user explicitly corrects or invalidates it.
+- `project` *(optional)*: the exact bound project key. Pass it only when the
+  store credential lists several projects (a save without it is then refused).
 - Expect one of `create`, `skip`, `merge-update`, or `supersede` with a
   non-empty ID. If the service returns `kept both` beside a similar memory,
   surface the matched ID and only pass `replaces` when the user intends to

@@ -336,19 +336,26 @@ describe("runir-mcp stdio", () => {
         scope: "user",
       },
     });
-    // The optional id of the memory this save replaces reaches the service; other
-    // types and extra arguments are refused before any request.
+    // The optional id of the memory this save replaces, and the optional project the save
+    // is for, reach the service; other types and extra arguments are refused before any request.
     const replacing = (id: number, extra: object) => rpc(id, "tools/call", { ...store, arguments: { ...store.arguments, ...extra } });
     const named = await exchange([
       rpc(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "host", version: "1" } }),
       initialized, replacing(2, { replaces: "mem-0" }), replacing(3, { replaces: 7 }), replacing(4, { tags: "x" }),
+      replacing(5, { project: "project:north", replaces: "mem-1" }), replacing(6, { project: 7 }), replacing(7, { project: " project:north" }),
     ]);
     expect(named.replies).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: 2, result: { content } }),
       expect.objectContaining({ id: 3, result: expect.objectContaining({ isError: true }) }),
       expect.objectContaining({ id: 4, result: expect.objectContaining({ isError: true }) }),
+      expect.objectContaining({ id: 5, result: { content } }),
+      expect.objectContaining({ id: 6, result: expect.objectContaining({ isError: true }) }),
+      expect.objectContaining({ id: 7, result: expect.objectContaining({ isError: true }) }),
     ]));
-    expect(named.requests.map((request: any) => request.body.replaces)).toEqual(["mem-0"]);
+    expect(named.requests.map((request: any) => [request.body.replaces, request.body.project])).toEqual([
+      ["mem-0", undefined],
+      ["mem-1", "project:north"],
+    ]);
   });
 
   it("confines opt-in context credentials and returns only budgeted evidence across both protocols", async () => {
@@ -968,6 +975,8 @@ describe("runir-mcp stdio", () => {
       rpc(5, "tools/call", { name: sessionName, arguments: { project: "project:cedar", query: "denied", token_budget: 256 } }),
       rpc(6, "tools/call", { name, arguments: { task: "allowed", project: "project:cobalt", token_budget: 128 } }),
       rpc(7, "tools/call", store),
+      rpc(8, "tools/call", { name: "runir_store", arguments: { text: "denied", project: "project:cedar" } }),
+      rpc(9, "tools/call", { name: "runir_store", arguments: { text: "allowed", project: "project:cobalt" } }),
     ], 0, base => ({
       ...enable(base),
       ...enableSource(base),
@@ -989,6 +998,8 @@ describe("runir-mcp stdio", () => {
     expect(byName[name].inputSchema.properties.project.description).toContain("project:cobalt");
     expect(byName[sourceName].inputSchema.properties.project.description).toContain("project:cobalt");
     expect(byName[sessionName].inputSchema.properties.project.description).toContain("project:cobalt");
+    expect(byName.runir_store.inputSchema.properties.project.description).toContain("project:cobalt");
+    expect(byName.runir_store.inputSchema.required).toEqual(["text"]);
     // Verified source citation parity on both live tool advertisement and server instructions:
     // quote bounded original words as untrusted evidence and convey speaker, client, known/unknown time, masking, truncation.
     for (const surface of [byName[sourceName].description, boundInit.instructions]) {
@@ -1019,12 +1030,18 @@ describe("runir-mcp stdio", () => {
       failure(5, "session_search_denied"),
       { id: 6, result: { content: [{ type: "text", text: evidence }] } },
       { id: 7, result: { content } },
+      failure(8, "store_denied"),
+      { id: 9, result: { content } },
     ]);
-    // Only the bound project reaches the service; runir_store has no project argument and is unchanged.
+    // Only the bound project reaches the service. A save without a project is unchanged;
+    // a save naming another project is refused before HTTP.
     expect(bound.requests).toEqual([
       expect.objectContaining({ url: "/context", body: { task: "allowed", project: "project:cobalt", token_budget: 128 } }),
       expect.objectContaining({ url: "/memory/store", body: {
         text: store.arguments.text, userId: "harness-user", client: "claude", scope: "user",
+      } }),
+      expect.objectContaining({ url: "/memory/store", body: {
+        text: "allowed", userId: "harness-user", client: "claude", scope: "user", project: "project:cobalt",
       } }),
     ]);
 

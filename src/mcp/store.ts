@@ -141,9 +141,13 @@ export function buildStoreBody(
   text: string,
   cfg: StoreConfig,
   replaces?: string,
+  project?: string,
 ): Record<string, string> {
   if (typeof text !== "string" || !text.trim()) {
     throw new Error("runir_store: 'text' must be a non-empty string");
+  }
+  if (project !== undefined && project.includes(cfg.apiKey)) {
+    throw new Error("runir_store: 'project' must be an exact project key");
   }
   return {
     text, // raw text (emptiness checked via trim)
@@ -151,6 +155,8 @@ export function buildStoreBody(
     client: cfg.client,
     scope: "user",
     ...(replaces === undefined ? {} : { replaces }),
+    // Needed only when the store credential lists several projects; the service checks it.
+    ...(project === undefined ? {} : { project }),
   };
 }
 
@@ -175,8 +181,9 @@ export async function storeMemory(
   fetchImpl: FetchLike = globalThis.fetch as FetchLike,
   signal?: AbortSignal,
   replaces?: string,
+  project?: string,
 ): Promise<StoreResult> {
-  const body = buildStoreBody(text, cfg, replaces);
+  const body = buildStoreBody(text, cfg, replaces, project);
   const timeout = AbortSignal.timeout(cfg.timeoutMs);
   const combined = signal ? AbortSignal.any([timeout, signal]) : timeout;
   const response = await fetchImpl(`${cfg.baseUrl}/memory/store`, {

@@ -656,6 +656,7 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
       }
       // Projectless user-scope grant rejects any project selector.
       expect((await postScoped(userPrefStoreTok, { projectId: "north", text: "nope" })).status).toBe(403);
+      expect((await postScoped(userPrefStoreTok, { project: "project:north", text: "nope" })).status).toBe(403);
 
       // Cross-project / missing / wrong-scope replaces all return uniform 403 { success: false, error: "forbidden" }.
       for (const chain of [
