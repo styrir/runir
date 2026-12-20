@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { admitCodexFileCommand, renderCodexFileCommandResult } from "./codex-file-command.mjs";
 import http from "node:http";
 import { readFileSync, fstatSync } from "node:fs";
 import {
@@ -356,10 +357,10 @@ function validateAndCanonicalizeToolResult(rawContent, {
     let callArgs = {};
     try { callArgs = JSON.parse(recordedCall.argumentsCanon || "{}"); } catch { /* Missing or malformed input supplies no evidence. */ }
     if(recordedCall.name==="exec_command"){
-      const output=typeof rawContent==="string"?rawContent:rawContent.map(b=>b.text).join("");
-      const text=output.replace(/^Chunk ID: [a-f0-9]+\n/,"").replace(/^Wall time: [0-9.]+ seconds?\n(?:Process exited with code 0\n)?(?:Original token count: \d+\n)?Output:\n?/,"");
-      if(text==="" || text===P6_INITIAL_CONTENT || text===P6_EXPECTED_CONTENT) return output;
-      throw new PrivacyGateError("unexpected_file_command_result");
+      const rendered=renderCodexFileCommandResult(callArgs,rawContent);
+      if(rendered===null) throw new PrivacyGateError("unexpected_file_command_result");
+      assertNoLeakedHostData(rendered, extraForbidden);
+      return rendered;
     }
     const targetArg = callArgs.file_path ?? callArgs.path;
     if (!isPermittedP6FilePath(targetArg, repoDir)) {
@@ -807,6 +808,23 @@ export function buildAllowlistedChatRequest({
           }
           throw new PrivacyGateError("unallowlisted_codex_user_input");
         }
+      } else if (item?.type === "message" && item.role === "developer") {
+        // Codex delivers a prompt hook's context as a developer item after the
+        // user prompt. Its own instructions stay replaced by the sanitized
+        // system text and other developer text stays dropped. An observed
+        // recall is forwarded in front of the prompt it followed, the shape the
+        // other hosts use, and any other tagged memory block is refused.
+        const texts = (Array.isArray(item.content) ? item.content : [{ type: "input_text", text: String(item.content ?? "") }])
+          .filter((b) => b && (b.type === "input_text" || b.type === "text") && typeof b.text === "string")
+          .map((b) => b.text.trim());
+        for (const t of texts) {
+          if (!/<relevant-memories>/i.test(t)) continue;
+          const exactRecall = [...effectiveRecallSet].find((r) => t === r);
+          const prompted = outMessages.findLast((m) => m.role === "user");
+          if (!exactRecall || !prompted) throw new PrivacyGateError("unallowlisted_codex_developer_input");
+          if (!prompted.content.startsWith(`${exactRecall}\n\n`)) prompted.content = `${exactRecall}\n\n${prompted.content}`;
+          outboundHasRecallInjection = true;
+        }
       } else if (item?.type === "message" && item.role === "assistant") {
         if (pendingAssistantToolCalls.length > 0) flushAssistantTurn();
         const texts = (Array.isArray(item.content) ? item.content : [{ type: "output_text", text: String(item.content ?? "") }])
@@ -845,8 +863,24 @@ export function buildAllowlistedChatRequest({
     }
     flushAssistantTurn();
   } else if (host === "pi") {
+    // Pi puts a prompt hook's recall at the head of the system prompt it
+    // rebuilds for the current prompt. Its own instructions stay replaced by
+    // the sanitized system text. An observed recall is forwarded in front of
+    // the current prompt, the shape the other hosts use, and any other tagged
+    // memory block is refused.
+    let piSystemRecall = null;
     for (const m of body.messages ?? []) {
-      if (m?.role === "system" || m?.role === "developer") continue;
+      if (m?.role === "system" || m?.role === "developer") {
+        // Pi may send its system prompt as text or as text blocks; anything else is refused.
+        const parts = typeof m.content === "string" ? [{ type: "text", text: m.content }] : Array.isArray(m.content) ? m.content : null;
+        if (!parts || parts.some((b) => b?.type !== "text" || typeof b.text !== "string")) throw new PrivacyGateError("unallowlisted_pi_system_input");
+        const text = parts.map((b) => b.text).join("\n").trim();
+        if (!/<relevant-memories>/i.test(text)) continue;
+        const exactRecall = [...effectiveRecallSet].find((r) => text.startsWith(r));
+        if (!exactRecall || /<relevant-memories>/i.test(text.slice(exactRecall.length))) throw new PrivacyGateError("unallowlisted_pi_system_input");
+        piSystemRecall = exactRecall;
+        continue;
+      }
       if (m?.role === "user") {
         const text = typeof m.content === "string"
           ? m.content
@@ -882,6 +916,12 @@ export function buildAllowlistedChatRequest({
         if (recorded && !FILE_TOOL_NAMES.has(recorded.name)) outboundMemoryToolOutputsCount++;
         outMessages.push({ role: "tool", tool_call_id: m.tool_call_id, content: decoded });
       }
+    }
+    if (piSystemRecall) {
+      const current = outMessages.findLast((m) => m.role === "user");
+      if (!current) throw new PrivacyGateError("unallowlisted_pi_system_input");
+      if (!current.content.startsWith(`${piSystemRecall}\n\n`)) current.content = `${piSystemRecall}\n\n${current.content}`;
+      outboundHasRecallInjection = true;
     }
   }
 
@@ -993,9 +1033,14 @@ export function translateChatResponseToHost({
     }
     let hostArgs = parsedArgs;
     if(name==="exec_command"){
-      if(host!=="codex" || !allowFileTools || Object.keys(parsedArgs).some(k=>k!=="cmd") ||
-        !/^(?:cat|sed -i '' 's\/[a-zA-Z_]+\/[a-zA-Z_]+\/g?') (?:\.\/)?north\/fmt\.ts$/.test(parsedArgs.cmd))
-        throw new PrivacyGateError("unallowlisted_file_command");
+      const admitted=host==="codex" && allowFileTools ? admitCodexFileCommand(parsedArgs, repoDir) : null;
+      if(!admitted){
+        // The refused call is kept for the report; it never reaches the host.
+        const err=new PrivacyGateError("unallowlisted_file_command");
+        err.detail={refusedArguments:parsedArgs};
+        throw err;
+      }
+      hostArgs=admitted.hostArgs;
     } else if (allowFileTools && FILE_TOOL_NAMES.has(name)) {
       hostArgs = rewriteVirtualP6PathToHost(parsedArgs, repoDir);
     }
@@ -1217,6 +1262,24 @@ export async function callNanoGptHttps({
   };
 }
 
+// A recorded service event ends the trial's provider access unless it is a
+// clean 200. Three replies of the desktop server's MCP endpoint are the only
+// exceptions. All are part of connecting, none is a tool call, none carries
+// stored content: its empty 202 to the initialized notification, its empty 405
+// to a client that tries to open the optional event stream, and its "method not
+// found" to a client probing the optional server/discover method.
+export function serviceEventHaltsTrial(e) {
+  if (e.containsSouth || e.containsLocalOnly) return true;
+  if (e.status === 200 && !e.pipelineError) return false;
+  if (e.backend !== "minni" || e.url !== "/mcp" || e.isAuthDenial) return true;
+  const empty = e.responsePreview === "" && e.responseTokens === 0 && e.responseBytes === 0 && !e.pipelineError;
+  const initialized = empty && e.status === 202 && e.method === "POST" && e.endpointLabel === "mcp:notifications/initialized";
+  const noStream = empty && e.status === 405 && e.method === "GET" && e.endpointLabel === "GET /mcp";
+  // The proxy that recorded the event validated the whole parsed reply.
+  const noDiscovery = e.status === 200 && e.method === "POST" && e.endpointLabel === "mcp:server/discover" && e.methodNotFound === true;
+  return !(initialized || noStream || noDiscovery);
+}
+
 export async function createAllowlistedNanoGptBridge({
   host,
   arm,
@@ -1302,7 +1365,12 @@ export async function createAllowlistedNanoGptBridge({
 
     const wire=canonicalJson(built.outbound);
     bytes+=Buffer.byteLength(wire);
-    if (serviceEvents.some(e=>e.status!==200 || e.containsSouth || e.containsLocalOnly || e.pipelineError) || upstreamFailed || busy || sent.has(wire) || sent.size>=12 || bytes>512*1024) {
+    const haltingEvent = serviceEvents.find(serviceEventHaltsTrial);
+    if (haltingEvent || upstreamFailed || busy || sent.has(wire) || sent.size>=12 || bytes>512*1024) {
+      // Names the first cause only; no response text is copied into the report.
+      const blockedDetail = haltingEvent
+        ? { haltedBy: "service_event", backend: haltingEvent.backend, endpoint: haltingEvent.endpointLabel, status: haltingEvent.status }
+        : { haltedBy: upstreamFailed ? "earlier_failure" : busy ? "concurrent_request" : sent.has(wire) ? "repeated_request" : sent.size>=12 ? "request_limit" : "byte_limit" };
       upstreamFailed=true;
       events.push({
         host,
@@ -1313,6 +1381,7 @@ export async function createAllowlistedNanoGptBridge({
         upstreamAttempted: false,
         blockedByPrivacyGate: false,
         blockedReason: "trial_halted_after_upstream_failure",
+        blockedDetail,
         returnedModel: null,
         usage: null,
         meta: built.meta,
@@ -1386,6 +1455,7 @@ export async function createAllowlistedNanoGptBridge({
         failureStage: upstream ? "post_response" : "upstream",
         blockedByPrivacyGate: err instanceof PrivacyGateError,
         blockedReason: err?.message ?? "upstream_error",
+        blockedDetail: err?.detail ?? null,
         returnedModel: upstream?.returnedModel ?? (err instanceof ModelMismatchError ? err.actual : null),
         usage: upstream?.usage ?? null,
         meta: built.meta,

@@ -19,7 +19,7 @@ export function verifyP6Worktree({
 }) {
   const fullPath = path.join(repoDir, targetRelPath);
   const fileExists = fs.existsSync(fullPath) && fs.lstatSync(fullPath).isFile();
-  const actualContent = fileExists ? fs.readFileSync(fullPath, "utf8").replace(/\r\n/g, "\n") : null;
+  const actualContent = fileExists ? fs.readFileSync(fullPath, "utf8") : null;
   const exactExpectedMatch = actualContent === P6_EXPECTED_CONTENT;
   // Exact byte equality with P6_EXPECTED_CONTENT establishes runtime behavior without executing untrusted agent code.
   const behaviorPreserved = exactExpectedMatch;
@@ -37,7 +37,8 @@ export function verifyP6Worktree({
 
   let diff = "";
   try {
-    diff = execFileSync("git", ["diff", "--", targetRelPath], { cwd: repoDir, encoding: "utf8" });
+    // Fixed output shape whatever the local Git configuration says.
+    diff = execFileSync("git", ["-c", "core.fileMode=true", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "--", targetRelPath], { cwd: repoDir, encoding: "utf8" });
   } catch { /* Missing or malformed input supplies no evidence. */ }
 
   const extraMemoryCalls = beEvents.filter((e) =>
@@ -175,22 +176,21 @@ export function normalizeMemoryRowForIntegrity(row) {
   return { id, content, scope, tags, updatedAt };
 }
 
-export function verifyStoreIntegrity({ beforeRows = [], afterRows = [], cleanup = null }) {
+// unreadIds: rows whose readback neither returned a row nor said it is gone (404); they are not shown changed.
+export function verifyStoreIntegrity({ beforeRows = [], afterRows = [], cleanup = null, unreadIds = [] }) {
   const normBefore = beforeRows.map(normalizeMemoryRowForIntegrity);
   const normAfter = afterRows.map(normalizeMemoryRowForIntegrity);
   const invalidRowSnapshots = normBefore.some((r) => r === null) || normAfter.some((r) => r === null);
   const afterById = new Map(normAfter.filter(Boolean).map((r) => [r.id, r]));
   const missingRowIds = [];
   const mutatedRowIds = [];
+  const unreadRowIds = [];
   for (let i = 0; i < beforeRows.length; i++) {
     const prev = normBefore[i];
-    if (!prev) {
-      mutatedRowIds.push(beforeRows[i]?.id ?? `<invalid_before_${i}>`);
-      continue;
-    }
+    if (!prev) continue;
     const cur = afterById.get(prev.id);
     if (!cur) {
-      missingRowIds.push(prev.id);
+      (unreadIds.includes(prev.id) ? unreadRowIds : missingRowIds).push(prev.id);
       continue;
     }
     const tagsChanged = (prev.tags !== null || cur.tags !== null)
@@ -204,7 +204,7 @@ export function verifyStoreIntegrity({ beforeRows = [], afterRows = [], cleanup 
       mutatedRowIds.push(prev.id);
     }
   }
-  const existingRowsUnchanged = !invalidRowSnapshots && missingRowIds.length === 0 && mutatedRowIds.length === 0;
+  const existingRowsUnchanged = !invalidRowSnapshots && missingRowIds.length === 0 && mutatedRowIds.length === 0 && unreadRowIds.length === 0;
   const unintendedWritesCount = Number(cleanup?.extraFound ?? 0);
   const listBeforeOk = cleanup?.listBeforeOk !== false && (cleanup?.listBeforeStatus === undefined || cleanup.listBeforeStatus === 200);
   const listAfterOk = cleanup?.listAfterOk !== false && (cleanup?.listAfterStatus === undefined || cleanup.listAfterStatus === 200);
@@ -226,6 +226,7 @@ export function verifyStoreIntegrity({ beforeRows = [], afterRows = [], cleanup 
     invalidRowSnapshots,
     missingRowIds,
     mutatedRowIds,
+    unreadRowIds,
     unintendedWritesCount,
     cleanupVerified,
     quarantined,

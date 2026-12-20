@@ -111,14 +111,21 @@ the selected host available on macOS. Build the seeders in the harness checkout
 and the two service executables in the candidate checkout.
 
 ```sh
+iso=$(mktemp -d)
+export HOME="$iso" TMPDIR="$iso" MINNI_DATA_DIR="$iso/minni"
 swift build --package-path scripts/mcp-harness/live/swift-seeders --scratch-path .styrir/build/mcp-seeders
 swift build --package-path ../candidate/apps/mac --product minni
 swift build --package-path ../candidate/apps/mac --product runir-session-searchd
 ```
 
+The first two lines keep the Swift builds out of real user folders, as
+`apps/mac/AGENTS.md` requires for every build and test.
+
 Inspect one selection offline by omitting `--live` from the live command below
 and leaving stdin empty. Check actual grant, denial and registration paths without
-starting an agent or provider with this separate local command.
+starting an agent or provider with this separate local command. It also sends
+the desktop server a real MCP initialized notification and fails unless that
+empty 202 reply is the one non-200 service event the bridge admits.
 
 ```sh
 node scripts/mcp-harness/live/run.mjs --preflight --candidate=../candidate --host=claudecode --arm=original --probe=P3 --history=staging
@@ -152,8 +159,37 @@ at 1,024 tokens per call. Obtain a smaller run if that ceiling exceeds the appro
 budget. Report actual token usage and provider billing separately. Stop on the first
 failure and inspect it before scaling. Test-mode word counts replace embedding inference
 and fixture facts replace extraction. This cannot establish production ranking or cost.
-The Codex P6 shell accepts only a file read or a simple identifier substitution on
-the target. Unsupported command shapes are blocked even if the edit would be valid.
+The Codex P6 shell accepts only a read of the target, one identifier substitution
+on it, that substitution followed by a read, or a write of exactly the expected
+file (`live/codex-file-command.mjs`). Other
+command shapes are blocked even if the edit would be valid. The provider is sent back
+only the target's content, an exit code, or this host's exact refusal of an in-place
+form its `sed` does not support. With the Codex CLI installed, run
+`node scripts/mcp-harness/live/codex-file-command-control.mjs` to exercise the gate
+through real isolated Codex with a scripted transport: no model, key or network.
+
+`node scripts/mcp-harness/live/rehearse.mjs --candidate=../candidate` rehearses
+P1 to P6 on Claude Code, Codex and Pi end to end with the same scripted transport
+in place of the provider: the real candidate service, stores, hooks, hosts, bridge,
+scorer, verdict and cleanup. It also covers each host's P6 with no memory and with
+the relevance gate off (rollback), the Codex command sequence that blocked a live
+trial, and the candidate with no project bound (an exact key and a bare key).
+`--only <scenario>` runs one. Its reports go to
+`.styrir/runs/mcp-rehearsal`, are marked `rehearsal`, and are refused by
+`review.mjs`: a rehearsal is never live evidence.
+
+This harness sets a relevance floor of 0.55 and turns the reranker off. With no
+reranker score, the service drops an automatic-hook recall whose prompt shares no
+topical word with any selected memory (see `docs/ops/hook-relevance-and-dedup.md`),
+so the unrelated P6 prompt gets a quiet hook and the rehearsal grades a correct
+edit `unjudged` on every host. With the floor at 0 the gate is off, the hook
+returns the two North facts, and the rehearsal asserts the run is graded `failed`.
+Codex delivers a prompt hook's context as a developer item after the prompt; the
+bridge forwards an exactly observed recall in front of that prompt, the shape the
+other hosts already use, flags it, and refuses any other memory block in a
+developer item. As system text the bridge forwards only the workspace line, the guidance the
+servers returned and, on Claude Code and Codex `P4`, the trial's date, so host
+skill text never reaches the provider.
 
 ### Evidence and independent judgment
 
