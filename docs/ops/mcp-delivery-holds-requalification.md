@@ -18,12 +18,16 @@ processes was enabled.
 
 | Field | Value |
 | --- | --- |
-| Branch `HEAD` the run used | `161c5e6e` (product code identical to `9fde3e8e`, `origin/main`) |
-| Run finished (UTC) | 2026-12-20T08:41:51Z |
+| Branch `HEAD` the run used | `073cff8e` (product code identical to `9fde3e8e`, `origin/main`) |
+| Run finished (UTC) | 2026-12-20T08:50:53Z |
 | Result | 20 of 20 controls pass, 10 of 10 holds resolved, exit 0 |
-| `qualification.json` SHA-256 | `e32e9ec9f0003f046ef1aad104386ace7b87b80bc0d6c1dc5bcc4f519872e30b` |
+| `qualification.json` SHA-256 | `0f8eabd527477b70f5907ff027a659dd760f38b58885ad77f86c4c845de07ff3` |
 
-Sanitized observations from that run:
+This run is on the driver after the review fixes below. The earlier green run at `161c5e6e`
+(finished 08:41:51Z, SHA-256 `e32e9ec9f0003f046ef1aad104386ace7b87b80bc0d6c1dc5bcc4f519872e30b`)
+also passed 20 of 20; it is superseded, not rewritten.
+
+Sanitized observations from these runs:
 
 - C7B: all four in-flight withdrawals fired. Between and during calls returned 403,
   and a re-added grant stayed at 403.
@@ -259,4 +263,24 @@ does. This record makes no claim about that history.
 
 ## Review
 
-Standards and Spec review: see below
+One independent reviewer (no part in writing the driver) reviewed `c8956f1c` in two
+separate passes, judged only against the acceptance.
+
+- **Standards: pass.** Seam test 4 of 4 and lint clean; every spawned process isolated
+  (fresh `HOME`, `TMPDIR`, data directories), loopback ephemeral ports with 7700, 8000 and
+  39410 refused, no model calls, no home paths or secrets in evidence; every verdict computed
+  from observations; spawned services stopped on exit.
+- **Spec: fail on one point, now fixed.** C12's in-call desktop revocation accepted any
+  failed call as a revocation, so a 500 or a busy store could have closed the desktop
+  re-authorization hold. It now requires `401` with an `unauthorized` body, as the between-call
+  check already did. The reviewer confirmed C7B, C9B, C8B and C3D test what this record
+  claims, and that every hold is tied to named checks.
+- **Also fixed from the reviewer's notes:** an unreadable spool used to read as empty, which
+  could let the "spool plaintext gone" checks pass on a read error. It now fails them.
+- **Noted, not changed:** C3D's two visible rows tie under the repaired scoring, so this
+  fixture catches top-k and count leaks but would not catch an IDF-style ordering leak coming
+  back; C8B's cold restart restarts the service while the in-memory store stays up, so no
+  store files on disk are scanned; `macBuiltFromThisTree` only meaningfully checks the clean
+  tree; C9B's refusal checks read exit codes, not stderr.
+
+The bound result above is the rerun after these fixes.
