@@ -1151,7 +1151,8 @@ async function main() {
     const c12Surv = await survivors();
     control("C12", "desktop", {
       slowCallLongEnough: slowControl.ok && slowMs >= 3 * revokeDoneMs,
-      duringCallRevocationDenied: deskPendingAtRevoke && !duringDeskRes.ok && !duringDeskRes.text.includes("slowprobe"),
+      // Only an authorization refusal counts: any other failure (500, busy store, RPC error) is not a revocation.
+      duringCallRevocationDenied: deskPendingAtRevoke && duringDeskRes.status === 401 && /unauthorized/i.test(duringDeskRes.text) && !duringDeskRes.text.includes("slowprobe"),
       duringCallNoAccessLog: duringLog.length === 0,
       betweenCallRevocationDenied: betweenBefore.status === 200 && betweenAfter.status === 401,
       cloudSummaryContactMasked: sumCloud.ok && sumCloud.payload.items.length >= 1 && !sumCloud.text.includes("summary-peer@other.test") && !sumCloud.text.includes("55509988") && sumCloud.text.includes("owner@example.test"),
@@ -1196,7 +1197,8 @@ async function main() {
       }
       return { settled: quiet >= 2, snapshot };
     };
-    const spool = () => { try { return readdirSync(dirs.spool).map((f) => readFileSync(path.join(dirs.spool, f), "utf8")).join("\n"); } catch { return ""; } };
+    // An unreadable spool is null, never "", so no spool check can pass on a read error.
+    const spool = () => { try { return readdirSync(dirs.spool).map((f) => readFileSync(path.join(dirs.spool, f), "utf8")).join("\n"); } catch { return null; } };
     const spoolWords = ["legacy client 3.2", "DERIVED_CONCLUSION_HOLDS", "sk-proj-SYNTHETIC"];
     const pre = { target: await countTurns(targetSessions), keep: await countTurns(keepSessions), spool: spool() };
     const forgetFact = await req(svc.url, "/memory/forget", { token: T.api, body: { userId: OWNER, memoryId: ids.n1, hardDelete: true } });
@@ -1241,16 +1243,17 @@ async function main() {
       rotatedGrantDeniedAfterRestart: rotatedSouth.text.includes("context_denied"),
       survivors: Object.values(c8Surv).every(Boolean) && survAfterRestart.ok,
     }, { suppressedDependents: forgetFact.json?.suppressedDependents ?? [], turnsAfterFactForgetOnly: afterFactForget });
-    const spoolHas = (s) => spoolWords.some((w) => s.includes(w));
+    // Unreadable counts as still holding the words (fails "gone"); "before" additionally requires a readable spool.
+    const spoolHas = (s) => typeof s !== "string" || spoolWords.some((w) => s.includes(w));
     control("C8B", "project", {
       positiveTurnsBefore: pre.target.turns >= 2 && pre.target.chunks >= 2 && targetSessions.length === 2,
       httpForgetErasedTurnsAndChunks: sessionForgets.every((f) => f.status === 200) && afterHttp.target.turns === 0 && afterHttp.target.chunks === 0,
       scopedTokenCannotForget: scopedForget.status === 403,
-      spoolHadPlaintextBefore: spoolHas(pre.spool),
+      spoolHadPlaintextBefore: typeof pre.spool === "string" && spoolHas(pre.spool),
       spoolPlaintextGone: !spoolHas(afterHttp.spool) && !spoolHas(afterRestart.spool),
       stillGoneAfterColdRestart: restartSpool.settled && afterRestart.target.turns === 0 && afterRestart.target.chunks === 0,
       replayDidNotResurrect: resend.status === 200 && resend.id === null && resendSpool.settled && afterResend.target.turns === 0 && !spoolHas(afterResend.spool),
-      unrelatedTurnsKept: pre.keep.turns >= 1 && afterRestart.keep.turns === pre.keep.turns && afterRestart.spool.includes("SURVIVING_PROJECT_NORTH_HOLDS") && survAfterRestart.ok,
+      unrelatedTurnsKept: pre.keep.turns >= 1 && afterRestart.keep.turns === pre.keep.turns && typeof afterRestart.spool === "string" && afterRestart.spool.includes("SURVIVING_PROJECT_NORTH_HOLDS") && survAfterRestart.ok,
       liveRollbackPassageOnly: rollbackPsg.status === 404 && rollbackCtx.status === 200,
     }, { pre: { target: pre.target, keep: pre.keep }, afterHttp: { target: afterHttp.target, keep: afterHttp.keep }, afterRestart: { target: afterRestart.target, keep: afterRestart.keep }, sessionForgets, resendStatus: resend.status, resendId: resend.id, spoolAfterRestart: restartSpool.snapshot, spoolAfterResend: resendSpool.snapshot, rollback: [rollbackPsg.status, rollbackCtx.status] });
 
