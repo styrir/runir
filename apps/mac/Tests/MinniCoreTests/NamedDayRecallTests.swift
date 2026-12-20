@@ -84,6 +84,21 @@ final class NamedDayRecallTests: XCTestCase {
         XCTAssertNotNil(searchNonString.error, "a non-string day must not leave search unbounded")
     }
 
+    func testDayIsRefusedOnToolsOtherThanTimelineAndSearch() throws {
+        let f = try fixture(now: "2026-12-19T18:00:00.000Z", systemZone: "America/Chicago")
+        // Without day, the same get_events call is answered, so the refusal below comes from day alone.
+        let control = try call(f, "get_events", ["ids": ["ev-afternoon"]])
+        XCTAssertNil(control.error)
+        XCTAssertEqual(ids(control.payload), ["ev-afternoon"])
+        for (tool, arguments) in [("get_events", ["ids": ["ev-afternoon"], "day": "yesterday"] as [String: Any]),
+                                  ("get_conversation", ["id": "ev-afternoon", "day": "yesterday"])] {
+            let r = try call(f, tool, arguments)
+            XCTAssertNotNil(r.error, "\(tool) must refuse day")
+            XCTAssertTrue(r.text.contains("day is only accepted by timeline and search"), "\(tool): \(r.text)")
+            XCTAssertNil(r.payload)
+        }
+    }
+
     func testNamedDayItemsCarryLocalTwentyFourHourTimeWithoutZoneMetadata() throws {
         let f = try fixture(now: "2026-12-19T18:00:00.000Z", systemZone: "America/Chicago")
         let r = try call(f, "timeline", ["day": "yesterday"])
