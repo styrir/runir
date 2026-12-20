@@ -1,13 +1,13 @@
 # MCP harness: offline P6 rehearsal record
 
-Offline rehearsal of the trimmed P6 grading (vk-4834) on all three hosts. A rehearsal
+Offline rehearsal of the trimmed P6 grading (graded from the recall hook, no agent edit) on all three hosts. A rehearsal
 uses the real isolated service, stores, hooks, hosts and bridge with a scripted
 provider in place of the model. It is never live evidence and costs nothing.
 
 ## What was run
 
 - **Harness:** byte-identical to `6da0d7b3` (`git diff --quiet 6da0d7b3 -- scripts/mcp-harness test/mcp-harness.test.mjs` exits 0).
-- **Product code:** the vk-4800 branch at `6e9de330`. The candidate arm needs the
+- **Product code:** the fresh-agent MCP repair branch at `6e9de330`. The candidate arm needs the
   servers' guidance text and Pi's MCP bundle, which only that branch has. On `main`
   alone, Claude Code and Codex P6 grade `blocked` for missing guidance even though the
   hook is quiet, and Pi cannot start.
@@ -31,7 +31,7 @@ provider in place of the model. It is never live evidence and costs nothing.
 | Pi | P6, floor off | 0 | `rehearsal:failed` | `ec4673210ff5` |
 
 All nine scenarios met their expectations. No agent file edit was asked for or graded.
-The quiet hook depends on vk-4831 (unscored automatic turns with no topical overlap are
+The quiet hook depends on the unscored-turn relevance rule (unscored automatic turns with no topical overlap are
 dropped), which `6e9de330` contains.
 
 Reports are private and stay in the ignored `.styrir/runs/mcp-rehearsal` directory.
