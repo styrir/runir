@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional
 
 import watermark
 from runir_auth import redact_secrets, resolve_hook_token
+from runir_git_root import main_checkout_root
 from watermark import bump_epoch, clear_recall_turn, load_epoch, load_fallback_hash, load_watermark, resolve_session_id, save_fallback_hash, save_watermark
 
 RUNIR_BASE = os.environ.get("RUNIR_BASE", "http://127.0.0.1:7700")
@@ -236,13 +237,19 @@ def _capture(event: Dict[str, Any]) -> int:
 
     _debug(f"capturing {len(new_messages)} new messages (watermark={watermark}, total={total_count})")
 
-    body = json.dumps({
+    payload = {
         "messages": new_messages,
         "userId": RUNIR_USER_ID,
         "client": RUNIR_CLIENT,
         "sessionId": session_id,
         "path": cwd,
-    }).encode("utf-8")
+    }
+    # Main checkout of the folder's git repository, so a worktree or subfolder
+    # resolves to the same project as the main checkout (nothing on any failure).
+    git_root = main_checkout_root(cwd)
+    if git_root:
+        payload["gitRepoRoot"] = git_root
+    body = json.dumps(payload).encode("utf-8")
 
     headers = {
             "Content-Type": "application/json",

@@ -3,8 +3,10 @@ import { createServer, Socket } from "node:net";
 import { cp, mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import * as path from "node:path";
 import * as os from "node:os";
+import { folderProjectKey, makeGitFolderFixture, waitForBody } from "./hook-contract-git-fixture.js";
 
-type HookName = "CompanionActivation" | "SessionStart/opener" | "UserPromptSubmit/recall" | "Stop/capture";
+type HookName = "CompanionActivation" | "SessionStart/opener" | "UserPromptSubmit/recall" | "Stop/capture"
+  | "Working folder -> main checkout project";
 
 type CapturedRequest = {
   authorization: string;
@@ -548,6 +550,70 @@ async function main() {
       assertCheck(sent.bodyJson?.messages?.[0]?.role === "user", "user role captured", "missing user role in message[0]", report);
       assertCheck(sent.bodyJson?.messages?.[1]?.role === "assistant", "assistant role captured", "missing assistant role in message[1]", report);
 
+      report.pass = report.errors.length === 0;
+      reports.push(report);
+    }
+
+    // 5) Working folder -> main checkout. Inside a git repository every hook also names the
+    //    main checkout as gitRepoRoot, so a linked worktree or a subfolder resolves to the main
+    //    checkout's project key. A folder outside git, or a failing git, keeps today's body.
+    {
+      const fx = await makeGitFolderFixture(path.join(tmpHome, "git-fixture"));
+      const mainKey = folderProjectKey({ path: fx.main });
+      const recallFrom = async (cwd: string, sessionId: string, env: Record<string, string> = baseEnv) => {
+        const prompt = `Recall from ${sessionId}`;
+        await runPythonScript(recallScript, { prompt, session_id: sessionId, cwd }, env);
+        return waitForBody(mock.requests, (b) => b?.sessionId === sessionId && b?.prompt === prompt);
+      };
+      const worktreeRecall = await recallFrom(fx.worktree, "codex-git-worktree");
+      const subfolderRecall = await recallFrom(fx.subfolder, "codex-git-subfolder");
+      const mainRecall = await recallFrom(fx.main, "codex-git-main");
+      const plainRecall = await recallFrom(fx.plain, "codex-git-plain");
+      const failingRecall = await recallFrom(fx.worktree, "codex-git-failing", { ...baseEnv, PATH: fx.failingGitPath });
+      await runPythonScript(openerScript, { session_id: "codex-git-opener", cwd: fx.worktree, source: "resume" }, baseEnv);
+      const openerBody = await waitForBody(mock.requests, (b) => b?.sessionId === "codex-git-opener" && b?.sessionKind === "opener");
+      await runPythonScript(captureScript, {
+        session_id: "codex-git-capture", cwd: fx.subfolder, transcript_path: transcriptPath, last_assistant_message: null,
+      }, baseEnv);
+      const captureBody = await waitForBody(mock.requests, (b) => b?.sessionId === "codex-git-capture" && Array.isArray(b?.messages));
+
+      const report: HookReport = {
+        hook: "Working folder -> main checkout project",
+        sentPayload: { worktreeRecall, subfolderRecall, plainRecall, failingRecall },
+        responseShape: { mainKey },
+        pass: true,
+        checks: [],
+        errors: [],
+      };
+      const sameAsMain = (label: string, body: any, cwd: string) => assertCheck(
+        body?.path === cwd && folderProjectKey(body) === mainKey,
+        `${label} resolves to the main checkout's project key`,
+        `${label}: key ${folderProjectKey(body)} != ${mainKey} (gitRepoRoot ${body?.gitRepoRoot})`,
+        report,
+      );
+      sameAsMain("recall from a linked worktree", worktreeRecall, fx.worktree);
+      sameAsMain("recall from a subfolder", subfolderRecall, fx.subfolder);
+      sameAsMain("recall from the main checkout", mainRecall, fx.main);
+      sameAsMain("opener from a linked worktree", openerBody, fx.worktree);
+      sameAsMain("capture from a subfolder", captureBody, fx.subfolder);
+      assertCheck(
+        plainRecall?.path === fx.plain && !("gitRepoRoot" in plainRecall),
+        "folder outside git sends path only (unchanged)",
+        `unexpected body ${JSON.stringify(plainRecall)}`,
+        report,
+      );
+      assertCheck(
+        failingRecall?.path === fx.worktree && !("gitRepoRoot" in failingRecall),
+        "failing git falls back to path only (unchanged)",
+        `unexpected body ${JSON.stringify(failingRecall)}`,
+        report,
+      );
+      assertCheck(
+        [worktreeRecall, subfolderRecall, mainRecall, openerBody, captureBody].every((b) => b && !("gitRemoteUrl" in b)),
+        "no git remote sent",
+        "a body carried gitRemoteUrl",
+        report,
+      );
       report.pass = report.errors.length === 0;
       reports.push(report);
     }

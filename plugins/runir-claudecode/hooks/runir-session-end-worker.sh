@@ -154,6 +154,13 @@ payload = {
 }
 if cwd:
     payload['path'] = cwd
+    # Main checkout of the folder's git repository, so a worktree or subfolder
+    # resolves to the same project as the main checkout (nothing on any failure).
+    sys.path.insert(0, sys.argv[11])
+    from runir_git_root import main_checkout_root
+    git_root = main_checkout_root(cwd)
+    if git_root:
+        payload['gitRepoRoot'] = git_root
 
 SPARSE_THRESHOLD = sparse_threshold
 MAX_DIFF_CHARS    = max_diff_chars
@@ -227,6 +234,7 @@ print(json.dumps(payload))
    "${RUNIR_MAX_DIFF_CHARS:-2000}" \
    "${RUNIR_GIT_SRC_PREFIX:-src/}" \
    "${session_end_reason}" \
+   "${HOOK_DIR}" \
    > "$tmp_payload"
 
 body_tmp=$(mktemp)

@@ -30,6 +30,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from runir_watermark import load_entry, save_entry  # type: ignore  # noqa: E402
+from runir_git_root import main_checkout_root  # type: ignore  # noqa: E402
 
 RUNIR_USER_ID = os.environ.get("RUNIR_USER_ID")
 HOOK_TOKEN_RE = re.compile(r"^rhk_[0-9a-f]{64}$")
@@ -376,6 +377,11 @@ def _payload(messages: List[Dict[str, Any]], session_id: str, cwd: str) -> Dict[
         payload["sessionId"] = session_id
     if cwd:
         payload["path"] = cwd
+        # Main checkout of the folder's git repository, so a worktree or subfolder
+        # resolves to the same project as the main checkout (nothing on any failure).
+        git_root = main_checkout_root(cwd)
+        if git_root:
+            payload["gitRepoRoot"] = git_root
     return payload
 
 

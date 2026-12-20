@@ -3,6 +3,8 @@
 // controllable stub Runir server. Run: node om4-harness.mjs
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
+import { makeGitFolderFixture } from "./git-fixture.mjs";
 
 // ── stub Runir server ────────────────────────────────────────────────────────
 const requests = [];
@@ -519,6 +521,49 @@ await test("recall, compaction recall and capture send the working folder", asyn
   assert.ok(urls.has("/hooks/recall") && urls.has("/hooks/capture"), [...urls].join(","));
   for (const r of requests.filter((r) => r.url.startsWith("/hooks/"))) {
     assert.equal(r.body.path, "/work/project-north", `${r.url} ${r.body.sessionKind ?? ""}`);
+  }
+});
+
+// 22. inside git, requests also name the main checkout as gitRepoRoot, so a linked
+// worktree or a subfolder resolves to the main checkout's project; outside git, or
+// when git fails, the body is unchanged (path only)
+await test("worktree and subfolder requests name the main checkout", async () => {
+  const fx = makeGitFolderFixture();
+  const savedPath = process.env.PATH;
+  try {
+    behavior = () => ({ status: 200, json: { prependContext: null, count: 0 } });
+    const bodiesFrom = async (cwd) => {
+      const rig = freshExtension();
+      const ctx = makeCtx({ cwd });
+      requests.length = 0;
+      await agentStart(rig, ctx, `Recall from ${cwd}`);
+      await rig.handlers.get("agent_end")({
+        type: "agent_end",
+        messages: [{ role: "user", content: `Capture from ${cwd}` }],
+      }, ctx);
+      const hookBodies = requests.filter((r) => r.url.startsWith("/hooks/")).map((r) => r.body);
+      assert.ok(hookBodies.some((b) => "messages" in b) && hookBodies.some((b) => "prompt" in b), cwd);
+      return hookBodies;
+    };
+    for (const cwd of [fx.worktree, fx.subfolder, fx.main]) {
+      for (const body of await bodiesFrom(cwd)) {
+        assert.equal(body.path, cwd);
+        assert.equal(body.gitRepoRoot, fx.main, `${cwd} -> ${body.gitRepoRoot}`);
+        assert.equal("gitRemoteUrl" in body, false);
+      }
+    }
+    for (const body of await bodiesFrom(fx.plain)) {
+      assert.equal(body.path, fx.plain);
+      assert.equal("gitRepoRoot" in body, false);
+    }
+    process.env.PATH = fx.failingGitPath;
+    for (const body of await bodiesFrom(fx.worktree)) {
+      assert.equal(body.path, fx.worktree);
+      assert.equal("gitRepoRoot" in body, false);
+    }
+  } finally {
+    process.env.PATH = savedPath;
+    rmSync(fx.root, { recursive: true, force: true });
   }
 });
 

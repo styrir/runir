@@ -60,6 +60,8 @@ fi
 
 # Build request payload using python so quotes/newlines/unicode are JSON-encoded
 # safely. Empty sessionId → omit the field (same as Stage 1.5 pattern).
+# Main checkout of the folder's git repository (empty outside git or on any git failure).
+GIT_ROOT=$(python3 "${PLUGIN_ROOT}/hooks/runir_git_root.py" "$CWD" 2>/dev/null || true)
 PAYLOAD=$(python3 -c "
 import sys, json
 d = {
@@ -74,11 +76,13 @@ if sid:
 cwd = sys.argv[4]
 if cwd:
     d['path'] = cwd
+    if sys.argv[6]:
+        d['gitRepoRoot'] = sys.argv[6]
 source = sys.argv[5]
 if source:
     d['resumeReason'] = source
 print(json.dumps(d))
-" "$RUNIR_USER_ID" "$OPENER_CLIENT" "$SESSION_ID" "$CWD" "$SOURCE")
+" "$RUNIR_USER_ID" "$OPENER_CLIENT" "$SESSION_ID" "$CWD" "$SOURCE" "$GIT_ROOT")
 
 # POST via the shared helper. MUST be a direct call, not \$(runir_post_json ...)
 # — command substitution would drop RUNIR_LAST_HTTP_CODE.

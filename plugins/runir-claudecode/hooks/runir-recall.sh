@@ -54,17 +54,22 @@ fi
 PROMPT_JSON=$(python3 -c "import sys,json; print(json.dumps(sys.stdin.read().strip()))" <<< "$PROMPT")
 CWD_JSON=$(python3 -c "import sys,json; print(json.dumps(sys.stdin.read().strip()))" <<< "${CWD:-${PWD:-}}")
 SESSION_ID_JSON=$(python3 -c "import sys,json; print(json.dumps(sys.stdin.read().strip()))" <<< "${SESSION_ID:-}")
+# Main checkout of the folder's git repository (empty outside git or on any git failure),
+# so a worktree or subfolder resolves to the same project as the main checkout.
+GIT_ROOT=$(python3 "${PLUGIN_ROOT}/hooks/runir_git_root.py" "${CWD:-${PWD:-}}" 2>/dev/null || true)
 PAYLOAD=$(python3 -c "
 import sys, json
 d = {'prompt': json.loads(sys.argv[1]), 'userId': sys.argv[3], 'client': sys.argv[4]}
 cwd = json.loads(sys.argv[2])
 if cwd:
     d['path'] = cwd
+    if sys.argv[6]:
+        d['gitRepoRoot'] = sys.argv[6]
 sid = json.loads(sys.argv[5])
 if sid:
     d['sessionId'] = sid
 print(json.dumps(d))
-" "$PROMPT_JSON" "$CWD_JSON" "$RUNIR_USER_ID" "$RECALL_CLIENT" "$SESSION_ID_JSON")
+" "$PROMPT_JSON" "$CWD_JSON" "$RUNIR_USER_ID" "$RECALL_CLIENT" "$SESSION_ID_JSON" "$GIT_ROOT")
 
 # POST via the shared helper. MUST be a direct call, not `RESULT=$(runir_post_json ...)`
 # — command substitution would drop RUNIR_LAST_HTTP_CODE.

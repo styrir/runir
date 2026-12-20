@@ -3,6 +3,8 @@
 // Run: node store-harness.mjs  (or via test/run.sh)
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
+import { makeGitFolderFixture } from "./git-fixture.mjs";
 
 const requests = [];
 let behavior = () => ({ status: 404, json: { error: "no route" } });
@@ -126,7 +128,7 @@ await test("non-string text rejected in prepareArguments", async () => {
 
 // ── Gate 2: exact HTTP body (no tags/metadata/source/writeSource/proof keys) ─
 
-await test("HTTP body is only text/userId/client/scope for user scope", async () => {
+await test("HTTP body is only text/userId/client/scope/path for user scope", async () => {
   const rig = makeRig();
   behavior = storeOk("create", "id-body");
   await rig.tools
@@ -138,10 +140,13 @@ await test("HTTP body is only text/userId/client/scope for user scope", async ()
   const body = requests[0].body;
   assert.deepEqual(Object.keys(body).sort(), [
     "client",
+    "path",
     "scope",
     "text",
     "userId",
   ]);
+  // The working folder (outside git here), so a store key listing several projects can resolve it.
+  assert.equal(body.path, rig.ctx.cwd);
   assert.equal(body.text, "I prefer dark mode");
   assert.equal(body.userId, "harness-user");
   assert.equal(body.client, "pi-coding-agent");
@@ -171,6 +176,7 @@ await test("session scope includes sessionId from real session file", async () =
   assert.equal(body.sessionId, "real-sess-99");
   assert.deepEqual(Object.keys(body).sort(), [
     "client",
+    "path",
     "scope",
     "sessionId",
     "text",
@@ -409,6 +415,27 @@ await test("/runir remember stores user-scope and displays outcome", async () =>
   assert.equal(requests[0].body.text, "I like terse answers");
   assert.equal(rig.messages.length, 1);
   assert.ok(rig.messages[0].content.includes("Remembered (new): slash-1"));
+});
+
+await test("runir_store and /runir remember name the folder and its main checkout", async () => {
+  const fx = makeGitFolderFixture();
+  try {
+    for (const cwd of [fx.worktree, fx.subfolder]) {
+      const rig = makeRig();
+      rig.ctx.cwd = cwd;
+      behavior = storeOk("create", "git-1");
+      await rig.tools.get("runir_store").execute("t1", { text: "Folder-bound fact" }, undefined, undefined, rig.ctx);
+      await rig.commands.get("runir").handler("remember Folder-bound fact two", rig.ctx);
+      assert.equal(requests.length, 2);
+      for (const { body } of requests.splice(0)) {
+        assert.equal(body.path, cwd);
+        assert.equal(body.gitRepoRoot, fx.main);
+        assert.equal("gitRemoteUrl" in body, false);
+      }
+    }
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
 });
 
 await test("/runir remember without text shows usage (no HTTP)", async () => {

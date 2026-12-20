@@ -1,6 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, dirname } from "node:path";
 import { Key, matchesKey, truncateToWidth } from "@earendil-works/pi-tui";
 
 const RUNIR_BASE = (process.env.RUNIR_BASE ?? "http://127.0.0.1:7700").replace(
@@ -462,6 +463,48 @@ function extractMessages(
   return out;
 }
 
+const GIT_ROOT_TIMEOUT_MS = 2_000;
+
+function gitRevParse(cwd: string, args: string[]): Promise<string | undefined> {
+  const { GIT_DIR: _dir, GIT_WORK_TREE: _tree, GIT_COMMON_DIR: _common, ...env } = process.env;
+  return new Promise((resolve) => {
+    try {
+      execFile(
+        "git",
+        ["-C", cwd, "rev-parse", ...args],
+        { timeout: GIT_ROOT_TIMEOUT_MS, encoding: "utf8", env: { ...env, GIT_OPTIONAL_LOCKS: "0" } },
+        (error, stdout) => {
+          const out = typeof stdout === "string" ? stdout.trim() : "";
+          resolve(error || !out ? undefined : out);
+        },
+      );
+    } catch {
+      resolve(undefined);
+    }
+  });
+}
+
+/**
+ * Main checkout root of the git repository containing `cwd`, so a linked worktree
+ * or a subfolder resolves to the same project as the main checkout. Undefined
+ * outside git or on any git failure (the request then carries `path` alone).
+ * The git remote is never sent.
+ */
+async function mainCheckoutRoot(cwd: unknown): Promise<string | undefined> {
+  if (typeof cwd !== "string" || !cwd) return undefined;
+  const common = await gitRevParse(cwd, ["--path-format=absolute", "--git-common-dir"]);
+  if (!common) return undefined;
+  if (basename(common) === ".git") return dirname(common);
+  return await gitRevParse(cwd, ["--show-toplevel"]);
+}
+
+/** Adds `gitRepoRoot` beside the working folder `path` when the folder is inside git. */
+async function withMainCheckoutRoot(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (typeof body.path !== "string" || "gitRepoRoot" in body) return body;
+  const gitRepoRoot = await mainCheckoutRoot(body.path);
+  return gitRepoRoot ? { ...body, gitRepoRoot } : body;
+}
+
 async function postRunir(
   path: string,
   body: Record<string, unknown>,
@@ -470,11 +513,12 @@ async function postRunir(
 ): Promise<any | null> {
   const headers = hookAuthHeaders();
   if (!headers) return null;
+  const payload = await withMainCheckoutRoot(body);
   const timeout = AbortSignal.timeout(timeoutMs);
   const response = await fetch(`${RUNIR_BASE}${path}`, {
     method: "POST",
     headers,
-    body: JSON.stringify(body),
+    body: JSON.stringify(payload),
     signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
   });
   if (!response.ok) {
@@ -938,6 +982,11 @@ async function storeMemory(
   };
   if (sessionId) body.sessionId = sessionId;
   if (replaces !== undefined) body.replaces = replaces;
+  // The working folder and its main checkout, as the hooks send them, so a store
+  // credential listing several projects can tell which project this save is for.
+  if (typeof ctx?.cwd === "string" && ctx.cwd) {
+    Object.assign(body, await withMainCheckoutRoot({ path: ctx.cwd }));
+  }
 
   // Dedicated fetch: postRunir returns null when the hook token is missing;
   // explicit store requires its separate scoped RUNIR_STORE_TOKEN.

@@ -7,6 +7,7 @@ import sys
 import urllib.request
 
 from runir_auth import redact_secrets, resolve_hook_token
+from runir_git_root import main_checkout_root
 from watermark import clear_recall_turn
 
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -58,6 +59,10 @@ def main() -> int:
         payload["sessionId"] = session_id
     if cwd:
         payload["path"] = cwd
+        # Main checkout of the folder's git repository (nothing on any failure).
+        git_root = main_checkout_root(cwd)
+        if git_root:
+            payload["gitRepoRoot"] = git_root
     if source:
         payload["resumeReason"] = source
 

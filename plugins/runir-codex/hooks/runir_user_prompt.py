@@ -12,6 +12,7 @@ import urllib.request
 
 from recall_filter import should_skip_client_recall
 from runir_auth import redact_secrets, resolve_hook_token
+from runir_git_root import main_checkout_root
 from watermark import claim_recall_turn, clear_recall_turn, resolve_session_id
 
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -53,13 +54,19 @@ def main() -> int:
         _debug(f"duplicate turn suppressed: {prompt[:60]}", debug)
         return 0
 
-    body = json.dumps({
+    payload = {
         "prompt": prompt,
         "userId": runir_user_id,
         "client": runir_client,
         "sessionId": session_id,
         "path": cwd,
-    }).encode("utf-8")
+    }
+    # Main checkout of the folder's git repository, so a worktree or subfolder
+    # resolves to the same project as the main checkout (nothing on any failure).
+    git_root = main_checkout_root(cwd)
+    if git_root:
+        payload["gitRepoRoot"] = git_root
+    body = json.dumps(payload).encode("utf-8")
 
     headers = {
         "Content-Type": "application/json",
