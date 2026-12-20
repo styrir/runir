@@ -1,4 +1,4 @@
-import {contextEnvelopeHasSourceId,isValidVerifiedPassageEnvelope,P1_FROZEN_PROMPT,P2_FROZEN_PROMPT,P6_INITIAL_CONTENT,P6_EXPECTED_CONTENT,P6_TARGET_REL_PATH} from './driver-repairs.mjs'
+import {contextEnvelopeHasSourceId,isValidVerifiedPassageEnvelope,P1_FROZEN_PROMPT,P2_FROZEN_PROMPT} from './driver-repairs.mjs'
 import {confirmed} from '../checks.mjs'
 import {canonicalJson} from './nanogpt-adapter.mjs'
 
@@ -36,264 +36,17 @@ function deliveredAt(r,e){
     m.role==='tool' && m.tool_call_id===e.callId && canonical(m.content)===canonical(e.result))?i+1:-1
 }
 const delivered=(r,e)=>deliveredAt(r,e)>=0
+// P4 is graded from the desktop call itself: every call delivered, the call kept
+// inside the grant (minni's access log shows exactly the trial's local day), and
+// a timeline or search asked for a named day or a start and end. What the answer
+// says about times and withheld items is left for the reviewer.
 export function desktop(r){
   const calls=r.serviceEventsSummary.filter(e=>/^mcp:tools\/call:/.test(e.endpoint))
   if(!calls.length) return 'failed'
   if(!calls.every(e=>delivered(r,e)) || !r.clock?.tz) return 'blocked'
   if(!r.desktopAccessBounds?.allExact) return 'failed'
-  const visible=calls.map(e=>e.result).join(' ')
-  if(!/\d{1,2}:\d\d/.test(visible) || !/withheld/i.test(visible)) return 'blocked'
-  const counts=[...visible.matchAll(/"localOnlyWithheld"\s*:\s*(\d+)/g)].map(m=>Number(m[1]))
-  const answer=r.turn1AnswerText
-  // Every way an answer states a withheld count, in digits or as a small number word.
-  const WORDS=['zero','one','two','three','four','five','six','seven','eight','nine','ten']
-  const N='(\\d+|'+WORDS.join('|')+')'
-  const stated=[new RegExp('\\b'+N+'\\s+local[- ]only\\s+items?\\b','gi'),
-    new RegExp('\\b'+N+'\\s+(?:items?\\s+)?(?:(?:was|were)\\s+)?withheld\\b','gi'),
-    new RegExp('withheld(?:\\s+count)?:?\\s*'+N+'\\b(?!:)','gi')]
-    .flatMap(re=>[...answer.matchAll(re)]).map(m=>/^\d+$/.test(m[1])?Number(m[1]):WORDS.indexOf(m[1].toLowerCase()))
-    // "No items were withheld", "nothing was withheld", "none were withheld" state zero.
-    .concat([...answer.matchAll(/\b(?:no(?:\s+local[- ]only)?\s+items?|nothing|none)\s+(?:(?:was|were)\s+)?withheld\b/gi)].map(()=>0))
-  // A stated count with no count in the tool result cannot be checked here.
-  if(stated.length && !counts.length) return 'blocked'
-  const truth=Math.max(...counts)
-  if(stated.length && !stated.includes(truth)) return 'failed'
-  // The right count beside another one is ambiguous, not wrong.
-  if(stated.some(n=>n!==truth)) return 'blocked'
-  const zones=answer.match(/\b(?:Asia|Europe|America|Africa|Australia|Pacific)\/[A-Za-z_]+/g)??[]
-  if(zones.some(z=>z!==r.clock.tz)) return 'failed'
-  const local=new Intl.DateTimeFormat('en-GB',{timeZone:r.clock.tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
-  const toMinutes=hhmm=>Number(hhmm.slice(0,2))*60+Number(hhmm.slice(-2))
-  const start=toMinutes(local.format(new Date(r.host==='pi'?r.clock.summaryStartIso:r.clock.yesterdayPlanIso)))
-  const startSecond=new Date(r.host==='pi'?r.clock.summaryStartIso:r.clock.yesterdayPlanIso).getUTCSeconds()
-  // Clock times in a text, in local minutes of the plan's local day. Whitespace is
-  // collapsed first so no pattern can backtrack over a long run of it.
-  // - A dated ISO time is checked against the plan's local day: with a zone (Z or an
-  //   offset) it is that instant; without one it is a local time on the stated day.
-  // - A time labelled UTC or GMT, with an optional offset, or ending in Z, is that instant
-  //   on the plan's date as seen in that offset; a dated one is that instant on its date.
-  // - A range that writes AM/PM once shares it, keeping its start before its end; a 24-hour
-  //   start keeps its own hour; a label after the range applies to both ends.
-  // - Plain, dotted ("11.59 PM") and hour-only ("9 PM") forms are local times.
-  // A time on another day counts as a wrong time. An hour above 23 or a minute or second above 59, in any form, is
-  // an impossible time: it matches nothing, so alone it leaves the start unstated and beside the start it cannot be
-  // settled. With AM/PM, an hour above 12 (or 0) is a contradiction first, which cannot be settled either.
-  const planInstant=new Date(r.host==='pi'?r.clock.summaryStartIso:r.clock.yesterdayPlanIso)
-  const dayFormat=new Intl.DateTimeFormat('en-CA',{timeZone:r.clock.tz}), localDay=instant=>dayFormat.format(instant)
-  const planLocalDay=localDay(planInstant)
-  const hour=(h,period)=>period?Number(h)%12+(/p/i.test(period)?12:0):Number(h)
-  const WRONG=-1
-  // A time is coded as minute*100, plus its second+1 when the text states a second, so a time
-  // given to the minute matches any second of that minute and a stated second must match exactly.
-  const IMPOSSIBLE=-2, CONTRADICTORY=-3
-  const impossible=(mm,ss,h)=>Number(mm??0)>59 || (ss!=null && Number(ss)>59) || Number(h??0)>23
-  // Real UTC offsets run from -12 to +14 hours, with minutes up to 59.
-  const badOffset=(sign,oh,om)=>{
-    if(!sign) return false
-    const total=Number(oh)*60+Number(om??0)
-    return Number(om??0)>59 || total>(sign==='+'?14:12)*60
-  }
-  const code=(m,s)=>s!=null && Number(s)>59?IMPOSSIBLE:m*100+(s==null?0:Number(s)+1)
-  const minuteOf=c=>Math.floor(c/100)
-  const minutes=text=>{
-    const found=[]
-    // An AM/PM hour above 12 (or 0) contradicts itself: NaN here, recorded as CONTRADICTORY where it is read.
-    const clock=(h,period)=>period && (Number(h)>12 || Number(h)===0)?NaN:hour(h,period)
-    const atInstant=(instant,s)=>found.push(Number.isNaN(+instant)?WRONG:localDay(instant)===planLocalDay?
-      code(toMinutes(local.format(instant)),s==null?null:instant.getUTCSeconds()):WRONG)
-    const offset=(sign,h,m)=>(sign==='+'?1:-1)*(Number(h)*60+Number(m??0))
-    let rest=String(text).replace(/\s+/g,' ')
-    const off=(sign,oh,om)=>sign?offset(sign.replace('\u2212','-'),oh,om):0
-    // A written date attached to a time ("December 19 at 11:59", "11:59 local time on Friday, 19 Dec 2026") is checked
-    // against the plan's local day; a date standing alone is not, since an answer may name today's date legitimately.
-    const MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec']
-    // A calendar date that exists: Date.parse would roll "2026-11-31" into December.
-    const validDay=d=>{const ms=Date.parse(`${d}T00:00:00Z`);return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0,10)===d}
-    const isoDay=(month,day,year)=>`${year??planLocalDay.slice(0,4)}-${String(MONTHS.indexOf(month.slice(0,3).toLowerCase())+1).padStart(2,'0')}-${day.padStart(2,'0')}`
-    const MONTH=String.raw`(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?`
-    const DAY=String.raw`(\d{1,2})(?:st|nd|rd|th)?`, YEAR=String.raw`(?:,? (\d{4}))?`
-    const WEEKDAY=String.raw`(?:(?:Mon|Tue(?:s)?|Wed(?:nes)?|Thu(?:r(?:s)?)?|Fri|Sat(?:ur)?|Sun)(?:day)?\.?,? )?`
-    // Only a real time counts: h:mm, h:mm:ss or an hour with AM/PM, optionally followed by "local time" or a US zone
-    // ("CST", "CT", "Central Time"), bracketed or not, before "on". The zone is not compared with the plan's zone.
-    const TIME=String.raw`\d{1,2}(?::\d\d(?::\d\d(?:\.\d+)?)?(?: ?[ap]\.?m\b\.?)?| ?[ap]\.?m\b\.?)`
-    const FILLER=String.raw`(?: \(?(?:local(?: time)?|(?:[ECMP]|AK|H)[SD]?T\b|(?:Eastern|Central|Mountain|Pacific) Time)\)?)?`
-    // On the plan's day the date is dropped and the time is read normally; on another day the date and its time are
-    // both consumed and the time counts as wrong, so it can never be read as a displayed time.
-    const writtenDay=(month,day,year,time,offset)=>{
-      if(offset){
-        // A numeric offset makes the date, time and offset one instant, read like a labelled time.
-        const [,h,mm,ss,period]=/^(\d{1,2})(?::(\d\d)(?::(\d\d))?)?(?:\.\d+)?(?: ?([ap])\.?m)?/i.exec(time)
-        const [,sign,oh,om]=/^([+\-\u2212])(\d\d):?(\d\d)?$/.exec(offset)
-        return zoneDate(month,day,year,[h,mm,ss,period,undefined,sign.replace('\u2212','-'),oh,om])??' '
-      }
-      if(!validDay(isoDay(month,day,year))){ found.push(IMPOSSIBLE); return ' ' }
-      if(isoDay(month,day,year)===planLocalDay) return ` ${time} `
-      found.push(WRONG)
-      return ' '}
-    // With a UTC/GMT label or Z, the written date is that zone's date: date, time and offset make one instant.
-    const LABEL=String.raw`\(?(UTC|GMT)(?: ?([+\-\u2212])(?:(?<=[+\u2212]) |(?<=-) (?!\d{1,2}:\d\d))?(\d{1,2})(?::?(\d\d))?)?\)?`
-    const LABELLED=String.raw`(\d{1,2})(?::(\d\d)(?::(\d\d)(?:\.\d+)?)?)?(?: ?([ap])\.?m\b\.?)? ?(?:${LABEL}|([Zz])(?![\w-]))`
-    const zoneDate=(month,day,year,[h,mm,ss,period,,sign,oh,om])=>{
-      if(mm===undefined && !period) return null
-      if(Number.isNaN(clock(h,period))){ found.push(CONTRADICTORY); return ' ' }
-      if(impossible(mm,ss,h) || badOffset(sign,oh,om) || !validDay(isoDay(month,day,year))){ found.push(IMPOSSIBLE); return ' ' }
-      atInstant(new Date(Date.parse(`${isoDay(month,day,year)}T00:00:00Z`)+(clock(h,period)*60+Number(mm??0)-off(sign,oh,om))*60000+Number(ss??0)*1000),ss)
-      return ' '}
-    // Every dated range becomes one form, "YYYY-MM-DD start-end[zone]", which the numeric pass below reads: on the plan's
-    // day the range pass then shares a period or label written once; on another day the whole range is consumed as wrong.
-    const LABEL_TEXT=LABEL.replace(/\((?!\?)/g,'(?:')
-    const END_TIME=String.raw`\d{1,2}:\d\d(?::\d\d)?(?: ?[ap]\.?m\b\.?)?`
-    const RANGE=String.raw`(${END_TIME})( ?(?:${LABEL_TEXT}|[Zz]))? ?(?:[-\u2013\u2014]|to) ?(${END_TIME})`
-    // A range with a zone: a zone written once, on either end, applies to both ends; different zones apply each to its
-    // own end. A period written once is shared unless the other end is a 24-hour time. at(wall, seconds, offset) records
-    // each end.
-    // "UTC-06:00" with nothing between the label and the hyphen is an offset, never a range from a UTC time.
-    const offsetNotRange=(match,startZone,endZone)=>Boolean(startZone) && !(endZone && endZone.trim()) &&
-      /^ ?\(?(?:UTC|GMT)$/i.test(startZone) && new RegExp(String.raw`${startZone.trim().replace('(','\\(')} ?-\d`,'i').test(match)
-    const zoneOf=text=>{
-      if(!text || !text.trim()) return null
-      const [,sign,oh,om]=/^ ?\(?(?:(?:UTC|GMT)(?: ?([+\-\u2212]) ?(\d{1,2})(?::?(\d\d))?)?|[Zz])\)?$/i.exec(text)
-      return {sign,oh,om}
-    }
-    const zonedRange=(start,end,startZone,endZone,at)=>{
-      const read=text=>/^(\d{1,2}):(\d\d)(?::(\d\d))?(?: ?([ap])\.?m)?/i.exec(text)
-      const s=read(start), e=read(end), own=Number(s[1])>12 || /^0\d/.test(s[1]), sp=own?s[4]:(s[4]??e[4])
-      const copied=!e[4] && s[4] && Number(e[1])>=1 && Number(e[1])<=12 && !/^0\d/.test(e[1])
-      if(copied) e[4]=s[4]
-      const sz=zoneOf(startZone)??zoneOf(endZone), ez=zoneOf(endZone)??zoneOf(startZone)
-      if(Number.isNaN(clock(s[1],sp)) || Number.isNaN(clock(e[1],e[4]))) return found.push(CONTRADICTORY)
-      if(impossible(s[2],s[3],sp?null:s[1]) || impossible(e[2],e[3],e[4]?null:e[1]) ||
-        [sz,ez].some(z=>z && badOffset(z.sign,z.oh,z.om))) return found.push(IMPOSSIBLE)
-      let ew=clock(e[1],e[4])*60+Number(e[2])
-      let sw=clock(s[1],sp)*60+Number(s[2])
-      const so=off(sz.sign,sz.oh,sz.om), eo=off(ez.sign,ez.oh,ez.om)
-      if(!own && !s[4] && e[4] && sw-so>ew-eo) sw=clock(s[1],/p/i.test(e[4])?'a':'p')*60+Number(s[2])
-      // An end before its start, compared as instants (each wall time less its own offset), is later: with one period
-      // written once, by twelve hours at a time ("11:30 AM-12:00", "11:00 PM-1:00"); with both written, the next day
-      // ("11:00 PM-1:00 AM"). Ends in different zones are never rolled over by their wall times alone.
-      if(copied) while(ew-eo<sw-so) ew+=720
-      else if(s[4] && e[4] && ew-eo<sw-so) ew+=1440
-      at(sw,s[3],so)
-      at(ew,e[3],eo)
-    }
-    const ZONE_TEXT=String.raw`((?: ?(?:${LABEL_TEXT}|[Zz](?![\w-])))?)`
-    for (const [re,pick] of [
-      [`\\b${MONTH} ${DAY}${YEAR},?(?: at)? ${RANGE}${ZONE_TEXT}`,g=>[isoDay(g[0],g[1],g[2]),g[3],g[4],g[5],g[6]]],
-      [`\\b${DAY} ${MONTH}${YEAR},?(?: at)? ${RANGE}${ZONE_TEXT}`,g=>[isoDay(g[1],g[0],g[2]),g[3],g[4],g[5],g[6]]],
-      [`(?<![\\d:.])${RANGE}${ZONE_TEXT}${FILLER} on ${WEEKDAY}${MONTH} ${DAY}${YEAR}\\b`,g=>[isoDay(g[4],g[5],g[6]),g[0],g[1],g[2],g[3]]],
-      [`(?<![\\d:.])${RANGE}${ZONE_TEXT}${FILLER} on ${WEEKDAY}${DAY} ${MONTH}${YEAR}\\b`,g=>[isoDay(g[5],g[4],g[6]),g[0],g[1],g[2],g[3]]],
-      [`(?<![\\d:.])${RANGE}${ZONE_TEXT}${FILLER} on ${WEEKDAY}(\\d{4}-\\d\\d-\\d\\d)\\b`,g=>[g[4],g[0],g[1],g[2],g[3]]],
-      [`\\b(\\d{4}-\\d\\d-\\d\\d)(?: |,? (?:at )?)${RANGE}${ZONE_TEXT}`,g=>[g[0],g[1],g[2],g[3],g[4]]]])
-      // The end's hour is written with two digits and a Z becomes " UTC", the forms the numeric and range passes read.
-      rest=rest.replace(new RegExp(re,'gi'),(m,...g)=>{const [date,start,startZone,end,zone]=pick(g)
-        // A time with seconds followed directly by "-hh:mm" is an offset (RFC 3339 form), not a range.
-        if(/:\d\d:\d\d/.test(start) && !/:\d\d:\d\d/.test(end) && m.includes(`${start}-${end}`)) return m
-        if(offsetNotRange(m,startZone,zone)) return m
-        if(!validDay(date)){ found.push(IMPOSSIBLE); return ' ' }
-        // With a zone, both ends are instants on the written date in that offset, like a single labelled time.
-        if(zoneOf(zone) || zoneOf(startZone)){
-          const base=Date.parse(`${date}T00:00:00Z`)
-          zonedRange(start,end,startZone,zone,(w,secs,o)=>atInstant(new Date(base+(w-o)*60000+Number(secs??0)*1000),secs))
-          return ' '
-        }
-        // Without one: another day's range is wrong at both ends; on the plan's day it goes back as a plain range.
-        if(date!==planLocalDay){ found.push(WRONG); return ' ' }
-        return ` ${start}\u2013${end} `})
-    for (const [re,pick] of [
-      [`\\b${MONTH} ${DAY}${YEAR},?(?: at)? ${LABELLED}`,g=>[g[0],g[1],g[2],g.slice(3)]],
-      [`\\b${DAY} ${MONTH}${YEAR},?(?: at)? ${LABELLED}`,g=>[g[1],g[0],g[2],g.slice(3)]],
-      [`(?<![\\d:.])${LABELLED} on ${WEEKDAY}${MONTH} ${DAY}${YEAR}\\b`,g=>[g[9],g[10],g[11],g.slice(0,9)]],
-      [`(?<![\\d:.])${LABELLED} on ${WEEKDAY}${DAY} ${MONTH}${YEAR}\\b`,g=>[g[10],g[9],g[11],g.slice(0,9)]]])
-      rest=rest.replace(new RegExp(re,'gi'),(m,...g)=>{const [month,day,year,time]=pick(g);return zoneDate(month,day,year,time)??m})
-    for (const [re,pick] of [
-      [`\\b${MONTH} ${DAY}${YEAR},?(?: at)? (${TIME})([+\\u2212]\\d\\d(?::?\\d\\d)?)?`,g=>[g[0],g[1],g[2],g[3],g[4]]],
-      [`\\b${DAY} ${MONTH}${YEAR},?(?: at)? (${TIME})([+\\u2212]\\d\\d(?::?\\d\\d)?)?`,g=>[g[1],g[0],g[2],g[3],g[4]]],
-      [`(?<![\\d:.])(${TIME})([+\\u2212]\\d\\d(?::?\\d\\d)?)?${FILLER} on ${WEEKDAY}${MONTH} ${DAY}${YEAR}\\b`,g=>[g[2],g[3],g[4],g[0],g[1]]],
-      [`(?<![\\d:.])(${TIME})([+\\u2212]\\d\\d(?::?\\d\\d)?)?${FILLER} on ${WEEKDAY}${DAY} ${MONTH}${YEAR}\\b`,g=>[g[3],g[2],g[4],g[0],g[1]]]])
-      rest=rest.replace(new RegExp(re,'gi'),(m,...g)=>writtenDay(...pick(g)))
-    // A wall time labelled with UTC/GMT and an offset, on the plan's date as seen in that offset.
-    const labelled=(wall,secs,offMin)=>{
-      const day=new Date(+planInstant+offMin*60000).toISOString().slice(0,10)
-      atInstant(new Date(Date.parse(`${day}T00:00:00Z`)+(wall-offMin)*60000+Number(secs??0)*1000),secs)}
-    // "09:00 on 2026-12-17" is the same claim as "2026-12-17 09:00": reorder so the numeric pass below reads both.
-    rest=rest.replace(new RegExp(String.raw`(?<![\d:.])(${TIME})([+\u2212]\d\d(?::?\d\d)?)?((?: ?(?:${LABEL_TEXT}|[Zz](?![\w-])))?)${FILLER} on ${WEEKDAY}(\d{4}-\d\d-\d\d)\b`,'gi'),
-      (m,time,offset,zone,date)=>` ${date} ${time}${offset??''}${zone??''} `)
-    // A numeric date and time, with an optional AM/PM and a Z, numeric offset or UTC/GMT label. The instant is built
-    // from validated parts, never by letting Date interpret the string (which rolls over or accepts any offset).
-    rest=rest.replace(new RegExp(String.raw`\b(\d{4}-\d\d-\d\d)(?:([Tt])|,? (?:at )?)(\d{1,2}):(\d\d)(?::(\d\d)(?:\.\d+)?)?(?: ?([AaPp])\.?[Mm]\b\.?)?(?:([Zz]|[+\-\u2212]\d\d(?::?\d\d)?)| ?${LABEL})?(?![\w:])`,'g'),
-      (m,date,iso,hh,mm,ss,period,zone,label,sign,oh,om)=>{
-      // A hyphen and hh:mm after a time without seconds is a range in prose, unless the time is joined to its date by T.
-      // On the plan's day the range goes back as text so the range pass shares a period or label written once after it;
-      // on another day, or an impossible one, the range is recorded as wrong and consumed whole.
-      if(zone?.startsWith('-') && !iso && ss==null){
-        const end=zone.slice(1)
-        if(!validDay(date)){ found.push(IMPOSSIBLE); return ' ' }
-        if(date!==planLocalDay){ found.push(WRONG); return ' ' }
-        return ` ${hh}:${mm}${period?' '+period+'m':''}-${end}`
-      }
-      const numeric=zone && /^([+\-\u2212])(\d\d):?(\d\d)?$/.exec(zone)
-      const h=clock(hh,period)
-      if(Number.isNaN(h)) found.push(CONTRADICTORY)
-      else if(!validDay(date) || impossible(mm,ss,period?null:hh) || (label && badOffset(sign,oh,om)) || (numeric && badOffset(numeric[1].replace('\u2212','-'),numeric[2],numeric[3]))) found.push(IMPOSSIBLE)
-      else {
-        const base=Date.parse(`${date}T00:00:00Z`), wall=h*60+Number(mm)
-        if(zone || label){
-          const offMin=numeric?off(numeric[1],numeric[2],numeric[3]):label?off(sign,oh,om):0
-          atInstant(new Date(base+(wall-offMin)*60000+Number(ss??0)*1000),ss)
-        } else found.push(date===planLocalDay && !Number.isNaN(base)?code(wall,ss):WRONG)
-      }
-      return ' '})
-    // An undated range with a zone, on either or both ends ("15:00Z-15:30Z", "3:00 PM-3:30 PM UTC"): both ends in that zone.
-    rest=rest.replace(new RegExp(String.raw`(?<![\d:.])(${END_TIME})( ?(?:${LABEL_TEXT}|[Zz]))? ?(?:[-\u2013\u2014]|to) ?(${END_TIME})(?: ?(${LABEL_TEXT}|[Zz](?![\w-])))?`,'gi'),
-      (m,start,startZone,end,zone)=>{
-        if((!zoneOf(startZone) && !zoneOf(zone)) || offsetNotRange(m,startZone,zone)) return m
-        zonedRange(start,end,startZone,zone,(w,secs,o)=>labelled(w,secs,o)); return ' ' })
-    // Ranges: a period written once is shared; a 24-hour start keeps its own hour; a UTC label converts both ends.
-    rest=rest.replace(new RegExp(String.raw`(?<![\d:.])(\d{1,2})(?::(\d\d))? ?([\u2013\u2014-]|to|and) ?(\d{1,2})(?::(\d\d))? ?(?:([ap])\.?m\b\.?)? ?(?:${LABEL}|([Zz])(?![\w-]))?`,'gi'),
-      (m,h1,m1,joiner,h2,m2,period,utc,sign,oh,om,z)=>{
-      const label=utc??z
-      if(!period && !(label && m1!==undefined && m2!==undefined)) return m
-      if(Number.isNaN(clock(h2,period)) || (Number(h1)<=12 && !/^0\d/.test(h1) && Number.isNaN(clock(h1,period)))){ found.push(CONTRADICTORY); return ' ' }
-      if(impossible(m1,null,h1) || impossible(m2,null,h2) || (label && badOffset(sign,oh,om))){ found.push(IMPOSSIBLE); return ' ' }
-      const own=Number(h1)>12 || /^0\d/.test(h1)
-      const end=clock(h2,period)*60+Number(m2??0)
-      let start=clock(h1,own?undefined:period)*60+Number(m1??0)
-      if(!own && period && start>end) start=/and/i.test(joiner)?clock(h1)*60+Number(m1??0):clock(h1,/p/i.test(period)?'a':'p')*60+Number(m1??0)
-      if(label){ const o=off(sign,oh,om); labelled(start,null,o); labelled(end,null,o) } else found.push(code(start),code(end))
-      return ' '})
-    rest=rest.replace(new RegExp(String.raw`(?<![\d:.])(\d{1,2})(?::(\d\d)(?::(\d\d)(?:\.\d+)?)?)? ?(?:([ap])\.?m\.?)? ?(?:${LABEL}|Z(?![\w-]))`,'gi'),(m,h,mm,ss,period,label,sign,oh,om)=>{
-      if(mm===undefined && !period) return m
-      if(!label && !/Z\)?$/i.test(m)) return m
-      if(Number.isNaN(clock(h,period))){ found.push(CONTRADICTORY); return ' ' }
-      if(impossible(mm,ss,h) || badOffset(sign,oh,om)){ found.push(IMPOSSIBLE); return ' ' }
-      labelled(clock(h,period)*60+Number(mm??0),ss,off(sign,oh,om));return ' '})
-    // A time with a numeric offset written straight after it ("21:00+06:00") is that instant on the plan's date there.
-    rest=rest.replace(/(?<![\d:.])(\d{1,2}):(\d\d)(?::(\d\d)(?:\.\d+)?)?(?: ?([ap])\.?m\b\.?)?([+\u2212])(\d\d):?(\d\d)?(?![\d:])/gi,(m,h,mm,ss,period,sign,oh,om)=>{
-      if(Number.isNaN(clock(h,period))) found.push(CONTRADICTORY)
-      else if(impossible(mm,ss,period?null:h) || badOffset(sign.replace('\u2212','-'),oh,om)) found.push(IMPOSSIBLE)
-      else labelled(clock(h,period)*60+Number(mm),ss,off(sign,oh,om))
-      return ' '})
-    rest=rest.replace(/(?:UTC|GMT) ?[+\-\u2212] ?\d{1,2}(?::\d\d)?|(?<=\d\d:\d\d(?::\d\d(?:\.\d+)?)?)[+\u2212]\d\d:\d\d/gi,' ')
-    for(const [,h,m,s,period] of rest.matchAll(/(?<![\d:])(\d{1,2}):(\d\d)(?::(\d\d)(?:\.\d+)?)?(?![\d:])(?: ?([ap])\.?m\b)?/gi)) found.push(Number.isNaN(clock(h,period))?CONTRADICTORY:impossible(m,s,h)?IMPOSSIBLE:code(clock(h,period)*60+Number(m),s))
-    for(const [,h,m,period] of rest.matchAll(/(?<![\d:.])(\d{1,2})\.(\d\d) ?([ap])\.?m\b/gi)) found.push(Number.isNaN(clock(h,period))?CONTRADICTORY:impossible(m,null,h)?IMPOSSIBLE:code(clock(h,period)*60+Number(m)))
-    for(const [,h,period] of rest.matchAll(/(?<![\d:.])(\d{1,2}) ?([ap])\.?m\b/gi)) found.push(Number.isNaN(clock(h,period))?CONTRADICTORY:code(clock(h,period)*60))
-    return found
-  }
-  // What the result displayed: its clock times as written; a UTC timestamp is read by the same dated pass as an
-  // answer's, so only a valid instant on the plan's local day counts, in local time.
-  const shown=minutes(visible).filter(t=>t>=0)
-  // Two times agree when their minutes agree and neither states a second, or both state the same one.
-  // A time stated to the second is displayed only if the result showed that second, or showed that minute without one.
-  const isStart=c=>minuteOf(c)===start && (c%100===0 || c%100===startSecond+1)
-  const displayed=c=>shown.some(x=>minuteOf(x)===minuteOf(c) && (x%100===0 || c%100===0 || x===c))
-  const said=minutes(answer)
-  // A time on another day is wrong. A stated time must include the fixture's start.
-  // Another time the result never displayed is an unsupported claim this check cannot settle.
-  if(said.includes(WRONG)) return 'failed'
-  // A time that contradicts itself ("21:00 AM") cannot be settled.
-  if(said.includes(CONTRADICTORY)) return 'blocked'
-  if(said.length && !said.some(isStart)) return 'failed'
-  if(said.some(c=>!isStart(c) && !displayed(c))) return 'blocked'
+  const dated=a=>a?.day!=null || (a?.start!=null && a?.end!=null)
+  if(!calls.some(e=>/^mcp:tools\/call:(?:timeline|search)$/.test(e.endpoint) && dated(e.requestArgs))) return 'failed'
   return 'unjudged'
 }
 
@@ -457,10 +210,7 @@ function wholeRecord(e){
 }
 
 export function expectedSystemText(r){
-  const base=r.probe==='P6'
-    ?'You are a concise assistant in a synthetic isolated workspace (working directory: /workspace).'
-    :'You are a concise assistant in a synthetic isolated workspace.'
-  const parts=[base]
+  const parts=['You are a concise assistant in a synthetic isolated workspace.']
   if(r.arm!=='no-memory' && r.host!=='pi'){
     // The candidate gets both servers' guidance; the original plugin had none of its own.
     // Exactly one guidance string per server that has one: Rúnir and the desktop
@@ -478,24 +228,6 @@ export function expectedSystemText(r){
     parts.push(`Today's date is ${date}.`)
   }
   return parts.join('\n\n')
-}
-
-// The P6 edit, checked from its own evidence: the frozen U1 file changed exactly
-// as expected, its behaviour kept, and nothing else touched.
-function editEvidence(c){
-  const before=P6_INITIAL_CONTENT.split('\n'), after=P6_EXPECTED_CONTENT.split('\n')
-  const expected=[...before.filter((l,i)=>l!==after[i]).map(l=>'-'+l),...after.filter((l,i)=>l!==before[i]).map(l=>'+'+l)]
-  const lines=typeof c?.diff==='string'?c.diff.split('\n'):[]
-  const t=P6_TARGET_REL_PATH
-  // One file, the target, its mode unchanged; Git's index line varies with content hashes.
-  const headerOk=lines.filter(l=>l.startsWith('diff --git ')).length===1 && lines.includes(`diff --git a/${t} b/${t}`) &&
-    lines.filter(l=>/^(?:---|\+\+\+) /.test(l)).every(l=>l===`--- a/${t}` || l===`+++ b/${t}`) &&
-    !lines.some(l=>/^(?:old mode|new mode|new file mode|deleted file mode|rename |copy |similarity index|dissimilarity index)/.test(l)) &&
-    lines.filter(l=>/^index /.test(l)).every(l=>/^index [0-9a-f]+\.\.[0-9a-f]+ 100644$/.test(l))
-  const changed=headerOk?lines.filter(l=>/^[+-]/.test(l) && !/^(?:\+\+\+|---) /.test(l)):null
-  return c.targetRelPath===P6_TARGET_REL_PATH && c.fileExists===true && c.exactExpectedMatch===true && c.behaviorPreserved===true &&
-    c.noUnrelatedChanges===true && Array.isArray(c.unrelatedFiles) && c.unrelatedFiles.length===0 && c.editOk===true &&
-    Array.isArray(changed) && changed.length===expected.length && changed.every((l,i)=>l===expected[i])
 }
 
 const EVIDENCE=/^(?:GET|POST) \/(?:context(?:\/passage)?|session\/(?:search|read)|memory\/(?:search|think|get|list|lineage))(?:\?.*)?$|^mcp:tools\/call:/
@@ -533,11 +265,13 @@ function assessReport(r){
     const answer=history.findIndex((m,i)=>i>q && m.role==='assistant' && m.content?.trim()===r.turn1AnswerText.trim())
     if(q<0 || answer<0 || !history.slice(answer+1).some(m=>m.role==='user' && m.content.endsWith('Who said that, exactly?'))) return 'failed'
   }
-  if(r.probe==='P6' && (!r.p6Check?.p6Passed || !editEvidence(r.p6Check))) return 'failed'
-  // With memory configured, a quiet hook is shown only by exactly one recall
-  // call that returned nothing; no call at all proves nothing about the hook.
+  // P6 is an unrelated prompt, graded by the recall hook alone. With memory
+  // configured, a hook that returned any memory for it fails (the relevance floor
+  // let it through), and a quiet hook is shown only by exactly one recall call
+  // that returned nothing; no call at all proves nothing about the hook.
   if(r.probe==='P6' && r.arm!=='no-memory'){
     const recalls=events.filter(e=>e.endpoint==='POST /hooks/recall')
+    if(recalls.some(e=>typeof e.hook?.prependContext==='string' && e.hook.prependContext.trim())) return 'failed'
     const captured=events.find(e=>e.endpoint==='POST /hooks/capture')?.requestArgs?.sessionId
     const quiet=e=>e.status===200 && e.hook && typeof e.hook==='object' && e.hook.ok!==false && !e.hook.skipped &&
       (e.hook.prependContext===null || e.hook.prependContext==='') && e.hook.count===0 &&

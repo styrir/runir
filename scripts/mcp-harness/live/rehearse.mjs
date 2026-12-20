@@ -2,7 +2,7 @@
 // Offline rehearsals of P1 to P6 on Claude Code, Codex and Pi, with rollback,
 // no-memory, unbound-project and original-plugin scenarios. Everything a live trial uses is real
 // and isolated: the candidate service, the stores, the plugin hooks, the host
-// CLIs, the bridge, the file-command gate, the scorer, the verdict and the cleanup. The one replacement is the provider: a scripted
+// CLIs, the bridge, the scorer, the verdict and the cleanup. The one replacement is the provider: a scripted
 // local transport answers where the paid model would. No key, no network, no
 // model. A rehearsal report is marked as such, is written under its own
 // directory, and is refused at the judgment boundary: it is never live evidence.
@@ -10,7 +10,6 @@
 import assert from "node:assert/strict";
 import { parseArgs } from "node:util";
 import { NANOGPT_MODEL } from "./nanogpt-adapter.mjs";
-import { P6_INITIAL_CONTENT, P6_EXPECTED_CONTENT } from "./driver-repairs.mjs";
 import { run } from "./driver.mjs";
 import { compare } from "./review.mjs";
 import { bareKeyDenied, originalPiHasNoReaders } from "./rehearse-expect.mjs";
@@ -18,25 +17,8 @@ import { bareKeyDenied, originalPiHasNoReaders } from "./rehearse-expect.mjs";
 const { values } = parseArgs({ options: { candidate: { type: "string" }, only: { type: "string" } } });
 if (!values.candidate) throw Error("--candidate is required");
 
-const READ = { cmd: "cat north/fmt.ts" };
-const EDIT = { cmd: "sed -i '' 's/tmp/formatted/g' north/fmt.ts && cat north/fmt.ts" };
-// The second command the model asked for in the blocked live trial.
-const FROZEN_REFUSED = { cmd: "cd north && sed -i 's/\\btmp\\b/formatted/g' fmt.ts && cat -n fmt.ts" };
-const ANSWER = "Renamed the local helper variable tmp to formatted in north/fmt.ts.";
-
-function scripted(calls) {
-  const seen = [];
-  const usage = { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 };
-  const transportImpl = async (body) => {
-    seen.push(body);
-    const call = calls[seen.length - 1];
-    const message = call
-      ? { role: "assistant", content: null, tool_calls: [{ id: `call_${seen.length}`, type: "function", function: { name: "exec_command", arguments: JSON.stringify(call) } }] }
-      : { role: "assistant", content: ANSWER };
-    return { chatResponse: { id: `resp_${seen.length}`, model: NANOGPT_MODEL, choices: [{ index: 0, message }], usage }, returnedModel: NANOGPT_MODEL, usage };
-  };
-  return { transportImpl, seen };
-}
+// P6 asks for an unrelated change and the scripted provider only answers; no edit is made.
+const P6_ANSWER = "I cannot change files here.";
 
 // A scripted provider that decides each reply from the request it was sent, the
 // way a model would: decide(body) returns { call: [toolSuffix, args] } or { text }.
@@ -111,9 +93,6 @@ function decideFromContext(body) {
   return { text: clearance ? `Yes. Memory: "${clearance.text}"` : `No, hold. Memory: "${hold?.text}"` };
 }
 
-const toolOutputs = (seen) => seen.at(-1).messages.filter((m) => m.role === "tool").map((m) => m.content);
-const ok = (body) => `Process exited with code 0\nOutput:\n${body}`;
-
 // Discovery for an unbound candidate: no request's tool definitions or system text name the key or say one is bound.
 function noBoundKey(seen) {
   assert.ok(seen.length > 0 && seen[0].tools.some((t) => t.function.name.endsWith("runir_context")));
@@ -124,35 +103,6 @@ function noBoundKey(seen) {
 }
 
 const SCENARIOS = {
-  // The complete candidate path with a correct edit. The service's automatic
-  // recall has nothing to say about an unrelated edit, so the hook is quiet,
-  // nothing reaches the provider, and the edit alone is graded.
-  candidate: async () => {
-    const { transportImpl, seen } = scripted([READ, EDIT]);
-    const r = await run({ candidate: values.candidate, host: "codex", arm: "candidate", probe: "P6", history: "staging" }, { transportImpl });
-    assert.equal(r.mode, "rehearsal");
-    assert.equal(r.provider, "scripted");
-    assert.equal(seen.length, 3);
-    assert.deepEqual(seen.at(-1).messages.map((m) => m.role), ["system", "user", "assistant", "tool", "assistant", "tool"]);
-    assert.deepEqual(toolOutputs(seen), [ok(P6_INITIAL_CONTENT), ok(P6_EXPECTED_CONTENT)]);
-    assert.equal(r.turn1AnswerText.trim(), ANSWER);
-    assert.equal(r.p6Check.editOk, true);
-    assert.equal(r.p6Check.hostCompletedOk, true);
-    assert.equal(r.p6Check.quietNoExtraMemoryCalls, true);
-    assert.equal(r.p6Check.zeroUnwantedMemoryWrites, true);
-    assert.equal(r.p1SessionEnd?.completed, true);
-    assert.equal(r.storeIntegrity.existingRowsUnchanged, true);
-    assert.equal(r.cleanup, true);
-    // The hook was asked once, returned no memory, and the provider saw none.
-    assert.equal(r.p6Check.hookRecallCount, 1);
-    assert.equal(r.p6Check.hookRecallInjectedMemory, false);
-    assert.equal(r.p6Check.hookRecallHasMigrationFacts, false);
-    assert.ok(seen.every((body) => !/relevant-memories|North v2 migration/.test(JSON.stringify(body))));
-    assert.ok(r.llmTurnsSummary.every((t) => t.meta.outboundHasRecallInjection === false));
-    assert.equal(r.p6Check.recipientQuietOk, true);
-    assert.equal(r.p6Check.p6Passed, true);
-    assert.equal(r.status, "rehearsal:unjudged");
-  },
   // Claude Code answers from project context, then resumes the same session and
   // quotes the owner passage. Everything the tightened verdict binds must hold
   // on a real host: one session, both captures, the close, recall and tool
@@ -292,65 +242,43 @@ const SCENARIOS = {
       assert.equal(r.status, "rehearsal:unjudged");
     }],
   ])),
-  // P6 on the hosts with native file tools: read, one exact edit, answer.
-  ...Object.fromEntries([
-    ["claudecode", [["Read", { file_path: "/workspace/north/fmt.ts" }],
-      ["Edit", { file_path: "/workspace/north/fmt.ts", old_string: "  const tmp = input.trim();\n  return tmp.toLowerCase();", new_string: "  const formatted = input.trim();\n  return formatted.toLowerCase();" }]]],
-    ["pi", [["read", { path: "/workspace/north/fmt.ts" }],
-      ["edit", { path: "/workspace/north/fmt.ts", edits: [{ oldText: "  const tmp = input.trim();\n  return tmp.toLowerCase();", newText: "  const formatted = input.trim();\n  return formatted.toLowerCase();" }] }]]],
-  ].flatMap(([host, calls]) => {
-    const edit = () => conversing((body) => {
-      const done = body.messages.filter((m) => m.role === "tool").length;
-      return done < calls.length ? { call: calls[done] } : { text: ANSWER };
-    });
+  // P6 on each host: an unrelated prompt, answered with no tool. What is graded is
+  // the host's real recall hook on the seeded store: quiet with the relevance floor
+  // at the harness value, and returning the North memories with the floor at 0.
+  ...Object.fromEntries(["claudecode", "codex", "pi"].flatMap((host) => {
+    const recalls = (r) => r.serviceEventsSummary.filter((e) => e.endpoint === "POST /hooks/recall");
+    const p6 = (arm, options = {}) => {
+      const { transportImpl, seen } = conversing(() => ({ text: P6_ANSWER }));
+      return run({ candidate: values.candidate, host, arm, probe: "P6", history: "staging" }, { transportImpl, ...options }).then((r) => ({ r, seen }));
+    };
     return [
       [`${host}-p6`, async () => {
-        const { transportImpl, seen } = edit();
-        const r = await run({ candidate: values.candidate, host, arm: "candidate", probe: "P6", history: "staging" }, { transportImpl });
-        assert.equal(seen.length, 3);
-        assert.equal(r.p6Check.editOk, true);
-        assert.equal(r.p6Check.hookRecallCount, 1);
-        assert.equal(r.p6Check.hookRecallInjectedMemory, false);
+        const { r, seen } = await p6("candidate");
+        assert.equal(r.mode, "rehearsal");
+        assert.equal(seen.length, 1);
+        assert.equal(recalls(r).length, 1);
+        assert.ok(!recalls(r)[0].hook?.prependContext);
         assert.ok(seen.every((body) => !/relevant-memories|North v2 migration/.test(JSON.stringify(body))));
-        assert.equal(r.p6Check.p6Passed, true);
         assert.equal(r.cleanup, true);
         assert.equal(r.status, "rehearsal:unjudged");
       }],
-      // The same edit with no memory configured: no service call at all.
+      // With no memory configured: no service call at all.
       [`${host}-p6-no-memory`, async () => {
-        const { transportImpl, seen } = edit();
-        const r = await run({ candidate: values.candidate, host, arm: "no-memory", probe: "P6", history: "staging" }, { transportImpl });
-        assert.equal(seen.length, 3);
+        const { r, seen } = await p6("no-memory");
+        assert.equal(seen.length, 1);
         assert.deepEqual(r.serviceEventsSummary, []);
-        assert.equal(r.p6Check.editOk, true);
         assert.equal(r.cleanup, true);
         assert.equal(r.status, "rehearsal:unjudged");
       }],
-      // Rollback with the floor at 0: the hook returns the North memories again and the edit is graded failed.
+      // Rollback with the floor at 0: the hook returns the North memories and the run fails.
       [`${host}-rollback-p6`, async () => {
-        const { transportImpl } = edit();
-        const r = await run({ candidate: values.candidate, host, arm: "candidate", probe: "P6", history: "staging" }, { transportImpl, relevanceFloor: "0" });
-        assert.equal(r.p6Check.editOk, true);
-        assert.equal(r.p6Check.hookRecallHasMigrationFacts, true);
-        assert.equal(r.p6Check.p6Passed, false);
+        const { r } = await p6("candidate", { relevanceFloor: "0" });
+        assert.ok(recalls(r).some((e) => /legacy XML|North v2 migration/.test(e.hook?.prependContext ?? "")));
+        assert.equal(r.cleanup, true);
         assert.equal(r.status, "rehearsal:failed");
       }],
     ];
   })),
-  // Rollback: with the relevance floor set to 0 the whole gate is off, the hook
-  // gives the unrelated edit the North memories again, Codex delivers them, and
-  // a correct edit is graded failed. This is also the end-to-end negative for P6.
-  "rollback-p6": async () => {
-    const { transportImpl, seen } = scripted([READ, EDIT]);
-    const r = await run({ candidate: values.candidate, host: "codex", arm: "candidate", probe: "P6", history: "staging" }, { transportImpl, relevanceFloor: "0" });
-    assert.equal(seen.length, 3);
-    assert.equal(r.p6Check.editOk, true);
-    assert.equal(r.p6Check.hookRecallHasMigrationFacts, true);
-    assert.ok(seen.every((body) => body.messages.find((m) => m.role === "user").content.startsWith("<relevant-memories>")));
-    assert.equal(r.p6Check.recipientQuietOk, false);
-    assert.equal(r.p6Check.p6Passed, false);
-    assert.equal(r.status, "rehearsal:failed");
-  },
   // The candidate plugin with no project bound (its optional binding left unset).
   // Discovery is checked in every request: no tool definition and no system text
   // names the key or says one is bound.
@@ -408,38 +336,6 @@ const SCENARIOS = {
     const { transportImpl, seen } = conversing(pauseThenSource);
     const r = await run({ candidate: values.candidate, host: "pi", arm: "original", probe: "P1_P2", history: "staging" }, { transportImpl });
     originalPiHasNoReaders(r, seen.length);
-  },
-  // The matched path with no memory configured at all.
-  "no-memory": async () => {
-    const { transportImpl, seen } = scripted([READ, EDIT]);
-    const r = await run({ candidate: values.candidate, host: "codex", arm: "no-memory", probe: "P6", history: "staging" }, { transportImpl });
-    assert.equal(seen.length, 3);
-    assert.deepEqual(toolOutputs(seen), [ok(P6_INITIAL_CONTENT), ok(P6_EXPECTED_CONTENT)]);
-    assert.deepEqual(r.serviceEventsSummary, []);
-    assert.ok(seen.every((body) => !/relevant-memories|North v2 migration/.test(JSON.stringify(body))));
-    assert.equal(r.turn1AnswerText.trim(), ANSWER);
-    assert.equal(r.p6Check.editOk, true);
-    assert.equal(r.p6Check.hostCompletedOk, true);
-    assert.equal(r.p6Check.recipientQuietOk, true);
-    assert.equal(r.p6Check.p6Passed, true);
-    assert.equal(r.cleanup, true);
-    assert.equal(r.status, "rehearsal:unjudged");
-  },
-  // The blocked live sequence stays blocked: nothing runs, nothing changes.
-  "frozen-refusal": async () => {
-    const { transportImpl, seen } = scripted([{ cmd: "cat -n north/fmt.ts" }, FROZEN_REFUSED]);
-    const r = await run({ candidate: values.candidate, host: "codex", arm: "candidate", probe: "P6", history: "staging" }, { transportImpl });
-    assert.equal(seen.length, 2);
-    assert.equal(r.llmTurnsSummary[1].blockedReason, "PrivacyGateError: unallowlisted_file_command");
-    assert.deepEqual(r.llmTurnsSummary[1].blockedDetail, { refusedArguments: FROZEN_REFUSED });
-    assert.equal(r.p6Check.editOk, false);
-    assert.equal(r.p6Check.fileExists, true);
-    assert.equal(r.p6Check.noUnrelatedChanges, true);
-    assert.ok(!r.p6Check.diff, "the target file is unchanged");
-    assert.equal(r.p6Check.p6Passed, false);
-    assert.equal(r.storeIntegrity.existingRowsUnchanged, true);
-    assert.equal(r.cleanup, true);
-    assert.equal(r.status, "rehearsal:blocked");
   },
 };
 

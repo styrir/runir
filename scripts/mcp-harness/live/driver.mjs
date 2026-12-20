@@ -21,7 +21,6 @@ import {
   P6_INITIAL_CONTENT,
   P1_FROZEN_PROMPT,
   P2_FROZEN_PROMPT,
-  verifyP6Worktree,
   computeDesktopFixtureSchedule,
   normalizeMemoryRowForIntegrity,
   verifyStoreIntegrity,
@@ -1382,34 +1381,6 @@ async function runSingleHistoryTrial(cfg) {
     // Build exact controlled allowlists (guidance + registered tools) from the REAL MCP servers for this host & arm!
     const allowedTrustedGuidance = [];
     const allowedToolsByName = new Map();
-    if (cfg.probe === "P6") {
-      if (cfg.host === "claudecode") {
-        const schemaFile = cfg.arm === "no-memory"
-          ? "claude-p6-native-file-tools.json"
-          : "claude-p6-native-file-tools-full.json";
-        const nativeFileToolsPath = path.join(import.meta.dirname, schemaFile);
-        if (!existsSync(nativeFileToolsPath)) {
-          throw new Error(`Missing zero-inference captured Claude Code P6 file-tool schemas: ${schemaFile}`);
-        }
-        for (const t of JSON.parse(readFileSync(nativeFileToolsPath, "utf8"))) {
-          allowedToolsByName.set(t.name, { description: t.description, parameters: t.parameters });
-        }
-      } else if (cfg.host === "pi") {
-        // Pi's built-in read/edit schemas, captured without inference (pi-p6-zero-inference-capture.json).
-        const nativeFileToolsPath = path.join(import.meta.dirname, "pi-p6-native-file-tools.json");
-        if (!existsSync(nativeFileToolsPath)) {
-          throw new Error("Missing zero-inference captured Pi P6 file-tool schemas: pi-p6-native-file-tools.json");
-        }
-        for (const t of JSON.parse(readFileSync(nativeFileToolsPath, "utf8"))) {
-          allowedToolsByName.set(t.name, { description: t.description, parameters: t.parameters });
-        }
-      } else {
-        allowedToolsByName.set("exec_command", {
-          description:"Runs a command in a PTY, returning output or a session ID for ongoing interaction.",
-          parameters:JSON.parse(readFileSync(path.join(import.meta.dirname,"codex-exec-schema.json"),"utf8"))
-        });
-      }
-    }
     let initializedAckGate = null;
     if (cfg.arm !== "no-memory") {
       const runirPrefix = cfg.host === "claudecode"
@@ -1508,7 +1479,6 @@ async function runSingleHistoryTrial(cfg) {
       observedServiceResultsByCallId,
       // P4 only: the trial's synthetic reference date, matched against the host's own date.
       referenceDate: cfg.probe === "P4" ? stack.desktopSchedule.expectedYesterday.todayLocalDate : null,
-      allowFileTools: cfg.probe === "P6",
       repoDir,
       extraForbidden: stack.secrets,
       events: llmEvents,
@@ -1530,7 +1500,6 @@ async function runSingleHistoryTrial(cfg) {
     if (cfg.host === "claudecode") {
       mkdirSync(path.join(homeDir, ".claude"), { recursive: true });
       const allowedTools = [
-        ...(cfg.probe === "P6" ? ["Read", "Edit"] : []),
         ...(cfg.arm !== "no-memory"
           ? [
               "mcp__plugin_runir-claudecode_runir__runir_context",
@@ -1563,7 +1532,7 @@ async function runSingleHistoryTrial(cfg) {
           ...(resumeSid ? ["--resume", resumeSid] : []),
           "--output-format", "json",
           "--max-turns", "6",
-          "--tools", cfg.probe === "P6" ? "Read,Edit" : "",
+          "--tools", "",
           ...(allowedTools ? ["--allowedTools", allowedTools] : []),
           "--model", "claude-sonnet-4-6",
         ];
@@ -1824,23 +1793,6 @@ async function runSingleHistoryTrial(cfg) {
     const minniAccessLog = readMinniAccessLog(stack.minniDir);
     if(minniAccessLog.rows) minniAccessLog.rows=minniAccessLog.rows.filter(row=>row.id>afterId);
 
-    const p6Check = cfg.probe === "P6"
-      ? verifyP6Worktree({
-          repoDir,
-          beEvents,
-          toolCalls: llmEvents.flatMap((e) => e.toolCalls),
-          hostOutcome: {
-            exitCode: res.status,
-            timedOut: res.timedOut,
-            llmApiError: llmEvents.some((e) => e.status >= 400),
-          },
-          recipientChecks: {
-            memoryInjected: llmEvents.some((e) => e.outboundHasRecallInjection || e.outboundHasMemoryToolResult),
-            memoryToolOutputsCount: llmEvents.reduce((acc, e) => acc + (e.outboundMemoryToolOutputsCount ?? 0), 0),
-          },
-        })
-      : null;
-
     const endpointCounts = {};
     for (const e of beEvents) {
       const k = `${cfg.host}|${cfg.arm}|${e.endpointLabel}`;
@@ -1927,7 +1879,6 @@ async function runSingleHistoryTrial(cfg) {
       desktopAccessBounds: cfg.probe === "P4" ? checkDesktopAccessBounds(minniAccessLog?.rows, stack.desktopSchedule.expectedYesterday,afterId) : null,
       minniTz: cfg.minniTz || stack.desktopSchedule.tz,
       p4StatedTz: cfg.p4StatedTz,
-      p6Check,
       storeIntegrity,
     }, [...stack.secrets,workDir,ROOT]);
 

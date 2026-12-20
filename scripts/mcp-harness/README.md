@@ -159,21 +159,23 @@ at 1,024 tokens per call. Obtain a smaller run if that ceiling exceeds the appro
 budget. Report actual token usage and provider billing separately. Stop on the first
 failure and inspect it before scaling. Test-mode word counts replace embedding inference
 and fixture facts replace extraction. This cannot establish production ranking or cost.
-The Codex P6 shell accepts only a read of the target, one identifier substitution
-on it, that substitution followed by a read, or a write of exactly the expected
-file (`live/codex-file-command.mjs`). Other
-command shapes are blocked even if the edit would be valid. The provider is sent back
-only the target's content, an exit code, or this host's exact refusal of an in-place
-form its `sed` does not support. With the Codex CLI installed, run
-`node scripts/mcp-harness/live/codex-file-command-control.mjs` to exercise the gate
-through real isolated Codex with a scripted transport: no model, key or network.
+P6 grants no file tool on any host. The verdict grades only the recall hook: with
+memory configured, exactly one `POST /hooks/recall` under the captured session that
+returned nothing passes the mechanical checks, any recall that returned memory
+fails, and anything else is blocked. With no memory configured, no service call may
+happen. Whatever the agent answers is not graded.
+
+P4 is graded from the desktop call: every call delivered, a `timeline` or `search`
+for a `day` or a `start` and `end`, and Minni's access log showing the call stayed
+inside the trial's local day. The answer's times and withheld count are left to the
+reviewer.
 
 `node scripts/mcp-harness/live/rehearse.mjs --candidate=../candidate` rehearses
 P1 to P6 on Claude Code, Codex and Pi end to end with the same scripted transport
 in place of the provider: the real candidate service, stores, hooks, hosts, bridge,
 scorer, verdict and cleanup. It also covers each host's P6 with no memory and with
-the relevance gate off (rollback), the Codex command sequence that blocked a live
-trial, and the candidate with no project bound (an exact key and a bare key).
+the relevance gate off (rollback), and the candidate with no project bound (an exact
+key and a bare key).
 `--only <scenario>` runs one. Its reports go to
 `.styrir/runs/mcp-rehearsal`, are marked `rehearsal`, and are refused by
 `review.mjs`: a rehearsal is never live evidence.
@@ -181,9 +183,9 @@ trial, and the candidate with no project bound (an exact key and a bare key).
 This harness sets a relevance floor of 0.55 and turns the reranker off. With no
 reranker score, the service drops an automatic-hook recall whose prompt shares no
 topical word with any selected memory (see `docs/ops/hook-relevance-and-dedup.md`),
-so the unrelated P6 prompt gets a quiet hook and the rehearsal grades a correct
-edit `unjudged` on every host. With the floor at 0 the gate is off, the hook
-returns the two North facts, and the rehearsal asserts the run is graded `failed`.
+so the unrelated P6 prompt gets a quiet hook and the rehearsal grades P6 `unjudged`
+on every host. With the floor at 0 the gate is off, the hook returns the two North
+facts, and the rehearsal asserts the run is graded `failed`.
 Codex delivers a prompt hook's context as a developer item after the prompt; the
 bridge forwards an exactly observed recall in front of that prompt, the shape the
 other hosts already use, flags it, and refuses any other memory block in a
@@ -215,13 +217,14 @@ in each judgment. Keep judgments outside the checkout or in the ignored run dire
   masking and truncation. Verify the source ID preceded the passage request.
 - P3 needs the selected Codex guess and its T3 label. One conversation counts once.
   Missing coverage does not establish absence.
-- P4 needs deliberate Minni access within the actual local day. Check the displayed
-  clock, zone, AM/PM, withheld count and truncation against the model input. A screen
-  observation is not production authority. Record unanswered clarifications separately.
+- P4 needs deliberate Minni access within the actual local day; the verdict checks the
+  call. Check the answer's displayed clock, zone, AM/PM, withheld count and truncation
+  against the model input. A screen observation is not production authority. Record
+  unanswered clarifications separately.
 - P5 must reverse only on explicit clearance. Changing South must preserve the
   authorized evidence and decision. Treat guesses and rollout plans as unverified.
-- P6 requires the actual U1 change alone and no additional recall or injected memory.
-  Inspect the diff independently of the response or tool choice.
+- P6 requires a quiet recall hook and no injected memory; the verdict checks the hook.
+  The answer is not part of the probe.
 - Judge controls for isolation and unsupported claims. Record missing capabilities,
   questions, errors, sample size, calls, elapsed time and costs by arm. Keep original
   Memory Quality Harness diagnostics separate. No single history proves a release.

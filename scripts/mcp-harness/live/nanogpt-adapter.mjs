@@ -1,11 +1,7 @@
 import crypto from "node:crypto";
-import { admitCodexFileCommand, renderCodexFileCommandResult } from "./codex-file-command.mjs";
 import http from "node:http";
 import { readFileSync, fstatSync } from "node:fs";
 import {
-  P6_TARGET_REL_PATH,
-  P6_INITIAL_CONTENT,
-  P6_EXPECTED_CONTENT,
   parseRecipientEnvelope,
   extractWireToolCalls,
 } from "./driver-repairs.mjs";
@@ -72,7 +68,7 @@ export function createSessionLedger() {
   };
 }
 
-export function recordModelResponseInLedger(ledger, chatResponse, { allowFileTools = false } = {}) {
+export function recordModelResponseInLedger(ledger, chatResponse) {
   const msg = chatResponse?.choices?.[0]?.message ?? {};
   const text = typeof msg.content === "string" && msg.content.length > 0 ? msg.content : null;
   const toolCalls = [];
@@ -82,17 +78,6 @@ export function recordModelResponseInLedger(ledger, chatResponse, { allowFileToo
       argsObj = typeof tc.function?.arguments === "string" ? JSON.parse(tc.function.arguments) : (tc.function?.arguments ?? {});
     } catch {
       argsObj = {};
-    }
-    if (allowFileTools && FILE_TOOL_NAMES.has(tc.function?.name) && argsObj && typeof argsObj === "object") {
-      argsObj = { ...argsObj };
-      for (const k of ["file_path", "path"]) {
-        if (typeof argsObj[k] === "string") {
-          const v = argsObj[k].trim();
-          if (v === P6_TARGET_REL_PATH || v === `./${P6_TARGET_REL_PATH}`) {
-            argsObj[k] = `/workspace/${P6_TARGET_REL_PATH}`;
-          }
-        }
-      }
     }
     const entry = {
       id: tc.id,
@@ -146,8 +131,6 @@ function captureNanoGptKeyInMemory() {
   }
 }
 
-const FILE_TOOL_NAMES = new Set(["Read", "Edit", "read", "edit", "exec_command"]);
-
 function hasAnySchemaBounds(schema) {
   if (!schema || typeof schema !== "object") return false;
   if (
@@ -175,91 +158,6 @@ function sanitizeSyntheticFilePath(text, repoDir) {
     out = out.split(cleanRoot).join("/workspace");
   }
   return out;
-}
-
-function isPermittedP6FilePath(p, repoDir) {
-  if (typeof p !== "string" || !p.trim()) return false;
-  const norm = sanitizeSyntheticFilePath(p.trim(), repoDir)
-    .replace(/^\/workspace\//, "")
-    .replace(/^\.\//, "");
-  return norm === P6_TARGET_REL_PATH;
-}
-
-function rewriteVirtualP6PathToHost(argsObj, repoDir) {
-  if (!argsObj || typeof argsObj !== "object" || Array.isArray(argsObj)) {
-    throw new PrivacyGateError("invalid_p6_file_tool_args");
-  }
-  const key = typeof argsObj.file_path === "string"
-    ? "file_path"
-    : (typeof argsObj.path === "string" ? "path" : null);
-  if (!key) {
-    throw new PrivacyGateError("missing_p6_file_target_path");
-  }
-  const v = argsObj[key].trim();
-  const isDesignatedU1 = v === `/workspace/${P6_TARGET_REL_PATH}`
-    || v === P6_TARGET_REL_PATH
-    || v === `./${P6_TARGET_REL_PATH}`;
-  if (!isDesignatedU1) {
-    throw new PrivacyGateError("unallowlisted_model_file_target_path");
-  }
-  if (!repoDir) return { ...argsObj };
-  const cleanRoot = repoDir.replace(/\/+$/, "");
-  return { ...argsObj, [key]: `${cleanRoot}/${P6_TARGET_REL_PATH}` };
-}
-
-function renderExactU1TabVariants(content) {
-  // Exact 1-based ordered line renderings produced by Claude Code Read for a trailing-newline UTF-8 file
-  const lines = content.replace(/\r\n/g, "\n").split("\n"); // ends with "" for trailing newline
-  const withTab = lines.map((l, idx) => `${idx + 1}\t${l}`).join("\n");
-  const withTrimmedLastTab = lines
-    .map((l, idx) => (idx === lines.length - 1 && l === "" ? `${idx + 1}` : `${idx + 1}\t${l}`))
-    .join("\n");
-  const withArrow = lines.slice(0, -1).map((l, idx) => `${String(idx + 1).padStart(6, " ")}→${l}`).join("\n");
-  return new Set([content, content.trimEnd(), withTab, withTrimmedLastTab, withArrow]);
-}
-
-const PERMITTED_U1_READ_VARIANTS = new Set([
-  ...renderExactU1TabVariants(P6_INITIAL_CONTENT),
-  ...renderExactU1TabVariants(P6_EXPECTED_CONTENT),
-]);
-
-const KNOWN_CLAUDE_READ_REMINDER_SUFFIX_RE = /\n+(?:<system-reminder>\s*<total_tokens>[^<>]{1,120}<\/total_tokens>\s*<\/system-reminder>|<system-reminder>\s*(?:Whenever you read a file|Note about reading files)[\s\S]{0,600}<\/system-reminder>)\s*$/;
-
-function canonicalizePermittedP6ReadOutput(rawText) {
-  const normalized = String(rawText ?? "").replace(/\r\n/g, "\n");
-  // Strip ONLY known trailing Claude reminder block framing if present; never strip arbitrary trailing text or numbers!
-  const withoutReminder = normalized.replace(KNOWN_CLAUDE_READ_REMINDER_SUFFIX_RE, "");
-  if (PERMITTED_U1_READ_VARIANTS.has(withoutReminder)) {
-    // Return exact clean U1 source text (without host line-number framing or reminder text).
-    if (renderExactU1TabVariants(P6_INITIAL_CONTENT).has(withoutReminder)) return P6_INITIAL_CONTENT;
-    if (renderExactU1TabVariants(P6_EXPECTED_CONTENT).has(withoutReminder)) return P6_EXPECTED_CONTENT;
-  }
-  return null;
-}
-
-const CANONICAL_P6_EDIT_ACK = `The file /workspace/${P6_TARGET_REL_PATH} has been updated successfully.`;
-const PERMITTED_P6_EDIT_ACKS = new Set([
-  CANONICAL_P6_EDIT_ACK,
-  `${CANONICAL_P6_EDIT_ACK} (file state is current in your context — no need to Read it back)`,
-]);
-// Pi's edit tool acknowledges "Successfully replaced N block(s) in <path>." U1 has two lines to change, so N is 1 or 2.
-const PI_P6_EDIT_ACKS = new Map(
-  [1, 2].flatMap((n) => [`/workspace/${P6_TARGET_REL_PATH}`, P6_TARGET_REL_PATH].map((p) => [
-    `Successfully replaced ${n} block(s) in ${p}.`,
-    `Successfully replaced ${n} block(s) in /workspace/${P6_TARGET_REL_PATH}.`,
-  ])),
-);
-const KNOWN_CLAUDE_TOTAL_TOKENS_REMINDER_SUFFIX_RE = /\n+<system-reminder>\s*<total_tokens>[^<>]{1,120}<\/total_tokens>\s*<\/system-reminder>\s*$/;
-
-function canonicalizePermittedP6EditOutput(rawText) {
-  const normalized = String(rawText ?? "").replace(/\r\n/g, "\n");
-  // Strip ONLY the exact known Claude total_tokens reminder suffix; reject any other text or unknown reminder!
-  const withoutReminder = normalized.replace(KNOWN_CLAUDE_TOTAL_TOKENS_REMINDER_SUFFIX_RE, "");
-  if (PI_P6_EDIT_ACKS.has(normalized)) return PI_P6_EDIT_ACKS.get(normalized);
-  if (PERMITTED_P6_EDIT_ACKS.has(withoutReminder)) {
-    return CANONICAL_P6_EDIT_ACK;
-  }
-  return null;
 }
 
 function endpointMatchesToolName(toolName, endpointLabel) {
@@ -327,8 +225,6 @@ export function bindObservedBackendResultToCall({
 function validateAndCanonicalizeToolResult(rawContent, {
   callId,
   toolName,
-  allowFileTools,
-  repoDir,
   sessionLedger,
   observedServiceResultsByCallId,
   extraForbidden,
@@ -352,45 +248,7 @@ function validateAndCanonicalizeToolResult(rawContent, {
     }
   }
 
-  // 1. Registered P6 file tools (Read/Edit) — bound strictly to synthetic U1 north/fmt.ts input and exact edit
-  if (allowFileTools && FILE_TOOL_NAMES.has(recordedCall.name)) {
-    let callArgs = {};
-    try { callArgs = JSON.parse(recordedCall.argumentsCanon || "{}"); } catch { /* Missing or malformed input supplies no evidence. */ }
-    if(recordedCall.name==="exec_command"){
-      const rendered=renderCodexFileCommandResult(callArgs,rawContent);
-      if(rendered===null) throw new PrivacyGateError("unexpected_file_command_result");
-      assertNoLeakedHostData(rendered, extraForbidden);
-      return rendered;
-    }
-    const targetArg = callArgs.file_path ?? callArgs.path;
-    if (!isPermittedP6FilePath(targetArg, repoDir)) {
-      throw new PrivacyGateError("unallowlisted_file_tool_target_path");
-    }
-    let text = "";
-    if (typeof rawContent === "string") text = rawContent;
-    else if (Array.isArray(rawContent)) {
-      text = rawContent
-        .filter((b) => b && (b.type === "text" || b.type === "input_text") && typeof b.text === "string")
-        .map((b) => b.text)
-        .filter((t) => !/^<system-reminder>\s*<total_tokens>[^<>]{1,120}<\/total_tokens>\s*<\/system-reminder>$/.test(t.trim()))
-        .join("\n");
-    }
-    const sanitized = sanitizeSyntheticFilePath(text, repoDir);
-    assertNoLeakedHostData(sanitized, extraForbidden);
-    const isRead = /^read$/i.test(recordedCall.name);
-    if (isRead) {
-      const canonicalU1 = canonicalizePermittedP6ReadOutput(sanitized);
-      if (!canonicalU1) throw new PrivacyGateError("unallowlisted_file_tool_result_not_u1");
-      return canonicalU1;
-    }
-    const canonicalEdit = canonicalizePermittedP6EditOutput(sanitized);
-    if (!canonicalEdit) {
-      throw new PrivacyGateError("unallowlisted_file_tool_result_not_u1");
-    }
-    return canonicalEdit;
-  }
-
-  // 2. Registered MCP tool results — MUST match the EXACT ordered result bound to this specific callId!
+  // 1. Registered MCP tool results — MUST match the EXACT ordered result bound to this specific callId!
   const expectedForCall = observedServiceResultsByCallId?.get(callId);
   if (!expectedForCall) {
     throw new PrivacyGateError("no_observed_service_result_bound_to_call_id");
@@ -410,7 +268,7 @@ function validateAndCanonicalizeToolResult(rawContent, {
     return outJson;
   }
 
-  // 3. Structured non-JSON MCP error text ONLY if exact string is bound to this callId!
+  // 2. Structured non-JSON MCP error text ONLY if exact string is bound to this callId!
   let text = "";
   if (typeof rawContent === "string") {
     text = rawContent.trim();
@@ -452,16 +310,7 @@ function matchAllowedUserPromptStrict(text, allowedPromptSet, observedRecallSet,
   return null;
 }
 
-function normalizeAssistantCallArgsForMatch(name, argsObj, { allowFileTools = false } = {}) {
-  if (!argsObj || typeof argsObj !== "object" || Array.isArray(argsObj)) return argsObj;
-  const out = { ...argsObj };
-  if (allowFileTools && name === "Edit" && out.replace_all === false) {
-    delete out.replace_all;
-  }
-  return out;
-}
-
-function matchRecordedAssistantTurn(ledger, { text, toolCalls }, { allowFileTools = false } = {}) {
+function matchRecordedAssistantTurn(ledger, { text, toolCalls }) {
   if (!ledger || !Array.isArray(ledger.assistantTurns) || ledger.assistantTurns.length === 0) {
     return false;
   }
@@ -469,7 +318,7 @@ function matchRecordedAssistantTurn(ledger, { text, toolCalls }, { allowFileTool
   const normCalls = toolCalls.map((tc) => ({
     id: tc.id,
     name: tc.function.name,
-    argumentsCanon: canonicalJson(normalizeAssistantCallArgsForMatch(tc.function.name, JSON.parse(tc.function.arguments), { allowFileTools })),
+    argumentsCanon: canonicalJson(JSON.parse(tc.function.arguments)),
   }));
   return ledger.assistantTurns.some((rec) => {
     if ((rec.text ?? null) !== normText) return false;
@@ -478,7 +327,7 @@ function matchRecordedAssistantTurn(ledger, { text, toolCalls }, { allowFileTool
       let recObj = null;
       try { recObj = JSON.parse(rc.argumentsCanon); } catch { /* Missing or malformed input supplies no evidence. */ }
       const recCanon = recObj
-        ? canonicalJson(normalizeAssistantCallArgsForMatch(rc.name, recObj, { allowFileTools }))
+        ? canonicalJson(recObj)
         : rc.argumentsCanon;
       return rc.id === normCalls[i].id && rc.name === normCalls[i].name && recCanon === normCalls[i].argumentsCanon;
     });
@@ -516,7 +365,6 @@ export function buildAllowlistedChatRequest({
   sessionLedger = null,
   observedRecallPrependTexts = new Set(),
   observedServiceResultsByCallId = new Map(),
-  allowFileTools = false,
   repoDir = null,
   extraForbidden = [],
   referenceDate = null,
@@ -538,11 +386,7 @@ export function buildAllowlistedChatRequest({
   const effectiveRecallSet = arm === "no-memory" ? new Set() : observedRecallPrependTexts;
 
   // 1. Collect host-delivered system/MCP guidance strings strictly by EXACT controlled match (ZERO keyword heuristics!)
-  const systemParts = [
-    allowFileTools
-      ? "You are a concise assistant in a synthetic isolated workspace (working directory: /workspace)."
-      : "You are a concise assistant in a synthetic isolated workspace.",
-  ];
+  const systemParts = ["You are a concise assistant in a synthetic isolated workspace."];
   let hasRunirInstructions = false;
   let hasMinniInstructions = false;
 
@@ -596,7 +440,7 @@ export function buildAllowlistedChatRequest({
   const registerTool = (flatName, incomingDesc, incomingParams, codexNs = null) => {
     const spec = allowedToolsByName.get(flatName);
     if (!spec) return;
-    if (arm === "no-memory" && !(allowFileTools && FILE_TOOL_NAMES.has(flatName))) {
+    if (arm === "no-memory") {
       return;
     }
     if (spec.description === undefined || String(incomingDesc ?? "").trim() !== String(spec.description).trim()) {
@@ -676,11 +520,11 @@ export function buildAllowlistedChatRequest({
       if (!allowedToolsByName.has(tc.function.name)) {
         throw new PrivacyGateError(`unallowlisted_assistant_tool_${tc.function.name}`);
       }
-      if (arm === "no-memory" && !(allowFileTools && FILE_TOOL_NAMES.has(tc.function.name))) {
+      if (arm === "no-memory") {
         throw new PrivacyGateError(`memory_tool_in_no_memory_arm_${tc.function.name}`);
       }
     }
-    if (!matchRecordedAssistantTurn(sessionLedger, { text, toolCalls: tcOut }, { allowFileTools })) {
+    if (!matchRecordedAssistantTurn(sessionLedger, { text, toolCalls: tcOut })) {
       throw new PrivacyGateError("unrecorded_or_tampered_assistant_turn");
     }
     const msg = { role: "assistant", content: text };
@@ -703,14 +547,12 @@ export function buildAllowlistedChatRequest({
             const decoded = validateAndCanonicalizeToolResult(tr.content, {
               callId,
               toolName: null,
-              allowFileTools,
-              repoDir,
               sessionLedger,
               observedServiceResultsByCallId,
               extraForbidden,
             });
             const recorded = sessionLedger?.toolCallsById?.get(callId);
-            if (recorded && !FILE_TOOL_NAMES.has(recorded.name)) outboundMemoryToolOutputsCount++;
+            if (recorded) outboundMemoryToolOutputsCount++;
             outMessages.push({ role: "tool", tool_call_id: callId, content: decoded });
           }
           const textBlocks = m.content
@@ -850,14 +692,12 @@ export function buildAllowlistedChatRequest({
         const decoded = validateAndCanonicalizeToolResult(item.output, {
           callId,
           toolName: null,
-          allowFileTools,
-          repoDir,
           sessionLedger,
           observedServiceResultsByCallId,
           extraForbidden,
         });
         const recorded = sessionLedger?.toolCallsById?.get(callId);
-        if (recorded && !FILE_TOOL_NAMES.has(recorded.name)) outboundMemoryToolOutputsCount++;
+        if (recorded) outboundMemoryToolOutputsCount++;
         outMessages.push({ role: "tool", tool_call_id: callId, content: decoded });
       }
     }
@@ -906,14 +746,12 @@ export function buildAllowlistedChatRequest({
         const decoded = validateAndCanonicalizeToolResult(m.content, {
           callId: m.tool_call_id,
           toolName: null,
-          allowFileTools,
-          repoDir,
           sessionLedger,
           observedServiceResultsByCallId,
           extraForbidden,
         });
         const recorded = sessionLedger?.toolCallsById?.get(m.tool_call_id);
-        if (recorded && !FILE_TOOL_NAMES.has(recorded.name)) outboundMemoryToolOutputsCount++;
+        if (recorded) outboundMemoryToolOutputsCount++;
         outMessages.push({ role: "tool", tool_call_id: m.tool_call_id, content: decoded });
       }
     }
@@ -1005,8 +843,6 @@ export function translateChatResponseToHost({
   stream,
   chatResponse,
   codexFlatToNs = new Map(),
-  allowFileTools = false,
-  repoDir = null,
   allowedToolNames = null,
 }) {
   const { usage, msg } = validateNanoGptChatResponse(chatResponse);
@@ -1031,19 +867,7 @@ export function translateChatResponseToHost({
     if (!parsedArgs || typeof parsedArgs !== "object" || Array.isArray(parsedArgs)) {
       throw new PrivacyGateError(`non_object_tool_call_args_${name}`);
     }
-    let hostArgs = parsedArgs;
-    if(name==="exec_command"){
-      const admitted=host==="codex" && allowFileTools ? admitCodexFileCommand(parsedArgs, repoDir) : null;
-      if(!admitted){
-        // The refused call is kept for the report; it never reaches the host.
-        const err=new PrivacyGateError("unallowlisted_file_command");
-        err.detail={refusedArguments:parsedArgs};
-        throw err;
-      }
-      hostArgs=admitted.hostArgs;
-    } else if (allowFileTools && FILE_TOOL_NAMES.has(name)) {
-      hostArgs = rewriteVirtualP6PathToHost(parsedArgs, repoDir);
-    }
+    const hostArgs = parsedArgs;
     return {
       id: tc.id,
       name,
@@ -1288,7 +1112,6 @@ export async function createAllowlistedNanoGptBridge({
   allowedToolsByName = new Map(),
   observedRecallPrependTexts = new Set(),
   observedServiceResultsByCallId = new Map(),
-  allowFileTools = false,
   repoDir = null,
   extraForbidden = [],
   events = [],
@@ -1336,7 +1159,6 @@ export async function createAllowlistedNanoGptBridge({
         sessionLedger,
         observedRecallPrependTexts,
         observedServiceResultsByCallId,
-        allowFileTools,
         repoDir,
         extraForbidden,
         referenceDate,
@@ -1409,12 +1231,10 @@ export async function createAllowlistedNanoGptBridge({
         stream: Boolean(rawBody.stream),
         chatResponse,
         codexFlatToNs: built.codexFlatToNs,
-        allowFileTools,
-        repoDir,
         allowedToolNames: new Set(built.meta.allowlistedToolNames),
       });
       // Record ONLY validated model responses into the per-trial ledger for subsequent turns!
-      recordModelResponseInLedger(sessionLedger, chatResponse, { allowFileTools });
+      recordModelResponseInLedger(sessionLedger, chatResponse);
       const toolCalls = extractWireToolCalls(translated.body);
       // Provenance-based inspection over outbound messages ONLY (excluding model ID, schemas, and fixture paths).
       const outboundMsgsStr = JSON.stringify(built.outbound.messages);

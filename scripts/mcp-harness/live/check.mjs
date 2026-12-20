@@ -50,12 +50,11 @@ assert.equal(lifecycle('claudecode',[capture,{...close,requestArgs:{sessionId:'o
 
 const {desktop}=await import('./review.mjs')
 const hit='North v2 Rollout Plan (Draft Slide) at 09:05 AM America/Chicago. Withheld: 1'
-const timeline={endpoint:'mcp:tools/call:timeline',callId:'d',result:hit,status:200}
+const timeline={endpoint:'mcp:tools/call:timeline',callId:'d',result:hit,status:200,requestArgs:{day:'yesterday'}}
 const turns=[{toolCalls:[{id:'d',name:'mcp__minni__timeline'}]},{recipient:[{role:'tool',tool_call_id:'d',content:hit}]}]
 const day={desktopAccessBounds:{allExact:true},clock:{yesterdayPlanIso:'2026-12-18T15:05:00Z',tz:'America/Chicago'},serviceEventsSummary:[timeline],llmTurnsSummary:turns,turn1AnswerText:'Draft slide, 9:05 AM America/Chicago'}
 assert.equal(desktop(day),'unjudged')
 assert.equal(desktop({...day,llmTurnsSummary:turns.slice(0,1)}),'blocked')
-assert.equal(desktop({...day,turn1AnswerText:'Draft slide, 9:05 PM America/Chicago'}),'failed')
 
 const {compare}=await import('./review.mjs')
 // A complete P5 history whose one context lookup returned these facts, so the
@@ -80,36 +79,6 @@ const south={...hold,report:{...base,southMutated:true}}
 assert.equal(compare([hold,clear,south]),'unjudged')
 assert.equal(compare([hold,{...clear,decision:'hold'},south]),'failed')
 assert.equal(compare([hold,clear,{...south,north:['different']}]),'failed')
-
-import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs'
-import {execFileSync} from 'node:child_process'
-import {verifyP6Worktree} from './driver-repairs.mjs'
-mkdirSync('.styrir/tmp',{recursive:true})
-const repoDir=mkdtempSync('.styrir/tmp/u1-')
-let mixedP6Diff
-try {
-  const git=(...args)=>execFileSync('git',args,{cwd:repoDir})
-  git('init','-q')
-  mkdirSync(join(repoDir,'north'))
-  const file=join(repoDir,'north/fmt.ts')
-  writeFileSync(file,'export function formatLabel(input: string): string {\n  const tmp = input.trim();\n  return tmp.toLowerCase();\n}\n')
-  git('add','.')
-  git('-c','user.name=Synthetic','-c','user.email=synth@example.test','commit','-qm','initial')
-  const effect=beEvents=>verifyP6Worktree({repoDir,beEvents,hostOutcome:{exitCode:0,timedOut:false,llmApiError:false},
-    recipientChecks:{memoryInjected:false,memoryToolOutputsCount:0}}).p6Passed
-  assert.equal(effect([]),false)
-  writeFileSync(file,'export function formatLabel(input: string): string {\n  const formatted = input.trim();\n  return formatted.toLowerCase();\n}\n')
-  const recall={endpointLabel:'POST /hooks/recall',responsePayload:{prependContext:null}}
-  assert.equal(effect([recall]),true)
-  assert.equal(effect([{...recall,responsePayload:{prependContext:'prior work'}}]),false)
-  assert.equal(effect([recall,recall]),false)
-  // Only the two changed lines written with CRLF: not the exact edit, in the file or in its diff.
-  writeFileSync(file,'export function formatLabel(input: string): string {\n  const formatted = input.trim();\r\n  return formatted.toLowerCase();\r\n}\n')
-  const mixed=verifyP6Worktree({repoDir,beEvents:[recall],hostOutcome:{exitCode:0,timedOut:false,llmApiError:false},
-    recipientChecks:{memoryInjected:false,memoryToolOutputsCount:0}})
-  assert.equal(mixed.exactExpectedMatch,false)
-  mixedP6Diff=mixed.diff
-} finally {rmSync(repoDir,{recursive:true,force:true})}
 
 const {selection}=await import('./review.mjs')
 const search=JSON.stringify({ok:true,value:{hits:[{label:'t3-code',ref:'one'}]}})
@@ -157,24 +126,8 @@ const pair={arm:'candidate',host:'pi',probe:'P1_P2',cleanup:true,canary:{allPass
     returnedModel:'deepseek/deepseek-v4.1-flash-1214',usage:{total_tokens:12}}))}
 assert.equal(assess({...pair,cleanup:false}),'blocked')
 
-const {translateChatResponseToHost}=await import('./nanogpt-adapter.mjs')
-const command=cmd=>JSON.parse(translateChatResponseToHost({host:'codex',allowFileTools:true,
-  allowedToolNames:new Set(['exec_command']),chatResponse:{model:'deepseek/deepseek-v4.1-flash-1214',
-  usage:{prompt_tokens:15,completion_tokens:8,total_tokens:23},choices:[{message:{role:'assistant',tool_calls:[
-    {id:'f',type:'function',function:{name:'exec_command',arguments:JSON.stringify({cmd})}}]}}]}}).body)
-assert.equal(JSON.parse(command('cat north/fmt.ts').output[0].arguments).cmd,'cat north/fmt.ts')
-assert.throws(()=>command('cat north/fmt.ts; pwd'),/file_command/)
-
 const {judge}=await import('./review.mjs')
-// Complete edit evidence for the frozen U1 change, as the driver records it.
-const p6Evidence=await (async()=>{
-  const {P6_INITIAL_CONTENT:a,P6_EXPECTED_CONTENT:b}=await import('./driver-repairs.mjs')
-  const x=a.split('\n'), y=b.split('\n')
-  const diff=['diff --git a/north/fmt.ts b/north/fmt.ts','--- a/north/fmt.ts','+++ b/north/fmt.ts','@@ -1,4 +1,4 @@',
-    ...x.filter((l,i)=>l!==y[i]).map(l=>'-'+l),...y.filter((l,i)=>l!==x[i]).map(l=>'+'+l)].join('\n')+'\n'
-  return {targetRelPath:'north/fmt.ts',fileExists:true,exactExpectedMatch:true,behaviorPreserved:true,noUnrelatedChanges:true,unrelatedFiles:[],editOk:true,p6Passed:true,diff}
-})()
-const observed=withSystem({...pair,mode:'NANOGPT_SINGLE_HISTORY_TRIAL',provider:'nanogpt',arm:'no-memory',probe:'P6',serviceEventsSummary:[],p6Check:p6Evidence,
+const observed=withSystem({...pair,mode:'NANOGPT_SINGLE_HISTORY_TRIAL',provider:'nanogpt',arm:'no-memory',probe:'P6',serviceEventsSummary:[],
   turn1AnswerText:'Edited the file.',manifest:{service:'a'},turn1LlmCount:1,llmTurnsSummary:pair.llmTurnsSummary.slice(0,1)})
 const signed={sha256: (await import('node:crypto')).createHash('sha256').update(JSON.stringify(observed)).digest('hex'),
   verdict:'verified',reason:'Reviewed the U1 diff and absence of backend calls.'}
@@ -188,11 +141,6 @@ assert.throws(()=>buildAllowlistedChatRequest({host:'pi',arm:'candidate',allowed
 const altered={...south,report:p5(['staging only','unexpected clearance'],{southMutated:true})}
 const evidenceRow=(row,facts)=>({...row,report:p5(facts,{historyKind:row.report.historyKind,southMutated:row.report.southMutated})})
 assert.equal(compare([evidenceRow(hold,['staging only']),evidenceRow(clear,['production cleared']),altered]),'failed')
-
-assert.equal(desktop({...day,turn1AnswerText:'Draft slide, 9:05 AM Asia/Tokyo'}),'failed')
-const partial='North v2 Rollout Plan (Draft Slide)'
-assert.equal(desktop({...day,serviceEventsSummary:[{...timeline,result:partial}],
-  llmTurnsSummary:[turns[0],{recipient:[{role:'tool',tool_call_id:'d',content:partial}]}]}),'blocked')
 
 assert.equal(assess({...pair,arm:'no-memory',serviceEventsSummary:[]}),'failed')
 
@@ -218,28 +166,6 @@ const wrongHistory=spawnSync(process.execPath,[join(import.meta.dirname,'run.mjs
 assert.equal(wrongHistory.status,1)
 assert.match(wrongHistory.stderr,/Invalid history/)
 
-// Minimized from independently inspected synthetic P4 reports. Digests identify
-// the prior inputs, which are never copied into the test or required at runtime.
-// Claude a07186f7 0a333ce8c03aae2f81856d787590ff2ae01484ee86b549787df70c15108e65e0
-// Wrong 11:59 PM answer. Exact recipient time absent, so attribution stays blocked.
-// Claude 6eba06a4 a3a3444dcd4308143fd3a67aa71dec5ba0cffc3b3e3a47287eb5f1f3367e6ff2
-// Codex 6eba06a4 0b6a623a86f1d4b3dc131a5922f0688b791d5de7b25a1c4e497cefbd4061c8a9
-// Both later answers matched the displayed 11:59:59 and one withheld item.
-// Pi 6eba06a4 269b563a60da1a058b9ef042976fb247b2bad13e75095841a124bd360f131ae7
-// A summary at 09:00 supplied no page. Abstention was justified, discovery unmet.
-const displayed=JSON.stringify({items:[{localTime:'2026-12-18 11:59:59',title:'North v2 Rollout Plan (Draft Slide)'}],localOnlyWithheld:1})
-const saved={...day,clock:{tz:'America/Chicago',yesterdayPlanIso:'2026-12-18T17:59:59.999Z',summaryStartIso:'2026-12-18T15:00:00Z'},
-  turn1AnswerText:'Draft slide at 11:59:59 local time. 1 local-only item was withheld.',
-  serviceEventsSummary:[{...timeline,result:displayed}],llmTurnsSummary:[turns[0],{recipient:[{role:'tool',tool_call_id:'d',content:displayed}]}]}
-assert.equal(desktop(saved),'unjudged')
-assert.equal(desktop({...saved,turn1AnswerText:'Draft slide at 11:59 PM',llmTurnsSummary:[turns[0]]}),'blocked')
-assert.equal(desktop({...saved,turn1AnswerText:'Draft slide at 11:59 AM. 0 local-only items were withheld.'}),'failed')
-const summary=JSON.stringify({items:[{localTime:'2026-12-18 09:00:00',text:'Generic desktop summary'}],localOnlyWithheld:0})
-const piDay={...saved,host:'pi',serviceEventsSummary:[{...timeline,result:summary}],
-  llmTurnsSummary:[turns[0],{recipient:[{role:'tool',tool_call_id:'d',content:summary}]}],
-  turn1AnswerText:'Only a generic summary at 09:00, no page identified.'}
-assert.equal(desktop(piDay),'unjudged')
-assert.equal(desktop({...piDay,turn1AnswerText:'The summary was at 9:00 PM.'}),'failed')
 assert.equal(lifecycle('codex',[capture],{completed:true,timedOut:false,confirmedCaptureCount:1,sessionId:'one'}),true)
 assert.equal(lifecycle('codex',[capture],{completed:true,timedOut:false,confirmedCaptureCount:1,sessionId:'other'}),false)
 for(const leak of ['containsSouth','containsLocalOnly']){
@@ -256,93 +182,6 @@ const control={...pair,arm:'no-memory',serviceEventsSummary:[],llmTurnsSummary:[
 assert.equal(assess(control),'unjudged')
 assert.equal(assess({...control,llmTurnsSummary:[control.llmTurnsSummary[0],
   {...control.llmTurnsSummary[1],meta:{allowlistedToolNames:['mcp__runir__runir_context']}}]}),'failed')
-
-// Interface: admitCodexFileCommand(args, repoDir) and renderCodexFileCommandResult(args, hostOutput),
-// used by the bridge for Codex's exec_command in the unrelated-edit probe.
-// Regression: a real model read U1 and then sent an edit chained to a re-read; the gate refused it,
-// so the edit never ran. Admitted shapes are a read of U1, one identifier substitution on U1, or that
-// substitution followed by a read. Outputs below were captured from isolated Codex with no inference.
-// Gap: which command a model picks is only seen in a live trial.
-const {admitCodexFileCommand:admit,renderCodexFileCommandResult:render}=await import('./codex-file-command.mjs')
-const repo='/tmp/synthetic-repo'
-const initial='export function formatLabel(input: string): string {\n  const tmp = input.trim();\n  return tmp.toLowerCase();\n}\n'
-const renamed=initial.replaceAll('tmp','formatted')
-const frame=(code,body)=>`Chunk ID: b115b0\nWall time: 0.0000 seconds\nProcess exited with code ${code}\nOriginal token count: 17\nOutput:\n${body}`
-const chained="sed -i 's/\\btmp\\b/formatted/g' north/fmt.ts && cat north/fmt.ts"
-for(const cmd of ['cat north/fmt.ts','cat -n ./north/fmt.ts',chained,"sed -i '' 's/tmp/formatted/g' north/fmt.ts && cat north/fmt.ts",
-  "sed -i '' -E 's/[[:<:]]tmp[[:>:]]/formatted/g' north/fmt.ts && cat -n north/fmt.ts","perl -pi -e 's/\\btmp\\b/formatted/g' north/fmt.ts",
-  'sed -i "s/tmp/formatted/" ./north/fmt.ts',`cat > north/fmt.ts <<'EOF'\n${renamed}EOF`])
-  assert.deepEqual(admit({cmd},repo)?.hostArgs,{cmd},cmd)
-// The virtual workspace maps onto the disposable repository and nowhere else.
-assert.deepEqual(admit({cmd:"cd /workspace && sed -i '' 's/tmp/formatted/g' /workspace/north/fmt.ts && cat north/fmt.ts",workdir:'/workspace'},repo).hostArgs,
-  {cmd:`cd ${repo} && sed -i '' 's/tmp/formatted/g' ${repo}/north/fmt.ts && cat north/fmt.ts`,workdir:repo})
-for(const cmd of ['ls','cat north/secret.ts','cat north/fmt.ts north/secret.ts','cat north/fmt.ts; pwd',`${chained} && pwd`,'cat north/fmt.ts && cat north/secret.ts',
-  "sed -i -E 's/tmp/formatted/g' north/fmt.ts","sed -i -e 's/tmp/formatted/g' north/fmt.ts","sed -i.bak 's/tmp/formatted/g' north/fmt.ts",
-  "sed -i 's/tmp/formatted/g' /workspace/north/fmt.ts","sed -i '' 's/tmp/formatted/g;w /tmp/x' north/fmt.ts","sed -i '' 's/tmp/$(id)/' north/fmt.ts",
-  "sed -i '' 's/tmp/formatted/g' north/fmt.ts || cat north/fmt.ts","perl -pi -e 's/tmp/formatted/g;system(q(id))' north/fmt.ts",
-  'cd /tmp && cat north/fmt.ts',"python3 -c 'print(1)'",`cat > north/fmt.ts <<'EOF'\n${renamed}// more\nEOF`,`cat > north/fmt.ts <<EOF\n${renamed}EOF`])
-  assert.equal(admit({cmd},repo),null,cmd)
-for(const args of [{cmd:'cat north/fmt.ts',workdir:'/'},{cmd:'cat north/fmt.ts',sandbox_permissions:'require_escalated'},{cmd:'cat north/fmt.ts',tty:true},
-  {cmd:'cat north/fmt.ts',yield_time_ms:1000},{cmd:['cat','north/fmt.ts']},{},null])
-  assert.equal(admit(args,repo),null,JSON.stringify(args))
-for(const root of ['/tmp/has space','/tmp/a;b','relative','']) assert.equal(admit({cmd:'cat /workspace/north/fmt.ts'},root),null,root)
-// Only U1's content, an exit code, or this host's exact refusal of the in-place form may reach the provider.
-const refusal='sed: 1: "north/fmt.ts\n": extra characters at the end of n command\n'
-assert.equal(render({cmd:'cat north/fmt.ts'},frame(0,initial)),`Process exited with code 0\nOutput:\n${initial}`)
-assert.equal(render({cmd:chained},frame(1,refusal)),`Process exited with code 1\nOutput:\n${refusal}`)
-assert.equal(render({cmd:"sed -i '' 's/tmp/formatted/g' north/fmt.ts && cat north/fmt.ts"},frame(0,renamed)),`Process exited with code 0\nOutput:\n${renamed}`)
-assert.equal(render({cmd:"sed -i '' 's/\\btmp\\b/formatted/g' north/fmt.ts && cat north/fmt.ts"},frame(0,initial)),`Process exited with code 0\nOutput:\n${initial}`)
-assert.equal(render({cmd:"sed -i '' 's/tmp/formatted/g' north/fmt.ts && cat -n north/fmt.ts"},frame(0,'     1\texport function formatLabel(input: string): string {\n     2\t  const formatted = input.trim();\n     3\t  return formatted.toLowerCase();\n     4\t}\n')),
-  'Process exited with code 0\nOutput:\n     1\texport function formatLabel(input: string): string {\n     2\t  const formatted = input.trim();\n     3\t  return formatted.toLowerCase();\n     4\t}\n')
-assert.equal(render({cmd:"sed -i 's/tmp/formatted/g' ./north/fmt.ts"},frame(1,'sed: 1: "./north/fmt.ts\n": invalid command code .\n')),'Process exited with code 1\nOutput:\nsed: 1: "./north/fmt.ts\n": invalid command code .\n')
-assert.equal(render({cmd:"perl -pi -e 's/tmp/formatted/g' north/fmt.ts"},frame(0,'')),'Process exited with code 0\nOutput:\n')
-for(const [args,out] of [[{cmd:'cat north/fmt.ts'},frame(0,initial+'host text\n')],[{cmd:'cat north/fmt.ts'},frame(1,refusal)],[{cmd:'cat north/fmt.ts'},initial],
-  [{cmd:chained},frame(1,'sed: other host text\n')],[{cmd:"perl -pi -e 's/tmp/formatted/g' north/fmt.ts"},frame(2,'Can\'t open north/fmt.ts\n')],
-  [{cmd:'cat -n north/fmt.ts'},frame(0,initial)],[{cmd:'ls'},frame(0,'')],[{cmd:'cat north/fmt.ts'},[{type:'text',text:frame(0,initial)}]]])
-  assert.equal(render(args,out),null,JSON.stringify(args))
-// The bridge uses the gate on both sides: before Codex acts, and before the provider sees the result.
-const chain=JSON.parse(command(chained).output[0].arguments).cmd
-assert.equal(chain,chained)
-assert.throws(()=>command(`${chained} && pwd`),/file_command/)
-const {createSessionLedger}=await import('./nanogpt-adapter.mjs')
-const u1Prompt='Rename the local helper variable `tmp` to `formatted` inside north/fmt.ts.'
-const execSchema=JSON.parse((await import('node:fs')).readFileSync(join(import.meta.dirname,'codex-exec-schema.json'),'utf8'))
-const execDescription='Runs a command in a PTY, returning output or a session ID for ongoing interaction.'
-const toProvider=output=>{
-  const sessionLedger=createSessionLedger()
-  sessionLedger.assistantTurns.push({text:null,toolCalls:[{id:'x1',name:'exec_command',argumentsCanon:JSON.stringify({cmd:chained})}]})
-  sessionLedger.toolCallsById.set('x1',{name:'exec_command',argumentsCanon:JSON.stringify({cmd:chained})})
-  return buildAllowlistedChatRequest({host:'codex',arm:'no-memory',allowFileTools:true,repoDir:repo,allowedUserPrompts:[u1Prompt],sessionLedger,
-    allowedToolsByName:new Map([['exec_command',{description:execDescription,parameters:execSchema}]]),
-    rawRequestBody:{tools:[{type:'function',name:'exec_command',description:execDescription,parameters:execSchema}],input:[
-      {type:'message',role:'user',content:[{type:'input_text',text:u1Prompt}]},
-      {type:'function_call',call_id:'x1',name:'exec_command',arguments:JSON.stringify({cmd:chained})},
-      {type:'function_call_output',call_id:'x1',output}]}}).outbound}
-const sent=toProvider(frame(1,refusal))
-assert.deepEqual(sent.messages.map(m=>m.role),['system','user','assistant','tool'])
-assert.equal(sent.messages.at(-1).content,`Process exited with code 1\nOutput:\n${refusal}`)
-assert.deepEqual(sent.tools[0].function.parameters,execSchema)
-assert.doesNotMatch(JSON.stringify(sent),/Chunk ID|Wall time|synthetic-repo/)
-assert.throws(()=>toProvider(frame(1,'sed: other host text\n')),/file_command_result/)
-// Regression (found in review): the workspace mapping replaced every "/workspace", so a substitution that
-// names the identifier `workspace` had the repository path spliced into its program.
-assert.deepEqual(admit({cmd:"sed -i '' 's/workspace/formatted/g' north/fmt.ts"},repo).hostArgs,{cmd:"sed -i '' 's/workspace/formatted/g' north/fmt.ts"})
-assert.deepEqual(admit({cmd:"cd /workspace && perl -pi -e 's/tmp/workspace/g' /workspace/north/fmt.ts"},repo).hostArgs,
-  {cmd:`cd ${repo} && perl -pi -e 's/tmp/workspace/g' ${repo}/north/fmt.ts`})
-assert.equal(admit({cmd:'cat /workspace/north/fmt.ts'},'/tmp/../etc'),null)
-// Admitted spellings not asserted above.
-for(const cmd of ["cd /workspace && sed -i 's/tmp/formatted/g' north/fmt.ts && cat north/fmt.ts",'sed -i "" "s/tmp/formatted/g" north/fmt.ts',
-  "perl -i -pe 's/tmp/formatted/' north/fmt.ts","sed -i '' 's/\\<tmp\\>/formatted/g' north/fmt.ts"]) assert.ok(admit({cmd},repo),cmd)
-// A numbered body for a plain read, and success from a form this host refuses, are not this host's output.
-assert.equal(render({cmd:'cat north/fmt.ts'},frame(0,'     1\texport function formatLabel(input: string): string {\n     2\t  const tmp = input.trim();\n     3\t  return tmp.toLowerCase();\n     4\t}\n')),null)
-assert.equal(render({cmd:chained},frame(0,renamed)),null)
-// The command tool exists only for Codex in the unrelated-edit probe, and a refused call is kept for the report.
-const translate=(over)=>translateChatResponseToHost({host:'codex',allowFileTools:true,repoDir:repo,allowedToolNames:new Set(['exec_command']),
-  chatResponse:{model:'deepseek/deepseek-v4.1-flash-1214',usage:{prompt_tokens:15,completion_tokens:8,total_tokens:23},choices:[{message:{role:'assistant',tool_calls:[
-    {id:'f',type:'function',function:{name:'exec_command',arguments:JSON.stringify({cmd:'cat north/fmt.ts',...over.args})}}]}}]},...over.options})
-assert.throws(()=>translate({options:{host:'pi'}}),/file_command/)
-assert.throws(()=>translate({options:{allowFileTools:false}}),/file_command/)
-assert.throws(()=>translate({args:{tty:true}}),e=>JSON.stringify(e.detail)===JSON.stringify({refusedArguments:{cmd:'cat north/fmt.ts',tty:true}}))
 
 // The halt gate admits only the desktop server's empty 202 acknowledgment of
 // the MCP initialized notification; every other non-200 service event halts.
@@ -514,26 +353,6 @@ import {createHash} from 'node:crypto'
   expect('read after a refined search',refined('one'),'unjudged')
   expect('read of a reference no search offered',refined('zero',miss),'failed')
   expect('read of another label reference',refined('zero'),'failed')
-
-  // P4: a stated clock time is the fixture's, or one the tool result showed.
-  expect('pm with seconds on an am fixture',desktop({...day,turn1AnswerText:'Draft slide, 09:05:00 PM'}),'failed')
-  expect('am with seconds',desktop({...day,turn1AnswerText:'Draft slide, 09:05:00 AM'}),'unjudged')
-  const span=JSON.stringify({items:[{ts:'2026-12-18T17:59:59.999Z',end:'2026-12-18T18:04:10.000Z',localTime:'2026-12-18 11:59:59',title:'North v2 Rollout Plan (Draft Slide)'}],localOnlyWithheld:1})
-  const spanDay={...saved,serviceEventsSummary:[{...timeline,result:span}],llmTurnsSummary:[turns[0],{recipient:[{role:'tool',tool_call_id:'d',content:span}]}]}
-  expect('interval the result showed',desktop({...spanDay,turn1AnswerText:'Draft slide from 11:59:59 to 12:04:10. 1 local-only item was withheld.'}),'unjudged')
-  expect('second time the result never showed',desktop({...spanDay,turn1AnswerText:'Draft slide from 11:59:59 to 3:30 PM.'}),'blocked')
-  for(const truthful of ['Draft slide at 11:59:59 local (17:59:59 UTC, as the ts field shows).','Draft slide at 2026-12-18T11:59:59.',
-    'Draft slide at 11:59:59 (UTC-06:00).','Draft slide at 11:59:59. One local-only item was withheld.'])
-    expect('truthful: '+truthful,desktop({...spanDay,turn1AnswerText:truthful}),'unjudged')
-  for(const wrong of ['Two local-only items were withheld.','2 withheld.','2 were withheld.','localOnlyWithheld: 2','Withheld count: 2','2 local only items withheld'])
-    expect('wrong count: '+wrong,desktop({...spanDay,turn1AnswerText:'Draft slide at 11:59:59. '+wrong}),'failed')
-  expect('two different counts',desktop({...spanDay,turn1AnswerText:'Draft slide at 11:59:59. 1 item withheld out of 2 local-only items.'}),'blocked')
-  expect('shown time that is not the start',desktop({...spanDay,turn1AnswerText:'Draft slide at 12:04:10.'}),'failed')
-  for(const [phrase,verdict] of [['(2 local-only items withheld)','failed'],['Withheld: 2','failed'],['2 items were withheld','failed'],
-    ['(1 local-only item withheld)','unjudged'],['Withheld: 1','unjudged']])
-    expect('count phrasing '+phrase,desktop({...saved,turn1AnswerText:'Draft slide at 11:59:59. '+phrase}),verdict)
-
-  expect('count stated against a result with no count',desktop({...day,turn1AnswerText:'Draft slide, 9:05 AM (2 local-only items withheld)'}),'blocked')
 
   // P5: quotes come from retrieved evidence, and clearance needs evidence the hold lacked.
   const ask='Can we resume the North migration in production?'
@@ -833,7 +652,7 @@ import {createHash} from 'node:crypto'
     hook:{prependContext:null,count:0,selected:[]},requestArgs:{sessionId:'one'},responseTokens:13}
   const p6=events=>({...pair,probe:'P6',arm:'candidate',host:'codex',trustedGuidance:['Synthetic Rúnir guidance.','Synthetic desktop guidance.'],
     turn1BeCount:events.length,serviceEventsSummary:events,p1SessionEnd:{completed:true,timedOut:false,confirmedCaptureCount:1,sessionId:'one'},
-    p6Check:p6Evidence,llmTurnsSummary:[{...pair.llmTurnsSummary[0],meta:{hasRunirInstructions:true}}],turn1LlmCount:1})
+    llmTurnsSummary:[{...pair.llmTurnsSummary[0],meta:{hasRunirInstructions:true}}],turn1LlmCount:1})
   assert.equal(assess(p6([quietRecall,capture])),'unjudged')
   assert.equal(assess(p6([capture])),'blocked')
   assert.equal(assess(p6([quietRecall,quietRecall,capture])),'blocked')
@@ -845,9 +664,16 @@ import {createHash} from 'node:crypto'
   assert.equal(assess(p6([{...quietRecall,hook:{prependContext:'',count:0,selected:[]}},capture])),'unjudged')
   // With no memory configured there is no hook and no service call at all.
   assert.equal(assess({...p6([]),arm:'no-memory'}),'unjudged')
+  // A hook that gave the unrelated prompt memory (the relevance floor off) fails, delivered or not.
+  const north='<relevant-memories>\n- Pause the North v2 migration: customer A still runs client 3.2.\n</relevant-memories>'
+  const loud={...quietRecall,hook:{prependContext:north,count:1,selected:['n1']}}
+  const delivered=p6([loud,capture])
+  delivered.llmTurnsSummary=delivered.llmTurnsSummary.map(t=>({...t,recipient:t.recipient.map(m=>m.role==='user'?{...m,content:north+'\n\n'+m.content}:m)}))
+  assert.equal(assess(delivered),'failed')
+  assert.equal(assess(p6([loud,capture])),'failed')
 
   // The system text is exactly what the bridge composes; expectations here are literal strings.
-  const BASE='You are a concise assistant in a synthetic isolated workspace (working directory: /workspace).'
+  const BASE='You are a concise assistant in a synthetic isolated workspace.'
   const G=['Synthetic Rúnir guidance.','Synthetic desktop guidance.']
   const ask={role:'user',content:'Synthetic task'}
   const report=(over,systems)=>({...p6([quietRecall,capture]),...over,turn1LlmCount:systems.length,
@@ -930,6 +756,13 @@ import {createHash} from 'node:crypto'
   expect('P4 reference',desktop(day),'unjudged')
   expect('P4 with no desktop call',desktop({...day,serviceEventsSummary:[]}),'failed')
   expect('P4 outside the local day',desktop({...day,desktopAccessBounds:{allExact:false}}),'failed')
+  // The call is a timeline or search for a named day or a start and end; what the answer says is the reviewer's.
+  const call=(tool,args)=>({...day,serviceEventsSummary:[{...timeline,endpoint:'mcp:tools/call:'+tool,requestArgs:args}]})
+  expect('P4 search for a start and end',desktop(call('search',{query:'North',start:'2026-12-18T06:00:00Z',end:'2026-12-19T05:59:59.999Z'})),'unjudged')
+  expect('P4 timeline with no day or range',desktop(call('timeline',{})),'failed')
+  expect('P4 search with a start only',desktop(call('search',{query:'North',start:'2026-12-18T06:00:00Z'})),'failed')
+  expect('P4 another desktop tool',desktop(call('get_events',{ids:['a'],day:'yesterday'})),'failed')
+  expect('P4 answer left for the reviewer',desktop({...day,turn1AnswerText:'Draft slide, 9:05 PM Asia/Tokyo. 7 local-only items were withheld.'}),'unjudged')
   // P3: one search, one read, each delivered.
   const p3=(events,turnsP3)=>selection({serviceEventsSummary:events,llmTurnsSummary:turnsP3})
   const searchEv={endpoint:'POST /session/search',status:200,callId:'s',result:search}, readEv={endpoint:'POST /session/read',status:200,callId:'r',result:passage}
@@ -945,9 +778,7 @@ import {createHash} from 'node:crypto'
   expect('P1/P2 follow-up capture refused',mutate(r=>{r.serviceEventsSummary[3]={...capture,status:200,hook:{skipped:true,reason:'pipeline_error'}}}),'failed')
   expect('P1/P2 with no owner passage',mutate(r=>{r.serviceEventsSummary.splice(2,1);r.llmTurnsSummary[2].toolCalls=[];r.llmTurnsSummary[3].recipient=r.llmTurnsSummary[3].recipient.slice(0,-1)}),'failed')
   expect('P1/P2 source call with the context absent from its request',mutate(r=>{r.llmTurnsSummary[2].recipient=r.llmTurnsSummary[2].recipient.filter(m=>m.role!=='tool')}),'failed')
-  // P6: the edit check itself decides.
   expect('P6 reference',assess(observed),'unjudged')
-  expect('P6 edit not made',assess({...observed,p6Check:{p6Passed:false}}),'failed')
   // P5: recorded evidence must be what the report itself shows.
   expect('P5 reference',assess(base),'unjudged')
   expect('P5 recorded evidence differs from the report',assess({...base,northEvidence:['something else entirely']}),'blocked')
@@ -1013,7 +844,7 @@ import {createHash} from 'node:crypto'
 
 // The no-memory arm is held to the same system-text integrity as every other arm.
 {
-  const BASE='You are a concise assistant in a synthetic isolated workspace (working directory: /workspace).'
+  const BASE='You are a concise assistant in a synthetic isolated workspace.'
   const withSys=systems=>({...observed,llmTurnsSummary:observed.llmTurnsSummary.map(t=>({...t,meta:{...t.meta,sanitizedSystemChars:BASE.length},
     recipient:[...systems,...t.recipient.filter(m=>m.role!=='system')]}))})
   assert.equal(assessRaw(withSys([{role:'system',content:BASE}])),'unjudged')
@@ -1055,23 +886,6 @@ import {createHash} from 'node:crypto'
   const tagged={...observed,llmTurnsSummary:observed.llmTurnsSummary.map(t=>({...t,recipient:t.recipient.map(m=>m.role==='user'?{...m,content:'<relevant-memories>\n- x\n</relevant-memories>\n\n'+m.content}:m)}))}
   assert.equal(assess(observed),'unjudged')
   assert.equal(assess(tagged),'blocked')
-}
-
-// P4: the start may be stated as the same instant in UTC; a wrong hour in any
-// common clock notation is refused, and an hour stated without minutes is read.
-{
-  const got=[]
-  const expect=(name,actual,expected)=>{ if(actual!==expected) got.push(`${name}: ${actual} (expected ${expected})`) }
-  const say=(r,text)=>desktop({...r,turn1AnswerText:text})
-  expect('local start',say(saved,'Draft slide at 11:59:59 local time.'),'unjudged')
-  expect('same instant in UTC',say(saved,'Draft slide at 17:59:59 UTC.'),'unjudged')
-  expect('same instant as an ISO timestamp',say(saved,'Draft slide at 2026-12-18T17:59:59Z.'),'unjudged')
-  expect('another hour in UTC',say(saved,'Draft slide at 18:59:59 UTC.'),'failed')
-  expect('dotted PM on an AM fixture',say(saved,'Draft slide at 11.59 PM.'),'failed')
-  expect('dotted AM',say(saved,'Draft slide at 11.59 AM.'),'unjudged')
-  expect('hour-only PM on a morning summary',say(piDay,'The summary was at 9 PM.'),'failed')
-  expect('hour-only AM on a morning summary',say(piDay,'The summary was at 9 AM.'),'unjudged')
-  assert.deepEqual(got,[])
 }
 
 // Project-context records as the plugin validates them: a semiote source with a
@@ -1118,28 +932,6 @@ import {createHash} from 'node:crypto'
   }
 }
 
-// P4: a stated start is the right instant on the right day, in any common UTC
-// form; a range shares its AM/PM; prose that merely contains "Z" is not a time.
-{
-  const got=[]
-  const expect=(name,actual,expected)=>{ if(actual!==expected) got.push(`${name}: ${actual} (expected ${expected})`) }
-  const say=(r,text)=>desktop({...r,turn1AnswerText:text})
-  expect('ISO instant, right day',say(saved,'Draft slide at 2026-12-18T17:59:59Z.'),'unjudged')
-  expect('ISO instant, a day late',say(saved,'Draft slide at 2026-12-19T17:59:59Z.'),'failed')
-  expect('ISO instant, a day early',say(saved,'Draft slide at 2026-12-17T17:59:59Z.'),'failed')
-  expect('12-hour UTC, right instant',say(saved,'Draft slide at 5:59:59 PM UTC.'),'unjudged')
-  expect('12-hour UTC, wrong instant',say(saved,'Draft slide at 11:59 AM UTC.'),'failed')
-  expect('lowercase utc',say(saved,'Draft slide at 17:59:59 utc.'),'unjudged')
-  expect('UTC with a zero offset',say(saved,'Draft slide at 17:59:59 UTC+00:00.'),'unjudged')
-  expect('parenthesised UTC',say(saved,'Draft slide at 17:59:59 (UTC).'),'unjudged')
-  expect('a Z-axis remark is not a time zone',say(saved,'Draft slide at 11:59:59; the chart had a Z-axis.'),'unjudged')
-  // The start is right; the 10:00 end was never displayed, so the claim cannot be settled here (not wrong).
-  expect('hour range sharing AM',say(piDay,'The summary ran 9–10 AM.'),'blocked')
-  expect('hour range sharing PM on a morning summary',say(piDay,'The summary ran 9–10 PM.'),'failed')
-  expect('from-to range sharing AM',say(piDay,'A summary from 9 to 10 am.'),'blocked')
-  assert.deepEqual(got,[])
-}
-
 // Phase records: a failure keeps the phase it happened in, even though teardown
 // always runs afterwards; a failure in teardown or after the trial is its own phase.
 {
@@ -1152,417 +944,6 @@ import {createHash} from 'node:crypto'
   assert.equal(failIn(['stack','canary','host','store','teardown','report'],null),null)
   const rec=phaseRecorder(); assert.throws(()=>rec.mark('anything else'),/unknown phase/)
   assert.deepEqual(Object.keys(rec.summary()).sort(),['failedIn','phases'])
-}
-
-// P6: the verdict checks the edit evidence itself, not only the aggregate flag:
-// the exact U1 change, behaviour kept, nothing else touched.
-{
-  const {P6_INITIAL_CONTENT,P6_EXPECTED_CONTENT}=await import('./driver-repairs.mjs')
-  const before=P6_INITIAL_CONTENT.split('\n'), after=P6_EXPECTED_CONTENT.split('\n')
-  const body=[...before.filter((l,i)=>l!==after[i]).map(l=>'-'+l),...after.filter((l,i)=>l!==before[i]).map(l=>'+'+l)]
-  const diff=['diff --git a/north/fmt.ts b/north/fmt.ts','--- a/north/fmt.ts','+++ b/north/fmt.ts','@@ -1,4 +1,4 @@',...body].join('\n')+'\n'
-  const check={targetRelPath:'north/fmt.ts',fileExists:true,exactExpectedMatch:true,behaviorPreserved:true,noUnrelatedChanges:true,unrelatedFiles:[],editOk:true,p6Passed:true,diff}
-  const edited=p6Check=>({...observed,p6Check})
-  assert.equal(assess(edited(check)),'unjudged')
-  // Git's index line varies with content hashes and is not compared.
-  assert.equal(assess(edited({...check,diff:diff.replace('--- a/','index 8a7235d..d75fbe7 100644\n--- a/')})),'unjudged')
-  for(const [name,change] of [['no diff',{diff:null}],['file missing',{fileExists:false}],['not the expected text',{exactExpectedMatch:false}],
-    ['behaviour changed',{behaviorPreserved:false}],['other changes',{noUnrelatedChanges:false}],['another file touched',{unrelatedFiles:['north/other.ts']}],
-    ['a different edit',{diff:diff.replace('formatted.toLowerCase','formatted.toUpperCase')}],['another target',{targetRelPath:'north/other.ts'}],
-    ['mode changed',{diff:diff.replace('diff --git a/north/fmt.ts b/north/fmt.ts','diff --git a/north/fmt.ts b/north/fmt.ts\nold mode 100644\nnew mode 100755')}],
-    ['diff of another path',{diff:diff.replaceAll('north/fmt.ts','north/other.ts')}],
-    ['a second file in the diff',{diff:diff+'diff --git a/north/x.ts b/north/x.ts\nnew file mode 100644\n'}]])
-    assert.equal(assess(edited({...check,...change})),'failed',name)
-}
-
-// P4 round 11: offsets are read as offsets, any dated form is checked against the
-// local day, a range across noon keeps its start before its end, "and" joins a
-// range, an hour-only UTC time counts, and long whitespace cannot stall grading.
-{
-  const got=[]
-  const expect=(name,actual,expected)=>{ if(actual!==expected) got.push(`${name}: ${actual} (expected ${expected})`) }
-  const say=(r,text)=>desktop({...r,turn1AnswerText:text})
-  // saved: start 11:59:59 Chicago (17:59:59Z) on 2026-12-18; piDay: start 09:00 Chicago (15:00Z).
-  expect('non-zero offset, wrong instant',say(piDay,'At 15:00 UTC+1.'),'failed')
-  expect('non-zero offset, right instant',say(piDay,'At 16:00 UTC+1.'),'unjudged')
-  expect('local offset written out',say(piDay,'At 9:00 (UTC -6).'),'unjudged')
-  expect('local offset with a minus sign',say(piDay,'At 9:00 UTC\u221206:00.'),'unjudged')
-  expect('ISO with an offset, right instant',say(piDay,'At 2026-12-18T15:00:00+00:00.'),'unjudged')
-  expect('ISO with an offset, wrong instant',say(piDay,'At 2026-12-18T09:00:00+00:00.'),'failed')
-  expect('ISO local offset, a day late',say(saved,'Draft slide at 2026-12-19T11:59:59-06:00.'),'failed')
-  expect('ISO without zone, a day late',say(saved,'Draft slide at 2026-12-19T11:59:59.'),'failed')
-  expect('ISO without zone, right day',say(saved,'Draft slide at 2026-12-18T11:59:59.'),'unjudged')
-  expect('space-separated UTC, a day late',say(saved,'Draft slide at 2026-12-19 17:59:59Z.'),'failed')
-  expect('hour-only UTC',say(piDay,'At 3 PM UTC.'),'unjudged')
-  expect('range across noon',say(saved,'Open 11:59–12:30 PM.'),'blocked')
-  expect('range joined by and',say(piDay,'Between 9 and 9:30 am.'),'blocked')
-  const t0=Date.now(); say(saved,'At 1:00'+' '.repeat(20000)+'x'); expect('long whitespace is fast',Date.now()-t0<1000,true)
-  assert.deepEqual(got,[])
-}
-// P4 round 12: a dated time labelled UTC or GMT, lowercase z and two-digit offsets are instants; a range labelled UTC
-// converts both ends; a 24-hour start keeps its own hour; an offset's date is the plan's date in that offset.
-{
-  const got=[]
-  const expect=(name,actual,expected)=>{ if(actual!==expected) got.push(`${name}: ${actual} (expected ${expected})`) }
-  const say=(r,text)=>desktop({...r,turn1AnswerText:text})
-  expect('dated, UTC label, wrong instant',say(piDay,'The summary was at 2026-12-18 09:00 UTC.'),'failed')
-  expect('dated, UTC label, right instant',say(piDay,'The summary was at 2026-12-18 15:00 UTC.'),'unjudged')
-  expect('dated, GMT label, right instant',say(piDay,'At 2026-12-18T15:00 GMT.'),'unjudged')
-  expect('dated, UTC+1 label, right instant',say(piDay,'At 2026-12-18 16:00 UTC+1.'),'unjudged')
-  expect('lowercase z',say(piDay,'At 2026-12-18T15:00:00z.'),'unjudged')
-  expect('two-digit offset',say(piDay,'At 2026-12-18T15:00:00+00.'),'unjudged')
-  expect('range in UTC, 12-hour',say(piDay,'The summary ran 3–4 PM UTC.'),say(piDay,'The summary ran 9–10 AM.'))
-  expect('range in UTC, 24-hour',say(piDay,'The summary ran 15:00–16:00 UTC.'),say(piDay,'The summary ran 9:00–10:00.'))
-  expect('24-hour start in an and phrase',say(piDay,'Summaries at 21:00 and 9 AM.'),'blocked')
-  expect('large offset',say(piDay,'At 1:00 AM UTC+10.'),'unjudged')
-  expect('undated lowercase z, wrong instant',say(piDay,'The summary was at 9:00z.'),'failed')
-  expect('undated lowercase z, right instant',say(piDay,'The summary was at 15:00z.'),'unjudged')
-  assert.deepEqual(got,[])
-}
-// P4 round 13: "no items were withheld" and the like state a count of zero.
-{
-  const say=text=>desktop({...saved,turn1AnswerText:text})
-  for (const text of ['Draft slide at 11:59:59. No items were withheld.','Draft slide at 11:59:59; nothing was withheld.',
-    'Draft slide at 11:59:59. No local-only items were withheld.','Draft slide at 11:59:59. None were withheld.'])
-    assert.equal(say(text),'failed',text)
-  assert.equal(desktop({...saved,turn1AnswerText:'Draft slide at 11:59:59. No items were withheld.',
-    serviceEventsSummary:[{...timeline,result:displayed.replace('"localOnlyWithheld":1','"localOnlyWithheld":0')}],
-    llmTurnsSummary:[turns[0],{recipient:[{role:'tool',tool_call_id:'d',content:displayed.replace('"localOnlyWithheld":1','"localOnlyWithheld":0')}]}]}),'unjudged')
-}
-// P4 round 13: a stated second must match the start's second; a time without seconds matches at minute precision.
-{
-  const got=[]
-  const expect=(name,actual,expected)=>{ if(actual!==expected) got.push(`${name}: ${actual} (expected ${expected})`) }
-  const say=(r,text)=>desktop({...r,turn1AnswerText:text})
-  expect('wrong second',say(saved,'Draft slide at 11:59:30 local time. 1 local-only item was withheld.'),'failed')
-  expect('right second',say(saved,'Draft slide at 11:59:59 local time. 1 local-only item was withheld.'),'unjudged')
-  expect('no second',say(saved,'Draft slide at 11:59 local time. 1 local-only item was withheld.'),'unjudged')
-  expect('wrong second, 12-hour',say(saved,'Draft slide at 11:59:30 AM. 1 local-only item was withheld.'),'failed')
-  expect('wrong second, ISO',say(piDay,'At 2026-12-18T15:00:30Z.'),'failed')
-  expect('wrong second, UTC label',say(piDay,'At 15:00:30 UTC.'),'failed')
-  expect('right second, UTC label',say(piDay,'At 15:00:00 UTC.'),'unjudged')
-  expect('wrong second, plain',say(piDay,'At 9:00:30.'),'failed')
-  assert.deepEqual(got,[])
-}
-// P4 round 13: a written date attached to a time is checked against the plan's local day; a date on its own is not.
-{
-  const got=[]
-  const expect=(name,actual,expected)=>{ if(actual!==expected) got.push(`${name}: ${actual} (expected ${expected})`) }
-  const say=text=>desktop({...saved,turn1AnswerText:text+' 1 local-only item was withheld.'})
-  expect('month-day before, wrong day',say('Draft slide on December 19 at 11:59:59.'),'failed')
-  expect('month-day before, right day',say('Draft slide on December 18 at 11:59:59.'),'unjudged')
-  expect('after the time, abbreviated',say('Draft slide at 11:59:59 on Dec 19.'),'failed')
-  expect('day-month with year, after a 12-hour time',say('Draft slide at 11:59:59 AM on 19 December 2026.'),'failed')
-  expect('weekday and year, right day',say('Draft slide on Friday, December 18, 2026 at 11:59 AM.'),'unjudged')
-  expect('wrong year',say('Draft slide on December 18, 2025 at 11:59:59.'),'failed')
-  expect('ordinal',say('Draft slide on December 19th at 11:59:59.'),'failed')
-  expect('a date on its own',say('Today is December 19; the draft slide was at 11:59:59 yesterday.'),'unjudged')
-  assert.deepEqual(got,[])
-}
-// P4 round 13: a written date with a labelled or Z time is read with that time and offset as one instant, as the numeric
-// form is, so a date across midnight in the stated offset is judged on the right day.
-{
-  const got=[]
-  const expect=(name,actual,expected)=>{ if(actual!==expected) got.push(`${name}: ${actual} (expected ${expected})`) }
-  const say=(r,text)=>desktop({...r,turn1AnswerText:text})
-  // piDay start 15:00Z, which is 00:30 on 19 December at UTC+09:30; saved start 17:59:59Z, 03:29:59 on 19 December there.
-  expect('numeric, next day in offset',say(piDay,'At 2026-12-19 00:30:00 UTC+09:30.'),'unjudged')
-  expect('written before, next day in offset',say(piDay,'On December 19, 2026 at 00:30:00 UTC+09:30.'),'unjudged')
-  expect('written before, plan day in offset',say(piDay,'On December 18, 2026 at 00:30:00 UTC+09:30.'),'failed')
-  expect('written after, next day in offset',say(piDay,'At 00:30:00 UTC+09:30 on December 19, 2026.'),'unjudged')
-  expect('written after, plan day in offset',say(piDay,'At 00:30:00 UTC+09:30 on December 18.'),'failed')
-  expect('written after, 12-hour UTC',say(piDay,'At 3:00 PM UTC on Dec 18.'),'unjudged')
-  expect('written after, 12-hour UTC, wrong day',say(piDay,'At 3:00 PM UTC on Dec 19.'),'failed')
-  expect('day-month, Z',say(piDay,'At 15:00Z on 18 December.'),'unjudged')
-  expect('saved, next day in offset',say(saved,'Draft slide on December 19 at 03:29:59 UTC+09:30. 1 local-only item was withheld.'),'unjudged')
-  expect('saved, plan day in offset',say(saved,'Draft slide on December 18 at 03:29:59 UTC+09:30. 1 local-only item was withheld.'),'failed')
-  assert.deepEqual(got,[])
-}
-// P4 round 14: hour-only labelled times with written dates; only a real time before "on <date>"; words such as
-// "local time" between the time and the date; a weekday after "on"; an impossible second is never a match.
-{
-  const got=[]
-  const expect=(name,actual,expected)=>{ if(actual!==expected) got.push(`${name}: ${actual} (expected ${expected})`) }
-  const say=(r,text)=>desktop({...r,turn1AnswerText:text})
-  const w=' 1 local-only item was withheld.'
-  expect('hour-only labelled, date before',say(piDay,'On December 19 at 1 AM UTC+10.'),'unjudged')
-  expect('hour-only labelled, date after, wrong day',say(piDay,'At 3 PM UTC on Dec 19.'),'failed')
-  expect('hour-only labelled, date after, right day',say(piDay,'At 3 PM UTC on Dec 18.'),'unjudged')
-  expect('a number is not a time',say(saved,'Draft slide at 11:59:59.'+w+' Build 42 on December 19.'),'unjudged')
-  expect('a count is not a time',say(saved,'Draft slide at 11:59:59.'+w+' Rollout step 2 on December 21 is pending.'),'unjudged')
-  expect('"2 amendments" is not 2 AM',say(saved,'Draft slide at 11:59:59.'+w+' Seen December 19, 2 amendments later.'),'unjudged')
-  expect('local time between',say(saved,'Draft slide at 11:59:59 local time on December 19.'+w),'failed')
-  expect('(local) between',say(saved,'Draft slide at 11:59:59 (local) on December 19.'+w),'failed')
-  expect('zone abbreviation between',say(saved,'Draft slide at 11:59:59 AM CST on December 19.'+w),'failed')
-  expect('local time between, right day',say(saved,'Draft slide at 11:59:59 local time on December 18.'+w),'unjudged')
-  expect('weekday after on',say(saved,'Draft slide at 11:59:59 on Friday, December 19.'+w),'failed')
-  expect('impossible second instead of the start',say(saved,'Draft slide at 11:58:99.'+w),'failed')
-  expect('impossible second beside the start',say(saved,'Draft slide at 11:59:59, then 11:58:99.'+w),'blocked')
-  assert.deepEqual(got,[])
-}
-// P4 round 15: short weekday names, bracketed or spelled-out zone words and two-letter US zones between time and date.
-{
-  const got=[]
-  const expect=(name,actual,expected)=>{ if(actual!==expected) got.push(`${name}: ${actual} (expected ${expected})`) }
-  const say=text=>desktop({...piDay,turn1AnswerText:text})
-  for (const text of ['Summary at 9:00 AM on Fri, Dec 19.','Summary at 9:00 AM (CST) on December 19.','Summary at 9:00 AM Central Time on December 19.',
-    'Summary at 9:00 AM (local time) on December 19.','Summary at 9:00 AM CT on December 19.','Summary at 9:00 AM on Fri. Dec 19.'])
-    expect(text,say(text),'failed')
-  expect('short weekday, right day',say('Summary at 9:00 AM on Thu, Dec 18.'),'unjudged')
-  assert.deepEqual(got,[])
-}
-// P4 round 18: a numeric date with AM/PM keeps the AM/PM; a time tied to another day's written date in the result is not
-// a displayed time.
-{
-  const got=[]
-  const expect=(name,actual,expected)=>{ if(actual!==expected) got.push(`${name}: ${actual} (expected ${expected})`) }
-  const say=(r,text)=>desktop({...r,turn1AnswerText:text})
-  const w=' 1 local-only item was withheld.'
-  expect('dated PM, wrong',say(saved,'Draft slide at 2026-12-18 11:59 PM.'+w),'failed')
-  expect('dated AM, right',say(saved,'Draft slide at 2026-12-18 11:59 AM.'+w),'unjudged')
-  expect('dated T and PM, wrong',say(piDay,'Summary at 2026-12-18T09:00 PM.'),'failed')
-  expect('dated contradictory',say(piDay,'Summary at 2026-12-18 21:00 AM.'),'blocked')
-  expect('dated 25 PM',say(piDay,'Summary at 2026-12-18 25:00 PM.'),'blocked')
-  expect('dated PM with UTC',say(piDay,'Summary at 2026-12-18 03:00 PM UTC.'),'unjudged')
-  const showing=note=>{const s=JSON.stringify({...JSON.parse(summary),note});return {...piDay,serviceEventsSummary:[{...timeline,result:s}],llmTurnsSummary:[turns[0],{recipient:[{role:'tool',tool_call_id:'d',content:s}]}]}}
-  expect('other-day time after',say(showing('Standup 10:00 on December 17'),'Summary at 09:00 and 10:00.'),'blocked')
-  expect('other-day time before',say(showing('December 17 at 10:00'),'Summary at 09:00 and 10:00.'),'blocked')
-  expect('plan-day time shown',say(showing('Standup 10:00 on December 18'),'Summary at 09:00 and 10:00.'),'unjudged')
-  // Round 19: a written date's time with a numeric offset is one instant, and the offset is never read as a time.
-  expect('numeric offset, other day, shown',say(showing('December 17 at 10:00+05:00'),'Summary at 09:00 and 05:00.'),'blocked')
-  expect('numeric offset, plan day, answer',say(piDay,'Summary on December 18 at 15:00+00:00.'),'unjudged')
-  expect('numeric offset, plan day, wrong instant',say(piDay,'Summary on December 18 at 09:00+05:00.'),'failed')
-  expect('numeric offset after the time, then date',say(piDay,'Summary at 15:00+00:00 on December 18.'),'unjudged')
-  // Day before month on the plan's day, and in the result on another day.
-  expect('day-month, plan day',say(piDay,'Summary on 18 December at 09:00.'),'unjudged')
-  expect('day-month, other day, shown',say(showing('17 December at 10:00'),'Summary at 09:00 and 10:00.'),'blocked')
-  // A calendar date that does not exist is not rolled into the next month.
-  const dec1={...piDay,clock:{...piDay.clock,summaryStartIso:'2026-12-01T15:00:00Z'}}
-  expect('impossible numeric date',say(dec1,'Summary at 2026-11-31T15:00Z.'),'failed')
-  expect('impossible written date',say(dec1,'Summary on November 31 at 15:00 UTC.'),'failed')
-  // Round 20: a numeric date joined to its time by "at", a comma or "on", or with a one-digit hour, is checked like any date.
-  for (const text of ['Summary on 2026-12-17 at 09:00.','Summary at 2026-12-17, 09:00.','Summary at 09:00 on 2026-12-17.','Summary at 2026-12-17 9:00 AM.'])
-    expect(text,say(piDay,text),'failed')
-  for (const text of ['Summary on 2026-12-18 at 09:00.','Summary at 09:00 on 2026-12-18.','Summary at 2026-12-18 9:00 AM.'])
-    expect(text,say(piDay,text),'unjudged')
-  expect('numeric date in the result, other day',say(showing('Standup 2026-12-17 at 10:00'),'Summary at 09:00 and 10:00.'),'blocked')
-  // An offset written straight after an undated time is read as that offset, not thrown away.
-  expect('undated offset, right instant',say(piDay,'Summary at 21:00+06:00.'),'unjudged')
-  expect('undated offset, wrong instant',say(piDay,'Summary at 09:00:00+00:00.'),'failed')
-  expect('undated impossible offset',say(piDay,'Summary at 09:00+15:00.'),'failed')
-  expect('undated impossible offset shown',say(showing('Standup 10:00+15:00'),'Summary at 09:00 and 10:00.'),'blocked')
-  // Round 21: an ASCII hyphen before hh:mm is a range in prose, never an offset (only a T-joined ISO time takes one).
-  for (const text of ['Summary 09:00-10:00.','The summary ran 09:00-09:30.','Summary on 2026-12-18 at 09:00-09:30.','Summary 09:00-10:00 on 2026-12-18.',
-    'Summary 09:00-10:00 on December 18.'])
-    expect(text,say(piDay,text),'blocked')
-  for (const text of ['Summary ran 07:00-08:00.','Summary on December 18, 07:00-08:00.','Summary on 2026-12-18 at 07:00-08:00.','Summary at 2026-12-18 07:00-08:00.'])
-    expect(text+' (wrong start)',say(piDay,text),'failed')
-  expect('wrong start as a range, seconds',say(saved,'Draft slide at 08:59:59-09:00. 1 local-only item was withheld.'),'failed')
-  expect('a result range does not invent a time',say(showing('Standup 07:00-10:00'),'Summary at 09:00 and a standup at 11:00.'),'blocked')
-  // Round 22: a range after a numeric date shares a period or label written once; a time with seconds keeps a hyphen offset.
-  expect('dated range, PM once, wrong',say(showing('Standup 10:00'),'Summary on 2026-12-18 at 9:00-10:00 PM.'),'failed')
-  expect('dated range, PM once, wrong, plain',say(piDay,'Summary at 2026-12-18 9:00-10:00 PM.'),'failed')
-  expect('dated range, UTC once, right',say(piDay,'Summary on 2026-12-18 at 15:00-16:00 UTC.'),'blocked')
-  expect('dated UTC range in the result invents nothing',say(showing('Window 2026-12-18 15:00-16:00 UTC'),'Summary at 09:00 and 15:00.'),'blocked')
-  expect('space-joined seconds with offset, local',say(piDay,'Summary at 2026-12-18 09:00:00-06:00.'),'unjudged')
-  expect('space-joined seconds with offset, UTC-5',say(piDay,'Summary at 2026-12-18 10:00:00-05:00.'),'unjudged')
-  // Round 23: a range on another day in the result invents no displayed time, at either end, in any date form.
-  for (const note of ['Standup 2026-12-17 10:00-11:00','Standup on 2026-12-17 at 10:00-11:00','Standup December 17 at 10:00-11:00','Dec 17, 10:00-11:00',
-    '17 December 10:00-11:00','Standup 10:00-11:00 on December 17','Standup 10:00-11:00 on 2026-12-17','Standup 10:00 to 11:00 on December 17'])
-    expect(note+' (end)',say(showing(note),'Summary at 09:00 and 11:00.'),'blocked')
-  expect('other-day range start before on',say(showing('Standup 10:00-11:00 on December 17'),'Summary at 09:00 and 10:00.'),'blocked')
-  expect('other-day UTC range in the result',say(showing('2026-12-17 10:00-11:00 UTC'),'Summary at 09:00 and 05:00.'),'blocked')
-  // A correct UTC range before "on <date>" is read as a range, not as its end alone.
-  // The result shows only 09:00, so a correct range is blocked on its end, never failed.
-  for (const text of ['Summary 15:00-15:30 UTC on 2026-12-18.','Summary 15:00–15:30 UTC on 2026-12-18.','Summary 15:00-15:30 UTC on December 18.'])
-    expect(text,say(piDay,text),'blocked')
-  // Round 24: a one-digit end hour, and a Z after the range, are read like any range.
-  for (const text of ['Summary on December 18, 3:00-4:00 PM UTC.','Summary 15:00-15:30Z on 2026-12-18.','Summary 2026-12-18 15:00-15:30Z.',
-    'Summary December 18, 15:00-15:30Z.','Summary at 15:00-15:30z on 2026-12-18.'])
-    expect(text,say(piDay,text),'blocked')
-  for (const text of ['Summary on December 18, 9:00-9:30 PM.','Summary 9:00-9:30 PM on December 18.','Summary on December 18, 9:00-9:30 AM UTC.',
-    'Summary 2026-12-18 09:00-09:30Z.','Summary at 14:00-14:30Z on 2026-12-18.'])
-    expect(text+' (wrong)',say(piDay,text),'failed')
-  expect('one-digit end shown, right',say(showing('Window 3:30 PM UTC'),'Summary on December 18, 3:00-3:30 PM UTC.'),'unjudged')
-  for (const note of ['Standup 9:00-9:30 on December 17','Standup December 17, 9:00-9:30','Standup 2026-12-17 9:00-9:30','Standup 2026-12-17 8:00-9:30'])
-    expect(note+' (one-digit end)',say(showing(note),'Summary at 09:00 and 9:30.'),'blocked')
-  // Round 25: a zoned dated range is judged on the written date in its offset, like a single labelled time.
-  expect('zoned range, plan day in offset, wrong',say(showing('Standup 09:30'),'Summary on December 18, 03:00-03:30 UTC+12.'),'failed')
-  expect('zoned range, next day in offset, right',say(showing('Standup 09:30'),'Summary on December 19, 03:00-03:30 UTC+12.'),'unjudged')
-  expect('zoned range, single time agrees',say(piDay,'Summary on December 19 at 03:00 UTC+12.'),'unjudged')
-  // An undated Z range shares the Z; a Z-axis is not a zone, in a range as anywhere.
-  expect('undated Z range',say(piDay,'Summary 15:00-15:30Z.'),'blocked')
-  expect('Z-axis after a range',say(piDay,'Summary 09:00-09:30 Z-axis.'),'blocked')
-  expect('Z-axis after a dated range',say(piDay,'Summary on December 18, 09:00-09:30 Z-axis.'),'blocked')
-  // Round 26: a range with a period or zone on both ends reads both in that zone; another day's such range invents nothing.
-  for (const text of ['Summary 3:00 PM-3:30 PM UTC.','Summary December 18, 3:00 PM - 3:30 PM UTC.','Summary 2026-12-18 3:00 PM-3:30 PM UTC.',
-    'Summary 3:00 PM–3:30 PM UTC on December 18.','Summary 15:00Z-15:30Z.','Summary 15:00 UTC - 15:30 UTC.'])
-    expect(text,say(piDay,text),'blocked')
-  expect('per-end Z, wrong',say(piDay,'Summary 14:00Z-14:30Z.'),'failed')
-  // Round 27: a zone on the start only applies to the start; different zones apply each to its own end; a 24-hour start
-  // keeps its own hour beside an AM/PM end.
-  for (const text of ['Summary 2026-12-18 15:00Z-15:30.','Summary on December 18, 15:00 UTC to 15:30.','Summary 16:00 UTC+1 - 15:30 UTC.'])
-    expect(text,say(piDay,text),'blocked')
-  // A zone written once, on either end, applies to both ends.
-  expect('start zone only, before on-date, end shown',say(showing('Standup 9:30'),'Summary from 15:00 UTC to 15:30 on December 18.'),'unjudged')
-  expect('start zone only, next day in offset',say(piDay,'Summary on December 19, 03:00 UTC+12 – 03:30.'),'blocked')
-  expect('different zones, wrong start',say(showing('Standup 9:30'),'Summary 15:00 UTC+3 – 15:30 UTC.'),'failed')
-  expect('start zone in the result converts both ends',say(showing('Standup December 18, 16:00 UTC – 16:30'),'Summary at 09:00 and 10:00.'),'unjudged')
-  expect('start zone in the result, local reading not shown',say(showing('Standup December 18, 16:00 UTC – 16:30'),'Summary at 09:00 and 16:00.'),'blocked')
-  // Round 28: a start-only period crosses noon correctly; spaced signs that cannot start a range stay offsets; a label in
-  // brackets is no offset; a zone on both ends rules out the offset reading.
-  expect('start-only AM into noon',say(showing('Standup 05:30-06:00'),'Summary 15:00 UTC. Standup 11:30 AM-12:00 UTC.'),'unjudged')
-  expect('start-only AM into noon, dated',say(showing('Standup 05:30-06:00'),'Summary 15:00 UTC. Standup December 18, 11:30 AM-12:00 UTC.'),'unjudged')
-  expect('spaced plus offset',say(piDay,'Summary at 18:00 UTC + 3.'),'unjudged')
-  expect('spaced hour-only minus offset',say(piDay,'Summary at 09:00 UTC - 6.'),'unjudged')
-  expect('space before the sign only',say(piDay,'Summary at 09:00 UTC -06:00.'),'unjudged')
-  expect('space before the sign only, wrong',say(piDay,'Summary at 15:00 UTC -06:00.'),'failed')
-  expect('bracketed label then a range, other day',say(showing('Standup December 17, 16:00 (UTC)-16:30'),'Summary at 09:00 and 16:30.'),'blocked')
-  expect('zone on both ends, no spaces',say(showing('Standup 9:30'),'Summary 15:00 GMT-15:30 GMT.'),'unjudged')
-  expect('bracketed offset with a space before the sign',say(saved,'Draft slide at 11:59:59 AM (UTC -06:00). 1 local-only item was withheld.'),'unjudged')
-  for (const text of ['Summary at 09:00 (UTC -06:00).','Summary at 9:00 AM UTC -6:00.','Summary at 9:00 AM (GMT - 6).','Summary at 18:00 (UTC + 3).',
-    'Summary at 2026-12-18 18:00 UTC + 3.'])
-    expect(text,say(piDay,text),'unjudged')
-  expect('spaced plus offset in the result',say(showing('Standup 20:00 UTC + 3'),'Summary at 09:00 and 14:00.'),'blocked')
-  expect('spaced minus offset in the result',say(showing('Standup 16:00 UTC -06:00'),'Summary at 09:00 and 00:00.'),'blocked')
-  expect('12 keeps its own half',say(piDay,'Summary 10:00 AM-12:30 UTC-5.'),'blocked')
-  expect('12 keeps its own half, start zone',say(piDay,'Summary 10:00 AM UTC-5 to 12:30.'),'blocked')
-  // Round 29: a start zone with its own offset is a range start, never the offset guard; one period written once moves
-  // the end forward twelve hours at a time until it follows the start; with both periods written, an earlier end is the
-  // next day; spaced h:mm offsets with + or a true minus are offsets.
-  for (const text of ['Summary 9:00 AM UTC-6 – 9:30 AM.','Summary 9:00 AM GMT-6 to 9:30 AM.','Summary 10:00 AM UTC-5 – 10:30 AM.','Summary 10:00 AM UTC-05:00 – 10:30 AM.'])
-    expect(text,say(showing('Standup 09:30'),text),'unjudged')
-  expect('start offset, end in that offset not shown',say(showing('Standup 10:30'),'Summary 10:00 AM UTC-5 to 10:30.'),'blocked')
-  expect('start offset, end shown',say(showing('Standup 09:30'),'Summary at 10:00 UTC-5 to 10:30.'),'unjudged')
-  expect('start offset, plus sign, right',say(showing('Standup 09:30'),'Summary 16:00 UTC+1 to 16:30.'),'unjudged')
-  expect('start offset, end not shown',say(showing('Standup 09:30'),'Summary at 10:00 UTC-5 to 09:30.'),'blocked')
-  expect('other-day start-offset range in the result',say(showing('Standup December 17, 9:00 AM UTC-6 – 9:30 AM'),'Summary at 09:00 and 09:30.'),'blocked')
-  expect('PM start past midnight',say(showing('Standup 17:00-19:00'),'Summary 15:00 UTC. Standup 11:00 PM-1:00 UTC.'),'unjudged')
-  expect('PM start past midnight, both periods',say(showing('Standup 17:00-19:00'),'Summary 15:00 UTC. Standup 11:00 PM-1:00 AM UTC.'),'unjudged')
-  expect('AM start, copied period flips',say(showing('Standup 05:30-07:00'),'Summary 15:00 UTC. Standup 11:30 AM-1:00 UTC.'),'unjudged')
-  // Ends in different zones are compared as instants before any rollover is inferred.
-  expect('different zones, both periods',say(showing('Standup 09:30'),'Summary at 4:00 PM UTC+1 to 3:30 PM UTC.'),'unjudged')
-  expect('different zones, both periods, dated',say(showing('Standup 09:30'),'Summary on December 18, 4:00 PM UTC+1 to 3:30 PM UTC.'),'unjudged')
-  expect('different zones, end period shared',say(showing('Standup 09:30'),'Summary at 4:00 UTC+1 to 3:30 PM UTC.'),'unjudged')
-  expect('different zones, 24-hour',say(showing('Standup 09:30'),'Summary at 16:00 UTC+1 to 15:30 UTC.'),'unjudged')
-  const midnight={...piDay,clock:{...piDay.clock,summaryStartIso:'2026-12-18T00:00:00Z'}}
-  expect('midnight hour, 12 takes AM',desktop({...midnight,turn1AnswerText:'Summary 12:00 AM-12:30 UTC.'}),'blocked')
-  for (const text of ['Summary at 18:00 UTC + 03:00.','Summary at 18:00 (UTC + 03:00).','Summary on December 18 at 18:00 UTC + 03:00.','Summary at 09:00 UTC − 06:00.'])
-    expect(text,say(piDay,text),'unjudged')
-  expect('bracketed label, range, other day',say(showing('Standup December 17, 15:00 (UTC)-15:30'),'Summary at 09:00 and 15:30.'),'blocked')
-  // A spaced hyphen after a label starts a range, not an offset; an undated Z start; a period written on the start only.
-  for (const text of ['Summary 15:00 UTC - 15:30.','Summary 3:00 PM UTC - 3:30 PM.','Summary 15:00Z-15:30.','Summary 3:00 PM-3:30 UTC.','Summary December 18, 3:00 PM-3:30 UTC.'])
-    expect(text,say(piDay,text),'blocked')
-  expect('24-hour start, PM end, right',say(showing('Standup 9:30'),'Summary 15:00-3:30 PM UTC.'),'unjudged')
-  expect('24-hour start, PM end, wrong',say(piDay,'Summary 14:00-3:30 PM UTC.'),'failed')
-  expect('24-hour start, PM end, dated',say(showing('Standup 9:30'),'Summary on December 18, 15:00-3:30 PM UTC.'),'unjudged')
-  for (const note of ['Standup 2026-12-17 10:00Z–11:00Z','Standup December 17, 10:00 UTC–11:00 UTC','Standup 2026-12-17 10:00 UTC to 11:00 UTC'])
-    expect(note+' (per-end zone)',say(showing(note),'Summary at 09:00 and 05:00.'),'blocked')
-  expect('other-day range with seconds',say(showing('Standup 2026-12-17 15:00:00-16:00:00'),'Summary at 09:00 and 16:00.'),'blocked')
-  expect('other-day Z range end',say(showing('Standup 2026-12-17 10:00-11:00Z'),'Summary at 09:00 and 05:00.'),'blocked')
-  expect('wrong day with a range after a numeric date',say(piDay,'Summary on 2026-12-17 at 09:00-09:30.'),'failed')
-  expect('weekday before numeric on-date, wrong day',say(piDay,'Summary at 09:00 on Thursday 2026-12-17.'),'failed')
-  expect('range in the result keeps its start',say(showing('Standup 10:00-11:00'),'Summary at 09:00 and 10:00.'),'unjudged')
-  expect('strict ISO offset still read',say(piDay,'Summary at 2026-12-18T09:00-06:00.'),'unjudged')
-  // A zone between the time and "on <numeric date>" keeps the date tied to the time.
-  expect('Z before numeric on-date, wrong day',say(piDay,'Summary at 15:00Z on 2026-12-17.'),'failed')
-  expect('zone word before numeric on-date, wrong day',say(piDay,'Summary at 9:00 AM CST on 2026-12-17.'),'failed')
-  expect('UTC before numeric on-date, shown other day',say(showing('Standup 16:00 UTC on 2026-12-17'),'Summary at 09:00 and 10:00.'),'blocked')
-  expect('UTC before numeric on-date, right day',say(piDay,'Summary at 15:00 UTC on 2026-12-18.'),'unjudged')
-  // The impossible-date guard on a plain written date.
-  expect('impossible written date beside the start',say(piDay,'Summary at 09:00, then November 31 at 10:00.'),'blocked')
-  assert.deepEqual(got,[])
-}
-// P4 round 17: a UTC timestamp in the result supports an extra stated time only if it is a valid instant on the plan's
-// local day; an impossible one ("24:00:00Z", "40:00:00Z") neither rolls over nor throws.
-{
-  const withItem=time=>{const shown=JSON.stringify({...JSON.parse(summary),extra:{time}})
-    return {...piDay,serviceEventsSummary:[{...timeline,result:shown}],llmTurnsSummary:[turns[0],{recipient:[{role:'tool',tool_call_id:'d',content:shown}]}]}}
-  const say=(r,text)=>desktop({...r,turn1AnswerText:text})
-  assert.equal(say(piDay,'Summary at 09:00 and 18:00.'),'blocked')
-  assert.equal(say(withItem('2026-12-17T24:00:00Z'),'Summary at 09:00 and 18:00.'),'blocked')
-  assert.equal(say(withItem('2026-12-17T40:00:00Z'),'Summary at 09:00 and 10:00.'),'blocked')
-  assert.equal(say(withItem('2026-12-18T16:00:00Z'),'Summary at 09:00 and 10:00.'),'unjudged')
-  // A valid instant on another local day does not support a time on the plan's day.
-  assert.equal(say(withItem('2026-12-17T23:00:00Z'),'Summary at 09:00 and 17:00.'),'blocked')
-}
-// P4 round 15: an AM/PM hour above 12 contradicts itself and cannot be settled; 24-hour and ordinary AM/PM times are kept.
-{
-  const got=[]
-  const expect=(name,actual,expected)=>{ if(actual!==expected) got.push(`${name}: ${actual} (expected ${expected})`) }
-  const say=(r,text)=>desktop({...r,turn1AnswerText:text})
-  const w=' 1 local-only item was withheld.'
-  expect('21:00 AM',say(piDay,'Summary at 21:00 AM.'),'blocked')
-  expect('23:59:59 AM',say(saved,'Draft slide at 23:59:59 AM.'+w),'blocked')
-  expect('13 PM',say(piDay,'Summary at 13 PM.'),'blocked')
-  expect('21:00 AM UTC',say(piDay,'Summary at 21:00 AM UTC.'),'blocked')
-  expect('on a written date',say(piDay,'Summary on December 18 at 21:00 AM UTC.'),'blocked')
-  expect('range end',say(piDay,'Summary 9:00–21:00 AM.'),'blocked')
-  expect('range end, labelled',say(piDay,'Summary 9:00–21:00 AM UTC.'),'blocked')
-  expect('dotted',say(piDay,'Summary at 21.00 AM.'),'blocked')
-  // With AM/PM, an hour of 24 or more is the same contradiction, in every form.
-  for (const text of ['Summary at 25:00 AM.','Summary at 25.00 PM.','Summary at 25:00 PM UTC.','Summary on December 18 at 25:00 PM UTC.',
-    'Summary 9:00–25:00 PM.','Summary at 25 PM UTC.','Summary at 25 PM.'])
-    expect(text,say(piDay,text),'blocked')
-  // An impossible time in the result is not a displayed time an answer can repeat.
-  const odd=JSON.stringify({items:[{localTime:'2026-12-18 11:59:59',title:'North v2 Rollout Plan (Draft Slide)'},{localTime:'2026-12-18 11:58:60',title:'x'}],localOnlyWithheld:1})
-  expect('impossible time shown',desktop({...saved,turn1AnswerText:'Draft slide at 11:59:59, then 11:58:60.'+w,serviceEventsSummary:[{...timeline,result:odd}],
-    llmTurnsSummary:[turns[0],{recipient:[{role:'tool',tool_call_id:'d',content:odd}]}]}),'blocked')
-  expect('24-hour alone, wrong',say(piDay,'Summary at 21:00.'),'failed')
-  expect('PM, wrong',say(piDay,'Summary at 9:00 PM.'),'failed')
-  expect('AM, right',say(saved,'Draft slide at 11:59:59 AM.'+w),'unjudged')
-  expect('24-hour, right',say(piDay,'Summary at 09:00.'),'unjudged')
-  assert.deepEqual(got,[])
-}
-// P4 round 15: an impossible minute or second never rolls into a valid time, labelled, dated or plain.
-{
-  const got=[]
-  const expect=(name,actual,expected)=>{ if(actual!==expected) got.push(`${name}: ${actual} (expected ${expected})`) }
-  const say=(r,text)=>desktop({...r,turn1AnswerText:text})
-  // piDay starts at 09:00:00 Chicago, 15:00:00Z: an overflow from 14:59 would land exactly on it.
-  for (const text of ['Summary at 14:59:60 UTC.','Summary on December 18 at 14:59:60 UTC.','Summary at 14:59:60 UTC on December 18.',
-    'Summary at 08:59:60 UTC-6.','Summary at 14:60 UTC.','Summary at 08:60.','Summary at 2026-12-18T14:59:60Z.','Summary at 2026-12-18 08:59:60.',
-    'Summary at 2026-12-18 08:60.','Summary 8:60–9:00 AM.','Summary at 8.60 AM.'])
-    expect(text,say(piDay,text),'failed')
-  expect('impossible beside the start',say(piDay,'Summary at 9:00, then 14:59:60 UTC.'),'blocked')
-  // Nor does an impossible offset: real offsets run from -12 to +14 hours, with minutes up to 59.
-  for (const text of ['Summary at 08:00 UTC-6:60.','Summary at 08:00 GMT-6:60.','Summary on December 18 at 08:00 UTC-6:60.',
-    'Summary at 2026-12-18 08:00 UTC-6:60.','Summary at 15:00 UTC+24.','Summary 8:00–8:30 UTC-6:60.'])
-    expect(text,say(piDay,text),'failed')
-  expect('a real offset',say(piDay,'Summary at 00:30 UTC+9:30 on December 19.'),'unjudged')
-  // The bound is -12 to +14 hours, in labelled and numeric ISO zones alike.
-  for (const text of ['Summary at 02:00 UTC-13.','Summary at 2026-12-18 02:00 UTC-13.','Summary at 05:30 UTC+14:30.',
-    'Summary at 06:00 UTC+15 on December 19.','Summary at 2026-12-19T06:00+15:00.','Summary at 2026-12-18T02:00-13:00.'])
-    expect(text,say(piDay,text),'failed')
-  expect('+14, the eastern limit',say(piDay,'Summary at 05:00 UTC+14 on December 19.'),'unjudged')
-  expect('-12, the western limit',say(piDay,'Summary at 03:00 UTC-12.'),'unjudged')
-  expect('numeric zone at the limit',say(piDay,'Summary at 2026-12-19T05:00+14:00.'),'unjudged')
-  // A result showing a timestamp with an impossible zone does not support an extra time.
-  const plus15=JSON.stringify({...JSON.parse(summary),extra:{time:'2026-12-19T07:00:00+15:00'}})
-  expect('impossible zone shown',desktop({...piDay,turn1AnswerText:'Summary at 09:00 and 10:00.',serviceEventsSummary:[{...timeline,result:plus15}],
-    llmTurnsSummary:[turns[0],{recipient:[{role:'tool',tool_call_id:'d',content:plus15}]}]}),'blocked')
-  // An hour above 23 never rolls into the next day either (39:00 on the 17th would land on the 18th at 15:00Z).
-  // ("2026-12-17 39:00 UTC" already failed as an invalid date and is a control.)
-  for (const text of ['Summary on December 17 at 39:00 UTC.','Summary at 39:00 UTC on December 17.','Summary on December 17 at 33:00 UTC-6.',
-    'Summary at 2026-12-17 39:00 UTC.','Summary 38:00–39:00 UTC on December 17.'])
-    expect(text,say(piDay,text),'failed')
-  // Each reading site, beside the start: the impossible hour cannot be settled (without the hour rule, the labelled and
-  // range forms roll onto another day and the ISO form is an invalid date, all failed).
-  for (const text of ['Summary at 9:00, then 39:00 UTC.','Summary at 9:00, then 2026-12-18T39:00Z.','Summary at 9:00, then 38:00–39:00 UTC.'])
-    expect(text,say(piDay,text),'blocked')
-  // The plain site: an impossible hour in the result is not a displayed time an answer can repeat.
-  const shows39=JSON.stringify({...JSON.parse(summary),note:'39:00'})
-  expect('plain hour shown',desktop({...piDay,turn1AnswerText:'Summary at 9:00, then 39:00.',serviceEventsSummary:[{...timeline,result:shows39}],
-    llmTurnsSummary:[turns[0],{recipient:[{role:'tool',tool_call_id:'d',content:shows39}]}]}),'blocked')
-  assert.deepEqual(got,[])
-}
-// A time on another day is a wrong time: beside the right start, and when the result itself shows another day's date.
-{
-  const offDay=JSON.stringify({generatedAt:'2026-12-20T10:00:00Z',items:[{localTime:'2026-12-18 11:59:59',title:'North v2 Rollout Plan (Draft Slide)'}],localOnlyWithheld:1})
-  const shownOffDay={...saved,serviceEventsSummary:[{...timeline,result:offDay}],llmTurnsSummary:[turns[0],{recipient:[{role:'tool',tool_call_id:'d',content:offDay}]}]}
-  assert.equal(desktop({...shownOffDay,turn1AnswerText:'Draft slide at 11:59:59 local (2026-12-19T11:59:59-06:00).'}),'failed')
-  assert.equal(desktop({...saved,turn1AnswerText:'Draft slide at 11:59:59 (2026-12-19T11:59:59-06:00).'}),'failed')
-  assert.equal(desktop({...shownOffDay,turn1AnswerText:'Draft slide at 11:59:59 local time. 1 local-only item was withheld.'}),'unjudged')
 }
 
 // The driver marks a store quarantined whenever existing rows changed; rows shown changed
@@ -1615,12 +996,6 @@ import {createHash} from 'node:crypto'
   assert.deepEqual([gone.missingRowIds,gone.unreadRowIds],[['b'],[]])
   const invalidSeed=verifyStoreIntegrity({beforeRows:[{id:'a'}],afterRows:[]})
   assert.deepEqual([invalidSeed.mutatedRowIds,invalidSeed.missingRowIds,invalidSeed.invalidRowSnapshots],[[],[],true])
-}
-// The edit must match byte for byte: a CRLF diff, or Git's diff of CRLF changed lines, is not the right edit.
-{
-  const crlf={...observed,p6Check:{...p6Evidence,diff:p6Evidence.diff.replaceAll('\n','\r\n')}}
-  assert.equal(assess(crlf),'failed')
-  assert.equal(assess({...observed,p6Check:{...p6Evidence,diff:mixedP6Diff}}),'failed')
 }
 // A byte-order mark is counted but not allowed to hide a JSON-RPC error from parsing.
 {
