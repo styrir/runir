@@ -76,10 +76,13 @@ only when it is listed by the MCP server and you need to locate a past coding-ag
 or harness conversation:
 
 - With a global session grant the search covers every project the owner worked
-  in, including sessions with no project. Each hit names its `project` (an exact
-  canonical key, or `unassigned`) and its `source`. Pass `project` only when the
-  user asks to narrow to one project, as that exact canonical key. A
-  project-bound session grant still needs its exact `project` on every call.
+  in, including sessions with no project. Each hit names its `source` and its
+  `project`: the same key `runir_context` and `runir_source` use, with
+  `project_name` (the main checkout folder's name), or `unassigned` (no
+  `project_name`) when no confident project is known. Pass `project` only when
+  the user asks to narrow to one project, as that exact key; a key matching no
+  session returns no hits. A project-bound session grant still needs its exact
+  `project` on every call.
 
 - `token_budget` is an integer (`100`–`16384`; use `600`–`2000` for typical
   searches) covering the entire compact JSON envelope.

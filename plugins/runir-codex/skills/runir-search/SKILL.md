@@ -41,9 +41,10 @@ never silently normalized.
 - **Search past coding-agent / harness sessions (`runir_session_search` → `runir_session_read`, opt-in):**
   Pass a short literal `query` and `token_budget` (`600`–`2000`; `100`–`16384`
   valid). With a global session grant the search covers every project the owner
-  worked in, and each hit names its `project` (an exact canonical key, or
-  `unassigned`) and `source`. Pass the exact `project` key only when the user
-  asks to narrow to one project; a project-bound session grant needs it on every
+  worked in, and each hit names its `source` and its `project`: the same key
+  `runir_context` uses, with `project_name` (the main checkout folder's name), or
+  `unassigned` when no confident project is known. Pass that exact `project` key
+  only when the user asks to narrow to one project; a project-bound session grant needs it on every
   call. Omit `from_ms`, `to_ms`, and `sources` unless asked.
   Follow up with `runir_session_read(ref, token_budget)` (`600`–`2000`;
   `64`–`16384` valid) using the opaque `ref` returned by search (never a path

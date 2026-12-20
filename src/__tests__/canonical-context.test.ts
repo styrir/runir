@@ -62,6 +62,15 @@ describe("canonical-context", () => {
     expect(a.derivation.projectKey.marker).toBe("git");
     expect(a.derivation.projectKey.warning).toBeUndefined();
     expect(b.derivation.projectKey.source).toBe("gitRemote");
+
+    // Without a remote, the main checkout root names the project by its folder name alone. This vector is shared
+    // with the Mac session daemon (ActivityStore.projectKey(forRootFolder:) in AuthorizedSessionSearchTests.swift).
+    for (const gitRepoRoot of ["/Users/example/projects/runir/", "/srv/checkouts/runir"]) {
+      const rooted = resolveCanonicalContextIdentity({ userId: "user-1", path: `${gitRepoRoot}/src`, gitRepoRoot });
+      expect(rooted.projectKey).toBe("git:f3116059bcd3b73d079ad1f1");
+      expect(rooted.derivation.projectKey.source).toBe("gitRoot");
+    }
+    expect(fingerprint("root:runir")).toBe("f3116059bcd3b73d079ad1f1");
   });
 
   it("builds a project_state ref from canonical projectKey while preserving legacy path", () => {

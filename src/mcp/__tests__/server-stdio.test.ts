@@ -91,7 +91,7 @@ describe("runir-mcp stdio", () => {
       },
     },
   });
-  // A global grant labels each hit with its listed project key or "unassigned".
+  // A global grant labels each hit with the service's project key and folder name, or "unassigned" without a name.
   const sessionSearchGlobal = JSON.stringify({
     ok: true,
     value: {
@@ -99,7 +99,7 @@ describe("runir-mcp stdio", () => {
       masked: true,
       hits: [
         { ref: sessionRef, source: "pi", project: "unassigned", speaker: "owner", occurred_at_ms: 1797596400001, snippet: "Unassigned scratch alpha beta", snippet_truncated: false },
-        { ref: sessionRef, source: "codex", label: "t3-code", project: "project:south", speaker: "agent", snippet: "South alpha beta rollout", snippet_truncated: false },
+        { ref: sessionRef, source: "codex", label: "t3-code", project: "git:a42e0743ea8052fa09476a8d", project_name: "south", speaker: "agent", snippet: "South alpha beta rollout", snippet_truncated: false },
       ],
       truncated: false,
       has_more: false,
@@ -206,7 +206,8 @@ describe("runir-mcp stdio", () => {
           switch (body.query) {
             case "delayed": return res.end(sessionSearchEmptyDelayed);
             case "global": return res.end(sessionSearchGlobal);
-            case "bad_project_label": return res.end(sessionSearchGlobal.replace('"project":"project:south"', '"project":"south"'));
+            case "bad_project_label": return res.end(sessionSearchGlobal.replace('"project":"git:a42e0743ea8052fa09476a8d"', '"project":"south"'));
+            case "unassigned_name": return res.end(sessionSearchGlobal.replace('"project":"unassigned"', '"project":"unassigned","project_name":"scratch"'));
             case "denied": return res.writeHead(403).end(sessionToken);
             case "bad_request": return res.writeHead(400).end(sessionToken);
             case "redirect": return res.writeHead(307, { Location: "/leak" }).end(sessionToken);
@@ -686,6 +687,7 @@ describe("runir-mcp stdio", () => {
         rpc(27, "tools/call", { ...metadata, name: sessionName, arguments: { query: "global", token_budget: 256 } }),
         callSes(28, { project: "north" }),
         callSes(29, { query: "bad_project_label" }),
+        callSes(30, { query: "unassigned_name" }),
       ], 0, base => ({
         ...enable(base), ...enableSource(base), ...enableSession(base),
         NODE_USE_ENV_PROXY: "1", HTTP_PROXY: base, RUNIR_BASE: `${base}/wrong`,
@@ -715,6 +717,7 @@ describe("runir-mcp stdio", () => {
         { id: 27, result: { ...(modern && { resultType: "complete" }), content: [{ type: "text", text: sessionSearchGlobal }] } },
         failure(28, "session_search_invalid"),
         failure(29, "session_search_unavailable"),
+        failure(30, "session_search_unavailable"),
       ]);
       for (const reply of replies.slice(4, 26) as Array<{ result?: { content?: Array<{ text: string }> } }>) {
         expect(reply.result?.content?.[0]?.text ?? "").toContain("Do not retry via desktop or project search.");
@@ -738,6 +741,7 @@ describe("runir-mcp stdio", () => {
         { url: "/session/search", method: "POST", body: { ...sessionInput, token_budget: 16384 }, auth: `Bearer ${sessionToken}`, type: "application/json" },
         { url: "/session/search", method: "POST", body: { query: "global", token_budget: 256 }, auth: `Bearer ${sessionToken}`, type: "application/json" },
         { url: "/session/search", method: "POST", body: { ...sessionInput, query: "bad_project_label" }, auth: `Bearer ${sessionToken}`, type: "application/json" },
+        { url: "/session/search", method: "POST", body: { ...sessionInput, query: "unassigned_name" }, auth: `Bearer ${sessionToken}`, type: "application/json" },
       ]);
     }
 
@@ -1049,6 +1053,8 @@ describe("runir-mcp stdio", () => {
       expect(surface).toMatch(/project only when the user asks/i);
     }
     expect(byName[sessionName].description).toMatch(/unassigned/);
+    expect(byName[sessionName].description).toMatch(/project_name/);
+    expect(byName[sessionName].description).toMatch(/same key.*runir_context/i);
     expect(byName[sessionName].description).toMatch(/freshness/i);
     for (const status of ["not_yet_indexed", "indexing_delayed", "unreadable_inputs", "checks_not_allowed", "reader_unavailable"]) {
       expect(byName[sessionName].description, status).toContain(status);

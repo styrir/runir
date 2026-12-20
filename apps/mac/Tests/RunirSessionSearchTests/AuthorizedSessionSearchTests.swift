@@ -2078,7 +2078,7 @@ struct AuthorizedSessionSearchTests {
     private static func makeGlobalGrantDict(
         id: String,
         token: String,
-        projects: [String: String],
+        projects: [String: String]? = nil,
         allowRead: Bool = true,
         expiresAtMs: Int64
     ) -> [String: Any] {
@@ -2089,14 +2089,16 @@ struct AuthorizedSessionSearchTests {
         obj.removeValue(forKey: "logicalProject")
         obj.removeValue(forKey: "macProjectID")
         obj["scope"] = "global"
-        obj["projects"] = projects
+        if let projects { obj["projects"] = projects }
         return obj
     }
 
-    /// A global grant over trusted config + loopback HTTP: finds the owner's sessions in every project and with no
-    /// confident project, narrows with an optional exact project filter, labels each hit with its project and source,
-    /// keeps masking and withholding, opens returned refs, and loses them on Forget and withdrawal. A project-bound
-    /// grant beside it keeps its exact behaviour, and a reload can never turn a bound grant global.
+    /// A global grant over trusted config + loopback HTTP, with no project map to maintain: finds the owner's sessions
+    /// in every project and with no confident project, names each hit's project with the service's own key for the
+    /// main checkout folder (plus its folder name) and its source, narrows with an optional exact key, keeps masking
+    /// and withholding, opens returned refs, and loses them on Forget and withdrawal. The optional map only adds
+    /// aliases and can change on reload. A project-bound grant beside it keeps its exact behaviour, and a reload can
+    /// never turn a bound grant global.
     @Test func globalGrantSearchesEveryProjectOverTrustedConfigAndHTTP() async throws {
         let dir = try makeTempDir()
         let storeDir = dir.appendingPathComponent("store", isDirectory: true)
@@ -2130,20 +2132,26 @@ struct AuthorizedSessionSearchTests {
         let futureExp = Int64(Date().timeIntervalSince1970 * 1000) + 3_600_000
         let secretHex = String(repeating: "66", count: 32)
         let projects = ["project:north": northID, "project:south": southID]
+        // The service names a folder's project `git:` + fp24("root:" + main checkout folder name); the same vector is
+        // asserted against `deriveProjectKey` in src/__tests__/canonical-context.test.ts.
+        #expect(ActivityStore.projectKey(forRootFolder: "/Users/example/projects/runir/") == "git:f3116059bcd3b73d079ad1f1")
+        #expect(ActivityStore.projectKey(forRootFolder: "/srv/checkouts/runir") == "git:f3116059bcd3b73d079ad1f1")
+        let northKey = "git:61bdc5eddffaf87304137778", southKey = "git:a42e0743ea8052fa09476a8d", westKey = "git:4dc7527b7beadf818b3950b4"
         func config(_ grants: [[String: Any]]) -> [String: Any] {
             ["storeDirectory": storeDir.path, "refSecretHex": secretHex, "enabled": true, "readEnabled": true, "grants": grants]
         }
 
         // 1. Config validation: a global grant names no single project; `projects` keys are exact canonical keys
         // naming distinct Mac projects; `projects` never sits on a project-bound grant; `scope` is only "global".
-        let globalDict = Self.makeGlobalGrantDict(id: "g-global", token: globalToken, projects: projects, expiresAtMs: futureExp)
+        let globalDict = Self.makeGlobalGrantDict(id: "g-global", token: globalToken, expiresAtMs: futureExp)
         let boundDict = Self.makeGrantDict(id: "g-bound", token: boundToken, macProjectID: northID, expiresAtMs: futureExp)
         var withBinding = globalDict; withBinding["logicalProject"] = "project:north"; withBinding["macProjectID"] = northID
+        var boundBareKey = boundDict; boundBareKey["logicalProject"] = "north"
         var boundWithProjects = boundDict; boundWithProjects["projects"] = projects
         var unknownScope = globalDict; unknownScope["scope"] = "everything"
         var bareKey = globalDict; bareKey["projects"] = ["north": northID]
         var sharedMacID = globalDict; sharedMacID["projects"] = ["project:north": northID, "git:0123456789abcdef01234567": northID]
-        for (i, bad) in [withBinding, boundWithProjects, unknownScope, bareKey, sharedMacID].enumerated() {
+        for (i, bad) in [withBinding, boundWithProjects, unknownScope, bareKey, sharedMacID, boundBareKey].enumerated() {
             let badURL = dir.appendingPathComponent("bad-global-\(i).json")
             try Self.atomicWriteJSON(config([bad]), to: badURL)
             #expect(throws: (any Error).self, "bad config \(i)") {
@@ -2169,12 +2177,14 @@ struct AuthorizedSessionSearchTests {
             return try #require((root["value"] as? [String: Any])?["hits"] as? [[String: Any]])
         }
 
-        // 2. Global search without a project finds sessions from other projects and with none, labelled by project and source.
+        // 2. Global search without a project finds sessions from other projects and with none, labelled by the service's
+        // project key, the main checkout folder's name, and source, with no project map configured.
         let (stAll, bodyAll) = try await Self.postJSON(searchURL, body: ["query": "kestrel rollout", "token_budget": 4096], bearer: globalToken)
         #expect(stAll == 200)
         let allHits = try hits(bodyAll)
         #expect(allHits.map { $0["source"] as? String } == ["claude-code", "grok-build", "pi", "codex", "claude-code"])
-        #expect(allHits.map { $0["project"] as? String } == ["unassigned", "unassigned", "unassigned", "project:south", "project:north"])
+        #expect(allHits.map { $0["project"] as? String } == ["unassigned", "unassigned", westKey, southKey, northKey])
+        #expect(allHits.map { $0["project_name"] as? String } == [nil, nil, "west", "south", "north"])
         #expect(allHits.map { ($0["occurred_at_ms"] as? NSNumber)?.int64Value } == [5_000, 4_000, 3_000, 2_000, 1_000])
         #expect(!bodyAll.contains("sk-proj-ABCDEFGHIJ1234567890") && bodyAll.contains("[masked:openai-key]"))
         #expect(!bodyAll.lowercased().contains("withheld"))
@@ -2182,15 +2192,16 @@ struct AuthorizedSessionSearchTests {
         let southRef = try #require(allHits[3]["ref"] as? String)
         let northRef = try #require(allHits[4]["ref"] as? String)
 
-        // 3. The optional filter narrows to one listed project with the exact project-bound predicate; unlisted keys are denied.
-        let (stSouth, bodySouth) = try await Self.postJSON(searchURL, body: ["project": "project:south", "query": "kestrel rollout", "token_budget": 4096], bearer: globalToken)
-        #expect(stSouth == 200)
-        #expect(try hits(bodySouth).map { $0["project"] as? String } == ["project:south"])
-        #expect(try hits(bodySouth).first?["ref"] as? String == southRef)
-        for unlisted in ["project:west", "project:cedar"] {
-            let (st, body) = try await Self.postJSON(searchURL, body: ["project": unlisted, "query": "kestrel rollout", "token_budget": 4096], bearer: globalToken)
-            #expect(st == 403 && body == "{\"ok\":false,\"code\":\"session_search_denied\"}", "\(unlisted)")
+        // 3. The optional filter takes the same key and narrows with the exact project-bound predicate; a key matching
+        // no session is an empty result, not a denial.
+        for (key, ref) in [(westKey, westRef), (southKey, southRef)] {
+            let (st, body) = try await Self.postJSON(searchURL, body: ["project": key, "query": "kestrel rollout", "token_budget": 4096], bearer: globalToken)
+            #expect(st == 200)
+            #expect(try hits(body).map { $0["ref"] as? String } == [ref], "\(key)")
         }
+        let (stCedar, bodyCedar) = try await Self.postJSON(searchURL, body: ["project": "project:cedar", "query": "kestrel rollout", "token_budget": 4096], bearer: globalToken)
+        #expect(stCedar == 200)
+        #expect(try hits(bodyCedar).isEmpty)
 
         // 4. The project-bound grant is unchanged: its project only, no project label, project still required.
         let (stBound, bodyBound) = try await Self.postJSON(searchURL, body: ["project": "project:north", "query": "kestrel rollout", "token_budget": 4096], bearer: boundToken)
@@ -2208,6 +2219,23 @@ struct AuthorizedSessionSearchTests {
         #expect(stReadSouth == 200 && bodyReadSouth.contains("South shipped") && bodyReadSouth.contains("[masked:openai-key]"))
         let (stCrossGrant, _) = try await Self.postJSON(readURL, body: ["ref": northRef, "token_budget": 512], bearer: boundToken)
         #expect(stCrossGrant == 403)
+
+        // 5b. The optional map only adds aliases: a reload that adds it keeps the grant and its refs live, an aliased
+        // project is labelled with the alias, and both the alias and the derived key narrow to it.
+        try Self.atomicWriteJSON(config([
+            Self.makeGlobalGrantDict(id: "g-global", token: globalToken, projects: projects, expiresAtMs: futureExp), boundDict,
+        ]), to: cfgURL)
+        let (stAliased, bodyAliased) = try await Self.postJSON(searchURL, body: ["query": "kestrel rollout", "token_budget": 4096], bearer: globalToken)
+        #expect(stAliased == 200)
+        #expect(try hits(bodyAliased).map { $0["project"] as? String } == ["unassigned", "unassigned", westKey, "project:south", "project:north"])
+        #expect(try hits(bodyAliased).map { $0["project_name"] as? String } == [nil, nil, "west", "south", "north"])
+        for key in ["project:north", northKey] {
+            let (st, body) = try await Self.postJSON(searchURL, body: ["project": key, "query": "kestrel rollout", "token_budget": 4096], bearer: globalToken)
+            let refs = try hits(body).map { $0["ref"] as? String }
+            #expect(st == 200 && refs == [northRef], "\(key)")
+        }
+        let (stReadAfterReload, _) = try await Self.postJSON(readURL, body: ["ref": westRef, "token_budget": 512], bearer: globalToken)
+        #expect(stReadAfterReload == 200)
 
         // 6. Moving a session to another project, or forgetting it, removes access to its ref; other refs stay readable.
         try writer.attribute(ProjectAttribution(projectID: northID, confidence: 1.0, rule: .owner), toRecordIDs: [westRec.id])

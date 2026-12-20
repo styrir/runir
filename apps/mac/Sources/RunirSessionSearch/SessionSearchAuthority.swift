@@ -12,18 +12,6 @@ public enum SessionOperation: Sendable, Equatable {
     case read
 }
 
-/// The sessions one search covers: one Mac project under the trusted-attribution predicate, or every project.
-public enum SessionSearchScope: Sendable, Equatable {
-    case project(macProjectID: String)
-    case everyProject
-
-    /// The store query's project: nil searches every project and sessions with none.
-    public var macProjectID: String? {
-        if case .project(let id) = self { return id }
-        return nil
-    }
-}
-
 public struct SessionSearchGrant: Decodable, Sendable, Equatable {
     /// The value of a hit's `project` label under a global grant when no listed project claims the session.
     public static let unassignedProjectLabel = "unassigned"
@@ -42,9 +30,10 @@ public struct SessionSearchGrant: Decodable, Sendable, Equatable {
     public let allowSearch: Bool
     public let allowRead: Bool
     /// Nil for a grant bound to one project (`logicalProject` + `macProjectID`). For a global grant
-    /// (`"scope": "global"` in config) it maps each exact canonical project key the owner lists to its Mac
-    /// project; `logicalProject` and `macProjectID` are then empty. A global grant searches every session the
-    /// owner's store holds; the map only names hits and resolves the optional project filter.
+    /// (`"scope": "global"` in config) it is the optional alias map from exact canonical project keys to Mac
+    /// projects (empty when omitted); `logicalProject` and `macProjectID` are then empty. A global grant searches
+    /// every session the owner's store holds and names each project by the key the service derives from its main
+    /// checkout folder; an alias only replaces that name and adds a filter key. It grants nothing.
     public let projects: [String: String]?
 
     public var isGlobal: Bool { projects != nil }
@@ -119,24 +108,30 @@ public struct SessionSearchGrant: Decodable, Sendable, Equatable {
         allowRead = try c.decodeIfPresent(Bool.self, forKey: .allowRead) ?? false
     }
 
-    /// What a search for `project` covers under this grant, or nil when that project is outside it (a uniform denial).
-    public func searchScope(forProject project: String?) -> SessionSearchScope? {
+    /// What a search for `project` covers under this grant, or nil when that project is outside it (a uniform
+    /// denial, project-bound grants only). For a global grant a key matching no session is an empty result.
+    public func searchScope(forProject project: String?) -> AuthorizedProjectScope? {
         guard let projects else {
-            return project == logicalProject ? .project(macProjectID: macProjectID) : nil
+            return project == logicalProject ? .macProject(macProjectID) : nil
         }
         guard let project else { return .everyProject }
-        return projects[project].map { .project(macProjectID: $0) }
+        return .projectKey(project, aliasMacProjectIDs: projects[project].map { [$0] } ?? [])
     }
 
-    /// A global grant's label for a session: the listed key of its confidently attributed project, else "unassigned".
-    /// Nil for a project-bound grant, whose hits carry no project label.
-    public func projectLabel(for metadata: AuthorizedSessionMetadata) -> String? {
+    /// A global grant's label for a session: its confidently attributed project's alias, else the key the service
+    /// derives from that project's main checkout folder, with the folder's name; `"unassigned"` (no name) when there
+    /// is no confident project or the store knows no root folder for it. Nil for a project-bound grant.
+    public func projectLabel(for metadata: AuthorizedSessionMetadata) -> (key: String, name: String?)? {
         guard let projects else { return nil }
-        guard let trusted = metadata.trustedProjectID,
-              let key = projects.first(where: { ActivityStore.canonicalProjectID($0.value) == trusted })?.key else {
-            return Self.unassignedProjectLabel
+        guard let trusted = metadata.trustedProjectID else { return (Self.unassignedProjectLabel, nil) }
+        let name = metadata.projectRootFolder.flatMap(ActivityStore.projectFolderName(forRootFolder:))
+        if let alias = projects.first(where: { ActivityStore.canonicalProjectID($0.value) == trusted })?.key {
+            return (alias, name)
         }
-        return key
+        guard let key = metadata.projectRootFolder.flatMap(ActivityStore.projectKey(forRootFolder:)) else {
+            return (Self.unassignedProjectLabel, nil)
+        }
+        return (key, name)
     }
 
     public func allows(_ operation: SessionOperation) -> Bool {
@@ -195,7 +190,7 @@ public final class SessionGrantPolicy: @unchecked Sendable {
 
     private static func isValidBinding(_ grant: SessionSearchGrant) -> Bool {
         guard let projects = grant.projects else {
-            return isValidIdentifier(grant.logicalProject) && isValidIdentifier(grant.macProjectID)
+            return isCanonicalProjectKey(grant.logicalProject) && isValidIdentifier(grant.macProjectID)
         }
         return grant.logicalProject.isEmpty && grant.macProjectID.isEmpty
             && projects.keys.allSatisfy(isCanonicalProjectKey)
@@ -224,9 +219,14 @@ public final class SessionGrantPolicy: @unchecked Sendable {
             guard Self.isValidIdentifier(grant.grantID),
                   Self.isValidIdentifier(grant.userID),
                   Self.isValidIdentifier(grant.client),
-                  Self.isValidIdentifier(grant.provider),
-                  Self.isValidBinding(grant) else {
+                  Self.isValidIdentifier(grant.provider) else {
                 throw SessionPolicyError.invalidPolicy("invalid grant identifier")
+            }
+            guard Self.isValidBinding(grant) else {
+                throw SessionPolicyError.invalidPolicy(
+                    "invalid project binding: logicalProject must be an exact canonical key (project:<name> or git:<key>) "
+                        + "beside a macProjectID, or a global grant's projects keys must be canonical and name distinct Mac projects"
+                )
             }
             guard Self.isValidHex64(grant.tokenSha256) else {
                 throw SessionPolicyError.invalidPolicy("invalid tokenSha256")
@@ -398,7 +398,9 @@ public final class SessionGrantPolicy: @unchecked Sendable {
                     next.provider == bound.provider &&
                     next.logicalProject == bound.logicalProject &&
                     next.macProjectID == bound.macProjectID &&
-                    next.projects == bound.projects
+                    next.isGlobal == bound.isGlobal &&
+                    // A global grant's alias map only names hits, so a valid new map is accepted live.
+                    Self.isValidBinding(next)
                 let nonWidening =
                     !(next.locality == .sameDevice && bound.locality == .cloud) &&
                     next.expiresAtMs > 0 && next.expiresAtMs <= bound.expiresAtMs &&

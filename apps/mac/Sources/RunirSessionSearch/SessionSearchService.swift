@@ -102,8 +102,10 @@ private struct RenderedHit {
     let ref: String
     let source: String
     let label: String?
-    /// A global grant's project label ("unassigned" or a listed canonical key); nil for project-bound grants.
+    /// A global grant's project label (a canonical key or "unassigned") and main checkout folder name; nil for
+    /// project-bound grants.
     let project: String?
+    let projectName: String?
     let speaker: SessionSpeaker
     let startedFrom: String?
     let occurredAtMs: Int64?
@@ -119,6 +121,7 @@ private struct RenderedHit {
             + (occurredAtMs != nil ? 12 : 0)
         let dynamic = ref.utf8.count
             + (project.map { SessionSearchService.jsonEscape($0).utf8.count + 6 } ?? 0)
+            + (projectName.map { SessionSearchService.jsonEscape($0).utf8.count + 8 } ?? 0)
             + (startedFrom.map { SessionSearchService.jsonEscape($0).utf8.count + 4 } ?? 0)
             + snippetBytes
         return fixed + dynamic
@@ -134,6 +137,9 @@ private struct RenderedHit {
         }
         if let project {
             parts.append("\"project\":\"\(SessionSearchService.jsonEscape(project))\"")
+        }
+        if let projectName {
+            parts.append("\"project_name\":\"\(SessionSearchService.jsonEscape(projectName))\"")
         }
         parts.append("\"speaker\":\"\(speaker.rawValue)\"")
         if let startedFrom {
@@ -248,7 +254,7 @@ public final class SessionSearchService: @unchecked Sendable {
             if let store = try ActivityStore(forReading: storeDirectory) {
                 snapshot = try store.authorizedSessionSearch(
                     AuthorizedSessionQuery(
-                        macProjectID: scope.macProjectID,
+                        projectScope: scope,
                         allowedSources: grant.allowedSources,
                         requestedBaseSources: requestedBaseSources,
                         requireT3Label: includeT3Label,
@@ -697,7 +703,8 @@ public final class SessionSearchService: @unchecked Sendable {
                 ref: ref,
                 source: hit.source.rawValue,
                 label: label,
-                project: project,
+                project: project?.key,
+                projectName: project?.name,
                 speaker: speaker,
                 startedFrom: startedFrom,
                 occurredAtMs: occurredAtMs,
@@ -725,7 +732,8 @@ public final class SessionSearchService: @unchecked Sendable {
                 ref: ref,
                 source: hit.source.rawValue,
                 label: label,
-                project: project,
+                project: project?.key,
+                projectName: project?.name,
                 speaker: speaker,
                 startedFrom: startedFrom,
                 occurredAtMs: occurredAtMs,
