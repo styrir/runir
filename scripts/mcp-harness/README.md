@@ -185,7 +185,9 @@ reranker score, the service drops an automatic-hook recall whose prompt shares n
 topical word with any selected memory (see `docs/ops/hook-relevance-and-dedup.md`),
 so the unrelated P6 prompt gets a quiet hook and the rehearsal grades P6 `unjudged`
 on every host. With the floor at 0 the gate is off, the hook returns the two North
-facts, and the rehearsal asserts the run is graded `failed`.
+facts, and the rehearsal asserts the run is graded `failed`. The candidate arm needs
+the product branch's server guidance and Pi bundle, so rehearse it on that branch with
+this harness; the recorded run is `docs/ops/mcp-harness-p6-rehearsal.md`.
 Codex delivers a prompt hook's context as a developer item after the prompt; the
 bridge forwards an exactly observed recall in front of that prompt, the shape the
 other hosts already use, flags it, and refuses any other memory block in a
