@@ -1192,7 +1192,19 @@ describe("POST /hooks/recall — sessionKind=opener bypass (Stage 4 T4s)", () =>
       process.env.RUNIR_HOST = "127.0.0.1";
       process.env.RUNIR_SCOPED_AUTH_ENABLED = "1";
       const southHookTok = "rhk_" + "9".repeat(64);
+      const multiHookTok = "rhk_" + "8".repeat(64);
+      // A folder without a git remote resolves to git:<fp24("root:<folder name>")>.
+      const northFolderKey = `git:${sha("root:north").slice(0, 24)}`;
+      const southFolderKey = `git:${sha("root:south").slice(0, 24)}`;
       process.env.RUNIR_SCOPED_GRANTS = JSON.stringify([{
+        tokenSha256: sha(multiHookTok),
+        userId: "u-north",
+        client: "codex",
+        provider: "openai",
+        projects: [northFolderKey, southFolderKey],
+        operations: ["hook:recall"],
+        expiresAtMs: Date.now() + 3_600_000,
+      }, {
         tokenSha256: sha(codexHookTok),
         userId: "u-north",
         client: "codex",
@@ -1316,6 +1328,30 @@ describe("POST /hooks/recall — sessionKind=opener bypass (Stage 4 T4s)", () =>
       expect(ownerCall.scopeFilter.whereClause).toContain("project_key = NONE OR project_key = $recallProjectKey");
       expect(ownerCall.tuning.excludeOtherProjectKey).toBe("project:north");
       expect(ownerCall.overlay.projectScope).toEqual({ projectKey: "project:north", mode: "exclude-other" });
+
+      // One grant listing North and South: each recall is confined to the project of the
+      // folder the hook sends; an unlisted folder or no folder is refused before retrieval.
+      (runHybridQueryWithEvidenceTable as Mock).mockClear();
+      for (const bad of [
+        { path: "/tmp/west", prompt: "why did we pause" },
+        { prompt: "why did we pause" },
+        { path: "/tmp/north", projectId: "west", prompt: "why did we pause" },
+      ]) {
+        const res = await postScoped(bad, multiHookTok);
+        expect(res.status, JSON.stringify(bad)).toBe(403);
+        expect(await res.json()).toEqual({ error: "forbidden" });
+      }
+      expect(runHybridQueryWithEvidenceTable).not.toHaveBeenCalled();
+      for (const [folder, key] of [["/tmp/north", northFolderKey], ["/work/south", southFolderKey]] as const) {
+        (runHybridQueryWithEvidenceTable as Mock).mockClear();
+        (runHybridQueryWithEvidenceTable as Mock).mockResolvedValueOnce([]);
+        const res = await postScoped({ path: folder, prompt: "Why did we pause the North v2 migration?" }, multiHookTok);
+        expect(res.status, folder).toBe(200);
+        const call = (runHybridQueryWithEvidenceTable as Mock).mock.calls[0][0];
+        expect(call.scopeFilter.vars.grantedProject).toBe(key);
+        expect(call.tuning.strictProjectScope).toEqual({ userId: "u-north", projectKey: key });
+        expect(call.overlay.projectScope).toEqual({ projectKey: key, mode: "strict" });
+      }
 
       // Mid-flight revocation during hybrid retrieval withholds prependContext with 403.
       const started = Promise.withResolvers<void>();

@@ -238,6 +238,26 @@ it("binds loopback HTTP reads to separate credentials and withholds results expi
     expect(await (await post(app)).json()).toStrictEqual(denied);
     expect(query).not.toHaveBeenCalled();
 
+    // One context grant listing two projects reads only the project each request names.
+    clock.mockReturnValue(expiresAtMs - 1);
+    const { project: _alpha, ...grantFields } = grants[0];
+    vi.stubEnv("RUNIR_CONTEXT_GRANTS", JSON.stringify([...grants,
+      { ...grantFields, tokenSha256: digest(token("f")), projects: [project, "project:south"] }]));
+    const multiApp = createApp();
+    for (const named of [project, "project:south"]) {
+      const response = await post(multiApp, token("f"), { ...request, project: named });
+      expect(response.status, named).toBe(200);
+      expect(await response.text()).toBe(JSON.stringify(success([{ text: named, source: { type: "semiote", id: "u" } }])));
+    }
+    query.mockClear();
+    for (const named of ["project:west", "beta"]) {
+      const response = await post(multiApp, token("f"), { ...request, project: named });
+      expect(response.status, named).toBe(403);
+      expect(await response.json()).toStrictEqual(denied);
+    }
+    expect(query).not.toHaveBeenCalled();
+    vi.stubEnv("RUNIR_CONTEXT_GRANTS", JSON.stringify(grants));
+
     // Separate loopback POST /context/passage with pre-hydration project gate,
     // exact cl100k_base envelope budget, missing_link vs denied, and in-flight expiry.
     clock.mockReturnValue(expiresAtMs - 1);
@@ -396,6 +416,27 @@ it("binds loopback HTTP reads to separate credentials and withholds results expi
       },
     });
     expect(chunkReads).toBe(1);
+
+    // One passage grant listing two projects: the named listed project is read; an unlisted
+    // project, or a fact outside the named project, is denied before any chunk read.
+    const { project: _alphaPassage, ...passageFields } = passageGrants[0];
+    vi.stubEnv("RUNIR_PASSAGE_GRANTS", JSON.stringify([...passageGrants,
+      { ...passageFields, tokenSha256: digest(passageToken("f")), projects: [project, "project:south"] }]));
+    const multiPassageApp = createApp();
+    for (const input of [
+      { project: "project:west", fact_id: "north_fact", token_budget: 256 },
+      { project: "project:south", fact_id: "north_fact", token_budget: 256 },
+    ]) {
+      const res = await postPassage(multiPassageApp, passageToken("f"), input);
+      expect(res.status, JSON.stringify(input)).toBe(403);
+      expect(await res.json()).toStrictEqual(passageDenied);
+    }
+    expect(chunkReads).toBe(1);
+    const multiOk = await postPassage(multiPassageApp, passageToken("f"), { project, fact_id: "north_fact", token_budget: 256 });
+    expect(multiOk.status).toBe(200);
+    expect(await multiOk.json()).toStrictEqual(okBody);
+    expect(chunkReads).toBe(2);
+    vi.stubEnv("RUNIR_PASSAGE_GRANTS", JSON.stringify(passageGrants));
 
     // Tight cl100k_base budget truncates safely within exact serialized JSON envelope.
     const encoder = get_encoding("cl100k_base");
@@ -615,7 +656,11 @@ it("disables context on ambiguous startup policy, nonlocal binding or rollback w
     expect((await post(createApp())).status).toBe(404);
     vi.stubEnv("RUNIR_CONTEXT_ENABLED", "1");
     for (const config of ["{", "[]", JSON.stringify([...grants, { ...grants[1], tokenSha256: grants[0].tokenSha256 }]),
-      ...[{ expiresAtMs: null }, { provider: "" }, { tokenSha256: digest(token("c")) }, { wildcard: true }]
+      ...[{ expiresAtMs: null }, { provider: "" }, { tokenSha256: digest(token("c")) }, { wildcard: true },
+        // Project lists must be non-empty, unique and canonical, and never sit beside `project`.
+        { project: undefined, projects: [] }, { project: undefined, projects: [project, project] },
+        { project: undefined, projects: ["Alpha"] }, { project: undefined, projects: "project:alpha" },
+        { projects: [project] }]
         .map(fields => JSON.stringify([grants[0], { ...grants[1], ...fields }]))]) {
       vi.stubEnv("RUNIR_CONTEXT_GRANTS", config);
       expect((await post(createApp())).status).toBe(404);
@@ -657,7 +702,10 @@ it("disables context on ambiguous startup policy, nonlocal binding or rollback w
     vi.stubEnv("RUNIR_PASSAGE_ENABLED", "1");
     for (const badConfig of ["{", "[]", JSON.stringify([{ ...passageGrants[0], tokenSha256: grants[0].tokenSha256 }]),
       JSON.stringify([{ ...passageGrants[0], tokenSha256: digest(token("c")) }]),
-      JSON.stringify([{ ...passageGrants[0], extra: true }])]) {
+      JSON.stringify([{ ...passageGrants[0], extra: true }]),
+      JSON.stringify([{ ...passageGrants[0], project: undefined, projects: [] }]),
+      JSON.stringify([{ ...passageGrants[0], project: undefined, projects: ["project:south", "project:south"] }]),
+      JSON.stringify([{ ...passageGrants[0], project: undefined, projects: ["South"] }])]) {
       vi.stubEnv("RUNIR_PASSAGE_GRANTS", badConfig);
       expect((await postPassage(createApp())).status).toBe(404);
     }

@@ -171,6 +171,26 @@ describe("api auth middleware", () => {
     expect(loadScopedServicePolicy({ ...baseEnv, RUNIR_API_KEY: undefined, RUNIR_SCOPED_GRANTS: JSON.stringify([validHookGrant]) })).toBeNull();
     expect(loadScopedServicePolicy({ ...baseEnv, RUNIR_SCOPED_AUTH_ENABLED: "0", RUNIR_SCOPED_GRANTS: JSON.stringify([validHookGrant]) })).toBeNull();
 
+    // A grant may list several exact canonical project keys instead of one `project`.
+    // Empty, duplicate, non-canonical or mixed lists reject the whole snapshot.
+    const { project: _single, ...grantWithoutProject } = validHookGrant;
+    const multiHookGrant = { ...grantWithoutProject, projects: ["project:north", "project:south"] };
+    expect(loadScopedServicePolicy({ ...baseEnv, RUNIR_SCOPED_GRANTS: JSON.stringify([multiHookGrant]) })).not.toBeNull();
+    for (const badProjects of [
+      { ...multiHookGrant, projects: [] },
+      { ...multiHookGrant, projects: ["project:north", "project:north"] },
+      { ...multiHookGrant, projects: ["North"] },
+      { ...multiHookGrant, projects: ["project:North"] },
+      { ...multiHookGrant, projects: [" project:north"] },
+      { ...multiHookGrant, projects: ["git:NOT-A-FINGERPRINT"] },
+      { ...multiHookGrant, projects: [null] },
+      { ...multiHookGrant, projects: "project:north" },
+      { ...multiHookGrant, project: "project:north" },
+      { ...validStoreGrant, project: undefined, projects: [null] },
+    ]) {
+      expect(loadScopedServicePolicy({ ...baseEnv, RUNIR_SCOPED_GRANTS: JSON.stringify([badProjects]) }), JSON.stringify(badProjects)).toBeNull();
+    }
+
     // Cross-operation, transport, prefix, expiry, revocation, and rollback denials.
     process.env.RUNIR_HOST = "127.0.0.1";
     process.env.RUNIR_SCOPED_AUTH_ENABLED = "1";

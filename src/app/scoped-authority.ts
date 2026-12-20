@@ -4,8 +4,10 @@ import type { Context } from "hono";
 import {
   projectKeyFromGitRemote,
   projectKeyFromProjectId,
+  resolveCanonicalContextIdentity,
   type CanonicalContextIdentity,
 } from "../identity/canonical-context.js";
+import { resolveBodyGitRemoteUrl, resolveBodyGitRepoRoot } from "../recall/body-resolution.js";
 import { resolveBindHost } from "../shared/bind-host.js";
 
 export type ScopedHookOperation = "hook:recall" | "hook:capture" | "hook:session_end";
@@ -22,8 +24,11 @@ export type ScopedServiceGrant = Readonly<{
   client: string;
   provider: string;
   locality: ScopedLocality;
-  /** Canonical project key (e.g. `project:north`), or `null` only for projectless user-scope `memory:store`. */
+  /** Canonical project key (e.g. `project:north`), or `null` only for projectless user-scope `memory:store`
+   *  and for a grant listing several projects (each request then resolves one of `projects`). */
   project: string | null;
+  /** Every project the grant allows: one entry for a single-project grant, none for a projectless store grant. */
+  projects: readonly string[];
   operations: readonly ScopedServiceOperation[];
   expiresAtMs: number;
 }>;
@@ -36,7 +41,10 @@ export type ScopedServiceAuth = Readonly<{
   client: string;
   provider: string;
   locality: ScopedLocality;
+  /** The request's project: the grant's own for a single-project grant, or the listed project
+   *  resolved by `validateScopedRequestBody`. `null` before resolution on a multi-project grant. */
   project: string | null;
+  projects: readonly string[];
   operation: ScopedServiceOperation;
   operations: readonly ScopedServiceOperation[];
   expiresAtMs: number;
@@ -89,10 +97,27 @@ export const ALLOWED_GRANT_KEYS = new Set([
   "client",
   "provider",
   "project",
+  "projects",
   "operations",
   "expiresAtMs",
   "locality",
 ]);
+
+const CANONICAL_PROJECT_KEY_RE = /^project:[^\s"'`A-Z]+$|^git:[0-9a-f]{24}$/;
+
+/**
+ * Parses a grant's `projects` list: a non-empty array of unique canonical project keys
+ * (`project:<lowercase name>` or `git:<24-hex fingerprint>`). Returns null fail-closed.
+ */
+export function parseProjectList(value: unknown): readonly string[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const seen = new Set<string>();
+  for (const key of value) {
+    if (!isGrantIdentifier(key) || !CANONICAL_PROJECT_KEY_RE.test(key) || seen.has(key)) return null;
+    seen.add(key);
+  }
+  return Object.freeze([...seen]);
+}
 
 const requestAuthMap = new WeakMap<Request, RequestAuth>();
 
@@ -215,7 +240,7 @@ function parseGrantRow(
   }
 
   const record = row as Record<string, unknown>;
-  const { tokenSha256, userId, client, provider, project, operations, expiresAtMs, locality } = record;
+  const { tokenSha256, userId, client, provider, project, projects, operations, expiresAtMs, locality } = record;
   if (typeof tokenSha256 !== "string" || !SHA256_HEX_RE.test(tokenSha256)) return null;
   if (forbiddenHashes.has(tokenSha256) || seenHashes.has(tokenSha256)) return null;
   if (!isGrantIdentifier(userId) || !isGrantIdentifier(client) || !isGrantIdentifier(provider)) return null;
@@ -250,12 +275,22 @@ function parseGrantRow(
 
   // Hook grants MUST bind an exact project key. Explicit store grants bind either an
   // exact project key or explicit null (projectless user-scope personal preferences only).
+  // A grant may instead list several exact canonical keys in `projects` (never both fields).
   let resolvedProject: string | null;
-  if (project === null) {
+  let resolvedProjects: readonly string[];
+  if (Object.hasOwn(record, "projects")) {
+    if (Object.hasOwn(record, "project")) return null;
+    const list = parseProjectList(projects);
+    if (!list) return null;
+    resolvedProject = list.length === 1 ? list[0] : null;
+    resolvedProjects = list;
+  } else if (project === null) {
     if (tokenKind !== "store") return null;
     resolvedProject = null;
+    resolvedProjects = Object.freeze([]);
   } else if (isGrantIdentifier(project)) {
     resolvedProject = project;
+    resolvedProjects = Object.freeze([project]);
   } else {
     return null;
   }
@@ -269,6 +304,7 @@ function parseGrantRow(
     provider,
     locality: resolvedLocality,
     project: resolvedProject,
+    projects: resolvedProjects,
     operations: Object.freeze([...uniqueOps]),
     expiresAtMs: expiresAtMs as number,
   });
@@ -327,6 +363,7 @@ export function createScopedServicePolicy(grants: readonly ScopedServiceGrant[])
           provider: grant.provider,
           locality: grant.locality,
           project: grant.project,
+          projects: grant.projects,
           operation,
           operations: grant.operations,
           expiresAtMs: grant.expiresAtMs,
@@ -396,20 +433,50 @@ function matchesGrantedProject(claimed: string, granted: string): boolean {
 }
 
 export type ScopedBodyValidation =
-  | { ok: true }
+  | { ok: true; auth: ScopedServiceAuth }
   | { ok: false; status: 403; error: "forbidden" };
+
+/**
+ * The project a request names, for a grant that lists several: an explicit
+ * `projectKey` / `project` / `projectId`, else the git remote, else the working
+ * folder, derived exactly as owner requests derive it (`resolveBodyCanonicalContext`).
+ */
+function requestedProjectKey(body: Record<string, unknown>): string | undefined {
+  for (const field of ["projectKey", "project", "projectId"] as const) {
+    const val = body[field];
+    if (typeof val === "string" && val) return val.includes(":") ? val : projectKeyFromProjectId(val);
+  }
+  const path = typeof body.path === "string" ? body.path : undefined;
+  return resolveCanonicalContextIdentity({
+    userId: "",
+    path,
+    gitRemoteUrl: resolveBodyGitRemoteUrl(body),
+    gitRepoRoot: resolveBodyGitRepoRoot(body, path),
+  }).projectKey;
+}
 
 /**
  * Validates that request body identity/project claims do not conflict with the
  * server-bound scoped grant. Absent claims are filled server-side; conflicting
  * user, client, provider, or project claims are rejected fail-closed.
+ *
+ * Returns the auth to use for the rest of the request. A single-project grant is
+ * returned unchanged. A grant listing several projects is narrowed to the project
+ * the request names (see `requestedProjectKey`); an unlisted or missing project is
+ * the same uniform 403.
  */
 export function validateScopedRequestBody(
-  auth: ScopedServiceAuth,
+  authIn: ScopedServiceAuth,
   body: Record<string, unknown>,
 ): ScopedBodyValidation {
   const deny: ScopedBodyValidation = { ok: false, status: 403, error: "forbidden" };
-  if (!auth.checkActive()) return deny;
+  if (!authIn.checkActive()) return deny;
+  let auth = authIn;
+  if (authIn.projects.length > 1) {
+    const requested = requestedProjectKey(body);
+    if (!requested || !authIn.projects.includes(requested)) return deny;
+    auth = Object.freeze({ ...authIn, project: requested });
+  }
 
   if (body.userId !== undefined) {
     if (typeof body.userId !== "string" || body.userId !== auth.userId) return deny;
@@ -451,13 +518,15 @@ export function validateScopedRequestBody(
     }
   }
 
-  return { ok: true };
+  return { ok: true, auth };
 }
 
 /**
  * Builds a server-bound CanonicalContextIdentity from a scoped grant.
  * Project authority comes solely from `auth.project` — never from `cwd`,
  * `path`, `gitRepoRoot` basename, `gitRemoteUrl`, or caller `sessionId`.
+ * For a grant listing several projects, pass the auth returned by
+ * `validateScopedRequestBody`, whose `project` is the listed project the request named.
  */
 export function buildScopedCanonicalContext(
   auth: ScopedServiceAuth,

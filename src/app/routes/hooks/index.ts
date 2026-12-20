@@ -1000,7 +1000,7 @@ export function registerHookRoutes(app: Hono) {
 
   app.post("/hooks/recall", async (c) => {
     const auth = getRequestAuth(c.req.raw);
-    const scopedAuth = auth?.kind === "scoped" ? auth : undefined;
+    let scopedAuth = auth?.kind === "scoped" ? auth : undefined;
     // Guard the body parse like /hooks/session-end: malformed bodies degrade
     // to {} (→ empty prompt → the adaptive skip), and the object coercion
     // covers the JSON literal `null` / bare primitives which c.req.json()
@@ -1013,6 +1013,7 @@ export function registerHookRoutes(app: Hono) {
     if (scopedAuth) {
       const check = validateScopedRequestBody(scopedAuth, body);
       if (!check.ok) return c.json({ error: check.error }, check.status);
+      scopedAuth = check.auth;
       uid = scopedAuth.userId;
     } else {
       try { uid = resolveUserId(body.userId, cfg); } catch { return c.json({ error: "unauthorized" }, 400); }
@@ -1229,7 +1230,7 @@ export function registerHookRoutes(app: Hono) {
 
   app.post("/hooks/capture", async (c) => {
     const auth = getRequestAuth(c.req.raw);
-    const scopedAuth = auth?.kind === "scoped" ? auth : undefined;
+    let scopedAuth = auth?.kind === "scoped" ? auth : undefined;
     const timer = createCaptureTimer();
     // Guard the body parse like /hooks/session-end: malformed bodies degrade
     // to {} (→ the "no messages" skip), with object coercion for the JSON
@@ -1252,7 +1253,8 @@ export function registerHookRoutes(app: Hono) {
     let uid: string;
     if (scopedAuth) {
       const check = validateScopedRequestBody(scopedAuth, body as Record<string, unknown>);
-      if (!check.ok || !scopedAuth.project) return c.json({ error: "forbidden" }, 403);
+      if (!check.ok || !check.auth.project) return c.json({ error: "forbidden" }, 403);
+      scopedAuth = check.auth;
       uid = scopedAuth.userId;
     } else {
       try { uid = resolveUserId(body.userId, cfg); } catch { return c.json({ error: "unauthorized" }, 400); }
@@ -1936,7 +1938,7 @@ export function registerHookRoutes(app: Hono) {
   // session enrichment was DROPPED from all automatic paths.
   app.post("/hooks/session-end", async (c) => {
     const auth = getRequestAuth(c.req.raw);
-    const scopedAuth = auth?.kind === "scoped" ? auth : undefined;
+    let scopedAuth = auth?.kind === "scoped" ? auth : undefined;
     // Guard the body parse like every sibling hook handler in this file: a
     // malformed/truncated request body must degrade to {} (→ "no messages"
     // skip or a 400 from resolveUserId), never an unhandled throw that Hono
@@ -1950,7 +1952,8 @@ export function registerHookRoutes(app: Hono) {
     let uid: string;
     if (scopedAuth) {
       const check = validateScopedRequestBody(scopedAuth, body as Record<string, unknown>);
-      if (!check.ok || !scopedAuth.project) return c.json({ error: "forbidden" }, 403);
+      if (!check.ok || !check.auth.project) return c.json({ error: "forbidden" }, 403);
+      scopedAuth = check.auth;
       uid = scopedAuth.userId;
     } else {
       try { uid = resolveUserId(body.userId, cfg); } catch { return c.json({ error: "unauthorized" }, 400); }

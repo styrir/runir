@@ -241,7 +241,7 @@ export function registerMemoryRoutes(app: Hono, options?: RegisterMemoryRouteOpt
 
   app.post("/memory/store", async (c) => {
     const auth = getRequestAuth(c.req.raw);
-    const scopedAuth = auth?.kind === "scoped" ? auth : undefined;
+    let scopedAuth = auth?.kind === "scoped" ? auth : undefined;
     const parsedStoreBody = await c.req.json<unknown>().catch(() => undefined);
     if (!parsedStoreBody || typeof parsedStoreBody !== "object" || Array.isArray(parsedStoreBody)) {
       return c.json({ error: "invalid json" }, 400);
@@ -251,6 +251,7 @@ export function registerMemoryRoutes(app: Hono, options?: RegisterMemoryRouteOpt
     if (scopedAuth) {
       const check = validateScopedRequestBody(scopedAuth, body);
       if (!check.ok) return c.json({ error: check.error }, check.status);
+      scopedAuth = check.auth;
       uid = scopedAuth.userId;
       // Scoped explicit store grants permit user-scope saves only.
       if (body.scope !== undefined && (typeof body.scope !== "string" || (body.scope.trim() !== "user" && body.scope.trim() !== "long-term"))) {

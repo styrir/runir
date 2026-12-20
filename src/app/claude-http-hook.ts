@@ -73,6 +73,7 @@ export function toScopedRecallAuth(grant: ClaudeHttpHookAuth): ScopedServiceAuth
     provider: grant.provider,
     locality: grant.locality,
     project: grant.project,
+    projects: Object.freeze([grant.project]),
     operation: "hook:recall" as const,
     operations: Object.freeze(["hook:recall" as const]),
     expiresAtMs: grant.expiresAtMs,

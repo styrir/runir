@@ -1816,7 +1816,11 @@ describe("POST /hooks/capture per-request captureFixtureFacts body override", ()
     const prevSourceHmac = process.env.RUNIR_SOURCE_HMAC_KEY;
     const hookTok = `rhk_${"d".repeat(64)}`;
     const southHookTok = `rhk_${"f".repeat(64)}`;
+    const multiHookTok = `rhk_${"e".repeat(64)}`;
     const sha = (v: string) => createHash("sha256").update(v).digest("hex");
+    // A folder without a git remote resolves to git:<fp24("root:<folder name>")>.
+    const northFolderKey = `git:${sha("root:north").slice(0, 24)}`;
+    const southFolderKey = `git:${sha("root:south").slice(0, 24)}`;
     const localPeer = { incoming: { socket: { remoteAddress: "127.0.0.1" } } };
     try {
       process.env.RUNIR_API_KEY = "owner-key-capture-test";
@@ -1838,6 +1842,14 @@ describe("POST /hooks/capture per-request captureFixtureFacts body override", ()
         client: "claudecode",
         provider: "anthropic",
         project: "project:south",
+        operations: ["hook:capture", "hook:session_end"],
+        expiresAtMs: Date.now() + 3_600_000,
+      }, {
+        tokenSha256: sha(multiHookTok),
+        userId: "u-north",
+        client: "claudecode",
+        provider: "anthropic",
+        projects: [northFolderKey, southFolderKey],
         operations: ["hook:capture", "hook:session_end"],
         expiresAtMs: Date.now() + 3_600_000,
       }]);
@@ -1943,6 +1955,44 @@ describe("POST /hooks/capture per-request captureFixtureFacts body override", ()
       expect((createWatermark as Mock).mock.calls.map((c) => c[1])).toEqual([
         "project:north::north-cap-1",
         "project:south::north-cap-1",
+      ]);
+
+      // One grant listing North and South: each request's project comes from the folder
+      // the hook sends. An unlisted folder, no folder, or a conflicting explicit project is
+      // refused with the same uniform 403 before any write.
+      (arbitrateWrite as Mock).mockClear();
+      (getLastWatermark as Mock).mockClear();
+      (createWatermark as Mock).mockClear();
+      for (const bad of [
+        { sessionId: "multi-1", path: "/tmp/west", messages: [{ role: "user", content: "hello" }] },
+        { sessionId: "multi-1", messages: [{ role: "user", content: "hello" }] },
+        { sessionId: "multi-1", path: "/tmp/north", projectId: "west", messages: [{ role: "user", content: "hello" }] },
+      ]) {
+        const capRes = await postHook("/hooks/capture", bad, multiHookTok);
+        expect(capRes.status, JSON.stringify(bad)).toBe(403);
+        expect(await capRes.json()).toEqual({ error: "forbidden" });
+        expect((await postHook("/hooks/session-end", bad, multiHookTok)).status, JSON.stringify(bad)).toBe(403);
+      }
+      expect(arbitrateWrite).not.toHaveBeenCalled();
+      expect(getLastWatermark).not.toHaveBeenCalled();
+      for (const [folder, key] of [["/tmp/north", northFolderKey], ["/work/south", southFolderKey]] as const) {
+        (arbitrateWrite as Mock).mockClear();
+        const multiCap = await postHook("/hooks/capture", {
+          sessionId: "multi-1",
+          path: folder,
+          messages: [{ role: "user", content: `Capture fact written from ${folder}.`, timestamp: "2026-12-18T00:00:00.000Z" }],
+        }, multiHookTok);
+        expect(multiCap.status, folder).toBe(200);
+        expect((arbitrateWrite as Mock).mock.calls[0][0]).toMatchObject({ userId: "u-north", projectKey: key });
+        expect((await postHook("/hooks/session-end", {
+          sessionId: "multi-1",
+          path: folder,
+          messages: [{ role: "user", content: "Closing." }],
+        }, multiHookTok)).status, folder).toBe(200);
+      }
+      expect((getLastWatermark as Mock).mock.calls.map((c) => c[1])).toEqual([
+        `${northFolderKey}::multi-1`,
+        `${southFolderKey}::multi-1`,
       ]);
     } finally {
       if (prevApiKey === undefined) delete process.env.RUNIR_API_KEY;

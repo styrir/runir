@@ -7,7 +7,7 @@ Rúnir separates exact-project source passage retrieval (`POST /context/passage`
 Project passage delivery is **disabled by default**. To enable it on a loopback-bound service (`RUNIR_HOST` = `127.0.0.1` or `::1`) with a configured `RUNIR_API_KEY`:
 
 - `RUNIR_PASSAGE_ENABLED=1`
-- `RUNIR_PASSAGE_GRANTS` — JSON array of grant objects with exact 6 keys:
+- `RUNIR_PASSAGE_GRANTS` — JSON array of grant objects with exact 6 keys (`project` or `projects`, never both):
 
 | Field | Requirement |
 | --- | --- |
@@ -16,9 +16,10 @@ Project passage delivery is **disabled by default**. To enable it on a loopback-
 | `client` | Non-empty trimmed string (`<= 256` chars); recipient client identity. |
 | `provider` | Non-empty trimmed string (`<= 256` chars); downstream model provider. |
 | `project` | Exact canonical project key (e.g. `project:north`). |
+| `projects` *(instead of `project`)* | Non-empty array of unique canonical keys (`project:<lowercase name>` or `git:<24 lowercase hex>`); each request reads only the listed project it names, and an unlisted one is `403 passage_denied`. See [grants listing several projects](scoped-service-permissions.md#grants-listing-several-projects). |
 | `expiresAtMs` | Positive safe integer epoch timestamp in milliseconds. |
 
-Startup validation is **fail-closed**: malformed JSON, empty lists, unknown keys, empty/untrimmed identifiers, duplicate `tokenSha256`, non-positive expiry, non-loopback `RUNIR_HOST`, unset `RUNIR_API_KEY`, or any digest collision with `RUNIR_API_KEY`, `MAINTENANCE_SECRET`, `RUNIR_EVIDENCE_SECRET`, `RUNIR_CONTEXT_GRANTS`, or `RUNIR_SCOPED_GRANTS` rejects the entire snapshot without loading a partial map or logging secrets. `/context` and scoped auth loaders symmetrically reject collisions with `RUNIR_PASSAGE_GRANTS`.
+Startup validation is **fail-closed**: malformed JSON, empty lists, unknown keys, empty, repeated or non-canonical `projects` entries, empty/untrimmed identifiers, duplicate `tokenSha256`, non-positive expiry, non-loopback `RUNIR_HOST`, unset `RUNIR_API_KEY`, or any digest collision with `RUNIR_API_KEY`, `MAINTENANCE_SECRET`, `RUNIR_EVIDENCE_SECRET`, `RUNIR_CONTEXT_GRANTS`, or `RUNIR_SCOPED_GRANTS` rejects the entire snapshot without loading a partial map or logging secrets. `/context` and scoped auth loaders symmetrically reject collisions with `RUNIR_PASSAGE_GRANTS`.
 
 **Live withdrawal without restart & independent rollback:** When the service runs with Node's existing `--env-file` or `--env-file-if-exists` operator env files (such as `npm start` with `.env`, preserving stacked CLI order, honoring Node's inline-process-env-wins precedence, and ignoring client-facing `RUNIR_ENV_FILE`), removing a grant row from `RUNIR_CONTEXT_GRANTS` or `RUNIR_PASSAGE_GRANTS` (or modifying its fields or setting `RUNIR_PASSAGE_ENABLED=0` / `RUNIR_CONTEXT_ENABLED=0`) withdraws access immediately while the service runs — enforced at admission, pre-read, and before delivery (including mid-request in-flight work) via `createLiveProjectGrantPolicy` and `createContextAuthority({ onRevalidate })`. Live reconciliation is **strictly monotonic withdrawal-only**: it never adds, widens, or re-issues grants without a restart, and routes disabled at startup or after a live rollback/fail-closed event remain closed (`404`) until restart. Update env files atomically (write temp + `mv`) so concurrent unaffected reads never observe a truncated file. Unaffected independent grants continue uninterrupted; malformed edits, deleted/unreadable/non-UTF-8 env files, empty lists, or cross-family hash collisions (including startup-pinned `RUNIR_API_KEY`, `RUNIR_SCOPED_GRANTS`, and `RUNIR_CLAUDE_HTTP_HOOK_GRANTS`) fail closed immediately. Setting `RUNIR_PASSAGE_ENABLED=0` rolls back `POST /context/passage` (`404 passage_unavailable`) while `POST /context` (`rctx_*`), scoped hooks/store (`rhk_*`/`rst_*`), and owner `RUNIR_API_KEY` workflows remain intact, both live and across restart. For stdio MCP client opt-in (`runir_source`) and independent adapter rollback, see [installed MCP compatibility](mcp-compatibility.md) and [local setup](../../README.md#local-project-context-opt-in).
 

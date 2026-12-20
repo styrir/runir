@@ -464,6 +464,10 @@ legacy routes, and set **on the service only** `RUNIR_CONTEXT_ENABLED=1` and
   as 64 lowercase hex characters. Give only that token to the recipient.
 - `userId`, `client`, `provider`, `project`: exact, nonempty trimmed strings
   (at most 256 characters). Use the stored project key, not a path or alias.
+  Instead of `project`, a grant may give `projects`: a non-empty array of unique
+  canonical keys (`project:<lowercase name>` or `git:<24 hex>`); each request
+  reads only the listed project it names. See
+  [grants listing several projects](docs/ops/scoped-service-permissions.md#grants-listing-several-projects).
 - `expiresAtMs`: positive integer Unix time in milliseconds. Expired grants
   deny reads, including results still pending when the grant expires.
 

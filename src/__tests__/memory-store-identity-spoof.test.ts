@@ -593,6 +593,7 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
     const prevHost = process.env.RUNIR_HOST;
     const northStoreTok = `rst_${"a".repeat(64)}`;
     const userPrefStoreTok = `rst_${"b".repeat(64)}`;
+    const multiStoreTok = `rst_${"e".repeat(64)}`;
     const sha = (v: string) => createHash("sha256").update(v).digest("hex");
     const localPeer = { incoming: { socket: { remoteAddress: "127.0.0.1" } } };
     try {
@@ -615,6 +616,15 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
           client: "codex",
           provider: "openai",
           project: null,
+          operations: ["memory:store"],
+          expiresAtMs: Date.now() + 3_600_000,
+        },
+        {
+          tokenSha256: sha(multiStoreTok),
+          userId: "u-north",
+          client: "claudecode",
+          provider: "anthropic",
+          projects: ["project:north", "project:south"],
           operations: ["memory:store"],
           expiresAtMs: Date.now() + 3_600_000,
         },
@@ -693,6 +703,37 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
       const okPref = await postScoped(userPrefStoreTok, { text: "Prefer concise diff summaries across repos." });
       expect(okPref.status).toBe(200);
       expect(mockFindSimilarMemories.mock.calls[0][9]).toBeNull();
+
+      // One store grant listing North and South: the request must name a listed project;
+      // none, an unlisted one, or replacing a fact outside the named project is a uniform 403.
+      const upsertsBeforeMulti = mockUpsertMemory.mock.calls.length;
+      for (const bad of [
+        { text: "No project named." },
+        { project: "project:west", text: "Unlisted project." },
+      ]) {
+        const res = await postScoped(multiStoreTok, bad);
+        expect(res.status, JSON.stringify(bad)).toBe(403);
+        expect(await res.json()).toEqual({ error: "forbidden" });
+      }
+      lineage.mockResolvedValueOnce([
+        { id: "south-1", text: "South receipt", active: true, scope: "user", projectKey: "project:south", createdAt: NOW },
+      ] as any);
+      const crossReplace = await postScoped(multiStoreTok, { project: "project:north", text: "Override", replaces: "south-1" });
+      expect(crossReplace.status).toBe(403);
+      expect(await crossReplace.json()).toEqual({ success: false, error: "forbidden" });
+      expect(mockUpsertMemory.mock.calls.length).toBe(upsertsBeforeMulti);
+      for (const [named, key] of [["project:south", "project:south"], ["north", "project:north"]] as const) {
+        recentWrites.clear();
+        mockFindSimilarMemories.mockClear();
+        const res = await postScoped(multiStoreTok, { project: named, text: `Stored under ${key} by a two-project grant.` });
+        expect(res.status, named).toBe(200);
+        expect(mockFindSimilarMemories.mock.calls[0][9]).toBe(key);
+      }
+      expect((await scopedApp.request("/memory/forget", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${multiStoreTok}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ memoryId: "north-1" }),
+      }, localPeer)).status).toBe(403);
 
       // Mid-flight revocation while resolving lineage withholds write with 403.
       const started = Promise.withResolvers<void>();

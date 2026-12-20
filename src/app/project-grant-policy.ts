@@ -13,6 +13,7 @@ import {
   extractGrantHashesFromEnvJson,
   isGrantIdentifier,
   isLoopbackAddress,
+  parseProjectList,
   SHA256_HEX_RE,
   sha256Hex,
 } from "./scoped-authority.js";
@@ -26,6 +27,7 @@ const PROJECT_GRANT_KEYS = new Set([
   "client",
   "provider",
   "project",
+  "projects",
   "expiresAtMs",
 ]);
 
@@ -90,14 +92,15 @@ type ParsedGrantRow = Readonly<{
   userId: string;
   client: string;
   provider: string;
-  project: string;
+  /** One entry for a `project` grant; every listed key for a `projects` grant. */
+  projects: readonly string[];
   expiresAtMs: number;
 }>;
 
 export type LiveProjectRecipient = Readonly<{
   tokenSha256: string;
   principal: ContextPrincipal;
-  project: string;
+  projects: readonly string[];
   expiresAtMs: number;
 }>;
 
@@ -228,16 +231,20 @@ function parseSnapshot(
       if (!row || typeof row !== "object" || Array.isArray(row)) return null;
       const proto = Object.getPrototypeOf(row);
       if (proto !== Object.prototype && proto !== null) return null;
+      // Exactly six keys: either a single `project` or a `projects` list, never both.
       const keys = Object.keys(row);
-      if (keys.length !== PROJECT_GRANT_KEYS.size || keys.some((k) => !PROJECT_GRANT_KEYS.has(k))) {
+      if (keys.length !== PROJECT_GRANT_KEYS.size - 1 || keys.some((k) => !PROJECT_GRANT_KEYS.has(k))) {
         return null;
       }
-      const { tokenSha256, userId, client, provider, project, expiresAtMs } = row as Record<string, unknown>;
+      const { tokenSha256, userId, client, provider, project, projects, expiresAtMs } = row as Record<string, unknown>;
+      const projectList = Object.hasOwn(row, "projects")
+        ? parseProjectList(projects)
+        : isGrantIdentifier(project) ? Object.freeze([project]) : null;
       if (
         typeof tokenSha256 !== "string" || !SHA256_HEX_RE.test(tokenSha256)
         || forbidden.has(tokenSha256) || byHash.has(tokenSha256)
         || !isGrantIdentifier(userId) || !isGrantIdentifier(client)
-        || !isGrantIdentifier(provider) || !isGrantIdentifier(project)
+        || !isGrantIdentifier(provider) || !projectList
         || !Number.isSafeInteger(expiresAtMs) || (expiresAtMs as number) <= 0
       ) {
         return null;
@@ -247,7 +254,7 @@ function parseSnapshot(
         userId,
         client,
         provider,
-        project,
+        projects: projectList,
         expiresAtMs: expiresAtMs as number,
       });
     }
@@ -261,7 +268,8 @@ function sameGrantSpec(existing: ActiveGrantEntry, next: ParsedGrantRow): boolea
   return existing.principal.userId === next.userId
     && existing.principal.client === next.client
     && existing.principal.provider === next.provider
-    && existing.project === next.project
+    && existing.projects.length === next.projects.length
+    && existing.projects.every((p, i) => p === next.projects[i])
     && existing.expiresAtMs === next.expiresAtMs;
 }
 
@@ -423,11 +431,14 @@ export function createLiveProjectGrantPolicy(options: CreateLiveProjectGrantPoli
             client: next.client,
             provider: next.provider,
           });
-          const revoke = auth.grant({ ...principal, project: next.project, operation: family }, next.expiresAtMs);
+          // A grant listing several projects authorizes each listed project for the same principal.
+          const revokes = next.projects.map((project) =>
+            auth.grant({ ...principal, project, operation: family }, next.expiresAtMs));
+          const revoke = () => { for (const r of revokes) r(); };
           entries.set(hash, Object.freeze({
             tokenSha256: hash,
             principal,
-            project: next.project,
+            projects: next.projects,
             expiresAtMs: next.expiresAtMs,
             revoke,
           }));
