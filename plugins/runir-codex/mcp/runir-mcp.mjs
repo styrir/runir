@@ -230,11 +230,12 @@ function evidence(text, token) {
   }
   return text === JSON.stringify({ ok: true, value: { items, truncated: value.truncated } });
 }
-async function callContext(config, args, signal) {
+async function callContext(config, args, signal, boundProject) {
   const { task, project, token_budget: budget } = args;
   if (Object.keys(args).length !== 3 || typeof task !== "string" || !task.trim() || task.length > 8192 || typeof project !== "string" || !project || project.length > 256 || project.trim() !== project || typeof budget !== "number" || !Number.isSafeInteger(budget) || budget < minBudget || budget > maxBudget || task.includes(config.token) || project.includes(config.token)) {
     return { isError: true, text: errors.invalid };
   }
+  if (boundProject !== void 0 && project !== boundProject) return { isError: true, text: errors.denied };
   const res = await postLoopbackJson({
     config,
     path: "/context",
@@ -432,11 +433,12 @@ function parseSessionSearchArgs(args, token) {
   }
   return body;
 }
-async function callSessionSearch(config, args, signal) {
+async function callSessionSearch(config, args, signal, boundProject) {
   const body = parseSessionSearchArgs(args, config.token);
   if (!body) {
     return { isError: true, text: errors2.invalid };
   }
+  if (boundProject !== void 0 && body.project !== boundProject) return { isError: true, text: errors2.denied };
   const res = await postLoopbackJson({
     config,
     path: "/session/search",
@@ -633,11 +635,12 @@ function passageEnvelope(text, token, expectedFactId) {
     }
   });
 }
-async function callSource(config, args, signal) {
+async function callSource(config, args, signal, boundProject) {
   const { project, fact_id: factId, token_budget: budget } = args;
   if (Object.keys(args).length !== 3 || !boundedTrimmedString2(project, 256) || typeof factId !== "string" || !FACT_ID_RE.test(factId) || typeof budget !== "number" || !Number.isSafeInteger(budget) || budget < minBudget4 || budget > maxBudget4 || project.includes(config.token) || factId.includes(config.token)) {
     return { isError: true, text: errors4.invalid };
   }
+  if (boundProject !== void 0 && project !== boundProject) return { isError: true, text: errors4.denied };
   const res = await postLoopbackJson({
     config,
     path: "/context/passage",
@@ -944,19 +947,19 @@ async function dispatch(msg, id, session, getConfig, signal) {
     case "tools/call": {
       const context = params.name === contextTool.name && session.context;
       if (context) {
-        const { text, isError } = await callContext(context, object(params.arguments) ? params.arguments : {}, signal);
+        const { text, isError } = await callContext(context, object(params.arguments) ? params.arguments : {}, signal, session.boundProject);
         if (!signal.aborted) ok(id, { ...complete, content: [{ type: "text", text }], isError });
         return;
       }
       const source = params.name === sourceTool.name && session.source;
       if (source) {
-        const { text, isError } = await callSource(source, object(params.arguments) ? params.arguments : {}, signal);
+        const { text, isError } = await callSource(source, object(params.arguments) ? params.arguments : {}, signal, session.boundProject);
         if (!signal.aborted) ok(id, { ...complete, content: [{ type: "text", text }], isError });
         return;
       }
       const sessionSearch = params.name === sessionSearchTool.name && session.sessionSearch;
       if (sessionSearch) {
-        const { text, isError } = await callSessionSearch(sessionSearch, object(params.arguments) ? params.arguments : {}, signal);
+        const { text, isError } = await callSessionSearch(sessionSearch, object(params.arguments) ? params.arguments : {}, signal, session.boundProject);
         if (!signal.aborted) ok(id, { ...complete, content: [{ type: "text", text }], isError });
         return;
       }

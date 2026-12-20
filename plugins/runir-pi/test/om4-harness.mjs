@@ -501,6 +501,27 @@ await test("interrupted turn recalls same prompt after dedup window expires", as
   assert.equal(requests.length, 2);
 });
 
+// 21. every recall and capture names the working folder, so a grant listing several
+// projects can tell which one the request is for
+await test("recall, compaction recall and capture send the working folder", async () => {
+  const rig = freshExtension();
+  const ctx = makeCtx({ cwd: "/work/project-north" });
+  requests.length = 0;
+  behavior = () => ({ status: 200, json: { prependContext: null, count: 0 } });
+  await agentStart(rig, ctx, "Which folder is this turn in?");
+  await rig.handlers.get("agent_end")({
+    type: "agent_end",
+    messages: [{ role: "user", content: "Which folder is this turn in?" }],
+  }, ctx);
+  await beforeCompact(rig, ctx);
+  await sleep(50);
+  const urls = new Set(requests.map((r) => r.url));
+  assert.ok(urls.has("/hooks/recall") && urls.has("/hooks/capture"), [...urls].join(","));
+  for (const r of requests.filter((r) => r.url.startsWith("/hooks/"))) {
+    assert.equal(r.body.path, "/work/project-north", `${r.url} ${r.body.sessionKind ?? ""}`);
+  }
+});
+
 server.close();
 console.log(results.join("\n"));
 console.log(`\n${results.filter((r) => r.startsWith("PASS")).length}/${results.length} passed`);

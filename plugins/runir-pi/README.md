@@ -165,9 +165,9 @@ off by default outside explicit opt-in sessions):
 ```
 
 - Pair with the packaged skill `plugins/runir-pi/skills/runir-search/SKILL.md`.
-- `RUNIR_MCP_PROJECT` only advertises the exact canonical project key in server
-  instructions and tool descriptions; wrong-scope keys still fail closed
-  (`*_denied`) and are never silently normalized.
+- `RUNIR_MCP_PROJECT` advertises the exact canonical project key in server
+  instructions and tool descriptions; calls naming any other key fail closed
+  (`*_denied`) before reaching the service and are never silently normalized.
 - Roll back any surface independently by setting its `RUNIR_MCP_*_ENABLED=0`,
   removing `minni` from `mcp.json`, or passing `--no-mcp` while keeping the
   `runir-memory.ts` extension and `runir_store` operational.

@@ -236,19 +236,19 @@ async function dispatch(
     case "tools/call": {
       const context = params.name === contextTool.name && session.context;
       if (context) {
-        const { text, isError } = await callContext(context, object(params.arguments) ? params.arguments : {}, signal);
+        const { text, isError } = await callContext(context, object(params.arguments) ? params.arguments : {}, signal, session.boundProject);
         if (!signal.aborted) ok(id, { ...complete, content: [{ type: "text", text }], isError });
         return;
       }
       const source = params.name === sourceTool.name && session.source;
       if (source) {
-        const { text, isError } = await callSource(source, object(params.arguments) ? params.arguments : {}, signal);
+        const { text, isError } = await callSource(source, object(params.arguments) ? params.arguments : {}, signal, session.boundProject);
         if (!signal.aborted) ok(id, { ...complete, content: [{ type: "text", text }], isError });
         return;
       }
       const sessionSearch = params.name === sessionSearchTool.name && session.sessionSearch;
       if (sessionSearch) {
-        const { text, isError } = await callSessionSearch(sessionSearch, object(params.arguments) ? params.arguments : {}, signal);
+        const { text, isError } = await callSessionSearch(sessionSearch, object(params.arguments) ? params.arguments : {}, signal, session.boundProject);
         if (!signal.aborted) ok(id, { ...complete, content: [{ type: "text", text }], isError });
         return;
       }

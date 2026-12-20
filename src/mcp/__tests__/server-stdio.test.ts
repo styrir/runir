@@ -951,7 +951,8 @@ describe("runir-mcp stdio", () => {
     // advertises the exact bound project key in initialize.instructions and tool schemas,
     // marks all 4 read-only tools with MCP readOnlyHint annotations (never runir_store),
     // keeps schemas free of fixture-matching examples or concrete dates, and NEVER silently
-    // normalizes wrong caller scopes (bare "cobalt" or "project:cedar" hit backend unchanged).
+    // normalizes wrong caller scopes: any other project (bare "cobalt" or "project:cedar") is
+    // refused before any HTTP call, while the bound project passes.
     const readOnlyAnnotations = {
       readOnlyHint: true,
       destructiveHint: false,
@@ -965,6 +966,8 @@ describe("runir-mcp stdio", () => {
       rpc(3, "tools/call", { name, arguments: { task: "denied", project: "cobalt", token_budget: 128 } }),
       rpc(4, "tools/call", { name: sourceName, arguments: { project: "cobalt", fact_id: "denied", token_budget: 256 } }),
       rpc(5, "tools/call", { name: sessionName, arguments: { project: "project:cedar", query: "denied", token_budget: 256 } }),
+      rpc(6, "tools/call", { name, arguments: { task: "allowed", project: "project:cobalt", token_budget: 128 } }),
+      rpc(7, "tools/call", store),
     ], 0, base => ({
       ...enable(base),
       ...enableSource(base),
@@ -1014,12 +1017,15 @@ describe("runir-mcp stdio", () => {
       failure(3, "context_denied"),
       failure(4, "source_denied"),
       failure(5, "session_search_denied"),
+      { id: 6, result: { content: [{ type: "text", text: evidence }] } },
+      { id: 7, result: { content } },
     ]);
-    // Exact wrong caller project arguments must be forwarded untouched (zero silent normalization).
-    expect(bound.requests).toMatchObject([
-      { url: "/context", body: { project: "cobalt", task: "denied", token_budget: 128 } },
-      { url: "/context/passage", body: { project: "cobalt", fact_id: "denied", token_budget: 256 } },
-      { url: "/session/search", body: { project: "project:cedar", query: "denied", token_budget: 256 } },
+    // Only the bound project reaches the service; runir_store has no project argument and is unchanged.
+    expect(bound.requests).toEqual([
+      expect.objectContaining({ url: "/context", body: { task: "allowed", project: "project:cobalt", token_budget: 128 } }),
+      expect.objectContaining({ url: "/memory/store", body: {
+        text: store.arguments.text, userId: "harness-user", client: "claude", scope: "user",
+      } }),
     ]);
 
     // Unbound reader descriptions also stay free of fixture-matching examples.

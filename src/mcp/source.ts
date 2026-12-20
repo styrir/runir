@@ -117,7 +117,12 @@ function passageEnvelope(text: string, token: string, expectedFactId: string): b
   });
 }
 
-export async function callSource(config: LoopbackConfig, args: Record<string, unknown>, signal: AbortSignal) {
+export async function callSource(
+  config: LoopbackConfig,
+  args: Record<string, unknown>,
+  signal: AbortSignal,
+  boundProject?: string,
+) {
   const { project, fact_id: factId, token_budget: budget } = args;
   if (
     Object.keys(args).length !== 3
@@ -133,6 +138,8 @@ export async function callSource(config: LoopbackConfig, args: Record<string, un
   ) {
     return { isError: true, text: errors.invalid };
   }
+  // With RUNIR_MCP_PROJECT set, any other project is refused here, before the service is called.
+  if (boundProject !== undefined && project !== boundProject) return { isError: true, text: errors.denied };
 
   const res = await postLoopbackJson({
     config,

@@ -77,7 +77,12 @@ function evidence(text: string, token: string): boolean {
   return text === JSON.stringify({ ok: true, value: { items, truncated: value.truncated } });
 }
 
-export async function callContext(config: LoopbackConfig, args: Record<string, unknown>, signal: AbortSignal) {
+export async function callContext(
+  config: LoopbackConfig,
+  args: Record<string, unknown>,
+  signal: AbortSignal,
+  boundProject?: string,
+) {
   const { task, project, token_budget: budget } = args;
   if (Object.keys(args).length !== 3 || typeof task !== "string" || !task.trim() || task.length > 8192 ||
       typeof project !== "string" || !project || project.length > 256 || project.trim() !== project ||
@@ -85,6 +90,8 @@ export async function callContext(config: LoopbackConfig, args: Record<string, u
       task.includes(config.token) || project.includes(config.token)) {
     return { isError: true, text: errors.invalid };
   }
+  // With RUNIR_MCP_PROJECT set, any other project is refused here, before the service is called.
+  if (boundProject !== undefined && project !== boundProject) return { isError: true, text: errors.denied };
 
   const res = await postLoopbackJson({
     config,

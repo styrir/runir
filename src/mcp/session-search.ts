@@ -240,11 +240,18 @@ function parseSessionSearchArgs(
   return body;
 }
 
-export async function callSessionSearch(config: LoopbackConfig, args: Record<string, unknown>, signal: AbortSignal) {
+export async function callSessionSearch(
+  config: LoopbackConfig,
+  args: Record<string, unknown>,
+  signal: AbortSignal,
+  boundProject?: string,
+) {
   const body = parseSessionSearchArgs(args, config.token);
   if (!body) {
     return { isError: true, text: errors.invalid };
   }
+  // With RUNIR_MCP_PROJECT set, any other project is refused here, before the service is called.
+  if (boundProject !== undefined && body.project !== boundProject) return { isError: true, text: errors.denied };
 
   const res = await postLoopbackJson({
     config,
