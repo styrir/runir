@@ -3,3 +3,12 @@ a9dc8122e9187959f3f33522f5444b934429a893:src/__tests__/continuity-report.test.ts
 a9dc8122e9187959f3f33522f5444b934429a893:src/__tests__/continuity-report.test.ts:gitlab-pat:235
 # Fake secret-shaped canaries the delivery-holds runner plants and checks are masked.
 2c4bb3d14cd3c0d4dab9fc825ce7dd1626df0f74:scripts/qualify-mcp-delivery-holds.mjs:generic-api-key:1299
+# Same kind of invented canary in the session-search verify script.
+a5af64f30fc7e52411761d71559b367347d910a0:scripts/verify-mcp-session-search.mjs:generic-api-key:545
+# Prose naming token variables, no token value.
+baf361eef02e7ba8e2ab95419b5d0096e890c95e:docs/ops/verified-project-passages.md:generic-api-key:34
+# Vendored SQLite amalgamation: extension-API function pointers and an FTS5 constant, not keys.
+195b8aef630b9825f9b9a4c6d1f19a61d209901b:apps/mac/Sources/CSQLite/sqlite3.c:generic-api-key:146503
+195b8aef630b9825f9b9a4c6d1f19a61d209901b:apps/mac/Sources/CSQLite/sqlite3.c:generic-api-key:146659
+195b8aef630b9825f9b9a4c6d1f19a61d209901b:apps/mac/Sources/CSQLite/sqlite3.c:generic-api-key:146751
+195b8aef630b9825f9b9a4c6d1f19a61d209901b:apps/mac/Sources/CSQLite/sqlite3.c:generic-api-key:266408
