@@ -66,6 +66,7 @@ if [[ -z "$transcript_path" || "$transcript_path" == "null" || ! -f "$transcript
 fi
 
 stage="flush_capture"
+flush_confirmed=0
 flush_deadline=$(( $(date +%s) + SESSION_END_TIMEOUT ))
 while true; do
   remaining=$(( flush_deadline - $(date +%s) ))
@@ -79,10 +80,16 @@ while true; do
     sleep 0.1
     continue
   fi
-  if [[ ! -f "$transcript_path" ]]; then break; fi
+  if [[ ! -f "$transcript_path" ]]; then
+    flush_confirmed=1
+    break
+  fi
   flush_offset=$(PYTHONPATH="$HOOK_DIR" python3 -c 'import sys; from runir_watermark import load_entry; print(load_entry(sys.argv[1]).get("offset", 0))' "$session_id" 2>/dev/null || echo 0)
   flush_size=$(python3 -c 'import os,sys; print(os.path.getsize(sys.argv[1]))' "$transcript_path")
-  if [[ "$flush_offset" -ge "$flush_size" ]]; then break; fi
+  if [[ "$flush_offset" -ge "$flush_size" ]]; then
+    flush_confirmed=1
+    break
+  fi
   if [[ "$flush_offset" -le "$before_offset" ]]; then
     log "hold: run=${RUN_ID} session=${session_log_id} stage=flush_no_progress"
     sleep 0.1
@@ -113,7 +120,18 @@ total_bytes=0
 if [[ -f "$transcript_path" ]]; then
   total_bytes=$(python3 -c 'import os,sys; print(os.path.getsize(sys.argv[1]))' "$transcript_path")
 fi
-new_message_count=$((message_count > 0 ? message_count : new_msg_count))
+base_message_count=$((message_count > 0 ? message_count : new_msg_count))
+flush_ordinal=0
+if [[ "$flush_confirmed" -eq 1 ]]; then
+  flush_ordinal=$(PYTHONPATH="$HOOK_DIR" python3 -c '
+import sys
+from runir_watermark import load_entry
+entry = load_entry(sys.argv[1])
+v = entry.get("messageOrdinal", 0) if entry.get("version") == 2 else 0
+print(v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0)
+' "$session_id" 2>/dev/null || echo 0)
+fi
+new_message_count=$((flush_ordinal > base_message_count ? flush_ordinal : base_message_count))
 tmp_payload=$(mktemp)
 python3 -c "
 import json, sys, subprocess, os
@@ -223,7 +241,19 @@ http_code="${RUNIR_LAST_HTTP_CODE:-000}"
 stage="post_end"
 log "stage: run=${RUN_ID} session=${session_log_id} reason=${session_log_reason} stage=${stage} http=${http_code}"
 
-if [[ "$http_code" =~ ^2 ]]; then
+end_reason=""
+if [[ "$http_code" =~ ^2 && -f "$body_tmp" ]]; then
+  end_reason=$(python3 -c '
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+    print(d.get("reason", "") if isinstance(d, dict) and isinstance(d.get("reason"), str) else "")
+except Exception:
+    print("")
+' "$body_tmp" 2>/dev/null || echo "")
+fi
+
+if [[ "$http_code" =~ ^2 && "$end_reason" != "pipeline_error" ]]; then
   stage="write_state"
   write_state "$session_id" "$total_bytes" "$new_message_count"
   prune_old_sessions

@@ -559,3 +559,167 @@ def test_first_sight_partial_line_retried(tmp_path, monkeypatch):
         f.write(b"\n")
     capture._capture(event)
     assert sent[-1][0]["content"] == "later"
+
+
+def test_session_end_repeated_close_reconciles_confirmed_ordinal(tmp_path):
+    import subprocess
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    requests = []
+    controls = {"capture_status": 200, "end_status": 200, "end_body": b'{"skipped":false}'}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append((self.path, body))
+            status = controls["capture_status"] if self.path == "/hooks/capture" else controls["end_status"]
+            self.send_response(status)
+            self.end_headers()
+            if self.path == "/hooks/session-end":
+                self.wfile.write(controls["end_body"] if status == 200 else b'{"error":"simulated_failure"}')
+            elif status == 200:
+                self.wfile.write(b'{"skipped":false}')
+            else:
+                self.wfile.write(b'{"error":"simulated_failure"}')
+
+        def log_message(self, *_):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        state_dir = tmp_path / ".claude" / "state" / "runir"
+        state_dir.mkdir(parents=True, exist_ok=True)
+        # Seed a neighboring session in both state files to confirm isolation.
+        neighbor_state = {"last_line": 123, "message_count": 7, "updated_at": "2099-01-01T00:00:00Z"}
+        (state_dir / "session-end-state.json").write_text(json.dumps({"sessions": {"neighbor-session": neighbor_state}}))
+        (state_dir / "capture-watermarks.json").write_text(json.dumps({"neighbor-session": {"version": 2, "offset": 123, "messageOrdinal": 7}}))
+
+        transcript = tmp_path / "repeated.jsonl"
+        transcript.write_bytes(line("user", "turn-1-u", 1) + line("assistant", "turn-1-a", 2, "a2"))
+        script = Path(capture.__file__).with_name("runir-session-end-worker.sh")
+        log_file = tmp_path / "session-end.log"
+
+        def run_worker(run_id, sid="repeated-synthetic", tpath=transcript, timeout_s="5"):
+            ev = tmp_path / f"{run_id}.json"
+            ev.write_text(json.dumps({
+                "session_id": sid,
+                "transcript_path": str(tpath),
+                "cwd": str(tmp_path),
+                "reason": "prompt_input_exit",
+            }))
+            return subprocess.run(
+                ["bash", str(script), run_id, str(ev), str(log_file)],
+                env={
+                    **os.environ,
+                    "HOME": str(tmp_path),
+                    "STATE_DIR": str(state_dir),
+                    "RUNIR_USER_ID": "synthetic-user",
+                    "RUNIR_SESSION_END_TIMEOUT": timeout_s,
+                    "RUNIR_SESSION_END_URL": f"http://127.0.0.1:{server.server_port}/hooks/session-end",
+                    "RUNIR_CAPTURE_URL": f"http://127.0.0.1:{server.server_port}/hooks/capture",
+                },
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+
+        def end_bodies():
+            return [body for route, body in requests if route == "/hooks/session-end"]
+
+        def read_end_state(sid="repeated-synthetic"):
+            return json.loads((state_dir / "session-end-state.json").read_text())["sessions"].get(sid)
+
+        # 1. Close #1 (2 messages): messageOffset=2, bounded full tail, state message_count=2
+        r1 = run_worker("close-1")
+        assert r1.returncode == 0, r1.stderr
+        assert end_bodies()[-1]["messageOffset"] == 2
+        assert len(end_bodies()[-1]["messages"]) == 2
+        assert read_end_state()["message_count"] == 2
+
+        # 2a. Close #2a (+2 new messages, /hooks/session-end returns HTTP 200 pipeline_error):
+        # MUST keep fail-open exit 0, MUST NOT advance local state 2->4, MUST log error (not ok)
+        with transcript.open("ab") as f:
+            f.write(line("user", "turn-2-u", 3) + line("assistant", "turn-2-a", 4, "a4"))
+        controls["end_body"] = b'{"skipped":true,"reason":"pipeline_error"}'
+        r2_err = run_worker("close-2-pipeline-err")
+        assert r2_err.returncode == 0, r2_err.stderr
+        assert len(end_bodies()[-1]["messages"]) == 1
+        assert end_bodies()[-1]["messageOffset"] == 4
+        assert read_end_state()["message_count"] == 2
+        log_after_err = log_file.read_text()
+        assert "error: run=close-2-pipeline-err " in log_after_err
+        assert "ok: run=close-2-pipeline-err " not in log_after_err
+
+        # 2b. Close #2b (retry succeeds with skipped:false): bounded 1-message tail preserved,
+        # messageOffset=4 reconciled and local state advances 2->4 with ok log
+        controls["end_body"] = b'{"skipped":false}'
+        r2 = run_worker("close-2")
+        assert r2.returncode == 0, r2.stderr
+        assert len(end_bodies()[-1]["messages"]) == 1
+        assert end_bodies()[-1]["messageOffset"] == 4
+        assert read_end_state()["message_count"] == 4
+        assert "ok: run=close-2 " in log_file.read_text()
+
+        # 3. Close #3 (no new messages, idempotent skipped:true no-new-messages): logs ok and keeps 4
+        controls["end_body"] = b'{"skipped":true,"reason":"no new messages since last watermark"}'
+        r3 = run_worker("close-3")
+        assert r3.returncode == 0, r3.stderr
+        assert len(end_bodies()[-1]["messages"]) == 1
+        assert end_bodies()[-1]["messageOffset"] == 4
+        assert read_end_state()["message_count"] == 4
+        assert "ok: run=close-3 " in log_file.read_text()
+        controls["end_body"] = b'{"skipped":false}'
+
+        # 4. Close #4 (+2 new messages, /hooks/capture fails 500): MUST NOT advance for unacknowledged data
+        with transcript.open("ab") as f:
+            f.write(line("user", "turn-3-u", 5) + line("assistant", "turn-3-a", 6, "a6"))
+        controls["capture_status"] = 500
+        r4 = run_worker("close-4-cap-fail", timeout_s="1")
+        assert r4.returncode == 0, r4.stderr
+        assert end_bodies()[-1]["messageOffset"] == 4
+        assert read_end_state()["message_count"] == 4
+
+        # 5. Close #5 (capture recovers 200 -> ordinal 6, /hooks/session-end fails 500 -> state stays 4 for retry)
+        controls["capture_status"] = 200
+        controls["end_status"] = 500
+        r5 = run_worker("close-5-end-fail")
+        assert r5.returncode == 0, r5.stderr
+        assert end_bodies()[-1]["messageOffset"] == 6
+        assert read_end_state()["message_count"] == 4
+
+        # 6. Close #6 (retry succeeds 200 -> messageOffset=6, state advances to 6)
+        controls["end_status"] = 200
+        r6 = run_worker("close-6-retry-ok")
+        assert r6.returncode == 0, r6.stderr
+        assert end_bodies()[-1]["messageOffset"] == 6
+        assert read_end_state()["message_count"] == 6
+
+        # 7. Partial trailing line (no newline): flush times out; MUST NOT advance past confirmed 6
+        with transcript.open("ab") as f:
+            f.write(line("user", "partial-7", 7)[:-1])
+        r7 = run_worker("close-7-partial", timeout_s="1")
+        assert r7.returncode == 0, r7.stderr
+        assert end_bodies()[-1]["messageOffset"] == 6
+        assert read_end_state()["message_count"] == 6
+
+        # 8. Legacy v1 watermark entry without version==2 does not crash or corrupt count
+        legacy_t = tmp_path / "legacy.jsonl"
+        legacy_t.write_bytes(line("user", "legacy-1", 10))
+        wm_all = json.loads((state_dir / "capture-watermarks.json").read_text())
+        wm_all["legacy-v1-session"] = {"messageCount": 5}
+        (state_dir / "capture-watermarks.json").write_text(json.dumps(wm_all))
+        controls["capture_status"] = 500
+        r8 = run_worker("close-8-legacy", sid="legacy-v1-session", tpath=legacy_t, timeout_s="1")
+        assert r8.returncode == 0, r8.stderr
+        assert end_bodies()[-1]["messageOffset"] == 1
+
+        # 9. Neighboring session preserved untouched in both state files
+        assert read_end_state("neighbor-session") == neighbor_state
+        wm_final = json.loads((state_dir / "capture-watermarks.json").read_text())
+        assert wm_final["neighbor-session"] == {"version": 2, "offset": 123, "messageOrdinal": 7}
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
