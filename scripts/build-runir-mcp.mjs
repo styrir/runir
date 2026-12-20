@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Bundle the canonical MCP adapter (src/mcp) into both client packages as
- * byte-identical self-contained ESM artifacts (Rúnir-sh1 Slice 2).
+ * Bundle the canonical MCP adapter (src/mcp) into all three client packages
+ * (Claude Code, Codex, Pi) as byte-identical self-contained ESM artifacts.
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,6 +16,7 @@ const outFile = join(outDir, "runir-mcp.mjs");
 const targets = [
   join(root, "plugins/runir-claudecode/mcp/runir-mcp.mjs"),
   join(root, "plugins/runir-codex/mcp/runir-mcp.mjs"),
+  join(root, "plugins/runir-pi/mcp/runir-mcp.mjs"),
 ];
 
 mkdirSync(outDir, { recursive: true });
@@ -49,7 +50,7 @@ for (const target of targets) {
   writeFileSync(target, artifact);
 }
 
-// Gate 12: both package copies must be byte-identical.
+// Gate 12: all three package copies must be byte-identical.
 const digests = targets.map((t) =>
   createHash("sha256").update(readFileSync(t)).digest("hex"),
 );

@@ -439,6 +439,15 @@ await test("Authorization bearer is sent", async () => {
   assert.equal(requests[0].headers.authorization, `Bearer ${STORE_TOKEN}`);
 });
 
+await test("runir_store guidance forbids unintended writes on read-only questions", async () => {
+  const rig = makeRig();
+  const tool = rig.tools.get("runir_store");
+  const joined = [tool.description, ...(tool.promptGuidelines ?? [])].join("\n");
+  assert.ok(!/stakes are high/i.test(joined), "must not advise storing just because stakes are high");
+  assert.ok(/read-only|question/i.test(joined), "must explicitly exclude read-only questions from runir_store");
+  assert.ok(/remember|save/i.test(joined), "must preserve explicit save guidance");
+});
+
 server.close();
 for (const line of results) console.log(line);
 const failed = results.filter((r) => r.startsWith("FAIL")).length;

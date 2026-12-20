@@ -119,18 +119,57 @@ RUNIR_OM_STAGED_TTL_MS=900000
 RUNIR_OM_DISABLED=1   # kill switch for the OM lanes only
 ```
 
-## MCP Tools
+## Opt-in Scoped MCP Readers & Separate Desktop Recall
 
-General MCP support is provided by the global package:
+`plugins/runir-pi/mcp/runir-mcp.mjs` ships the same byte-identical canonical
+stdio MCP adapter as `plugins/runir-claudecode` and `plugins/runir-codex`.
+Pi's built-in MCP client (`~/.pi/agent/mcp.json`, or `--agent-dir <dir>/mcp.json`)
+supports both stdio `runir-mcp.mjs` and the separate Streamable HTTP desktop
+server (`minni`) with `exposure: "direct"` (keep Project, Session, and Desktop
+off by default outside explicit opt-in sessions):
 
-```bash
-pi install npm:pi-mcp-adapter
+```json
+{
+  "mcpServers": {
+    "runir": {
+      "command": "node",
+      "args": ["<path-to-checkout>/plugins/runir-pi/mcp/runir-mcp.mjs"],
+      "exposure": "direct",
+      "env": {
+        "RUNIR_CLIENT": "pi",
+        "RUNIR_BASE": "http://127.0.0.1:7700",
+        "RUNIR_USER_ID": "<your-user-id>",
+        "RUNIR_STORE_TOKEN": "<rst_...>",
+        "RUNIR_MCP_PROJECT": "project:<exact-logical-key>",
+        "RUNIR_MCP_CONTEXT_ENABLED": "1",
+        "RUNIR_CONTEXT_BASE": "http://127.0.0.1:7700",
+        "RUNIR_CONTEXT_TOKEN": "<rctx_...>",
+        "RUNIR_MCP_SOURCE_ENABLED": "1",
+        "RUNIR_SOURCE_BASE": "http://127.0.0.1:7700",
+        "RUNIR_SOURCE_TOKEN": "<rpsg_...>",
+        "RUNIR_MCP_SESSION_SEARCH_ENABLED": "1",
+        "RUNIR_MCP_SESSION_READ_ENABLED": "1",
+        "RUNIR_SESSION_SEARCH_BASE": "http://127.0.0.1:<session-port>",
+        "RUNIR_SESSION_SEARCH_TOKEN": "<rses_...>"
+      }
+    },
+    "minni": {
+      "url": "http://127.0.0.1:<minni-port>/mcp",
+      "headers": {
+        "Authorization": "Bearer ${MINNI_MCP_TOKEN}"
+      },
+      "exposure": "direct"
+    }
+  }
+}
 ```
 
-Global MCP server config lives at:
-
-```text
-~/.config/mcp/mcp.json
-```
-
-Default to lazy/proxy-only servers. Promote `directTools` only for intentionally frequent tools.
+- Pair with the packaged skill `plugins/runir-pi/skills/runir-search/SKILL.md`.
+- `RUNIR_MCP_PROJECT` only advertises the exact canonical project key in server
+  instructions and tool descriptions; wrong-scope keys still fail closed
+  (`*_denied`) and are never silently normalized.
+- Roll back any surface independently by setting its `RUNIR_MCP_*_ENABLED=0`,
+  removing `minni` from `mcp.json`, or passing `--no-mcp` while keeping the
+  `runir-memory.ts` extension and `runir_store` operational.
+- Unsandboxed Pi runs same-uid shells; keep restricted Project, Session, and
+  Desktop grants off unless host isolation is separately established.

@@ -311,7 +311,7 @@ function checkFreshBundle(expectedHash: string): void {
     });
     const fresh = sha256(join(build, "dist/mcp/runir-mcp.mjs"));
     if (fresh !== expectedHash) fail(`stale package bundles: expected rebuild ${fresh}, got ${expectedHash}`);
-    console.log(`  PASS fresh build matches both packages: ${fresh}`);
+    console.log(`  PASS fresh build matches all three packages: ${fresh}`);
   } finally {
     rmSync(build, { recursive: true, force: true });
   }
@@ -320,12 +320,13 @@ function checkFreshBundle(expectedHash: string): void {
 async function main(): Promise<void> {
   const claudeMjs = join(repoRoot, "plugins/runir-claudecode/mcp/runir-mcp.mjs");
   const codexMjs = join(repoRoot, "plugins/runir-codex/mcp/runir-mcp.mjs");
-  if (!existsSync(claudeMjs) || !existsSync(codexMjs)) {
+  const piMjs = join(repoRoot, "plugins/runir-pi/mcp/runir-mcp.mjs");
+  if (!existsSync(claudeMjs) || !existsSync(codexMjs) || !existsSync(piMjs)) {
     fail("missing bundled mcp artifacts — run npm run build:runir-mcp");
   }
   const sourceHash = sha256(claudeMjs);
-  if (sourceHash !== sha256(codexMjs)) {
-    fail("source package mjs files are not byte-identical");
+  if (sourceHash !== sha256(codexMjs) || sourceHash !== sha256(piMjs)) {
+    fail("source package mjs files are not byte-identical across Claude Code, Codex, and Pi");
   }
 
   checkFreshBundle(sourceHash);

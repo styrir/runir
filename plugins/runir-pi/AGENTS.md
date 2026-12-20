@@ -7,8 +7,10 @@ Product-shipped Pi extension for Rúnir memory (recall/capture + OM lanes). Thin
 ## Ownership
 
 - `extensions/runir-memory.ts` — global Rúnir memory integration for Pi lifecycle recall/capture, the OM compaction-projection lanes (`pre_compaction` / `post_compaction_validation`), the `runir_recall` + `runir_store` LLM tools, `/runir remember`, plus `/runir` inspector and `/om:*` command UI.
+- `mcp/runir-mcp.mjs` — byte-identical bundled stdio MCP adapter built from `src/mcp/` via `npm run build:runir-mcp` (same artifact as Claude Code and Codex) for opt-in scoped `runir_context`, `runir_source`, `runir_session_search`, `runir_session_read`, and `runir_store`.
+- `skills/runir-search/SKILL.md` — packaged Pi skill registered in `package.json` (`"skills": ["./skills"]`) for scoped Rúnir MCP and separate `minni` desktop discovery.
 
-MCP integration is handled by the global `pi-mcp-adapter` package, not by this package. Standard MCP server config lives in `~/.config/mcp/mcp.json`.
+Configure opt-in MCP servers in Pi's built-in `~/.pi/agent/mcp.json` (or `.pi/mcp.json`) with `exposure: "direct"`; `pi-mcp-adapter` / `~/.config/mcp/mcp.json` remains an optional legacy alternative.
 
 ## Local Contracts
 
@@ -33,15 +35,14 @@ MCP integration is handled by the global `pi-mcp-adapter` package, not by this p
   - Budgets: `RUNIR_OM_PRE_BUDGET_TOKENS=1000`, `RUNIR_OM_POST_BUDGET_TOKENS=500` (live-measured floors: projectState-only pre render >150 tokens; 5-item post render ≈300). Kill switch `RUNIR_OM_DISABLED=1` disables only the OM lanes (existing capture/recall unaffected).
   - `/om:ping` reports service reachability (auth-exempt `/health`) plus an authenticated `/hooks/recall` check (empty-prompt adaptive skip — cheap, no retrieval); `/om:view` (also `/runir om`) shows the staged slot and om-* traces. Invalid `RUNIR_OM_*` numeric values fall back to defaults with a console warning.
 - MCP defaults:
-  - use `pi-mcp-adapter`
-  - configure servers in `~/.config/mcp/mcp.json`
-  - prefer `lifecycle: "lazy"`
-  - keep `directTools: false` unless a specific high-frequency tool is intentionally promoted.
+  - configure opt-in `runir` (`plugins/runir-pi/mcp/runir-mcp.mjs`, stdio) and separate desktop `minni` (Streamable HTTP) in `~/.pi/agent/mcp.json` (or `.pi/mcp.json`)
+  - use `exposure: "direct"` when scoped readers are intentionally enabled for fresh-agent discovery; remove or disable entries independently for rollback
+  - never store bearer tokens or `RUNIR_API_KEY` in this package or git-tracked files.
 
 ## Work Guidance
 
 - Install globally with `pi install <path-to-checkout>/plugins/runir-pi` rather than symlinking individual files.
-- Use `pi-mcp-adapter` plus standard MCP config for MCP servers.
+- Configure opt-in MCP servers in `~/.pi/agent/mcp.json` (or `.pi/mcp.json`) rather than bundling live credentials or mutating global user profiles.
 - Keep project-specific behavior in the relevant project repo.
 - Secrets must come from environment variables or an external secret manager; do not write API keys into this repo.
 - Reload Pi with `/reload` after changing extension source or MCP config.
@@ -54,8 +55,8 @@ test/run.sh   # OM-4/5/6 regression harnesses (stub server; no Pi, no Runir need
 node -e "JSON.parse(require('fs').readFileSync('package.json','utf8'))"
 pi list
 python3 -m json.tool ~/.pi/agent/settings.json
-python3 -m json.tool ~/.config/mcp/mcp.json
+python3 -m json.tool ~/.pi/agent/mcp.json
 curl http://127.0.0.1:7700/health
 ```
 
-`test/om*-harness.mjs` drive the bundled extension with fake Pi runtimes against a controllable stub Runir server (49 cases across staging/injection, band latching, and the recall bridge). `test/om*-live-smoke.mjs` hit a REAL service (`RUNIR_BASE`, default `:7700`) and require `RUNIR_USER_ID` and `RUNIR_ENV_FILE` — run individually, not in CI-style loops.
+`test/om*-harness.mjs` and `test/store-harness.mjs` drive the bundled extension with fake Pi runtimes against a controllable stub Runir server (81 cases across staging/injection, band latching, recall bridge, and explicit store). `test/om*-live-smoke.mjs` hit a REAL service (`RUNIR_BASE`, default `:7700`) and require `RUNIR_USER_ID` and `RUNIR_ENV_FILE` — run individually, not in CI-style loops.

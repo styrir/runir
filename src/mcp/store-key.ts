@@ -3,7 +3,18 @@ import { readFileSync } from "node:fs";
 const STORE_TOKEN_RE = /^rst_[a-f0-9]{64}$/;
 const HOOK_TOKEN_RE = /^rhk_[a-f0-9]{64}$/;
 const BEARER_RE = /\b(bearer)\s+[^\s"']+/gi;
-const SCOPED_TOKEN_LITERAL_RE = /\b(rhk|rst|rctx|rpsg|rses)_[a-f0-9]{64}\b/g;
+const SCOPED_TOKEN_LITERAL_SOURCE = "(?:rhk|rst|rctx|rpsg|rses)_[a-f0-9]{64}";
+const SCOPED_TOKEN_LITERAL_RE = new RegExp(`\\b${SCOPED_TOKEN_LITERAL_SOURCE}\\b`, "g");
+const SCOPED_TOKEN_SUBSTRING_RE = new RegExp(SCOPED_TOKEN_LITERAL_SOURCE, "i");
+const ALL_CREDENTIAL_ENV_KEYS = [
+  "RUNIR_STORE_TOKEN",
+  "RUNIR_HOOK_TOKEN",
+  "RUNIR_API_KEY",
+  "RUNIR_CONTEXT_TOKEN",
+  "RUNIR_SOURCE_TOKEN",
+  "RUNIR_SESSION_SEARCH_TOKEN",
+  "MINNI_MCP_TOKEN",
+] as const;
 
 function readEnvFileKey(filePath: string, key: string): string | undefined {
   try {
@@ -82,6 +93,26 @@ export function hasScopedTokenCollision(
     ["session_search", env.RUNIR_SESSION_SEARCH_TOKEN?.trim()],
   ];
   return peers.some(([other, value]) => other !== role && value !== undefined && token === value);
+}
+
+/**
+ * True when `text` contains a Bearer prefix, any scoped token literal (`rhk_`/`rst_`/`rctx_`/`rpsg_`/`rses_`),
+ * or any configured credential from `env` or `RUNIR_ENV_FILE`.
+ */
+export function containsConfiguredSecret(text: string, env: NodeJS.ProcessEnv): boolean {
+  if (/\bbearer\s/i.test(text) || SCOPED_TOKEN_SUBSTRING_RE.test(text)) {
+    return true;
+  }
+  const filePath = env.RUNIR_ENV_FILE?.trim();
+  for (const key of ALL_CREDENTIAL_ENV_KEYS) {
+    const direct = env[key]?.trim();
+    if (direct && direct.length >= 8 && text.includes(direct)) return true;
+    if (filePath) {
+      const fromFile = readEnvFileKey(filePath, key);
+      if (fromFile && fromFile.length >= 8 && text.includes(fromFile)) return true;
+    }
+  }
+  return false;
 }
 
 /** Back-compat export name; returns only the validated scoped store token (never RUNIR_API_KEY). */

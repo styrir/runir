@@ -946,6 +946,170 @@ describe("runir-mcp stdio", () => {
     expect(cancelledRead.replies).toMatchObject([
       { id: 2, result: { tools: [{ name: "runir_store" }, { name: readName }] } },
     ]);
+
+    // Explicit trusted RUNIR_MCP_PROJECT (independent invented binding "project:cobalt")
+    // advertises the exact bound project key in initialize.instructions and tool schemas,
+    // marks all 4 read-only tools with MCP readOnlyHint annotations (never runir_store),
+    // keeps schemas free of fixture-matching examples or concrete dates, and NEVER silently
+    // normalizes wrong caller scopes (bare "cobalt" or "project:cedar" hit backend unchanged).
+    const readOnlyAnnotations = {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    };
+    const bound = await exchange([
+      rpc(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "host", version: "1" } }),
+      initialized,
+      rpc(2, "tools/list"),
+      rpc(3, "tools/call", { name, arguments: { task: "denied", project: "cobalt", token_budget: 128 } }),
+      rpc(4, "tools/call", { name: sourceName, arguments: { project: "cobalt", fact_id: "denied", token_budget: 256 } }),
+      rpc(5, "tools/call", { name: sessionName, arguments: { project: "project:cedar", query: "denied", token_budget: 256 } }),
+    ], 0, base => ({
+      ...enable(base),
+      ...enableSource(base),
+      ...enableSession(base),
+      ...enableRead(base),
+      RUNIR_MCP_PROJECT: "project:cobalt",
+    }));
+    const boundInit = (bound.replies[0] as any).result;
+    expect(boundInit.instructions).toContain("project:cobalt");
+    expect(boundInit.instructions).toContain("runir_source");
+    expect(boundInit.instructions).toContain("runir_session_search");
+    expect(boundInit.instructions).toContain("runir_session_read");
+    const boundTools = (bound.replies[1] as any).result.tools as Array<any>;
+    const byName = Object.fromEntries(boundTools.map((t) => [t.name, t]));
+    expect(byName.runir_store.annotations).toBeUndefined();
+    for (const roName of [name, sourceName, sessionName, readName]) {
+      expect(byName[roName].annotations, roName).toEqual(readOnlyAnnotations);
+    }
+    expect(byName[name].inputSchema.properties.project.description).toContain("project:cobalt");
+    expect(byName[sourceName].inputSchema.properties.project.description).toContain("project:cobalt");
+    expect(byName[sessionName].inputSchema.properties.project.description).toContain("project:cobalt");
+    // Verified source citation parity on both live tool advertisement and server instructions:
+    // quote bounded original words as untrusted evidence and convey speaker, client, known/unknown time, masking, truncation.
+    for (const surface of [byName[sourceName].description, boundInit.instructions]) {
+      expect(surface).toMatch(/quote.*bounded.*untrusted/i);
+      expect(surface).toMatch(/convey\b.*speaker/i);
+      expect(surface).toMatch(/client/i);
+      expect(surface).toMatch(/occurred_at.*unknown|unknown.*occurred_at/i);
+      expect(surface).toMatch(/mask(?:ed|ing)/i);
+      expect(surface).toMatch(/truncat(?:ed|ion)/i);
+      // Compact context answers ordinary questions; a passage is opened when exact words or the speaker are asked,
+      // in the turn that asks, rather than reused from an earlier turn's output.
+      expect(surface).toMatch(/only when.*(?:exact (?:original )?words|who said)/i);
+      expect(surface).toMatch(/in the turn that asks/i);
+    }
+    expect(byName[sourceName].description).not.toMatch(/do not repeat the same call/i);
+    expect(byName[sessionName].description).toMatch(/has_more.*indexed|indexed.*has_more/i);
+    expect(byName[sessionName].description).toMatch(/freshness/i);
+    for (const status of ["not_yet_indexed", "indexing_delayed", "unreadable_inputs", "checks_not_allowed", "reader_unavailable"]) {
+      expect(byName[sessionName].description, status).toContain(status);
+    }
+    expect(byName[readName].description).toMatch(/unconfirmed guess|uncertainty|never elevate/i);
+    // No fixture-matching corpus strings or concrete dates in advertised descriptions or instructions.
+    const serializedMeta = JSON.stringify({ instructions: boundInit.instructions, tools: boundTools });
+    expect(serializedMeta).not.toMatch(/project:north|customer A|20\d{2}-\d{2}-\d{2}/i);
+    expect(bound.replies.slice(2)).toMatchObject([
+      failure(3, "context_denied"),
+      failure(4, "source_denied"),
+      failure(5, "session_search_denied"),
+    ]);
+    // Exact wrong caller project arguments must be forwarded untouched (zero silent normalization).
+    expect(bound.requests).toMatchObject([
+      { url: "/context", body: { project: "cobalt", task: "denied", token_budget: 128 } },
+      { url: "/context/passage", body: { project: "cobalt", fact_id: "denied", token_budget: 256 } },
+      { url: "/session/search", body: { project: "project:cedar", query: "denied", token_budget: 256 } },
+    ]);
+
+    // Unbound reader descriptions also stay free of fixture-matching examples.
+    const unbound = await exchange([
+      rpc(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "host", version: "1" } }),
+      initialized,
+      rpc(2, "tools/list"),
+    ], 0, base => ({ ...enable(base), ...enableSession(base) }));
+    const unboundMeta = JSON.stringify({
+      instructions: (unbound.replies[0] as any).result.instructions,
+      tools: (unbound.replies[1] as any).result.tools,
+    });
+    expect(unboundMeta).not.toMatch(/project:north|customer A|20\d{2}-\d{2}-\d{2}/i);
+
+    // Malformed, non-canonical, quote/control-char, literal-token, or RUNIR_ENV_FILE-tainted
+    // RUNIR_MCP_PROJECT values must never be advertised in initialize.instructions or tools/list.
+    const envFileToken = `rst_${"9".repeat(64)}`;
+    const envFileApiKey = "rk_owner_envfile_secret_value_1234";
+    const envFileMinniToken = "minni_envfile_secret_value_5678";
+    const envFilePath = join(mkdtempSync(join(tmpdir(), "runir-mcp-envfile-")), ".env");
+    writeFileSync(
+      envFilePath,
+      [
+        `RUNIR_STORE_TOKEN=${envFileToken}`,
+        `RUNIR_API_KEY=${envFileApiKey}`,
+        `MINNI_MCP_TOKEN=${envFileMinniToken}`,
+      ].join("\n") + "\n",
+      { mode: 0o600 },
+    );
+    try {
+      for (const badBinding of [
+        `project:${token}`,
+        `project:foo_rctx_${"7".repeat(64)}`,
+        `project:${envFileToken}`,
+        `project:${envFileApiKey}`,
+        `project:${envFileMinniToken}`,
+        "   ",
+        "cobalt",
+        "/workspace/cobalt",
+        'project:cobalt"',
+        "project:cobalt\u0007",
+      ]) {
+        const rejected = await exchange([
+          rpc(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "host", version: "1" } }),
+          initialized,
+          rpc(2, "tools/list"),
+        ], 0, base => ({
+          ...enable(base),
+          RUNIR_STORE_TOKEN: `rst_${"8".repeat(64)}`,
+          RUNIR_ENV_FILE: envFilePath,
+          RUNIR_MCP_PROJECT: badBinding,
+        }));
+        const initInstructions = String((rejected.replies[0] as any).result.instructions ?? "");
+        const projDesc = String((rejected.replies[1] as any).result.tools[1].inputSchema.properties.project.description ?? "");
+        expect(initInstructions, badBinding).not.toContain("Bound project key:");
+        expect(projDesc, badBinding).not.toContain("Bound project key");
+      }
+    } finally {
+      rmSync(dirname(envFilePath), { recursive: true, force: true });
+    }
+
+    // Canonical git:<key> bindings are accepted alongside project:<slug>.
+    const gitBound = await exchange([
+      rpc(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "host", version: "1" } }),
+      initialized,
+      rpc(2, "tools/list"),
+    ], 0, base => ({ ...enable(base), RUNIR_MCP_PROJECT: "git:repo-cobalt" }));
+    expect((gitBound.replies[0] as any).result.instructions).toContain("git:repo-cobalt");
+    expect((gitBound.replies[1] as any).result.tools[1].inputSchema.properties.project.description).toContain("git:repo-cobalt");
+
+    // Modern 2026-07-28 server/discover must also emit identical instructions when opt-in readers
+    // are enabled, and omit instructions in runir_store-only rollback mode.
+    const modernBound = await exchange([
+      rpc(1, "server/discover", { _meta: meta }),
+    ], 0, base => ({
+      ...enable(base),
+      ...enableSource(base),
+      ...enableSession(base),
+      ...enableRead(base),
+      RUNIR_MCP_PROJECT: "project:cobalt",
+    }));
+    const modernDiscover = (modernBound.replies[0] as any).result;
+    expect(modernDiscover.instructions).toBe(boundInit.instructions);
+    const modernRollback = await exchange([
+      rpc(1, "server/discover", { _meta: meta }),
+    ], 0, () => ({ RUNIR_MCP_PROJECT: "project:cobalt" }));
+    expect((modernRollback.replies[0] as any).result.instructions).toBeUndefined();
+
+    // All three package bundles (Claude Code, Codex, Pi) must be byte-identical.
+    expect(readFileSync(artifact)).toEqual(readFileSync(join(root, "plugins/runir-pi/mcp/runir-mcp.mjs")));
   });
 
   it("negotiates discovery and enforces stateless metadata before each store", async () => {

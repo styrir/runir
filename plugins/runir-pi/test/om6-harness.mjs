@@ -278,6 +278,26 @@ await test("prepareArguments rejects non-string ids", async () => {
   assert.deepEqual(tool.prepareArguments({ id: "abc-123" }), { id: "abc-123" });
 });
 
+// 15. Default scoped sessions (RUNIR_PI_OWNER_ID_READ unset) must not emit promptGuidelines
+// instructing the model to call disabled owner-only runir_recall.
+await test("scoped default omits runir_recall promptGuidelines and warns to use MCP readers", async () => {
+  const saved = process.env.RUNIR_PI_OWNER_ID_READ;
+  delete process.env.RUNIR_PI_OWNER_ID_READ;
+  try {
+    const scopedRig = makeRig();
+    const scopedTool = scopedRig.tools.get("runir_recall");
+    assert.ok(scopedTool, "runir_recall stays registered");
+    assert.deepEqual(scopedTool.promptGuidelines, []);
+    assert.ok(scopedTool.description.includes("disabled") && scopedTool.description.includes("runir_source"));
+  } finally {
+    if (saved === undefined) delete process.env.RUNIR_PI_OWNER_ID_READ;
+    else process.env.RUNIR_PI_OWNER_ID_READ = saved;
+  }
+  const ownerRig = makeRig();
+  const ownerTool = ownerRig.tools.get("runir_recall");
+  assert.ok(ownerTool.promptGuidelines.some((g) => g.includes("runir_recall")));
+});
+
 server.close();
 console.log(results.join("\n"));
 console.log(`\n${results.filter((r) => r.startsWith("PASS")).length}/${results.length} passed`);
