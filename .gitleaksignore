@@ -1,3 +1,5 @@
 # Fake tokens asserted as redacted by the continuity-report tests.
 a9dc8122e9187959f3f33522f5444b934429a893:src/__tests__/continuity-report.test.ts:gitlab-pat:187
 a9dc8122e9187959f3f33522f5444b934429a893:src/__tests__/continuity-report.test.ts:gitlab-pat:235
+# Fake secret-shaped canaries the delivery-holds runner plants and checks are masked.
+2c4bb3d14cd3c0d4dab9fc825ce7dd1626df0f74:scripts/qualify-mcp-delivery-holds.mjs:generic-api-key:1299
