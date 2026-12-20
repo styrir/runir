@@ -168,7 +168,8 @@ off by default outside explicit opt-in sessions):
 - `RUNIR_MCP_PROJECT` advertises the exact canonical project key in server
   instructions and tool descriptions; calls naming any other key (including an
   MCP `runir_store` `project`) fail closed (`*_denied`) before reaching the
-  service and are never silently normalized.
+  service and are never silently normalized. `runir_session_search` is the
+  exception: it is deliberately global and takes `project` only to narrow.
 - Roll back any surface independently by setting its `RUNIR_MCP_*_ENABLED=0`,
   removing `minni` from `mcp.json`, or passing `--no-mcp` while keeping the
   `runir-memory.ts` extension and `runir_store` operational.

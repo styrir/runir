@@ -17,13 +17,37 @@ Session search is **disabled by default** on both the Mac loopback server and th
 - `RUNIR_SESSION_SEARCH_BASE=http://127.0.0.1:<port>` (literal `127.0.0.1` or `[::1]` with explicit port; refuses non-loopback hosts, refuses desktop capture port `39410` and default Rúnir service port `7700`, ignores `RUNIR_BASE`/`RUNIR_CONTEXT_BASE`/`RUNIR_SOURCE_BASE`, no proxy or redirects)
 - `RUNIR_SESSION_SEARCH_TOKEN` (`rses_<64-hex>`), distinct from `RUNIR_STORE_TOKEN` (`rst_*`), `RUNIR_HOOK_TOKEN` (`rhk_*`), `RUNIR_CONTEXT_TOKEN` (`rctx_*`), `RUNIR_SOURCE_TOKEN` (`rpsg_*`), and `RUNIR_API_KEY`. Bidirectional collision checks disable any colliding tool fail-closed, and `rses_*` literals are redacted from diagnostics.
 
+### Global session grants
+
+A session grant is either **project-bound** (`logicalProject` + `macProjectID`, unchanged) or **global** for its owner. Deliberate session lookups are global; automatic hook recall stays per project and never calls this daemon. A global grant in the trusted `runir-session-searchd` config replaces the project binding with `"scope": "global"` and an optional `projects` map:
+
+```json
+{
+  "grantID": "g-owner-global",
+  "tokenSha256": "<sha256 of the rses_ token>",
+  "userID": "u-owner", "client": "claude", "provider": "anthropic", "locality": "cloud",
+  "scope": "global",
+  "projects": { "project:north": "<north Mac project id>", "git:0123456789abcdef01234567": "<another Mac project id>" },
+  "allowedSources": ["claude-code", "codex", "pi", "grok-build"],
+  "expiresAtMs": 1800000000000, "allowSearch": true, "allowRead": true
+}
+```
+
+- `scope` accepts only `"global"` and never sits beside `logicalProject` or `macProjectID`; `projects` is refused on a project-bound grant. Each `projects` key is an exact canonical key (`project:<name>` or `git:<key>`), and no two keys name the same Mac project. Any violation stops startup.
+- **Search.** With no `project`, a global grant searches every indexed harness session of the owner that the grant's sources cover, in any project or none, under every other gate above except the project predicate (sources, turn kinds, automated and parent-agent prompts, withheld rows, empty text, masking and the post-mask oracle check). With `project`, the key must be listed in `projects` and the search applies the exact project-bound predicate (`r.project_id`, confidence `1.0`, trusted rule) for that Mac project; an unlisted key is a uniform `403 session_search_denied`. A project-bound grant still needs its exact `project` (`400 session_search_invalid` without one).
+- **Hits.** Under a global grant every hit carries `project`: the listed key of the Mac project it is confidently attributed to (confidence `1.0` and a trusted rule), else `"unassigned"` (no project, an uncertain one, or a project the grant does not list). Add a Mac project to `projects` to have its hits named. Project-bound hits carry no `project` field, exactly as before.
+- **References.** A global grant's `sref_` AAD is `("runir-session-ref-v3", grantID, userID, client, provider, locality, "global")`, seven fields, so it never equals a project-bound AAD. The record's own project, confidence and rule stay in the metadata digest, so moving a session to another project, editing it, forgetting it, or withdrawing the grant (or its `allowRead`) invalidates the reference.
+- **Live reload.** `scope` and `projects` are identity fields: changing either on reload, including turning a project-bound grant global, permanently revokes that grant until restart.
+- **MCP.** `project` is optional and, when present, must be an exact canonical key. `RUNIR_MCP_PROJECT` never refuses another project for `runir_session_search` (it still does for `runir_context`, `runir_source` and `runir_store`); the tool description tells agents the search covers every project and to pass `project` only when the user asks to narrow.
+- **Rollback.** Replace the global grant with a project-bound one (`logicalProject` + `macProjectID`, no `scope` or `projects`) under a new `grantID` and restart the daemon; refs minted under the global grant stop verifying.
+
 **Independent rollback:** Unset `RUNIR_MCP_SESSION_SEARCH_ENABLED` (or set `0`) or unset `RUNIR_SESSION_SEARCH_TOKEN` and restart stdio; `runir_session_search` disappears from `tools/list` and calls fail closed (`-32602` modern / `isError` legacy) while `runir_store`, `runir_context`, and `runir_source` continue unchanged. Disabling the Mac loopback service returns `404 session_search_unavailable` with zero store reads, and re-enabling recovers immediately.
 
 ## Request, authorization, ranking, and delivery contract
 
-- **Tool interface:** `runir_session_search(project, query, token_budget, from_ms?, to_ms?, sources?)` (`additionalProperties: false`; caller paths/IDs rejected pre-HTTP; `token_budget` integer `100`–`16384`; optional `from_ms < to_ms`; optional unique `sources` subset of `claude-code`, `codex`, `pi`, `grok-build`, `t3-code`).
+- **Tool interface:** `runir_session_search(query, token_budget, project?, from_ms?, to_ms?, sources?)` (`additionalProperties: false`; `project` optional and exact canonical when present; caller paths/IDs rejected pre-HTTP; `token_budget` integer `100`–`16384`; optional `from_ms < to_ms`; optional unique `sources` subset of `claude-code`, `codex`, `pi`, `grok-build`, `t3-code`).
 - **Pre-ranking hard SQL gate (single `BEGIN` ... `ROLLBACK` snapshot over `ActivityStore(forReading:)` + bundled `CSQLite`):**
-  - Enforces a single canonical SQL scope predicate: `r.project_id = <boundMacProjectID>`, `r.project_confidence = 1.0`, `r.project_rule IN ('git', 'listedWorktree', 'owner')` (excludes `NULL` rules and all `< 1.0` heuristic rules), `r.source IN <granted ∩ {claude-code, codex, pi, grok-build}>`, `r.kind IN ('owner-turn', 'agent-turn')`, `r.prompt_automated = 0`, `(r.prompt_origin IS NULL OR r.prompt_origin <> 'parent-agent')`, `r.withholding IS NULL`, and `octet_length(r.text) > 0` **before** ranking, counting, text reads, or `LIMIT`.
+  - Enforces a single canonical SQL scope predicate: `r.project_id = <boundMacProjectID>`, `r.project_confidence = 1.0`, `r.project_rule IN ('git', 'listedWorktree', 'owner')` (excludes `NULL` rules and all `< 1.0` heuristic rules; a global grant without a project filter drops only these three project clauses), `r.source IN <granted ∩ {claude-code, codex, pi, grok-build}>`, `r.kind IN ('owner-turn', 'agent-turn')`, `r.prompt_automated = 0`, `(r.prompt_origin IS NULL OR r.prompt_origin <> 'parent-agent')`, `r.withholding IS NULL`, and `octet_length(r.text) > 0` **before** ranking, counting, text reads, or `LIMIT`.
   - Matches FTS5 strictly on column `text` (`text : (...)`, never `window_title` or `address`), running deterministic tier-ordered SQL passes (exact word-boundary phrase → exact words with symbols → words with required symbols → prefix beginnings) with SQL `runir_holds(..., r.text, '', '')` inside a short-circuit `CASE WHEN` after scope + FTS5 match, excluding prior-pass IDs so later tiers are never starved and probing remaining passes for exact `has_more`.
   - Orders strictly by corpus-independent `(matchTier ASC, r.start_ms DESC, r.id DESC)` — never `f.rank`/`bm25()` and never `r.row`. Bounded scan cap (`<= 256`, default `20` returned hits).
 - **Attribution & T3 Code:** Distinguishes `owner` (`owner-turn` + `.typed`), `prompt_via_app` (with recipient-masked `started_from`), `prompt_unverified_origin` (`owner-turn` + `.unknown`/nil), and `agent` (`agent-turn`). Excludes `prompt_automated = 1` and `prompt_origin = 'parent-agent'`. T3 Code is emitted strictly as optional `label: "t3-code"` on the native record — never a duplicate hit or second vote.

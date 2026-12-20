@@ -91,6 +91,21 @@ describe("runir-mcp stdio", () => {
       },
     },
   });
+  // A global grant labels each hit with its listed project key or "unassigned".
+  const sessionSearchGlobal = JSON.stringify({
+    ok: true,
+    value: {
+      untrusted: true,
+      masked: true,
+      hits: [
+        { ref: sessionRef, source: "pi", project: "unassigned", speaker: "owner", occurred_at_ms: 1797596400001, snippet: "Unassigned scratch alpha beta", snippet_truncated: false },
+        { ref: sessionRef, source: "codex", label: "t3-code", project: "project:south", speaker: "agent", snippet: "South alpha beta rollout", snippet_truncated: false },
+      ],
+      truncated: false,
+      has_more: false,
+      freshness: { sources: [{ source: "codex", status: "indexed" }, { source: "pi", status: "indexed" }] },
+    },
+  });
   const sessionSearchEmptyDelayed = JSON.stringify({
     ok: true,
     value: {
@@ -190,6 +205,8 @@ describe("runir-mcp stdio", () => {
           res.setHeader("Content-Type", "application/json");
           switch (body.query) {
             case "delayed": return res.end(sessionSearchEmptyDelayed);
+            case "global": return res.end(sessionSearchGlobal);
+            case "bad_project_label": return res.end(sessionSearchGlobal.replace('"project":"project:south"', '"project":"south"'));
             case "denied": return res.writeHead(403).end(sessionToken);
             case "bad_request": return res.writeHead(400).end(sessionToken);
             case "redirect": return res.writeHead(307, { Location: "/leak" }).end(sessionToken);
@@ -665,6 +682,10 @@ describe("runir-mcp stdio", () => {
         callSes(14, { project: `project:${sessionToken}` }),
         ...failedSes.map((query, i) => callSes(15 + i, { query })),
         callSes(26, { token_budget: 16384 }),
+        // Global search: project is optional, exact canonical when present, and hits carry project labels.
+        rpc(27, "tools/call", { ...metadata, name: sessionName, arguments: { query: "global", token_budget: 256 } }),
+        callSes(28, { project: "north" }),
+        callSes(29, { query: "bad_project_label" }),
       ], 0, base => ({
         ...enable(base), ...enableSource(base), ...enableSession(base),
         NODE_USE_ENV_PROXY: "1", HTTP_PROXY: base, RUNIR_BASE: `${base}/wrong`,
@@ -679,7 +700,7 @@ describe("runir-mcp stdio", () => {
             { name: "runir_source" },
             { name: sessionName, inputSchema: {
               additionalProperties: false,
-              required: ["project", "query", "token_budget"],
+              required: ["query", "token_budget"],
               properties: { token_budget: { minimum: 100, maximum: 16384 } },
             } },
           ],
@@ -691,6 +712,9 @@ describe("runir-mcp stdio", () => {
         failure(16, "session_search_invalid"),
         ...[17, 18, 19, 20, 21, 22, 23, 24, 25].map(id => failure(id, "session_search_unavailable")),
         { id: 26, result: { ...(modern && { resultType: "complete" }), content: [{ type: "text", text: sessionSearchResult }] } },
+        { id: 27, result: { ...(modern && { resultType: "complete" }), content: [{ type: "text", text: sessionSearchGlobal }] } },
+        failure(28, "session_search_invalid"),
+        failure(29, "session_search_unavailable"),
       ]);
       for (const reply of replies.slice(4, 26) as Array<{ result?: { content?: Array<{ text: string }> } }>) {
         expect(reply.result?.content?.[0]?.text ?? "").toContain("Do not retry via desktop or project search.");
@@ -712,6 +736,8 @@ describe("runir-mcp stdio", () => {
           url: "/session/search", method: "POST", body: { ...sessionInput, query }, auth: `Bearer ${sessionToken}`, type: "application/json",
         })),
         { url: "/session/search", method: "POST", body: { ...sessionInput, token_budget: 16384 }, auth: `Bearer ${sessionToken}`, type: "application/json" },
+        { url: "/session/search", method: "POST", body: { query: "global", token_budget: 256 }, auth: `Bearer ${sessionToken}`, type: "application/json" },
+        { url: "/session/search", method: "POST", body: { ...sessionInput, query: "bad_project_label" }, auth: `Bearer ${sessionToken}`, type: "application/json" },
       ]);
     }
 
@@ -959,7 +985,8 @@ describe("runir-mcp stdio", () => {
     // marks all 4 read-only tools with MCP readOnlyHint annotations (never runir_store),
     // keeps schemas free of fixture-matching examples or concrete dates, and NEVER silently
     // normalizes wrong caller scopes: any other project (bare "cobalt" or "project:cedar") is
-    // refused before any HTTP call, while the bound project passes.
+    // refused before any HTTP call, while the bound project passes. Session search is the exception:
+    // it is deliberately global, so another project's key reaches the session service.
     const readOnlyAnnotations = {
       readOnlyHint: true,
       destructiveHint: false,
@@ -1016,6 +1043,12 @@ describe("runir-mcp stdio", () => {
     }
     expect(byName[sourceName].description).not.toMatch(/do not repeat the same call/i);
     expect(byName[sessionName].description).toMatch(/has_more.*indexed|indexed.*has_more/i);
+    // Session search is global; agents pass project only when the user asks to narrow to one project.
+    for (const surface of [byName[sessionName].description, boundInit.instructions]) {
+      expect(surface).toMatch(/every project/i);
+      expect(surface).toMatch(/project only when the user asks/i);
+    }
+    expect(byName[sessionName].description).toMatch(/unassigned/);
     expect(byName[sessionName].description).toMatch(/freshness/i);
     for (const status of ["not_yet_indexed", "indexing_delayed", "unreadable_inputs", "checks_not_allowed", "reader_unavailable"]) {
       expect(byName[sessionName].description, status).toContain(status);
@@ -1033,9 +1066,10 @@ describe("runir-mcp stdio", () => {
       failure(8, "store_denied"),
       { id: 9, result: { content } },
     ]);
-    // Only the bound project reaches the service. A save without a project is unchanged;
-    // a save naming another project is refused before HTTP.
+    // Only the bound project reaches the service, except session search. A save without a project
+    // is unchanged; a save naming another project is refused before HTTP.
     expect(bound.requests).toEqual([
+      expect.objectContaining({ url: "/session/search", body: { project: "project:cedar", query: "denied", token_budget: 256 } }),
       expect.objectContaining({ url: "/context", body: { task: "allowed", project: "project:cobalt", token_budget: 128 } }),
       expect.objectContaining({ url: "/memory/store", body: {
         text: store.arguments.text, userId: "harness-user", client: "claude", scope: "user",

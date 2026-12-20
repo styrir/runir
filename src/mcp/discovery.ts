@@ -18,6 +18,12 @@ export const READ_ONLY_TOOL_ANNOTATIONS = {
   openWorldHint: false,
 } as const;
 
+/** Exact canonical project key (`project:<name>` or `git:<key>`, at most 256 characters, no controls). */
+export function isCanonicalProjectKey(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 256 && !hasAsciiControlChar(value)
+    && CANONICAL_BOUND_PROJECT_RE.test(value);
+}
+
 /**
  * Optional explicit trusted canonical project binding advertised in discovery/schemas.
  * Never inferred from cwd, never used to rewrite or normalize caller arguments, and never
@@ -27,8 +33,7 @@ export function resolveBoundProject(env: NodeJS.ProcessEnv = process.env): strin
   const raw = env.RUNIR_MCP_PROJECT;
   if (typeof raw !== "string") return;
   const trimmed = raw.trim();
-  if (!trimmed || trimmed !== raw || trimmed.length > 256) return;
-  if (hasAsciiControlChar(trimmed) || !CANONICAL_BOUND_PROJECT_RE.test(trimmed)) return;
+  if (trimmed !== raw || !isCanonicalProjectKey(trimmed)) return;
   if (containsConfiguredSecret(trimmed, env)) return;
   return trimmed;
 }

@@ -39,8 +39,12 @@ never silently normalized.
   `speaker`, `client`, `occurred_at` when known, `masked`, and `truncated`.
   Report `missing_link` honestly. Answer ordinary questions from `runir_context`; open a passage only when the user asks for exact words or who said something, in the turn that asks, rather than reusing an earlier turn's passage.
 - **Search past coding-agent / harness sessions (`runir_session_search` → `runir_session_read`, opt-in):**
-  Pass exact `project`, short literal `query`, and `token_budget` (`600`–`2000`;
-  `100`–`16384` valid). Omit `from_ms`, `to_ms`, and `sources` unless asked.
+  Pass a short literal `query` and `token_budget` (`600`–`2000`; `100`–`16384`
+  valid). With a global session grant the search covers every project the owner
+  worked in, and each hit names its `project` (an exact canonical key, or
+  `unassigned`) and `source`. Pass the exact `project` key only when the user
+  asks to narrow to one project; a project-bound session grant needs it on every
+  call. Omit `from_ms`, `to_ms`, and `sources` unless asked.
   Follow up with `runir_session_read(ref, token_budget)` (`600`–`2000`;
   `64`–`16384` valid) using the opaque `ref` returned by search (never a path
   or database ID). Matches and `has_more=false` are scoped strictly to available

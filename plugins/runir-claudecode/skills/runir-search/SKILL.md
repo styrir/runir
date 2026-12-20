@@ -27,7 +27,7 @@ MCP server (`minni`) when registered for desktop screen/page/window questions.
 | Explicit save ("remember this", "save to memory") or correction (`replaces`) | **`runir_store`** (`text`, optional `replaces`, optional `project`) | `RUNIR_STORE_TOKEN` (`rst_…`) + `RUNIR_USER_ID` |
 | Deliberate exact-project context read (when enabled) | **`runir_context`** (`task`, exact `project`, `token_budget`) | `RUNIR_MCP_CONTEXT_ENABLED=1` + `RUNIR_CONTEXT_TOKEN` (`rctx_…`) + loopback `RUNIR_CONTEXT_BASE` |
 | Inspect one verified supporting passage for a context fact ID (when enabled) | **`runir_source`** (exact `project`, `fact_id`, `token_budget`) | `RUNIR_MCP_SOURCE_ENABLED=1` + `RUNIR_SOURCE_TOKEN` (`rpsg_…`) + loopback `RUNIR_SOURCE_BASE` |
-| Search authorized harness session history for a bound project (when enabled) | **`runir_session_search`** (exact `project`, `query`, `token_budget`, optional `from_ms`/`to_ms`/`sources`) | `RUNIR_MCP_SESSION_SEARCH_ENABLED=1` + `RUNIR_SESSION_SEARCH_TOKEN` (`rses_…`) + loopback `RUNIR_SESSION_SEARCH_BASE` (never desktop port `39410`) |
+| Search authorized harness session history across the owner's projects (when enabled) | **`runir_session_search`** (`query`, `token_budget`, optional exact `project`/`from_ms`/`to_ms`/`sources`) | `RUNIR_MCP_SESSION_SEARCH_ENABLED=1` + `RUNIR_SESSION_SEARCH_TOKEN` (`rses_…`) + loopback `RUNIR_SESSION_SEARCH_BASE` (never desktop port `39410`) |
 | Open one authorized harness session passage by opaque reference (when enabled) | **`runir_session_read`** (opaque `ref`, `token_budget`) | `RUNIR_MCP_SESSION_READ_ENABLED=1` + `RUNIR_SESSION_SEARCH_TOKEN` (`rses_…`) + loopback `RUNIR_SESSION_SEARCH_BASE` |
 | Recall a desktop screen, browser page, slide, or window seen by the user (when separately registered) | Separate **`minni`** desktop MCP (`timeline`, `search`, `get_events`) | Separate `minni` loopback registration and bearer token (never a Rúnir token) |
 
@@ -71,9 +71,15 @@ recalled context for that exact canonical `project`. Answer ordinary questions f
 
 ## 3. Authorized harness session search & read (`runir_session_search`, `runir_session_read`, opt-in)
 
-Call `runir_session_search(project, query, token_budget, from_ms?, to_ms?, sources?)`
+Call `runir_session_search(query, token_budget, project?, from_ms?, to_ms?, sources?)`
 only when it is listed by the MCP server and you need to locate a past coding-agent
-or harness conversation for that exact bound `project`:
+or harness conversation:
+
+- With a global session grant the search covers every project the owner worked
+  in, including sessions with no project. Each hit names its `project` (an exact
+  canonical key, or `unassigned`) and its `source`. Pass `project` only when the
+  user asks to narrow to one project, as that exact canonical key. A
+  project-bound session grant still needs its exact `project` on every call.
 
 - `token_budget` is an integer (`100`–`16384`; use `600`–`2000` for typical
   searches) covering the entire compact JSON envelope.
