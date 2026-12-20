@@ -53,6 +53,8 @@ public final class TrustedSessionConfigLoader: @unchecked Sendable {
         "ownerEmails",
         "allowSearch",
         "allowRead",
+        "scope",
+        "projects",
     ]
 
     public let configURL: URL

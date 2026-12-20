@@ -12,7 +12,22 @@ public enum SessionOperation: Sendable, Equatable {
     case read
 }
 
+/// The sessions one search covers: one Mac project under the trusted-attribution predicate, or every project.
+public enum SessionSearchScope: Sendable, Equatable {
+    case project(macProjectID: String)
+    case everyProject
+
+    /// The store query's project: nil searches every project and sessions with none.
+    public var macProjectID: String? {
+        if case .project(let id) = self { return id }
+        return nil
+    }
+}
+
 public struct SessionSearchGrant: Decodable, Sendable, Equatable {
+    /// The value of a hit's `project` label under a global grant when no listed project claims the session.
+    public static let unassignedProjectLabel = "unassigned"
+
     public let grantID: String
     public let tokenSha256: String
     public let userID: String
@@ -26,11 +41,18 @@ public struct SessionSearchGrant: Decodable, Sendable, Equatable {
     public let ownerEmails: [String]
     public let allowSearch: Bool
     public let allowRead: Bool
+    /// Nil for a grant bound to one project (`logicalProject` + `macProjectID`). For a global grant
+    /// (`"scope": "global"` in config) it maps each exact canonical project key the owner lists to its Mac
+    /// project; `logicalProject` and `macProjectID` are then empty. A global grant searches every session the
+    /// owner's store holds; the map only names hits and resolves the optional project filter.
+    public let projects: [String: String]?
+
+    public var isGlobal: Bool { projects != nil }
 
     private enum CodingKeys: String, CodingKey {
         case grantID, tokenSha256, userID, client, provider, locality
         case logicalProject, macProjectID, allowedSources, expiresAtMs, ownerEmails
-        case allowSearch, allowRead
+        case allowSearch, allowRead, scope, projects
     }
 
     public init(
@@ -61,6 +83,7 @@ public struct SessionSearchGrant: Decodable, Sendable, Equatable {
         self.ownerEmails = ownerEmails
         self.allowSearch = allowSearch
         self.allowRead = allowRead
+        self.projects = nil
     }
 
     public init(from decoder: Decoder) throws {
@@ -71,8 +94,22 @@ public struct SessionSearchGrant: Decodable, Sendable, Equatable {
         client = try c.decode(String.self, forKey: .client)
         provider = try c.decode(String.self, forKey: .provider)
         locality = try c.decode(RecipientLocality.self, forKey: .locality)
-        logicalProject = try c.decode(String.self, forKey: .logicalProject)
-        macProjectID = try c.decode(String.self, forKey: .macProjectID)
+        if let scope = try c.decodeIfPresent(String.self, forKey: .scope) {
+            // `"scope": "global"` is the only scope value; it never sits beside a project binding.
+            guard scope == "global", !c.contains(.logicalProject), !c.contains(.macProjectID) else {
+                throw DecodingError.dataCorruptedError(forKey: .scope, in: c, debugDescription: "invalid grant scope")
+            }
+            logicalProject = ""
+            macProjectID = ""
+            projects = try c.decodeIfPresent([String: String].self, forKey: .projects) ?? [:]
+        } else {
+            guard !c.contains(.projects) else {
+                throw DecodingError.dataCorruptedError(forKey: .projects, in: c, debugDescription: "projects requires a global scope")
+            }
+            logicalProject = try c.decode(String.self, forKey: .logicalProject)
+            macProjectID = try c.decode(String.self, forKey: .macProjectID)
+            projects = nil
+        }
         let rawSources = try c.decode([String].self, forKey: .allowedSources)
         allowedSources = Set(rawSources.map(SourceID.init(rawValue:)))
         expiresAtMs = try c.decode(Int64.self, forKey: .expiresAtMs)
@@ -80,6 +117,26 @@ public struct SessionSearchGrant: Decodable, Sendable, Equatable {
         allowSearch = try c.decodeIfPresent(Bool.self, forKey: .allowSearch) ?? true
         // Fail closed when `allowRead` is omitted so search-only grants never silently gain read access.
         allowRead = try c.decodeIfPresent(Bool.self, forKey: .allowRead) ?? false
+    }
+
+    /// What a search for `project` covers under this grant, or nil when that project is outside it (a uniform denial).
+    public func searchScope(forProject project: String?) -> SessionSearchScope? {
+        guard let projects else {
+            return project == logicalProject ? .project(macProjectID: macProjectID) : nil
+        }
+        guard let project else { return .everyProject }
+        return projects[project].map { .project(macProjectID: $0) }
+    }
+
+    /// A global grant's label for a session: the listed key of its confidently attributed project, else "unassigned".
+    /// Nil for a project-bound grant, whose hits carry no project label.
+    public func projectLabel(for metadata: AuthorizedSessionMetadata) -> String? {
+        guard let projects else { return nil }
+        guard let trusted = metadata.trustedProjectID,
+              let key = projects.first(where: { ActivityStore.canonicalProjectID($0.value) == trusted })?.key else {
+            return Self.unassignedProjectLabel
+        }
+        return key
     }
 
     public func allows(_ operation: SessionOperation) -> Bool {
@@ -127,6 +184,25 @@ public final class SessionGrantPolicy: @unchecked Sendable {
         !value.isEmpty && value.count <= 256 && value.trimmingCharacters(in: .whitespacesAndNewlines) == value
     }
 
+    /// Exact canonical project key: `project:<name>` or `git:<key>`, no whitespace, quotes, backticks, or controls.
+    static func isCanonicalProjectKey(_ value: String) -> Bool {
+        guard isValidIdentifier(value), let colon = value.firstIndex(of: ":") else { return false }
+        let prefix = value[..<colon], rest = value[value.index(after: colon)...]
+        let forbidden = CharacterSet.whitespacesAndNewlines.union(.controlCharacters).union(CharacterSet(charactersIn: "\"'`"))
+        return (prefix == "project" || prefix == "git") && !rest.isEmpty
+            && rest.unicodeScalars.allSatisfy { !forbidden.contains($0) }
+    }
+
+    private static func isValidBinding(_ grant: SessionSearchGrant) -> Bool {
+        guard let projects = grant.projects else {
+            return isValidIdentifier(grant.logicalProject) && isValidIdentifier(grant.macProjectID)
+        }
+        return grant.logicalProject.isEmpty && grant.macProjectID.isEmpty
+            && projects.keys.allSatisfy(isCanonicalProjectKey)
+            && projects.values.allSatisfy(isValidIdentifier)
+            && Set(projects.values.map(ActivityStore.canonicalProjectID)).count == projects.count
+    }
+
     private static func isValidBearerToken(_ token: String) -> Bool {
         guard token.hasPrefix("rses_") else { return false }
         return isValidHex64(String(token.dropFirst(5)))
@@ -149,8 +225,7 @@ public final class SessionGrantPolicy: @unchecked Sendable {
                   Self.isValidIdentifier(grant.userID),
                   Self.isValidIdentifier(grant.client),
                   Self.isValidIdentifier(grant.provider),
-                  Self.isValidIdentifier(grant.logicalProject),
-                  Self.isValidIdentifier(grant.macProjectID) else {
+                  Self.isValidBinding(grant) else {
                 throw SessionPolicyError.invalidPolicy("invalid grant identifier")
             }
             guard Self.isValidHex64(grant.tokenSha256) else {
@@ -221,13 +296,10 @@ public final class SessionGrantPolicy: @unchecked Sendable {
         return grant
     }
 
-    public func authenticate(bearerToken: String, project: String, nowMs: Int64) -> SessionSearchGrant? {
+    /// Authenticates a search bearer token. The caller then checks the request's project with `searchScope(forProject:)`.
+    public func authenticateSearch(bearerToken: String, nowMs: Int64) -> SessionSearchGrant? {
         lock.withLock {
-            guard let grant = authenticateUnlocked(bearerToken: bearerToken, operation: .search, nowMs: nowMs),
-                  grant.logicalProject == project else {
-                return nil
-            }
-            return grant
+            authenticateUnlocked(bearerToken: bearerToken, operation: .search, nowMs: nowMs)
         }
     }
 
@@ -325,7 +397,8 @@ public final class SessionGrantPolicy: @unchecked Sendable {
                     next.client == bound.client &&
                     next.provider == bound.provider &&
                     next.logicalProject == bound.logicalProject &&
-                    next.macProjectID == bound.macProjectID
+                    next.macProjectID == bound.macProjectID &&
+                    next.projects == bound.projects
                 let nonWidening =
                     !(next.locality == .sameDevice && bound.locality == .cloud) &&
                     next.expiresAtMs > 0 && next.expiresAtMs <= bound.expiresAtMs &&
@@ -411,9 +484,10 @@ public struct SessionReferenceCipher: Sendable {
         feedString(String(meta.endMs), into: &hasher)
         feedString(meta.startedFrom ?? "", into: &hasher)
         feedString(meta.sourceRevision ?? "", into: &hasher)
-        feedString(meta.projectID, into: &hasher)
-        feedString(String(meta.projectConfidence), into: &hasher)
-        feedString(meta.projectRule.rawValue, into: &hasher)
+        // A record with no project feeds empty fields; attributed records hash exactly as before.
+        feedString(meta.projectID ?? "", into: &hasher)
+        feedString(meta.projectConfidence.map { String($0) } ?? "", into: &hasher)
+        feedString(meta.projectRule?.rawValue ?? "", into: &hasher)
         feedString(meta.promptOrigin?.rawValue ?? "", into: &hasher)
     }
 
@@ -444,7 +518,20 @@ public struct SessionReferenceCipher: Sendable {
     }
 
     private static func aad(for grant: SessionSearchGrant) -> Data {
-        lengthPrefixed([
+        if grant.isGlobal {
+            // Seven fields, so never equal to a project-bound AAD. The record's own project, confidence and rule
+            // are in the metadata digest, so reassigning its project still invalidates the reference.
+            return lengthPrefixed([
+                "runir-session-ref-v3",
+                grant.grantID,
+                grant.userID,
+                grant.client,
+                grant.provider,
+                grant.locality.rawValue,
+                "global"
+            ])
+        }
+        return lengthPrefixed([
             "runir-session-ref-v3",
             grant.grantID,
             grant.userID,

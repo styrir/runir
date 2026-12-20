@@ -375,6 +375,56 @@ struct AuthorizedSessionSearchTests {
             )
         #expect(liveSnapshot.hits.map(\.sourceReference) == ["n3", "n2", "n1"])
         #expect(liveSnapshot.authorizedNewestMs == 3_000)
+
+        // Global scope (no project predicate): the owner's sessions in every project, and those with no confident
+        // project, are found; hidden rows stay hidden and never change visible order, counts, or freshness.
+        func runGlobalState(_ label: String, addHidden: (ActivityStore) throws -> Void) throws -> ActivityStore {
+            let storeDir = dir.appendingPathComponent(label, isDirectory: true)
+            try FileManager.default.createDirectory(at: storeDir, withIntermediateDirectories: true)
+            let writer = try ActivityStore(directory: storeDir)
+            try writer.save(northProject)
+            try writer.save(southProject)
+            let gNorth = try makeRecord(source: "claude-code", ref: "g-north", startMs: 1_000, text: "North gamma delta decision")
+            let gSouth = try makeRecord(
+                source: "codex", ref: "g-south", kind: .agentTurn, startMs: 2_000, promptOrigin: nil,
+                text: "South gamma delta rollout"
+            )
+            let gSibling = try makeRecord(source: "pi", ref: "g-sibling", startMs: 3_000, text: "Sibling guess gamma delta")
+            let gNone = try makeRecord(source: "grok-build", ref: "g-none", startMs: 4_000, text: "Unassigned gamma delta scratch")
+            try writer.ingest([gNorth, gSouth, gSibling, gNone])
+            try writer.attribute(trustedNorth, toRecordIDs: [gNorth.id])
+            try writer.attribute(trustedSouth, toRecordIDs: [gSouth.id])
+            try writer.attribute(ProjectAttribution(projectID: southID, confidence: 0.5, rule: .sibling), toRecordIDs: [gSibling.id])
+            try addHidden(writer)
+            return try #require(try ActivityStore(forReading: storeDir))
+        }
+        let globalQuery = AuthorizedSessionQuery(
+            macProjectID: nil, allowedSources: ActivityStore.supportedSessionSources, query: "gamma delta", scanLimit: 16
+        )
+        let globalA = try runGlobalState("global-a") { _ in }.authorizedSessionSearch(globalQuery)
+        let globalBStore = try runGlobalState("global-b") { store in
+            let hidden = [
+                try makeRecord(source: "capture", ref: "g-cap", kind: .screenText, startMs: 9_000, text: "Screen gamma delta"),
+                try makeRecord(source: "codex", ref: "g-withheld", startMs: 9_100, withholding: [.localOnly], text: "Withheld gamma delta"),
+                try makeRecord(source: "pi", ref: "g-auto", startMs: 9_200, promptOrigin: .app, isAutomatedPrompt: true, text: "Automated gamma delta"),
+                try makeRecord(source: "pi", ref: "g-parent", startMs: 9_300, promptOrigin: .parentAgent, text: "Delegated gamma delta"),
+                try makeRecord(source: "grok-build", ref: "g-tool", kind: .toolCall, startMs: 9_400, promptOrigin: nil, text: "Tool gamma delta"),
+                try makeRecord(source: "codex", ref: "g-forgotten", startMs: 120, endMs: 150, text: "Forgotten gamma delta"),
+            ]
+            try store.ingest(hidden)
+            try store.attribute(trustedSouth, toRecordIDs: hidden.map(\.id))
+            _ = try store.forget(.timeMs(120..<150))
+        }
+        let globalB = try globalBStore.authorizedSessionSearch(globalQuery)
+        #expect(globalA.hits.map(\.sourceReference) == ["g-none", "g-sibling", "g-south", "g-north"])
+        #expect(globalA.hits.map(\.projectID) == [nil, southID, southID, northID])
+        #expect(globalA.authorizedNewestMs == 4_000)
+        #expect(globalB == globalA)
+        // A project filter on a global search applies the exact project-bound predicate (no uncertain sibling).
+        let southOnly = try globalBStore.authorizedSessionSearch(
+            AuthorizedSessionQuery(macProjectID: southID, allowedSources: ActivityStore.supportedSessionSources, query: "gamma delta", scanLimit: 16)
+        )
+        #expect(southOnly.hits.map(\.sourceReference) == ["g-south"])
     }
 
     /// Slice 5: Separate grants, masking (inline secrets/bearer/PEM/epoch preservation/started_from),
@@ -2023,6 +2073,170 @@ struct AuthorizedSessionSearchTests {
         // Delete live config -> fails closed immediately!
         try FileManager.default.removeItem(at: cfgURL2)
         #expect(svc2.search(bearerToken: tokenA, request: SessionSearchRequest(project: "project:north", query: "client 3.2", tokenBudget: 512)) == .error(status: 403, code: .denied))
+    }
+
+    private static func makeGlobalGrantDict(
+        id: String,
+        token: String,
+        projects: [String: String],
+        allowRead: Bool = true,
+        expiresAtMs: Int64
+    ) -> [String: Any] {
+        var obj = makeGrantDict(
+            id: id, token: token, macProjectID: "unused", allowRead: allowRead,
+            allowedSources: ["claude-code", "codex", "pi", "grok-build"], expiresAtMs: expiresAtMs
+        )
+        obj.removeValue(forKey: "logicalProject")
+        obj.removeValue(forKey: "macProjectID")
+        obj["scope"] = "global"
+        obj["projects"] = projects
+        return obj
+    }
+
+    /// A global grant over trusted config + loopback HTTP: finds the owner's sessions in every project and with no
+    /// confident project, narrows with an optional exact project filter, labels each hit with its project and source,
+    /// keeps masking and withholding, opens returned refs, and loses them on Forget and withdrawal. A project-bound
+    /// grant beside it keeps its exact behaviour, and a reload can never turn a bound grant global.
+    @Test func globalGrantSearchesEveryProjectOverTrustedConfigAndHTTP() async throws {
+        let dir = try makeTempDir()
+        let storeDir = dir.appendingPathComponent("store", isDirectory: true)
+        try FileManager.default.createDirectory(at: storeDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        #expect(FileManager.default.createFile(atPath: storeDir.appendingPathComponent("background-checks-allowed").path, contents: Data(), attributes: [.posixPermissions: 0o600]))
+
+        let northID = "proj-north-global", southID = "proj-south-global", westID = "proj-west-global"
+        let writer = try ActivityStore(directory: storeDir)
+        for (id, name) in [(northID, "North"), (southID, "South"), (westID, "West")] {
+            try writer.save(Project(id: id, name: name, rootFolder: "/tmp/\(name.lowercased())"))
+        }
+        let northRec = try makeRecord(source: "claude-code", ref: "gl-north", startMs: 1_000, text: "Kestrel rollout decision for North: keep client 3.2.")
+        let southRec = try makeRecord(
+            source: "codex", ref: "gl-south", kind: .agentTurn, startMs: 2_000, promptOrigin: nil,
+            text: "Kestrel rollout in South shipped with key sk-proj-ABCDEFGHIJ1234567890."
+        )
+        let westRec = try makeRecord(source: "pi", ref: "gl-west", startMs: 3_000, text: "Kestrel rollout notes for West.")
+        let siblingRec = try makeRecord(source: "grok-build", ref: "gl-sibling", startMs: 4_000, text: "Kestrel rollout guess near South.")
+        let noneRec = try makeRecord(source: "claude-code", ref: "gl-none", startMs: 5_000, text: "Kestrel rollout scratch with no project.")
+        let withheldRec = try makeRecord(
+            source: "codex", ref: "gl-withheld", startMs: 6_000, withholding: [.localOnly], text: "Withheld kestrel rollout secret plan."
+        )
+        try writer.ingest([northRec, southRec, westRec, siblingRec, noneRec, withheldRec])
+        try writer.attribute(ProjectAttribution(projectID: northID, confidence: 1.0, rule: .git), toRecordIDs: [northRec.id])
+        try writer.attribute(ProjectAttribution(projectID: southID, confidence: 1.0, rule: .git), toRecordIDs: [southRec.id, withheldRec.id])
+        try writer.attribute(ProjectAttribution(projectID: westID, confidence: 1.0, rule: .git), toRecordIDs: [westRec.id])
+        try writer.attribute(ProjectAttribution(projectID: southID, confidence: 0.5, rule: .sibling), toRecordIDs: [siblingRec.id])
+
+        let globalToken = "rses_" + String(repeating: "d", count: 64)
+        let boundToken = "rses_" + String(repeating: "e", count: 64)
+        let futureExp = Int64(Date().timeIntervalSince1970 * 1000) + 3_600_000
+        let secretHex = String(repeating: "66", count: 32)
+        let projects = ["project:north": northID, "project:south": southID]
+        func config(_ grants: [[String: Any]]) -> [String: Any] {
+            ["storeDirectory": storeDir.path, "refSecretHex": secretHex, "enabled": true, "readEnabled": true, "grants": grants]
+        }
+
+        // 1. Config validation: a global grant names no single project; `projects` keys are exact canonical keys
+        // naming distinct Mac projects; `projects` never sits on a project-bound grant; `scope` is only "global".
+        let globalDict = Self.makeGlobalGrantDict(id: "g-global", token: globalToken, projects: projects, expiresAtMs: futureExp)
+        let boundDict = Self.makeGrantDict(id: "g-bound", token: boundToken, macProjectID: northID, expiresAtMs: futureExp)
+        var withBinding = globalDict; withBinding["logicalProject"] = "project:north"; withBinding["macProjectID"] = northID
+        var boundWithProjects = boundDict; boundWithProjects["projects"] = projects
+        var unknownScope = globalDict; unknownScope["scope"] = "everything"
+        var bareKey = globalDict; bareKey["projects"] = ["north": northID]
+        var sharedMacID = globalDict; sharedMacID["projects"] = ["project:north": northID, "git:0123456789abcdef01234567": northID]
+        for (i, bad) in [withBinding, boundWithProjects, unknownScope, bareKey, sharedMacID].enumerated() {
+            let badURL = dir.appendingPathComponent("bad-global-\(i).json")
+            try Self.atomicWriteJSON(config([bad]), to: badURL)
+            #expect(throws: (any Error).self, "bad config \(i)") {
+                _ = try TrustedSessionConfigLoader(configURL: badURL)
+            }
+        }
+
+        let cfgURL = dir.appendingPathComponent("global-cfg.json")
+        try Self.atomicWriteJSON(config([globalDict, boundDict]), to: cfgURL)
+        let loader = try TrustedSessionConfigLoader(configURL: cfgURL)
+        let server = try SessionSearchHTTPServer(
+            service: loader.makeService(),
+            host: "127.0.0.1",
+            onBeforeRequest: { loader.reload() },
+            readerContextProvider: { loader.currentReaderContext() }
+        )
+        let port = try server.start(port: 0)
+        defer { server.stop() }
+        let searchURL = URL(string: "http://127.0.0.1:\(port)/session/search")!
+        let readURL = URL(string: "http://127.0.0.1:\(port)/session/read")!
+        func hits(_ body: String) throws -> [[String: Any]] {
+            let root = try #require(JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any])
+            return try #require((root["value"] as? [String: Any])?["hits"] as? [[String: Any]])
+        }
+
+        // 2. Global search without a project finds sessions from other projects and with none, labelled by project and source.
+        let (stAll, bodyAll) = try await Self.postJSON(searchURL, body: ["query": "kestrel rollout", "token_budget": 4096], bearer: globalToken)
+        #expect(stAll == 200)
+        let allHits = try hits(bodyAll)
+        #expect(allHits.map { $0["source"] as? String } == ["claude-code", "grok-build", "pi", "codex", "claude-code"])
+        #expect(allHits.map { $0["project"] as? String } == ["unassigned", "unassigned", "unassigned", "project:south", "project:north"])
+        #expect(allHits.map { ($0["occurred_at_ms"] as? NSNumber)?.int64Value } == [5_000, 4_000, 3_000, 2_000, 1_000])
+        #expect(!bodyAll.contains("sk-proj-ABCDEFGHIJ1234567890") && bodyAll.contains("[masked:openai-key]"))
+        #expect(!bodyAll.lowercased().contains("withheld"))
+        let westRef = try #require(allHits[2]["ref"] as? String)
+        let southRef = try #require(allHits[3]["ref"] as? String)
+        let northRef = try #require(allHits[4]["ref"] as? String)
+
+        // 3. The optional filter narrows to one listed project with the exact project-bound predicate; unlisted keys are denied.
+        let (stSouth, bodySouth) = try await Self.postJSON(searchURL, body: ["project": "project:south", "query": "kestrel rollout", "token_budget": 4096], bearer: globalToken)
+        #expect(stSouth == 200)
+        #expect(try hits(bodySouth).map { $0["project"] as? String } == ["project:south"])
+        #expect(try hits(bodySouth).first?["ref"] as? String == southRef)
+        for unlisted in ["project:west", "project:cedar"] {
+            let (st, body) = try await Self.postJSON(searchURL, body: ["project": unlisted, "query": "kestrel rollout", "token_budget": 4096], bearer: globalToken)
+            #expect(st == 403 && body == "{\"ok\":false,\"code\":\"session_search_denied\"}", "\(unlisted)")
+        }
+
+        // 4. The project-bound grant is unchanged: its project only, no project label, project still required.
+        let (stBound, bodyBound) = try await Self.postJSON(searchURL, body: ["project": "project:north", "query": "kestrel rollout", "token_budget": 4096], bearer: boundToken)
+        #expect(stBound == 200)
+        let boundHits = try hits(bodyBound)
+        #expect(boundHits.map { $0["source"] as? String } == ["claude-code"])
+        #expect(boundHits.allSatisfy { $0["project"] == nil })
+        let (stBoundNone, bodyBoundNone) = try await Self.postJSON(searchURL, body: ["query": "kestrel rollout", "token_budget": 4096], bearer: boundToken)
+        #expect(stBoundNone == 400 && bodyBoundNone == "{\"ok\":false,\"code\":\"session_search_invalid\"}")
+        let (stBoundSouth, _) = try await Self.postJSON(searchURL, body: ["project": "project:south", "query": "kestrel rollout", "token_budget": 4096], bearer: boundToken)
+        #expect(stBoundSouth == 403)
+
+        // 5. Refs from a global search open their passage (masked) and are bound to the global grant.
+        let (stReadSouth, bodyReadSouth) = try await Self.postJSON(readURL, body: ["ref": southRef, "token_budget": 512], bearer: globalToken)
+        #expect(stReadSouth == 200 && bodyReadSouth.contains("South shipped") && bodyReadSouth.contains("[masked:openai-key]"))
+        let (stCrossGrant, _) = try await Self.postJSON(readURL, body: ["ref": northRef, "token_budget": 512], bearer: boundToken)
+        #expect(stCrossGrant == 403)
+
+        // 6. Moving a session to another project, or forgetting it, removes access to its ref; other refs stay readable.
+        try writer.attribute(ProjectAttribution(projectID: northID, confidence: 1.0, rule: .owner), toRecordIDs: [westRec.id])
+        let (stMoved, _) = try await Self.postJSON(readURL, body: ["ref": westRef, "token_budget": 512], bearer: globalToken)
+        #expect(stMoved == 403)
+        _ = try writer.forget(.timeMs(1_999..<2_051))
+        let (stForgotten, bodyForgotten) = try await Self.postJSON(readURL, body: ["ref": southRef, "token_budget": 512], bearer: globalToken)
+        #expect(stForgotten == 403 && bodyForgotten == "{\"ok\":false,\"code\":\"session_read_denied\"}")
+        let (stNorthRead, _) = try await Self.postJSON(readURL, body: ["ref": northRef, "token_budget": 512], bearer: globalToken)
+        #expect(stNorthRead == 200)
+
+        // 7. Withdrawing read, then the whole global grant, removes access live.
+        try Self.atomicWriteJSON(config([
+            Self.makeGlobalGrantDict(id: "g-global", token: globalToken, projects: projects, allowRead: false, expiresAtMs: futureExp), boundDict,
+        ]), to: cfgURL)
+        let (stNoRead, _) = try await Self.postJSON(readURL, body: ["ref": northRef, "token_budget": 512], bearer: globalToken)
+        let (stStillSearch, _) = try await Self.postJSON(searchURL, body: ["query": "kestrel rollout", "token_budget": 4096], bearer: globalToken)
+        #expect(stNoRead == 403 && stStillSearch == 200)
+        try Self.atomicWriteJSON(config([boundDict]), to: cfgURL)
+        let (stWithdrawn, _) = try await Self.postJSON(searchURL, body: ["query": "kestrel rollout", "token_budget": 4096], bearer: globalToken)
+        #expect(stWithdrawn == 403)
+
+        // 8. A reload can never widen a project-bound grant into a global one.
+        try Self.atomicWriteJSON(config([
+            Self.makeGlobalGrantDict(id: "g-bound", token: boundToken, projects: projects, expiresAtMs: futureExp),
+        ]), to: cfgURL)
+        let (stFlipped, _) = try await Self.postJSON(searchURL, body: ["query": "kestrel rollout", "token_budget": 4096], bearer: boundToken)
+        let (stFlippedNorth, _) = try await Self.postJSON(searchURL, body: ["project": "project:north", "query": "kestrel rollout", "token_budget": 4096], bearer: boundToken)
+        #expect(stFlipped == 403 && stFlippedNorth == 403)
     }
 
     /// Slice 3: Production `runir-session-searchd` subprocess rejects `--control-file`,

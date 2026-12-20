@@ -314,12 +314,17 @@ public final class SessionSearchHTTPServer: @unchecked Sendable {
 
     private static func parseBody(_ data: Data) -> SessionSearchRequest? {
         guard let dict = parseStrictObject(data, allowedKeys: allowedBodyKeys),
-              let project = dict["project"] as? String,
               let query = dict["query"] as? String,
               let rawBudget = dict["token_budget"],
               let budget64 = strictInt64(rawBudget),
               budget64 >= Int64(Int.min), budget64 <= Int64(Int.max) else {
             return nil
+        }
+        // `project` may be omitted (a global grant); when present it must be a string.
+        var project: String? = nil
+        if let rawProject = dict["project"] {
+            guard let value = rawProject as? String else { return nil }
+            project = value
         }
         var fromMs: Int64? = nil
         if let rawFrom = dict["from_ms"] {

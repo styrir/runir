@@ -2,7 +2,8 @@ import Foundation
 import RunirSources
 
 public struct SessionSearchRequest: Sendable, Equatable {
-    public let project: String
+    /// Required by a project-bound grant; optional for a global grant, where it narrows to one listed project.
+    public let project: String?
     public let query: String
     public let tokenBudget: Int
     public let fromMs: Int64?
@@ -10,7 +11,7 @@ public struct SessionSearchRequest: Sendable, Equatable {
     public let sources: [String]?
 
     public init(
-        project: String,
+        project: String?,
         query: String,
         tokenBudget: Int,
         fromMs: Int64? = nil,
@@ -101,6 +102,8 @@ private struct RenderedHit {
     let ref: String
     let source: String
     let label: String?
+    /// A global grant's project label ("unassigned" or a listed canonical key); nil for project-bound grants.
+    let project: String?
     let speaker: SessionSpeaker
     let startedFrom: String?
     let occurredAtMs: Int64?
@@ -115,6 +118,7 @@ private struct RenderedHit {
             + (label != nil ? 6 : 0)
             + (occurredAtMs != nil ? 12 : 0)
         let dynamic = ref.utf8.count
+            + (project.map { SessionSearchService.jsonEscape($0).utf8.count + 6 } ?? 0)
             + (startedFrom.map { SessionSearchService.jsonEscape($0).utf8.count + 4 } ?? 0)
             + snippetBytes
         return fixed + dynamic
@@ -127,6 +131,9 @@ private struct RenderedHit {
         ]
         if let label {
             parts.append("\"label\":\"\(SessionSearchService.jsonEscape(label))\"")
+        }
+        if let project {
+            parts.append("\"project\":\"\(SessionSearchService.jsonEscape(project))\"")
         }
         parts.append("\"speaker\":\"\(speaker.rawValue)\"")
         if let startedFrom {
@@ -209,8 +216,12 @@ public final class SessionSearchService: @unchecked Sendable {
         }
         let readClock: () -> Int64 = clock ?? { nowMs ?? Int64(Date().timeIntervalSince1970 * 1000) }
         let authNowMs = readClock()
-        guard let grant = policy.authenticate(bearerToken: bearerToken, project: validated.project, nowMs: authNowMs) else {
+        guard let grant = policy.authenticateSearch(bearerToken: bearerToken, nowMs: authNowMs) else {
             return .error(status: 403, code: .denied)
+        }
+        guard let scope = grant.searchScope(forProject: validated.project) else {
+            // Only a global grant may omit the project; a project-bound grant still answers that with 400.
+            return .error(status: validated.project == nil ? 400 : 403, code: validated.project == nil ? .invalid : .denied)
         }
 
         // Compute effective sources = grant.allowedSources (never widened by caller);
@@ -237,7 +248,7 @@ public final class SessionSearchService: @unchecked Sendable {
             if let store = try ActivityStore(forReading: storeDirectory) {
                 snapshot = try store.authorizedSessionSearch(
                     AuthorizedSessionQuery(
-                        macProjectID: grant.macProjectID,
+                        macProjectID: scope.macProjectID,
                         allowedSources: grant.allowedSources,
                         requestedBaseSources: requestedBaseSources,
                         requireT3Label: includeT3Label,
@@ -328,7 +339,7 @@ public final class SessionSearchService: @unchecked Sendable {
 
         let readQuery = AuthorizedSessionReadQuery(
             recordID: verified.recordID,
-            macProjectID: grant.macProjectID,
+            macProjectID: grant.isGlobal ? nil : grant.macProjectID,
             allowedSources: grant.allowedSources
         )
         let loadVerifiedPassage: () throws -> AuthorizedSessionPassage? = { [storeDirectory, policy, self] in
@@ -483,7 +494,7 @@ public final class SessionSearchService: @unchecked Sendable {
     // MARK: Validation
 
     private struct ValidatedRequest {
-        let project: String
+        let project: String?
         let query: String
         let tokenBudget: Int
         let timeRange: Range<Int64>?
@@ -491,10 +502,12 @@ public final class SessionSearchService: @unchecked Sendable {
     }
 
     private func validateRequest(_ request: SessionSearchRequest) -> ValidatedRequest? {
-        guard !request.project.isEmpty,
-              request.project.count <= 256,
-              request.project.trimmingCharacters(in: .whitespacesAndNewlines) == request.project else {
-            return nil
+        if let project = request.project {
+            guard !project.isEmpty,
+                  project.count <= 256,
+                  project.trimmingCharacters(in: .whitespacesAndNewlines) == project else {
+                return nil
+            }
         }
         let trimmedQuery = request.query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedQuery.isEmpty, request.query.count <= Self.maxQueryChars else {
@@ -669,6 +682,7 @@ public final class SessionSearchService: @unchecked Sendable {
                 ownerEmails: grant.ownerEmails
             )
             let label = hit.isT3Attributed ? "t3-code" : nil
+            let project = grant.projectLabel(for: hit.metadata)
             let occurredAtMs: Int64? = hit.startMs >= 0 ? hit.startMs : nil
 
             let commaCost = renderedHits.isEmpty ? 0 : 1
@@ -683,6 +697,7 @@ public final class SessionSearchService: @unchecked Sendable {
                 ref: ref,
                 source: hit.source.rawValue,
                 label: label,
+                project: project,
                 speaker: speaker,
                 startedFrom: startedFrom,
                 occurredAtMs: occurredAtMs,
@@ -710,6 +725,7 @@ public final class SessionSearchService: @unchecked Sendable {
                 ref: ref,
                 source: hit.source.rawValue,
                 label: label,
+                project: project,
                 speaker: speaker,
                 startedFrom: startedFrom,
                 occurredAtMs: occurredAtMs,

@@ -2,7 +2,9 @@ import Foundation
 
 /// Request for a single-snapshot, pre-ranking authorized session search over `ActivityStore`.
 public struct AuthorizedSessionQuery: Sendable, Equatable {
-    public let macProjectID: String
+    /// The one Mac project to search, under the trusted-attribution predicate. `nil` searches every
+    /// project and sessions with no confident project (a global grant with no project filter).
+    public let macProjectID: String?
     public let allowedSources: Set<SourceID>
     /// Optional caller-supplied base source filter; always intersected with `allowedSources`.
     public let requestedBaseSources: Set<SourceID>?
@@ -14,7 +16,7 @@ public struct AuthorizedSessionQuery: Sendable, Equatable {
     public let scanLimit: Int
 
     public init(
-        macProjectID: String,
+        macProjectID: String?,
         allowedSources: Set<SourceID>,
         requestedBaseSources: Set<SourceID>? = nil,
         requireT3Label: Bool = false,
@@ -53,9 +55,9 @@ public struct AuthorizedSessionHit: Sendable, Equatable {
         endMs: Int64,
         startedFrom: String?,
         sourceRevision: String?,
-        projectID: String,
-        projectConfidence: Double,
-        projectRule: ProjectResolver.Rule,
+        projectID: String?,
+        projectConfidence: Double?,
+        projectRule: ProjectResolver.Rule?,
         promptOrigin: PromptOrigin?,
         isT3Attributed: Bool,
         text: String,
@@ -88,9 +90,9 @@ public struct AuthorizedSessionHit: Sendable, Equatable {
     public var endMs: Int64 { metadata.endMs }
     public var startedFrom: String? { metadata.startedFrom }
     public var sourceRevision: String? { metadata.sourceRevision }
-    public var projectID: String { metadata.projectID }
-    public var projectConfidence: Double { metadata.projectConfidence }
-    public var projectRule: ProjectResolver.Rule { metadata.projectRule }
+    public var projectID: String? { metadata.projectID }
+    public var projectConfidence: Double? { metadata.projectConfidence }
+    public var projectRule: ProjectResolver.Rule? { metadata.projectRule }
     public var promptOrigin: PromptOrigin? { metadata.promptOrigin }
     public var isT3Attributed: Bool { metadata.isT3Attributed }
 }
@@ -126,10 +128,11 @@ public struct AuthorizedSessionSnapshot: Sendable, Equatable {
 /// Request for a two-stage, pre-load authorized single-passage read over `ActivityStore`.
 public struct AuthorizedSessionReadQuery: Sendable, Equatable {
     public let recordID: String
-    public let macProjectID: String
+    /// `nil` admits a record in any project or none (a global grant); otherwise the trusted-attribution predicate.
+    public let macProjectID: String?
     public let allowedSources: Set<SourceID>
 
-    public init(recordID: String, macProjectID: String, allowedSources: Set<SourceID>) {
+    public init(recordID: String, macProjectID: String?, allowedSources: Set<SourceID>) {
         self.recordID = recordID
         self.macProjectID = macProjectID
         self.allowedSources = allowedSources
@@ -146,9 +149,10 @@ public struct AuthorizedSessionMetadata: Sendable, Equatable {
     public let endMs: Int64
     public let startedFrom: String?
     public let sourceRevision: String?
-    public let projectID: String
-    public let projectConfidence: Double
-    public let projectRule: ProjectResolver.Rule
+    /// Nil when the record has no project; the confidence and rule are nil when unrecorded.
+    public let projectID: String?
+    public let projectConfidence: Double?
+    public let projectRule: ProjectResolver.Rule?
     public let promptOrigin: PromptOrigin?
     public let isT3Attributed: Bool
 
@@ -161,9 +165,9 @@ public struct AuthorizedSessionMetadata: Sendable, Equatable {
         endMs: Int64,
         startedFrom: String?,
         sourceRevision: String?,
-        projectID: String,
-        projectConfidence: Double,
-        projectRule: ProjectResolver.Rule,
+        projectID: String?,
+        projectConfidence: Double?,
+        projectRule: ProjectResolver.Rule?,
         promptOrigin: PromptOrigin?,
         isT3Attributed: Bool
     ) {
@@ -180,6 +184,16 @@ public struct AuthorizedSessionMetadata: Sendable, Equatable {
         self.projectRule = projectRule
         self.promptOrigin = promptOrigin
         self.isT3Attributed = isT3Attributed
+    }
+}
+
+extension AuthorizedSessionMetadata {
+    /// The Mac project this record is confidently attributed to (confidence 1.0 and a trusted rule), else nil.
+    public var trustedProjectID: String? {
+        guard projectConfidence == 1.0, let projectRule, ActivityStore.trustedProjectRules.contains(projectRule) else {
+            return nil
+        }
+        return projectID
     }
 }
 
@@ -201,9 +215,9 @@ public struct AuthorizedSessionPassage: Sendable, Equatable {
     public var endMs: Int64 { metadata.endMs }
     public var startedFrom: String? { metadata.startedFrom }
     public var sourceRevision: String? { metadata.sourceRevision }
-    public var projectID: String { metadata.projectID }
-    public var projectConfidence: Double { metadata.projectConfidence }
-    public var projectRule: ProjectResolver.Rule { metadata.projectRule }
+    public var projectID: String? { metadata.projectID }
+    public var projectConfidence: Double? { metadata.projectConfidence }
+    public var projectRule: ProjectResolver.Rule? { metadata.projectRule }
     public var promptOrigin: PromptOrigin? { metadata.promptOrigin }
     public var isT3Attributed: Bool { metadata.isT3Attributed }
 }
@@ -215,26 +229,38 @@ extension ActivityStore {
     ]
 
     /// Trusted project attribution rules admitted for agent session search (excludes NULL and all <1.0 heuristics).
+    public static let trustedProjectRules: Set<ProjectResolver.Rule> = [.git, .listedWorktree, .owner]
     private static let trustedProjectRulesSQL = "('git', 'listedWorktree', 'owner')"
+
+    /// A Mac project id as the store compares it (Unicode NFC).
+    public static func canonicalProjectID(_ id: String) -> String { canonicalName(id) }
     private static let maxAuthorizedScanLimit = 256
 
-    /// Metadata-only hard authorization SQL predicate (never touches `r.text` or overflow pages).
-    /// Excludes desktop capture, non-turn kinds, automated prompts, subagent/parent-agent prompts,
-    /// withheld rows, and untrusted/NULL project rules.
-    private static let authorizedMetadataScopeSQL = """
-        r.project_id=? AND r.project_confidence=1.0 AND r.project_rule IN \(trustedProjectRulesSQL)
-        AND r.source IN (SELECT value FROM json_each(?))
+    /// Trusted project attribution predicate: one Mac project, confidence 1.0, trusted rule (never NULL or <1.0 heuristics).
+    private static let projectScopeSQL = "r.project_id=? AND r.project_confidence=1.0 AND r.project_rule IN \(trustedProjectRulesSQL)"
+
+    /// Metadata-only session predicate shared by every grant (never touches `r.text` or overflow pages).
+    /// Excludes desktop capture, non-turn kinds, automated prompts, subagent/parent-agent prompts, and withheld rows.
+    private static let sessionMetadataScopeSQL = """
+        r.source IN (SELECT value FROM json_each(?))
         AND r.kind IN ('owner-turn', 'agent-turn')
         AND r.prompt_automated=0
         AND (r.prompt_origin IS NULL OR r.prompt_origin <> 'parent-agent')
         AND r.withholding IS NULL
         """
 
-    /// Full hard authorization SQL predicate adding non-empty body check for search and Stage-2 text load.
-    private static let authorizedScopeSQL = """
-        \(authorizedMetadataScopeSQL)
-        AND octet_length(r.text) > 0
-        """
+    /// Metadata-only hard authorization predicate and its leading values. A Mac project adds the trusted
+    /// attribution predicate; `nil` (global grant without a project filter) admits any project or none.
+    private static func authorizedMetadataScope(project: String?, sourcesJSON: SQLiteValue) -> (sql: String, values: [SQLiteValue]) {
+        guard let project else { return (sessionMetadataScopeSQL, [sourcesJSON]) }
+        return ("\(projectScopeSQL)\nAND \(sessionMetadataScopeSQL)", [.text(project), sourcesJSON])
+    }
+
+    /// Full hard authorization predicate adding the non-empty body check for search and Stage-2 text load.
+    private static func authorizedScope(project: String?, sourcesJSON: SQLiteValue) -> (sql: String, values: [SQLiteValue]) {
+        let meta = authorizedMetadataScope(project: project, sourcesJSON: sourcesJSON)
+        return ("\(meta.sql)\nAND octet_length(r.text) > 0", meta.values)
+    }
 
     /// Read-only inspection of the owner's existing `background-checks-allowed` state beside `directory`.
     /// Never modifies permissions or creates files. Must be called off the main thread.
@@ -260,7 +286,7 @@ extension ActivityStore {
         }
         let sortedSources = effectiveSources.sorted { $0.rawValue < $1.rawValue }
         let sourcesJSON = Self.json(sortedSources.map(\.rawValue))
-        let canonicalProject = canonicalName(request.macProjectID)
+        let canonicalProject = request.macProjectID.map(canonicalName)
         let cap = min(max(request.scanLimit, 1), Self.maxAuthorizedScanLimit)
         let terms = Self.searchTerms(request.query).terms
 
@@ -293,9 +319,9 @@ extension ActivityStore {
             readinessSources = sortedSources
         }
 
-        let scopeValues: [SQLiteValue] = [.text(canonicalProject), sourcesJSON]
-        let narrowedScopeSQL = sourceFilterSQL.map { "\(Self.authorizedScopeSQL) AND \($0)" } ?? Self.authorizedScopeSQL
-        let narrowedScopeValues = scopeValues + sourceFilterValues
+        let scope = Self.authorizedScope(project: canonicalProject, sourcesJSON: sourcesJSON)
+        let narrowedScopeSQL = sourceFilterSQL.map { "\(scope.sql) AND \($0)" } ?? scope.sql
+        let narrowedScopeValues = scope.values + sourceFilterValues
 
         return try searchingActivity { db in
             try db.execute("BEGIN")
@@ -321,9 +347,10 @@ extension ActivityStore {
                         sourceReadiness[source] = .indexed
                     }
                 } else {
+                    let sourceScope = Self.authorizedScope(project: canonicalProject, sourcesJSON: Self.json([source.rawValue]))
                     let hasAuthorized = try db.integer(
-                        "SELECT EXISTS(SELECT 1 FROM records r WHERE \(Self.authorizedScopeSQL))",
-                        [.text(canonicalProject), Self.json([source.rawValue])]
+                        "SELECT EXISTS(SELECT 1 FROM records r WHERE \(sourceScope.sql))",
+                        sourceScope.values
                     ) == 1
                     sourceReadiness[source] = hasAuthorized ? .indexed : .notYetIndexed
                 }
@@ -428,9 +455,9 @@ extension ActivityStore {
                 ) { row -> AuthorizedSessionHit? in
                     let id = row.text(0) ?? ""
                     guard !seenIDs.contains(id) else { return nil }
-                    guard let ruleRaw = row.text(10), let rule = ProjectResolver.Rule(rawValue: ruleRaw) else {
-                        return nil
-                    }
+                    let rule = row.text(10).flatMap(ProjectResolver.Rule.init(rawValue:))
+                    // A project-bound search admits only trusted rules; the SQL predicate already enforces it.
+                    guard canonicalProject == nil || rule != nil else { return nil }
                     let text = row.text(12) ?? ""
                     guard let tier = Self.sessionMatchTier(terms: terms, in: text, allowBeginnings: pass.allowBeginnings) else {
                         return nil
@@ -446,8 +473,8 @@ extension ActivityStore {
                         endMs: row.integer(5) ?? 0,
                         startedFrom: startedFrom,
                         sourceRevision: row.text(7),
-                        projectID: row.text(8) ?? "",
-                        projectConfidence: row.real(9) ?? 0,
+                        projectID: row.text(8),
+                        projectConfidence: row.real(9),
                         projectRule: rule,
                         promptOrigin: row.text(11).flatMap(PromptOrigin.init(rawValue:)),
                         isT3Attributed: source.shown(startedFrom: startedFrom) == .t3Code,
@@ -496,7 +523,7 @@ extension ActivityStore {
     }
 
     /// Two-stage, single-snapshot authorized read for one session passage.
-    /// Stage 1 queries ONLY metadata under the canonical `authorizedMetadataScopeSQL` + `NOT EXISTS(forgotten)` gate
+    /// Stage 1 queries ONLY metadata under the canonical metadata scope (`authorizedMetadataScope`) + `NOT EXISTS(forgotten)` gate
     /// and invokes `verifyPreLoad(metadata)` BEFORE `records.text` is ever projected or evaluated.
     /// Stage 2 projects `records.text` inside the same snapshot transaction only when Stage 1 succeeds.
     public func authorizedSessionRead(
@@ -505,15 +532,15 @@ extension ActivityStore {
     ) throws -> AuthorizedSessionPassage? {
         let effectiveSources = request.allowedSources.intersection(Self.supportedSessionSources)
         guard !request.recordID.isEmpty,
-              !request.macProjectID.isEmpty,
+              request.macProjectID?.isEmpty != true,
               !effectiveSources.isEmpty else {
             return nil
         }
         let sortedSources = effectiveSources.sorted { $0.rawValue < $1.rawValue }
         let sourcesJSON = Self.json(sortedSources.map(\.rawValue))
-        let canonicalProject = canonicalName(request.macProjectID)
-        let values: [SQLiteValue] = [.text(request.recordID), .text(canonicalProject), sourcesJSON]
-        let trustedRules: Set<ProjectResolver.Rule> = [.git, .listedWorktree, .owner]
+        let canonicalProject = request.macProjectID.map(canonicalName)
+        let metadataScope = Self.authorizedMetadataScope(project: canonicalProject, sourcesJSON: sourcesJSON)
+        let textScope = Self.authorizedScope(project: canonicalProject, sourcesJSON: sourcesJSON)
 
         return try readingActivity { db in
             try db.execute("BEGIN")
@@ -526,18 +553,22 @@ extension ActivityStore {
                        r.started_from, r.source_revision, r.project_id, r.project_confidence,
                        r.project_rule, r.prompt_origin
                 FROM records r
-                WHERE r.id=? AND \(Self.authorizedMetadataScopeSQL)
+                WHERE r.id=? AND \(metadataScope.sql)
                   AND NOT EXISTS (SELECT 1 FROM forgotten f WHERE f.id = r.id)
                 LIMIT 1
                 """,
-                values
+                [.text(request.recordID)] + metadataScope.values
             ) { row in
-                guard let id = row.text(0), id == request.recordID,
-                      let ruleRaw = row.text(10), let rule = ProjectResolver.Rule(rawValue: ruleRaw),
-                      trustedRules.contains(rule),
-                      let projID = row.text(8), projID == canonicalProject,
-                      let confidence = row.real(9), confidence == 1.0 else {
-                    return nil
+                guard let id = row.text(0), id == request.recordID else { return nil }
+                let rule = row.text(10).flatMap(ProjectResolver.Rule.init(rawValue:))
+                let projID = row.text(8)
+                let confidence = row.real(9)
+                if let canonicalProject {
+                    guard let rule, Self.trustedProjectRules.contains(rule),
+                          projID == canonicalProject,
+                          confidence == 1.0 else {
+                        return nil
+                    }
                 }
                 let source = SourceID(rawValue: row.text(1) ?? "")
                 guard effectiveSources.contains(source) else { return nil }
@@ -572,11 +603,11 @@ extension ActivityStore {
                 """
                 SELECT r.text
                 FROM records r
-                WHERE r.id=? AND \(Self.authorizedScopeSQL)
+                WHERE r.id=? AND \(textScope.sql)
                   AND NOT EXISTS (SELECT 1 FROM forgotten f WHERE f.id = r.id)
                 LIMIT 1
                 """,
-                values
+                [.text(request.recordID)] + textScope.values
             ) { $0.text(0) }
             guard let text = textRows.compactMap({ $0 }).first, !text.isEmpty else {
                 return nil
