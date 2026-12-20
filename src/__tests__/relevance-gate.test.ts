@@ -4,8 +4,9 @@ import { relevanceGateDrops } from "../recall/selection/relevance-gate.js";
 /**
  * Unit coverage for the TURN-path top-hit relevance gate (Rúnir-2i8k). The gate returns EMPTY
  * recall when the top hit's POST-RERANK COSINE score is below the floor — so an off-topic query
- * stops injecting the weak top-K tail. It must NEVER fire on the RRF fallback (uncalibrated scale)
- * or the (retired) opener intent, and must be OFF at the default floor 0.
+ * stops injecting the weak top-K tail. The cosine floor is never compared with an RRF or overlay
+ * score (uncalibrated scale); with no reranker score only the automatic-hook lexical rule can drop
+ * a turn. It never fires for the (retired) opener intent and is OFF at the default floor 0.
  */
 const cosineHit = (score: number) => ({ scoreStages: { reranker: { score, threshold: 0 } } });
 const rrfHit = (score: number) => ({ scoreStages: { vector: { score, rank: 1 } } }); // no reranker stage
@@ -178,6 +179,31 @@ describe("relevanceGateDrops (Rúnir-2i8k)", () => {
   it("NEVER fires on the RRF fallback — a hit with no reranker stage is not gated", () => {
     // Even a low RRF score must NOT be gated: the floor is calibrated on the cosine scale only.
     expect(relevanceGateDrops(rrfHit(0.01), 0.55, "turn")).toBe(false);
+  });
+
+  it("drops an automatic-hook turn with no reranker score when the prompt shares no topical word with any selected memory", () => {
+    const unrelated = {
+      callerKind: "auto_hook" as const,
+      prompt: "Rename the local helper variable `tmp` to `formatted` inside north/fmt.ts.",
+      selected: NORTH_HITS,
+      projectKey: "project:north",
+    };
+    expect(relevanceGateDrops(rrfHit(0.049), 0.55, "turn", unrelated)).toBe(true);
+    // A read-your-writes overlay hit carries a constant score and no stages at all.
+    expect(relevanceGateDrops({}, 0.55, "turn", unrelated)).toBe(true);
+    // Accepted cost: with no reranker score, a related paraphrase that shares no topical word is dropped too.
+    expect(relevanceGateDrops(rrfHit(0.049), 0.55, "turn", { ...unrelated, prompt: "Why did we hold off on shipping?" })).toBe(true);
+  });
+
+  it("keeps every other unscored turn: a related prompt, a deliberate search, a continuity request, the floor off", () => {
+    const hook = { callerKind: "auto_hook" as const, selected: NORTH_HITS, projectKey: "project:north" };
+    const unrelated = "Rename the local helper variable `tmp` to `formatted` inside north/fmt.ts.";
+    expect(relevanceGateDrops(rrfHit(0.049), 0.55, "turn", { ...hook, prompt: "Why did we pause the North migration?" })).toBe(false);
+    expect(relevanceGateDrops(rrfHit(0.049), 0.55, "turn", { ...hook, prompt: "Which client does customer A run in production?" })).toBe(false);
+    expect(relevanceGateDrops(rrfHit(0.049), 0.55, "turn", { ...hook, callerKind: "deliberate", prompt: unrelated })).toBe(false);
+    expect(relevanceGateDrops(rrfHit(0.049), 0.55, "current_status", { ...hook, prompt: "What are we working on right now?" })).toBe(false);
+    expect(relevanceGateDrops(rrfHit(0.049), 0, "turn", { ...hook, prompt: unrelated })).toBe(false);
+    expect(relevanceGateDrops(rrfHit(0.049), 0.55, "session_opener", { ...hook, prompt: unrelated })).toBe(false);
   });
 
   it("EXCLUDES the (retired) opener intent — never gates session_opener", () => {

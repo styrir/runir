@@ -1235,8 +1235,9 @@ export async function orchestrateRecall(
     // Relevance gate (Rúnir-2i8k): TURN-path TOP-HIT floor. If the best selected memory's
     // POST-RERANK COSINE score is below RECALL_RELEVANCE_FLOOR, the query has nothing relevant —
     // return an empty result instead of injecting the weak top-K tail. Applied ONLY when (a) the
-    // floor is enabled (>0), (b) the top hit carries a reranker cosine score (scoreStages.reranker
-    // — never the uncalibrated RRF fallback), and (c) this is not the (retired) opener intent.
+    // floor is enabled (>0) and (b) this is not the (retired) opener intent. The cosine floor needs
+    // a reranker score (never the uncalibrated RRF fallback); with no reranker score, only the
+    // gate's lexical check can drop the turn, and only for an automatic hook.
     // DEFAULT floor 0 = OFF (no behavior change). The dropped hits are NOT access-tracked (nothing
     // was shown to the agent). See src/recall/selection/relevance-gate.ts (RECALL_RELEVANCE_FLOOR).
     let relevanceGate: { floor: number; topScore: number; droppedIds: string[] } | undefined;
