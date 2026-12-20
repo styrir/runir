@@ -1,7 +1,9 @@
 # MCP delivery holds: requalification on integrated sources
 
-The earlier cross-source qualification (record at commit `1c2681ea`, on the
-coordination branch, not on `main`) ran 20 controls on pinned older revisions: the
+**Baseline:** the earlier cross-source record at commit `1c2681ea` (docs/ops, MCP 13
+qualification), on the coordination branch, not on `main`.
+
+That earlier qualification ran 20 controls on pinned older revisions: the
 service at `b76e85d` and a Mac prototype at `1ecff63` with an overlay. Sixteen
 passed. Four failed (C3D, C7B, C8B, C9B) and the record left ten delivery holds
 blocking. That record stays as it was.
@@ -12,10 +14,35 @@ that ran in this run. Delivery stays off: every project, session and desktop
 delivery switch keeps its default, and nothing outside the run's own disposable
 processes was enabled.
 
+## Bound result
+
+| Field | Value |
+| --- | --- |
+| Branch `HEAD` the run used | `161c5e6e` (product code identical to `9fde3e8e`, `origin/main`) |
+| Run finished (UTC) | 2026-12-20T08:41:51Z |
+| Result | 20 of 20 controls pass, 10 of 10 holds resolved, exit 0 |
+| `qualification.json` SHA-256 | `e32e9ec9f0003f046ef1aad104386ace7b87b80bc0d6c1dc5bcc4f519872e30b` |
+
+Sanitized observations from that run:
+
+- C7B: all four in-flight withdrawals fired. Between and during calls returned 403,
+  and a re-added grant stayed at 403.
+- C8B: 4 turns and 4 chunks before Forget, 0 and 0 after it, and still 0 after a
+  cold restart. The unrelated session kept 2 and 2. The resent turn got 200 and
+  created no fact. The spool reported 0 pending before each readback.
+- C9A/C9B: `--control-file` exited 2 and a clock key in the config exited 1. Held
+  calls with a withdrawal returned 403; the same held call without one returned 200.
+  A re-added grant stayed at 403. A live read rollback returned 404 while search
+  stayed 200.
+- C3D: visible order was `ev-fts-b, ev-fts-a` before and after 40 hidden rows.
+- C12: the slow search took 1,219 ms, and the revoke finished at 265 ms; the call
+  returned 401. `get_events` returned 16,382 bytes at the default budget and
+  509 bytes at `token_budget: 512`.
+
 ## Revision
 
-- Product code: `9fde3e8e` (`origin/main` when the run started). The driver commit
-  `2c4bb3d1` sits on top of it and changes only `scripts/`.
+- Product code: `9fde3e8e` (`origin/main` when the work started). The driver
+  commits on top of it change only `scripts/`.
 - `apps/mac` tree `1a4bb752`, identical at the run's `HEAD` and at `origin/main`;
   no local changes under `src/`, `plugins/`, `apps/`, `index.ts` or the package
   files.
@@ -40,6 +67,19 @@ It needs macOS on Apple silicon, the tools above, and the root `node_modules`. E
 means the harness broke. Evidence is written to
 `.styrir/runs/mcp-delivery-holds/<time>/evidence/qualification.json` (ignored by
 Git). The run recorded here took under two minutes with a warm Swift build.
+
+The decision seams (how checks become a control verdict, and how verdicts decide a
+hold) have their own test, run with:
+
+```bash
+node --test scripts/qualify-mcp-delivery-holds.test.mjs
+```
+
+It is a plain `node:test` file beside the driver. Vitest collects only `src/` and
+`test/`, and a new Vitest case would need separate admission approval. `npm run lint`
+lints the file, but neither `npm test` nor lint runs it, so run it with the command
+above. Its precondition case fails on the first driver revision (`2c4bb3d1`), which
+did not require the control itself to pass.
 
 Every process gets a fresh `HOME`, `TMPDIR` and `MINNI_DATA_DIR` under the run
 directory. Ports are ephemeral loopback ports, never 7700, 8000 or 39410. Data is
@@ -146,6 +186,43 @@ same two timings through the trusted config on the production daemon.
 The driver ties each hold to named checks on its control. A hold counts as resolved
 only when all of those checks were observed true in the same run.
 
+## Red run
+
+To show that the controls fail when the repairs are missing, the same driver ran
+once in a throwaway worktree, detached from `161c5e6e`, with the repairs reverted.
+That tree was removed afterwards. Nothing from it was pushed or merged.
+
+- Reverted with `git revert --no-edit`, newest first. Every revert applied without
+  conflicts:
+  - live project-grant withdrawal: `85a8d301`, `57400806`
+  - HTTP source-session Forget: `f6555cbf`
+  - spool byte removal: `99a4d734`, `5ce5e38d`
+  - session grant withdrawal in the Mac daemon: `da1d4175`
+  - hidden desktop rows vs ranking: `90ab9d27`
+- One local edit was needed to compile. Reverting `90ab9d27` removes a private
+  `readingSnapshot` helper that the later range-Forget repair still calls. The red
+  tree added a pass-through `readingSnapshot` (it just runs its closure) to
+  `MinniCore/Store.swift`. The ranking code stayed fully reverted.
+- Red `HEAD`: `6a2e0a34`. The run started at 2026-12-20T08:37:26Z and finished at
+  2026-12-20T08:39:09Z. Exit 2.
+- `qualification.json` SHA-256:
+  `398d546c8c2b5ef586cbf26ce6cc86081c5984a20249bd071c88b8893fa6eaf3`.
+
+| Control | Red result |
+| --- | --- |
+| C-REAL-CLOCK-EXPIRY, C1, C2, C3A, C3B, C3C, C4, C5, C6, C7A, C8A, C10, C11, C13 | PASS |
+| C3D | FAIL: visible order flipped from `ev-fts-a, ev-fts-b` to `ev-fts-b, ev-fts-a` |
+| C7B | FAIL: between-call, in-flight and re-added grants all returned 200 |
+| C8B | FAIL: the `sourceSessionId` Forget returned 400; 4 turns and 4 chunks remained through the restart; the spool kept the plaintext; the resent turn created a new fact; live passage rollback did not close the route |
+| C9A | FAIL: between-call and in-flight withdrawals were not enforced |
+| C9B | FAIL: `--control-file` and a clock key were accepted; withdrawals and the re-added grant were not enforced; read rollback was not enforced; `apps/mac` tree differs from `main` |
+| C12 | FAIL on a precondition only: with the old ranking the slow search took 50 ms, too short to revoke during the call. Every desktop repair check still passed, because those repairs were not reverted. |
+
+All ten holds stayed open. Six were open because their own checks failed. The four
+holds decided by C12 were open only because the control failed its precondition.
+That outcome comes from the rule that a hold needs its whole control to pass. It is
+not evidence about those four repairs.
+
 ## Red/green history of the earlier host-access and capture-survival tasks
 
 Git keeps their records only on the unmerged coordination branch (commits
@@ -167,6 +244,9 @@ does. This record makes no claim about that history.
 - Desktop revocation during a call depends on timing: the search took 1.2 s and the
   revoke finished 0.27 s in. The control fails rather than passes if the search is
   too short, and it does not prove the exact point at which the recheck runs.
+- After the cold restart the spool had no undrained turns (`replayed: 0`), so the
+  replay check rests on the journal the restart re-reads holding none of the words,
+  and on the resent turn being refused.
 - The two in-flight project withdrawals stop at fixed points: the embedding call
   and the chunk read. The held session call stops while the store opens. Other
   interleavings are covered by the Swift and Vitest suites, not here.
@@ -176,3 +256,7 @@ does. This record makes no claim about that history.
   Code, Codex or Pi themselves.
 - Each surface's delivery decision stays separate. Resolving these holds turns
   nothing on.
+
+## Review
+
+Standards and Spec review: see below
