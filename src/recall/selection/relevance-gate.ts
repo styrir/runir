@@ -169,16 +169,18 @@ function extractHitTopicalStems(
  *   1. the floor is enabled (> 0),
  *   2. there is a top hit,
  *   3. it is NOT the (retired) opener intent (`session_opener`),
- *   4. the top hit carries a POST-RERANK COSINE score (`scoreStages.reranker.score`) — never the
- *      uncalibrated RRF fallback (which has no reranker stage), AND either:
- *      (a) that score is strictly below `floor`, OR
+ *   4. either:
+ *      (a) the top hit carries a POST-RERANK COSINE score (`scoreStages.reranker.score`) strictly
+ *          below `floor`. The floor is never compared with an uncalibrated RRF or overlay score
+ *          (a hit with no reranker stage), OR
  *      (b) when `context.callerKind === "auto_hook"` (automatic hook turns ONLY — never deliberate
  *          agent-steered routes such as `/memory/think`) and `context` supplies the prompt and
- *          selected hits, the intent is not a broad continuity/status intent, the score is in the
- *          ambiguous mid-band below `strongSemanticFloor = max(floor + 0.15, 0.70)`, and the prompt
- *          shares ZERO non-project topical stems with any selected hit (preventing anisotropic
- *          bi-encoder bleed on unrelated same-project code edits whose only shared word is the
- *          project slug).
+ *          selected hits, the intent is not a broad continuity/status intent, the top hit has
+ *          either no reranker score at all or one in the ambiguous mid-band below
+ *          `strongSemanticFloor = max(floor + 0.15, 0.70)`, and the prompt shares ZERO non-project
+ *          topical stems with any selected hit (preventing unrelated same-project code edits whose
+ *          only shared word is the project slug from receiving the project's memories, with or
+ *          without a reranker).
  */
 export function relevanceGateDrops(
   topHit: { scoreStages?: ScoreStageAttribution } | undefined,
@@ -188,8 +190,10 @@ export function relevanceGateDrops(
 ): boolean {
   if (floor <= 0 || !topHit || intentLabel === "session_opener") return false;
   const topCosine = topHit.scoreStages?.reranker?.score;
-  if (topCosine === undefined) return false;
-  if (topCosine < floor) return true;
+  // No reranker score (reranker off, down, or it scored nothing): the cosine
+  // floor never applies to an uncalibrated score. Only the lexical rule below
+  // can drop the turn, and only for an automatic hook.
+  if (topCosine !== undefined && topCosine < floor) return true;
 
   if (
     context?.callerKind !== "auto_hook" ||
@@ -200,7 +204,7 @@ export function relevanceGateDrops(
     return false;
   }
   const strongSemanticFloor = Math.max(floor + MID_BAND_SEMANTIC_OFFSET, MID_BAND_STRONG_FLOOR);
-  if (topCosine >= strongSemanticFloor) return false;
+  if (topCosine !== undefined && topCosine >= strongSemanticFloor) return false;
 
   const excluded = extractProjectSlugTokens(context.projectKey, context.requestedPath);
   const promptStems = extractTopicalStems(context.prompt, excluded);

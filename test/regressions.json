@@ -110,5 +110,13 @@
   "src/__tests__/hooks-capture-integration.test.ts > POST /hooks/capture integration (MIM-58) > does not send a forgotten opening message as context": {
     "regression": "The opening message kept as context for a new reply sends text the owner asked to forget to the model provider.",
     "gap": "The forgotten-turn replay case posts that turn alone, so no prompt is built."
+  },
+  "src/__tests__/relevance-gate.test.ts > relevanceGateDrops (Rúnir-2i8k) > drops an automatic-hook turn with no reranker score when the prompt shares no topical word with any selected memory": {
+    "regression": "With the reranker off, down or scoring nothing, an automatic hook gives an unrelated same-project prompt the project's memories, including just-written overlay hits.",
+    "gap": "The mid-band lexical case only runs when the top hit has a reranker score, and the RRF-fallback case passes no prompt or hits. No case states that a related paraphrase sharing no topical word is dropped when unscored."
+  },
+  "src/__tests__/relevance-gate.test.ts > relevanceGateDrops (Rúnir-2i8k) > keeps every other unscored turn: a related prompt, a deliberate search, a continuity request, the floor off": {
+    "regression": "The unscored-turn rule also silences a related prompt, a deliberate search, a continuity or opener request, or recall with the floor turned off.",
+    "gap": "No existing case keeps an unscored turn that carries a prompt and selected hits; the RRF-fallback case passes no context at all."
   }
 }
