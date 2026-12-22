@@ -4,7 +4,7 @@ Service startup owns `~/.runir-storage` (one private directory per service home,
 mode 0700). Keep the service home stable and persistent. Back up `binding.json`
 (mode 0600) with the store. It holds a mode, target digest and random witness,
 not credentials. Do not copy `.env` as a binding or delete a binding to switch
-modes. Restore the original home, exact URL, namespace and database on mismatch.
+modes. Restore the original home and store together on mismatch.
 A partial first boot, missing store, unknown identity or conflicting configuration
 requires recovery before startup; never empty the directory to bypass a refusal.
 
@@ -18,19 +18,16 @@ as described in [setup](../../README.md#setup).
 | --- | --- |
 | Confirmed new home, macOS arm64, native Node 26.15.1 | `npm run setup -- --fresh` installs the locked app, fetches the embedded SDK and engine through npm, verifies them and binds local SurrealKV. No database daemon or backup utility is installed. |
 | Bound embedded home, same runtime | `npm run setup` reinstalls the packages and checks the existing witness. Use `npm start` for normal restarts. |
-| Existing external configuration or binding | Keep the exact URL, credentials, namespace, database and home. `npm run setup` installs the JS client without the embedded adapter or native engine. It leaves external data alone. |
-| Intel Mac, Linux, Windows, other Node versions or unsupported home | Embedded setup stops. Configure an external server explicitly on a supported service runtime or restore the original embedded runtime. |
+| Existing external configuration or binding | Setup refuses to switch databases. Keep the prior release and its complete configuration. There is no automatic import. |
+| Other runtimes or platforms | Setup stops before binding. Use the qualified Mac and Node runtime. |
 
 The canonical embedded home path allows ASCII letters, digits, dot, underscore,
 slash and hyphen. Leave `RUNIR_TEST_NS` and every external connection variable
 unset. Setup replaces dependencies using npm ci with lifecycle scripts disabled.
 It requires the dev loader and includes it even for production. The root lock alone resolves the legacy SDK 2.0.3, which rejects 4.x servers.
-Use setup in **both** modes. Its [storage lock](../../src/package-lock.json)
-installs SDK 2.2.2 under `src` so all typed values use the same SDK. External
-setup omits optional packages. Embedded setup includes them, then checks
-the actual engine version and native binary before binding.
+Use the [storage lock](../../src/package-lock.json) through setup. It installs
+SDK 2.2.2 and the native packages under `src` and verifies the engine before binding.
 
-[SurrealDB 4.x uses SurrealKV](https://surrealdb.com/docs/running/file-backed).
 The service uses `surrealkv://` and `~/.runir-storage/kv`. It refuses the
 legacy `rocks` directory, a RocksDB `CURRENT` file and the experimental
 in-place upgrade flag. Keep the 3.x engine with any 3.x store. Export under
@@ -45,9 +42,8 @@ binding. A failed native download before initial binding can be retried with
 different database after an error.
 
 Keep HTTP on loopback with bearer authentication. Terminate TLS at a trusted
-proxy before exposing it beyond loopback. For a remote external database use
-`https://` or `wss://` with verified certificates and dedicated credentials.
-Embedded clients use the service API. Only the service owner opens SurrealKV.
+proxy before exposing it beyond loopback. Clients use the HTTP service.
+Only the service owner opens SurrealKV.
 Run `npm run deploy:preflight` **while stopped** under that same home and
 configuration. It opens the selected database and can initialize schema.
 After startup verify `GET /ready`.
@@ -86,16 +82,13 @@ notices for statically linked storage, compression and Rust dependencies.
 The upstream addon does not supply that inventory. Do not redistribute an
 installed dependency tree as a release archive.
 
-## Joining an external store
+## Legacy installations
 
-First external startup needs
-schema rights to create `runir_binding:owner`. An existing witness table stops
-a second unbound home before local initialization. To join intentionally, stop
-the destination, independently verify the trusted source's external target and
-witness against the intended database, then create the destination's **absent**
-private directory and transfer only the verified `binding.json` with exclusive
-creation and owner-only permissions. Configure credentials separately. Never
-overwrite an existing identity. The next boot verifies the target and witness.
+A saved external binding, `RUNIR_STORAGE_MODE=external` or any of
+`SURREAL_URL`, `SURREAL_USER`, `SURREAL_PASS`, `SURREAL_NS` and `SURREAL_DB`
+stops startup. Preserve the original service, database and settings. Recover
+with the release that created the binding. Do not remove settings and
+initialize a new home in place of lost or unreachable data.
 
 ## Runtime qualification · 18 December 2026
 

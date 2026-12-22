@@ -7,22 +7,15 @@ function setup() {
   }
   if (process.argv[2] === "--fresh") process.env.RUNIR_CONFIRM_FRESH = "1";
 
-  const { mode, source } = planServiceStorage();
-  const embedded = mode === "embedded";
-  if (!embedded && source === "explicit") throw Error("Set SURREAL_URL and external credentials before setup.");
-  if (embedded && !process.env.RUNIR_API_KEY?.trim()) throw Error("Set RUNIR_API_KEY before embedded setup.");
+  planServiceStorage();
+  if (!process.env.RUNIR_API_KEY?.trim()) throw Error("Set RUNIR_API_KEY before embedded setup.");
   if (!process.env.npm_execpath) throw Error("Use npm run setup to install storage dependencies.");
-  if (embedded) console.log("SurrealDB 4.1.0 • Business Source License 1.1 • see docs/ops/storage-binding.md");
-  // Both modes need a 4.x-compatible client. Only the embedded path installs the native packages.
+  console.log("SurrealDB 4.1.0 • Business Source License 1.1 • see docs/ops/storage-binding.md");
   try {
     execFileSync(process.execPath, [process.env.npm_execpath, "ci", "--prefix", "src",
-      embedded ? "--include=optional" : "--omit=optional", "--ignore-scripts", "--no-audit", "--no-fund"], { stdio: "ignore" });
+      "--include=optional", "--ignore-scripts", "--no-audit", "--no-fund"], { stdio: "ignore" });
   } catch {
     throw Error("Storage download or installation failed. Check npm registry access, cache and disk space, then retry setup.");
-  }
-  if (!embedded) {
-    console.log("External storage selected. Keep your SURREAL_* settings for npm start.");
-    return;
   }
   // Re-resolve the SDK in a clean process and recheck history before taking ownership.
   try {

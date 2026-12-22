@@ -1,20 +1,15 @@
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { logger } from "hono/logger";
-import { createApiAuthMiddleware, isAuthFailOpen } from "./auth.js";
+import { createApiAuthMiddleware } from "./auth.js";
 import type { ScopedServicePolicy } from "./scoped-authority.js";
 import { attachServerErrorHandler } from "./server-error-handler.js";
 import { ensureSalienceSchema } from "../capture/continuity/salience-schema.js";
 import { deriveCentroids, upsertSeedPrototypes } from "../capture/continuity/salience-prototypes.js";
 import { setSalienceVectorReady } from "../capture/continuity/session-salience.js";
-import { ensureEntityTables } from "../entities/entity-store.js";
 import {
   startConsolidationScheduler,
 } from "../lifecycle/semion/consolidation.js";
-import {
-  SurrealClient,
-} from "../storage/surreal/surreal-store.js";
-import { ensureSynthesisSchema } from "../storage/surreal/migrations/synthesis-schema.js";
 import { registerAdminRoutes } from "./routes/admin/index.js";
 import { registerClaudeHttpHookRoute, type RegisterClaudeHttpHookOptions } from "./routes/claude-http-hook.js";
 import { registerContextRoute } from "./routes/context.js";
@@ -82,7 +77,7 @@ export async function bootstrap() {
 
   await startStorage();
   // Route registration can immediately schedule a source-spool drain. Bind the
-  // real owner first; never let that drain use the deferred external client.
+  // real owner first; never let that drain use the placeholder client.
   const ready = db.work ? await db.work.run(startService) : await startService();
   // Register outside the startup AsyncLocalStorage context, even when a
   // retained bootstrap task is still finishing in the background.
@@ -94,21 +89,11 @@ async function startService() {
   const bootstrapReadiness = await runDeploymentPreflight({
     db,
     provider,
-    strict: db.embedded,
+    strict: true,
   });
   setBootstrapReadinessReport(bootstrapReadiness);
   for (const check of bootstrapReadiness.checks.filter((check) => !check.ok)) {
     console.warn(`runir-service: bootstrap check failed (${check.name}): ${check.details ?? "unknown error"}`);
-  }
-
-  if (process.env.RUNIR_TEST_NS) {
-    const testNsDb = new SurrealClient({
-      ...cfg.surrealdb,
-      namespace: process.env.RUNIR_TEST_NS,
-      database: process.env.RUNIR_TEST_DB ?? "test",
-    });
-    await ensureSynthesisSchema(testNsDb).catch(() => {});
-    await ensureEntityTables(testNsDb).catch(() => {});
   }
 
   await ensureSalienceSchema(db);
@@ -121,13 +106,6 @@ async function startService() {
   }
 
   await noiseBank.init(provider).catch((err) => console.warn("runir-service: noise bank init failed:", err));
-  if (isAuthFailOpen()) {
-    console.warn(
-      "runir-service: WARNING — auth is FAIL-OPEN: RUNIR_API_KEY is not set, so every endpoint " +
-      "accepts unauthenticated requests. Set RUNIR_API_KEY (and RUNIR_REQUIRE_API_KEY=1 to fail " +
-      "closed) before exposing the service beyond loopback.",
-    );
-  }
   console.log(`runir-service starting on ${HOST}:${PORT}`);
   console.log(`  userId=${cfg.userId}  reranker=${cfg.reranker.provider}  topK=${cfg.topK}`);
   server = serve({ fetch: app.fetch, hostname: HOST, port: PORT });

@@ -42,7 +42,10 @@ async function serve(action) {
     for (let i = 0; i < 300 && child.exitCode === null; i++) {
       if (output.includes("runir-service starting on")) {
         const ready = await request("/ready").catch(() => undefined);
-        if (ready?.ok) return await action(request);
+        if (ready?.ok) {
+          assert.equal((await ready.json()).status, "ready");
+          return await action(request);
+        }
       }
       await delay(100);
     }
@@ -57,18 +60,25 @@ try {
   for (const file of ["package.json", "package-lock.json", "index.ts", "tsconfig.json", "src", "scripts", "cli", "test/trace-types.ts", "tools/review-studio"]) {
     cpSync(file, join(cwd, file), { recursive: true, filter: path => basename(path) !== "node_modules" });
   }
+  execFileSync("npm", ["ci", "--include=dev", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd, env });
   writeFileSync(join(cwd, ".env"), "SURREAL_URL=http://127.0.0.1:1\n");
-  assert.match(setup("--fresh").toString(), /External storage selected/);
+  refuse(["scripts/setup-storage.mjs", "--fresh"], /external storage is unsupported/);
+  refuse(["index.ts"], /external storage is unsupported/);
   assert(!existsSync(binding));
-  assert.equal(JSON.parse(readFileSync(join(cwd, "src/node_modules/surrealdb/package.json"), "utf8")).version, "2.2.2");
-  for (const dir of ["src/node_modules", "node_modules"]) {
-    for (const pkg of ["node", "node-native", "node-native-darwin-arm64"]) assert(!existsSync(join(cwd, dir, "@surrealdb", pkg)));
-  }
+  mkdirSync(join(cwd, ".runir-storage"), { mode: 0o700 });
+  const legacy = JSON.stringify({ mode: "external", target: "existing", witness: "20345d56-c887-43e9-a21a-8b0d14ec748a" });
+  writeFileSync(binding, legacy, { mode: 0o600 });
+  rmSync(join(cwd, ".env"));
+  refuse(["scripts/setup-storage.mjs"], /external storage is unsupported/);
+  refuse(["index.ts"], /external storage is unsupported/);
+  assert.equal(readFileSync(binding, "utf8"), legacy);
+  assert(!existsSync(join(cwd, ".runir-storage/kv")));
+  rmSync(join(cwd, ".runir-storage"), { recursive: true });
   cpSync(".env.example", join(cwd, ".env"));
   refuse(["scripts/setup-storage.mjs"], /ambiguous_install/);
   refuse(["scripts/setup-storage.mjs", "--fresh"], /Use npm run setup/);
   refuse(["scripts/setup-storage.mjs", "--fresh"], /Set RUNIR_API_KEY/, { RUNIR_API_KEY: "" });
-  refuse(["scripts/setup-storage.mjs", "--fresh"], /Set SURREAL_URL/, { RUNIR_STORAGE_MODE: "external" });
+  refuse(["scripts/setup-storage.mjs", "--fresh"], /external storage is unsupported/, { RUNIR_STORAGE_MODE: "external" });
   refuse(["scripts/setup-storage.mjs"], /Remove RUNIR_CONFIRM_FRESH/, { RUNIR_CONFIRM_FRESH: "1" });
   refuse(["scripts/setup-storage.mjs", "--fresh"], /Storage download or installation failed/, { npm_execpath: join(cwd, "absent") });
   assert(!existsSync(binding));
@@ -76,6 +86,11 @@ try {
   execFileSync("npm", ["run", "typecheck"], { cwd, env, timeout: 120000, stdio: "inherit" });
   const original = readFileSync(binding, "utf8");
   assert.equal(JSON.parse(original).mode, "embedded");
+  assert(!original.includes(env.RUNIR_API_KEY));
+  assert.equal(JSON.parse(readFileSync(join(cwd, "src/node_modules/surrealdb/package.json"), "utf8")).version, "2.2.2");
+  writeFileSync(binding, JSON.stringify({ ...JSON.parse(original), witness: JSON.parse(legacy).witness }));
+  refuse(["index.ts"], /bound_store_missing/);
+  writeFileSync(binding, original);
   const preflight = execFileSync("npm", ["run", "deploy:preflight"], { cwd, env, timeout: 60000, encoding: "utf8" });
   assert.match(preflight, /"ready": true/);
   refuse(["index.ts"], /Remove SURREAL_EXPERIMENTAL_UPGRADE_FROM_3X/, { SURREAL_EXPERIMENTAL_UPGRADE_FROM_3X: "true" });
@@ -83,6 +98,7 @@ try {
   const text = "The archive index uses a blue binder in the north office.";
   const id = await serve(async request => {
     assert.equal((await request("/memory/health")).status, 401);
+    assert.equal((await request("/admin/export?ns=other", { headers })).status, 400);
     const saved = await request("/memory/store", { method: "POST", headers, body: JSON.stringify({ userId: "probe", text }) });
     assert.equal(saved.status, 200);
     return (await saved.json()).id;
@@ -105,7 +121,7 @@ try {
   assert.equal(readFileSync(binding, "utf8"), original);
   mkdirSync(join(cwd, ".runir-storage/rocks"));
   refuse(["index.ts"], /legacy_store/);
-  console.log("External isolation, embedded install, refusals and authenticated restart passed.");
+  console.log("Legacy refusal, embedded install, refusals and authenticated restart passed.");
 } finally {
   rmSync(cwd, { recursive: true, force: true });
 }

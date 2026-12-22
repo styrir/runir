@@ -225,7 +225,7 @@ async function openEmbedded(config: Config, root: string, store: string, fresh: 
   }
 }
 
-/** Inspect without opening either database. Setup and startup must agree. */
+/** Inspect the home before opening storage. Setup and startup must agree. */
 export function planServiceStorage() {
   const env = process.env;
   const explicitMode = env.RUNIR_STORAGE_MODE ?? null;
@@ -253,32 +253,28 @@ export function planServiceStorage() {
       throw Error("ambiguous_install: restore existing settings or use npm run setup -- --fresh only for a new home");
     }
     if (decision.code === "embedded_not_qualified") throw Error("embedded_not_qualified: check Node 26.15.1, Apple silicon and home requirements in docs/ops/storage-binding.md");
-    throw Error(`${decision.code}: check the original storage home, binding and SURREAL_* settings`);
+    if (legacyExternalConfigured || explicitMode === "external" || bound?.mode === "external") {
+      throw Error("storage_conflict: external storage is unsupported. Keep the original service version, home and settings. Setup does not migrate data.");
+    }
+    throw Error(`${decision.code}: check the original storage home and binding`);
   }
   const { mode } = decision;
-  if (mode === "embedded" && !qualified) throw Error("embedded_not_qualified: restore the qualified runtime and original home");
+  if (!qualified) throw Error("embedded_not_qualified: restore the qualified runtime and original home");
   if (local && !hasKvStore(store)) throw new Error("bound_store_missing");
   return { mode, root, store, bound, source: decision.source };
 }
 
 /** Service bootstrap only. A partial first installation requires recovery,
- * never another initialization. The external client still needs no addon. */
+ * never another initialization. */
 export async function openServiceStorage(config: Config) {
   const { mode, root, store, bound } = planServiceStorage();
-  const embedded = mode === "embedded";
   const file = join(root, "binding.json");
-  const target = createHash("sha256").update(JSON.stringify([embedded ? store : config.url, config.namespace, config.database])).digest("hex");
+  const target = createHash("sha256").update(JSON.stringify([store, config.namespace, config.database])).digest("hex");
   if (bound && bound.target !== target) throw new Error("storage_conflict");
-  // Atomic mkdir elects one initializer even across competing modes.
   const witness = bound?.witness ?? randomUUID();
-  const db = embedded ? await openEmbedded(config, root, store, !bound, { mode, target, witness }) : new SurrealClient(config);
+  const db = await openEmbedded(config, root, store, !bound, { mode, target, witness });
   try {
     if (!bound) {
-      if (!embedded) {
-        const [[info]] = await db.query<{ tables: Record<string, unknown> }>("INFO FOR DB;");
-        if (!info?.tables || Object.hasOwn(info.tables, "runir_binding")) throw new Error("storage_binding_unconfirmed");
-        mkdirSync(root, { mode: 0o700 });
-      }
       // No automatic joins: an existing DB witness without its local binding
       // is indistinguishable from lost installation state.
       try {

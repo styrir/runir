@@ -3,33 +3,8 @@ import { fetchUnenrichedMemories, runEnrichment } from "../../../capture/enrichm
 import { runClustering } from "../../../lifecycle/compaction/memory-clusterer.js";
 import { runSynthesis } from "../../../lifecycle/synthesis/synthesis-generator.js";
 import { runVaultExport } from "../../../lifecycle/archive/vault-exporter.js";
-import { loadSeed, resetSeed } from "../../../testing/test-seed.js";
 import { runtime, resolveUserId } from "../../runtime.js";
-import { SurrealClient } from "../../../storage/surreal/surreal-store.js";
-import { assertNotProdDbForEval } from "../../../shared/db-guard.js";
 import { sourceRecallMetricsSnapshot } from "../../../recall/source-excerpts.js";
-
-function getAdminDb(c: any): { adminDb: SurrealClient; isOverride: boolean } {
-  const nsParam = c.req.query("ns");
-  const dbParam = c.req.query("db");
-  if (nsParam || dbParam) {
-    if (runtime.db.embedded) throw new Error("external_override_disabled");
-    assertNotProdDbForEval(
-      {
-        namespace: nsParam ?? runtime.cfg.surrealdb.namespace,
-        database: dbParam ?? runtime.cfg.surrealdb.database,
-      },
-      "admin ns/db override",
-    );
-    const overrideDb = new SurrealClient({
-      ...runtime.cfg.surrealdb,
-      namespace: nsParam ?? runtime.cfg.surrealdb.namespace,
-      database: dbParam ?? runtime.cfg.surrealdb.database,
-    });
-    return { adminDb: overrideDb, isOverride: true };
-  }
-  return { adminDb: runtime.db, isOverride: false };
-}
 
 export function registerAdminRoutes(app: Hono) {
   app.get("/admin/source-recall-metrics", (c) => {
@@ -73,7 +48,8 @@ export function registerAdminRoutes(app: Hono) {
     const limitParam = c.req.query("limit");
     const limit = limitParam ? parseInt(limitParam, 10) : 100;
 
-    const { adminDb, isOverride } = getAdminDb(c);
+    if (c.req.query("ns") !== undefined || c.req.query("db") !== undefined) return c.json({ error: "external_override_disabled" }, 400);
+    const adminDb = runtime.db;
     try {
       // Rúnir-ekos B5: this route family (/admin/enrich, /admin/backfill) is a
       // legacy-table backfill surface, intentional — every tableName arg
@@ -93,8 +69,6 @@ export function registerAdminRoutes(app: Hono) {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       return c.json({ ok: false, error: message }, 500);
-    } finally {
-      if (isOverride) await adminDb.close().catch(() => {});
     }
   });
 
@@ -109,7 +83,8 @@ export function registerAdminRoutes(app: Hono) {
     const dryRun = c.req.query("dry_run") === "true";
     const maxBatches = 100;
 
-    const { adminDb, isOverride } = getAdminDb(c);
+    if (c.req.query("ns") !== undefined || c.req.query("db") !== undefined) return c.json({ error: "external_override_disabled" }, 400);
+    const adminDb = runtime.db;
     const startMs = Date.now();
 
     try {
@@ -172,20 +147,13 @@ export function registerAdminRoutes(app: Hono) {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       return c.json({ ok: false, error: message }, 500);
-    } finally {
-      if (isOverride) await adminDb.close().catch(() => {});
     }
   });
 
   app.get("/admin/export", async (c) => {
-    const { adminDb, isOverride } = getAdminDb(c);
-    // Truthy RUNIR_TEST_NS required: with it unset AND no ?ns param, the bare
-    // comparison was undefined === undefined → the test branch applied in a
-    // prod-shaped env and the VAULT_EXPORT_PATH guard below never fired.
-    const isTestNs = Boolean(process.env.RUNIR_TEST_NS) && c.req.query("ns") === process.env.RUNIR_TEST_NS;
-    const vaultPath = isTestNs
-      ? (process.env.VAULT_TEST_EXPORT_PATH ?? "/var/lib/runir/vault-test")
-      : process.env.VAULT_EXPORT_PATH;
+    if (c.req.query("ns") !== undefined || c.req.query("db") !== undefined) return c.json({ error: "external_override_disabled" }, 400);
+    const adminDb = runtime.db;
+    const vaultPath = process.env.VAULT_EXPORT_PATH;
     try {
       if (!vaultPath) {
         // Configuration error (503), deliberately distinguishable from an export failure (500).
@@ -200,44 +168,6 @@ export function registerAdminRoutes(app: Hono) {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       return c.json({ ok: false, error: message }, 500);
-    } finally {
-      if (isOverride) await adminDb.close().catch(() => {});
-    }
-  });
-
-  app.post("/admin/test/seed", async (c) => {
-    if (!process.env.RUNIR_TEST_NS) return c.json({ error: "not found" }, 404);
-    const testDb = new SurrealClient({
-      ...runtime.cfg.surrealdb,
-      namespace: process.env.RUNIR_TEST_NS ?? "test",
-      database: process.env.RUNIR_TEST_DB ?? "test",
-    });
-    try {
-      const { memories, entities } = await loadSeed(testDb);
-      return c.json({ ok: true, memoriesLoaded: memories, entitiesLoaded: entities });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      return c.json({ ok: false, error: message }, 500);
-    } finally {
-      await testDb.close().catch(() => {});
-    }
-  });
-
-  app.post("/admin/test/reset", async (c) => {
-    if (!process.env.RUNIR_TEST_NS) return c.json({ error: "not found" }, 404);
-    const testDb = new SurrealClient({
-      ...runtime.cfg.surrealdb,
-      namespace: process.env.RUNIR_TEST_NS ?? "test",
-      database: process.env.RUNIR_TEST_DB ?? "test",
-    });
-    try {
-      const { memories, entities } = await resetSeed(testDb);
-      return c.json({ ok: true, memoriesLoaded: memories, entitiesLoaded: entities });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      return c.json({ ok: false, error: message }, 500);
-    } finally {
-      await testDb.close().catch(() => {});
     }
   });
 }

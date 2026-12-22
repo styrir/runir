@@ -32,21 +32,6 @@ vi.mock("../lifecycle/synthesis/synthesis-generator.js", () => ({
   runSynthesis: vi.fn(),
 }));
 
-vi.mock("../testing/test-seed.js", () => ({
-  loadSeed: vi.fn(),
-  resetSeed: vi.fn(),
-}));
-
-vi.mock("../shared/db-guard.js", () => ({
-  assertNotProdDbForEval: vi.fn(),
-}));
-
-vi.mock("../storage/surreal/surreal-store.js", () => ({
-  SurrealClient: class {
-    async close() {}
-  },
-}));
-
 import { registerAdminRoutes } from "../app/routes/admin/index.js";
 
 function makeApp() {
@@ -66,8 +51,7 @@ describe("GET /admin/export vault path configuration", () => {
       savedEnv[key] = process.env[key];
       delete process.env[key];
     }
-    // With RUNIR_TEST_NS set and no ns query param, isTestNs is false, so the
-    // non-test branch (VAULT_EXPORT_PATH) applies.
+    // A stale test namespace must never redirect the owner’s export.
     process.env.RUNIR_TEST_NS = "export-test-ns";
   });
 
@@ -97,6 +81,9 @@ describe("GET /admin/export vault path configuration", () => {
 
     expect(response.status).toBe(503);
     expect(json).toEqual({ ok: false, error: "VAULT_EXPORT_PATH not configured" });
+    for (const override of ["ns=export-test-ns", "db=other"]) {
+      expect((await app.request("/admin/export?" + override)).status).toBe(400);
+    }
     expect(mocks.runVaultExport).not.toHaveBeenCalled();
   });
 
@@ -129,20 +116,6 @@ describe("GET /admin/export vault path configuration", () => {
       expect.anything(),
       "/tmp/vault-export-test",
       { userId: "sam" },
-    );
-  });
-
-  it("keeps the RUNIR_TEST_NS branch: ns=test-ns exports to the test default even without VAULT_EXPORT_PATH", async () => {
-    mocks.runVaultExport.mockResolvedValue({ ok: true, exported: 0 });
-
-    const app = makeApp();
-    const response = await app.request("/admin/export?ns=export-test-ns");
-
-    expect(response.status).toBe(200);
-    expect(mocks.runVaultExport).toHaveBeenCalledWith(
-      expect.anything(),
-      "/var/lib/runir/vault-test",
-      { userId: "cfg-default-user" },
     );
   });
 

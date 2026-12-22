@@ -104,48 +104,57 @@ Beyond the real-time turn lifecycle, Rúnir runs asynchronous maintenance:
 | LLM (capture extraction) | OpenAI-compatible gateway (`RUNIR_LLM_BASE_URL`; code default OpenRouter) | `vertex/gemini-3.1-flash-lite@us`, no reasoning parameter; selected by the frozen 15-case benchmark |
 | LLM (Think synthesis) | OpenAI-compatible gateway | `openai/gpt-5.6-luna`, no reasoning parameter; isolated from capture extraction |
 | LLM (other stages) | Stage-specific gateway profiles | Entity extraction, topic segmentation, continuity, and reranking are configured separately and were not promoted by the capture benchmark |
-| Runtime | Node.js ≥ 22.12 + tsx | Direct TypeScript execution, no build step |
+| Service runtime | Node.js 26.15.1 on Apple silicon + tsx | Direct TypeScript execution, no build step |
 
 ## Setup
 
-### Install and configure
+### Install the memory service
 
-For a **new service home on Apple silicon with Node.js 26.15.1**, setup installs
-embedded [SurrealDB 4.1.0](https://surrealdb.com/releases/4.1) with SurrealKV automatically. You need an embedding provider such as
-Ollama with `nomic-embed-text:v1.5` pulled. No separate database server is needed.
-Read the [platform limits and SurrealDB BSL 1.1 notice](docs/ops/storage-binding.md)
-before installing.
+Use **macOS on Apple silicon with native Node.js 26.15.1** and npm. Rúnir
+stores data in embedded SurrealDB 4.1.0 under `~/.runir-storage`. Keep the
+same service account and home across upgrades. You don’t need Docker or a
+database server. Read the [storage and license notes](docs/ops/storage-binding.md)
+before installing. These steps start the HTTP service only. They do not install
+the Mac apps or enable capture in an agent.
 
-From a new checkout, copy `.env.example` to `.env`, set a private `RUNIR_API_KEY`
-and leave all `SURREAL_*` entries commented out. An agent can supply the key
-through the environment instead. Run once for a confirmed new installation:
+For a **new installation**, start Ollama and run the following from the repo root.
+The copy preserves an existing configuration.
+
+```bash
+node -p '[process.platform, process.arch, process.version]'
+ollama pull nomic-embed-text:v1.5
+(umask 077 && cp -n .env.example .env)
+```
+
+Check that Node printed `darwin`, `arm64` and `v26.15.1`. Set a private
+`RUNIR_API_KEY` and choose a stable `RUNIR_USER_ID` in the service environment.
+Use a secret manager or a private service configuration outside agent access.
+The service reads `.env` on setup and startup. Leave the owner key out of agent
+environments. Configure the extraction gateway separately if you want automatic capture.
+
+Only for a home that has **never held Rúnir data**, run
 
 ```bash
 npm run setup -- --fresh
 ```
 
-**Existing installations** keep their service home and settings. Stop the
-service before replacing dependencies. Use `npm run setup` without `--fresh`
-to reinstall an existing embedded checkout. Never put fresh confirmation in
-a persistent environment.
+For an **existing embedded installation**, stop the service, verify a backup
+of its complete storage directory, and run `npm run setup` without `--fresh`
+from the new checkout. Both setup commands replace checkout dependencies.
 
-**External storage** remains available on Node.js ≥ 22.12. Configure the
-external connection variables below and use `npm run setup` with the service
-stopped. This installs the 4.x-compatible client without the embedded addon.
-Use a reachable SurrealDB server. Setup never upgrades an existing server.
-Setup also respects existing external settings. Other machines need explicit
-external configuration. No installation command migrates data.
+If you used an external database, keep the original release, home and connection
+settings together. This release refuses external settings and bindings. Setup
+does not migrate data. Never remove a binding or use `--fresh` to bypass a refusal.
 
-Both `npm run dev` and `npm start` read `.env` automatically.
+### Service settings
 
 | Variable | Guidance |
 |---|---|
-| `SURREAL_URL` / `SURREAL_USER` / `SURREAL_PASS` / `SURREAL_NS` / `SURREAL_DB` | External only. Leave all five unset for embedded storage. |
 | `OPENROUTER_API_KEY` | Extraction-gateway bearer (**legacy variable name** — it authenticates to whichever OpenAI-compatible gateway `RUNIR_LLM_BASE_URL` points at; code default OpenRouter; point it at any other compatible gateway). Required for `/hooks/capture`, `/memory/think`, and maintenance; recall works without it. |
 | `EXTRACT_MODEL` | Capture-only model override. Defaults to `vertex/gemini-3.1-flash-lite@us`. Prefer this over `RUNIR_EXTRACTOR_MODEL`, whose legacy shared fallback can also affect topic segmentation, entity extraction, continuity, and `/memory/think`. |
 | `RUNIR_LLM_REASONING_EFFORT` | `reasoning_effort` for capture, segmentation, entity, staleness and other background model calls: `none`, `minimal`, `low`, `medium`, `high` or `xhigh`. Unset or any other value sends none. With `openai/gpt-6-luna` use `none` directly on OpenAI (`RUNIR_LLM_BASE_URL=https://api.openai.com/v1`; keep the `openai/` prefix) or `low` through a gateway. A gateway may also need `RUNIR_EXTRACTOR_SEED=""`. Does not affect `/memory/think`, the reranker or the supersession judge. |
 | `RUNIR_THINK_MODEL` | Model for explicit `/memory/think` cited-answer synthesis. Defaults to `openai/gpt-5.6-luna`; this does not change capture extraction. |
-| `RUNIR_API_KEY` | Service auth bearer for all non-public routes. Required for embedded storage. Without it, the external service is **fail-open outside production** and logs a loud startup WARNING (see auth posture below). |
+| `RUNIR_API_KEY` | Required owner credential. Use separate scoped credentials for agents. |
 | `RUNIR_USER_ID` | Default tenant when requests omit `userId`. Set it. |
 | `RUNIR_RECALL_RELEVANCE_FLOOR` | Set `0.55` (the calibrated value, shipped in `.env.example`). Code default `0` = gate off. |
 | `RUNIR_HOST` | Bind address. **Default is loopback (`127.0.0.1`)**. Set `0.0.0.0` to expose beyond loopback — set `RUNIR_API_KEY` first. |
@@ -153,34 +162,29 @@ Both `npm run dev` and `npm start` read `.env` automatically.
 | `MAINTENANCE_SECRET` | Required to call `POST /hooks/maintenance`. |
 | `PORT` | Default `7700`. |
 
-`.env.example` is the authoritative template;
+See [the environment template](.env.example) for optional settings.
 
 ### Network & auth posture
 
 - **Binding:** loopback-only by default; `RUNIR_HOST=0.0.0.0` restores all-interfaces binding.
-- **With `RUNIR_API_KEY` set:** every non-public route requires `Authorization: Bearer <RUNIR_API_KEY>`; wrong or missing bearer → `401 {"error":"unauthorized"}`.
-- **Without `RUNIR_API_KEY`:** embedded startup refuses to serve. For external storage outside production the service is **fail-open** (requests are served unauthenticated) and emits a loud startup `WARNING — auth is FAIL-OPEN`. With `NODE_ENV=production` or `RUNIR_REQUIRE_API_KEY=1` it is **fail-closed**: non-public routes return `503 {"error":"service auth is not configured"}`.
+- **Authentication** requires a service key before startup. Use the appropriate bearer credential for each protected route.
 - **Public routes:** `GET /health`, `GET /ready` only.
 - **Two different keys:** `RUNIR_API_KEY` authenticates clients to the service; `OPENROUTER_API_KEY` authenticates the service to the extraction gateway. Missing the gateway key degrades capture/think (see the contract below) but never blocks recall.
 
-### Run
+### Start and verify
+
+Start the service in the foreground with `npm start`. For development,
+`npm run dev` restarts it on source changes. Run one instance per home.
+
+In a second terminal, check the default loopback address.
 
 ```bash
-# Development (watch mode)
-npm run dev
-
-# Production-style start
-npm start
+curl --fail --silent --show-error http://127.0.0.1:7700/ready
 ```
 
-### Verify
-
-```bash
-curl http://localhost:7700/health
-# {"status":"ok","userId":"you","reranker":"local","topK":5,"supersessionJudge":{…}}
-```
-
-`GET /ready` is the deploy gate: `200` only when startup schema/init checks completed and the DB probe succeeds at request time, `503` with bootstrap and DB error details otherwise.
+A successful startup returns HTTP 200 and `"status": "ready"`. A 503 means
+startup checks or the live database probe failed. Inspect the startup log
+and [recovery guidance](docs/ops/storage-binding.md) before trying again.
 
 ## Testing and harnesses
 

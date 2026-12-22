@@ -15,26 +15,19 @@ function decide(evidence: Partial<StorageModeEvidence>) {
 }
 
 describe("resolveStorageMode", () => {
-  it("keeps legacy external configuration even when embedded is qualified", () => {
-    const legacy = { legacyExternalConfigured: true, freshEmbeddedQualified: true };
-    const external = { status: "resolved", mode: "external", source: "legacy" };
-    expect(decide(legacy)).toStrictEqual(external);
-    expect(decide({ ...legacy, priorStore: "external" })).toStrictEqual(external);
-    expect(decide({ ...legacy, explicitMode: "embedded" })).toStrictEqual({ status: "stop", code: "storage_conflict" });
-  });
-
   it("reopens only the bound store and refuses to replace a missing one", () => {
-    for (const binding of ["embedded", "external"] as const) {
-      expect(decide({ binding, priorStore: binding })).toStrictEqual({ status: "resolved", mode: binding, source: "binding" });
-      expect(decide({ binding, explicitMode: binding, freshEmbeddedQualified: true })).toStrictEqual({
-        status: "stop", code: "bound_store_missing",
-      });
-    }
+    const binding = "embedded";
+    expect(decide({ binding, priorStore: binding })).toStrictEqual({ status: "resolved", mode: binding, source: "binding" });
+    expect(decide({ binding, explicitMode: binding, freshEmbeddedQualified: true })).toStrictEqual({
+      status: "stop", code: "bound_store_missing",
+    });
   });
 
   it("rejects conflicting evidence instead of letting one signal switch the store", () => {
     const bound = { binding: "embedded", priorStore: "embedded" } as const;
     const conflict = { status: "stop", code: "storage_conflict" };
+    expect(decide({ legacyExternalConfigured: true, freshEmbeddedQualified: true })).toStrictEqual(conflict);
+    expect(decide({ binding: "external", priorStore: "external" })).toStrictEqual(conflict);
     expect(decide({ ...bound, explicitMode: "external" })).toStrictEqual(conflict);
     expect(decide({ binding: "external", priorStore: "external", explicitMode: "embedded" })).toStrictEqual(conflict);
     expect(decide({ ...bound, legacyExternalConfigured: true })).toStrictEqual(conflict);
@@ -63,7 +56,7 @@ describe("resolveStorageMode", () => {
     expect(decide({ ...fresh, explicitMode: "embedded" })).toStrictEqual(blocked);
     expect(decide(qualified)).toStrictEqual({ status: "resolved", mode: "embedded", source: "fresh" });
     expect(decide({ ...qualified, explicitMode: "embedded" })).toStrictEqual({ status: "resolved", mode: "embedded", source: "explicit" });
-    const explicitExternal = { status: "resolved", mode: "external", source: "explicit" };
+    const explicitExternal = { status: "stop", code: "storage_conflict" };
     expect(decide({ ...fresh, explicitMode: "external" })).toStrictEqual(explicitExternal);
     expect(decide({ ...qualified, explicitMode: "external" })).toStrictEqual(explicitExternal);
   });

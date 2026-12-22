@@ -57,11 +57,11 @@ const rawConfig = {
   topK: Number(process.env.RUNIR_TOP_K ?? "5"),
   customPrompt: process.env.RUNIR_CUSTOM_PROMPT,
   surrealdb: {
-    url: process.env.SURREAL_URL ?? "http://localhost:8000",
-    username: process.env.SURREAL_USER ?? "root",
-    password: process.env.SURREAL_PASS ?? "",
-    namespace: process.env.SURREAL_NS ?? "main",
-    database: process.env.SURREAL_DB ?? "main",
+    url: "",
+    username: "",
+    password: "",
+    namespace: "main",
+    database: "main",
   },
   embedder: {
     model: process.env.EMBEDDER_MODEL ?? "nomic-embed-text:v1.5",
