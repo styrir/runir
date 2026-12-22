@@ -30,7 +30,7 @@ Local defaults:
 
 ```text
 RUNIR_BASE=http://127.0.0.1:7700
-RUNIR_USER_ID=<your-user-id>   (required; the extension is inactive without it)
+RUNIR_USER_ID=<your-user-id>   (required in the process environment, otherwise Pi warns at startup and memory stays off)
 ```
 
 `RUNIR_HOOK_TOKEN` (`rhk_<64-hex>`) is required for lifecycle hook endpoints (`/hooks/recall`, `/hooks/capture`, OM compaction lanes, `/om:ping`). `RUNIR_STORE_TOKEN` (`rst_<64-hex>`) is separately required for explicit saves (`runir_store`, `/runir remember` → `POST /memory/store`). Each credential is read from the Pi process environment first, then from an explicitly configured `RUNIR_ENV_FILE` (the extension never defaults to a service checkout `.env` and never falls back to owner `RUNIR_API_KEY`).

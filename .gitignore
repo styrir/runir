@@ -11,8 +11,9 @@ __pycache__/
 
 # Secrets (keep .env.example tracked)
 .env
-.env.local
+.env.*
 .env*.local
+!.env.example
 
 # Local tool / agent / lab noise (do not ship)
 /.styrir/

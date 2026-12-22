@@ -196,6 +196,22 @@ await test("raw text whitespace is preserved in the HTTP body", async () => {
 
 // ── Gate 3: tenant/key refusal ──────────────────────────────────────────────
 
+await test("missing tenant warns once at session start without registering memory tools", async () => {
+  delete process.env.RUNIR_USER_ID;
+  const { default: inactive } = await import("./runir-memory-bundle.mjs?missing-tenant");
+  const handlers = new Map();
+  inactive({ on: (event, handler) => handlers.set(event, handler) });
+  assert.deepEqual([...handlers.keys()], ["session_start"]);
+  const notices = [];
+  await handlers.get("session_start")({}, {
+    hasUI: true,
+    ui: { setStatus() {}, notify: (text) => notices.push(text) },
+  });
+  assert.equal(notices.length, 1);
+  assert.match(notices[0], /RUNIR_USER_ID/);
+  assert.equal(requests.length, 0);
+});
+
 await test("missing RUNIR_USER_ID refuses before HTTP", async () => {
   const rig = makeRig();
   delete process.env.RUNIR_USER_ID;

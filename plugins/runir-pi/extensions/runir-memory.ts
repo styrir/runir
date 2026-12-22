@@ -1542,7 +1542,17 @@ function parseView(
 
 export default function runirMemory(pi: ExtensionAPI) {
   // No default tenant: without RUNIR_USER_ID the extension stays inactive.
-  if (!RUNIR_USER_ID) return;
+  if (!RUNIR_USER_ID) {
+    pi.on("session_start", async (_event, ctx) => {
+      const message = "Rúnir memory is off. Set RUNIR_USER_ID in the Pi process environment.";
+      if (ctx.hasUI === false) console.warn(message);
+      else {
+        ctx.ui.setStatus("runir", "ᚱ off: no RUNIR_USER_ID");
+        ctx.ui.notify(message, "warning");
+      }
+    });
+    return;
+  }
   const state: RunirState = {
     traces: [],
     nextId: 1,
