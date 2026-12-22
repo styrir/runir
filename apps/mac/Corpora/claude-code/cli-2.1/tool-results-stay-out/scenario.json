@@ -1,0 +1,23 @@
+{
+  "title": "The owner asks, the agent reads a file, sends a subagent and answers",
+  "protects": "Tool inputs, results, thinking, harness text and what agents say to each other stay out. The owner's words beside harness text are kept. A half-written line waits for its end.",
+  "from": [
+    "session review 2",
+    "store review 2, item 4"
+  ],
+  "steps": [
+    {
+      "write": "input",
+      "stopInside": "in:half-written-reply"
+    },
+    {
+      "ingest": {}
+    },
+    {
+      "append": "the rest"
+    },
+    {
+      "ingest": {}
+    }
+  ]
+}

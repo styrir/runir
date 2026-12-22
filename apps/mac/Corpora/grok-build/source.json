@@ -1,0 +1,9 @@
+{
+  "name": "Grok Build sessions",
+  "eras": {
+    "updates-envelope": {
+      "versions": "updates.jsonl lines with method, params and an event id",
+      "seenIn": "method of each line"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "title": "The owner asks, attaches a file and uses a skill, and the agent reads and answers",
+  "protects": "Thinking, tool inputs and results, attached files and their paths, and skill bodies stay out. The owner's words beside them are kept. A half-written line waits for its end.",
+  "from": [
+    "session review 1 and 8",
+    "store review 2, item 4"
+  ],
+  "steps": [
+    {
+      "write": "input",
+      "stopInside": "in:half-written-reply"
+    },
+    {
+      "ingest": {}
+    },
+    {
+      "append": "the rest"
+    },
+    {
+      "ingest": {}
+    }
+  ]
+}

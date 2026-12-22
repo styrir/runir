@@ -11,7 +11,7 @@ The life of the two programs that read sessions into the activity store.
 The second also takes `--minute <milliseconds>`, which makes the whole schedule
 shorter, and `--deaf`, which loses every file event. Both take `--build-smoke`, which
 prints the SQLite build and opens nothing. Never start `runir-reader` any other way in a
-test or a script. Only the capture agent's switch registers it with macOS.
+test or a script. Only the capture agent's switch registers it with macOS ([its guide](../MinniApp/AGENTS.md)).
 This target and `runir-reader` must not depend on capture or test-run code.
 
 ## The schedule

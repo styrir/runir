@@ -100,9 +100,9 @@ final class BundledSQLiteTests: XCTestCase {
         // A target can make a program of another name.
         let renamed = Dictionary(manifest.matches(of: #/\.executable\(\s*name:\s*"([^"]+)"\s*,\s*targets:\s*\[\s*"([^"]+)"/#).map { (String($0.output.2), String($0.output.1)) }, uniquingKeysWith: { $1 })
         var found = Set(names("executableTarget").map { products.appendingPathComponent(renamed[$0] ?? $0).path })
-        XCTAssertGreaterThanOrEqual(found.count, 5)
+        XCTAssertGreaterThan(found.count, 5)
         let tests = names("testTarget").map { bundled($0).path }
-        XCTAssertGreaterThanOrEqual(tests.count, 4)
+        XCTAssertGreaterThan(tests.count, 5)
         found.formUnion(tests)
         for path in found { XCTAssertTrue(FileManager.default.isExecutableFile(atPath: path), "\(path) was not built, so it is not checked") }
         for item in try FileManager.default.contentsOfDirectory(at: products, includingPropertiesForKeys: [.isRegularFileKey]) {
@@ -119,7 +119,7 @@ final class BundledSQLiteTests: XCTestCase {
     func testNoProgramLinksAnotherSQLite() throws {
         let programs = try programs(), products = Bundle(for: Self.self).bundleURL.deletingLastPathComponent()
         XCTAssertEqual(try check(programs.map(\.path)), 0)
-        XCTAssertEqual(try check(["--smoke"] + ["minni", "runir-reader"].map { products.appendingPathComponent($0).path }), 0)
+        XCTAssertEqual(try check(["--smoke"] + ["MinniApp", "minni", "runir-reader"].map { products.appendingPathComponent($0).path }), 0)
         // And the check can fail.
         let other = try temporary(self).appendingPathComponent("other")
         let compiler = childProcess(), source = Pipe()

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+The background reader as a launch agent of the app it is in. The app registers it with
+SMAppService.agent(plistName:); the file alone starts nothing. launchd.plist(5) describes the keys.
+
+KeepAlive with SuccessfulExit false starts the reader again only after it ended with another status than 0:
+- A termination signal, such as Quit in Activity Monitor, ends it with status 0. It then stays off until the
+  next login or until the app registers it again.
+- A crash, a kill, or a folder it cannot use (status 1) starts it again, at most once every 30 seconds
+  (ThrottleInterval), for as long as that lasts. Nothing here gives up.
+-->
+<plist version="1.0"><dict>
+<key>Label</key><string>com.styrir.runir.reader</string>
+<key>BundleProgram</key><string>Contents/MacOS/runir-reader</string>
+<key>ProgramArguments</key><array><string>runir-reader</string><string>--login</string></array>
+<key>RunAtLoad</key><true/>
+<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+<key>ThrottleInterval</key><integer>30</integer>
+<key>ProcessType</key><string>Standard</string>
+<key>LimitLoadToSessionType</key><string>Aqua</string>
+</dict></plist>

@@ -1,0 +1,9 @@
+{
+  "name": "Claude Code sessions",
+  "eras": {
+    "cli-2.1": {
+      "versions": "2.1",
+      "seenIn": "version"
+    }
+  }
+}

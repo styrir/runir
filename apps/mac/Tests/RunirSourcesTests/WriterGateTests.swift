@@ -413,7 +413,7 @@ import TestSupport
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Sources")
         var sites: [String] = []
-        for target in ["RunirSources", "RunirSessionSearch", "runir-session-searchd", "RunirReader", "runir-reader"] {
+        for target in ["RunirSources", "RunirSessionSearch", "runir-session-searchd", "RunirTestRun", "RunirCompanion", "RunirReader", "runir-reader", "runir-reader-testrun"] {
             let urls = FileManager.default.enumerator(at: root.appendingPathComponent(target), includingPropertiesForKeys: nil)!
             for case let url as URL in urls where url.pathExtension == "swift" {
                 let source = try String(contentsOf: url, encoding: .utf8)

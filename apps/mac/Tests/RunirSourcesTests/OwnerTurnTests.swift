@@ -506,7 +506,7 @@ import TestSupport
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Sources")
         var sites: Set<String> = []
-        for target in ["RunirSources", "RunirSessionSearch", "runir-session-searchd", "RunirReader", "runir-reader"] {
+        for target in ["RunirSources", "RunirSessionSearch", "runir-session-searchd", "RunirCompanion", "RunirTestRun", "RunirCaptureSource", "RunirReader", "runir-reader", "runir-reader-testrun"] {
             let urls = FileManager.default.enumerator(at: root.appendingPathComponent(target), includingPropertiesForKeys: nil)!
             for case let url as URL in urls where url.pathExtension == "swift" {
                 let source = try String(contentsOf: url, encoding: .utf8)
@@ -515,8 +515,9 @@ import TestSupport
                 }
             }
         }
+        // TestRunFolder only refuses a link there.
         #expect(sites.sorted() == ["OwnerChange.swift \"owner-change\"", "StoreWindow.swift \".owner-change\"",
-                                  "StoreWindow.swift renameat(", "StoreWindow.swift unlinkat("])
+                                  "StoreWindow.swift renameat(", "StoreWindow.swift unlinkat(", "TestRunFolder.swift \"owner-change\""])
         let window = try String(contentsOf: root.appendingPathComponent("RunirSources/StoreWindow.swift"), encoding: .utf8)
         let start = try #require(window.range(of: "\nprivate extension OwnerMark {"))
         #expect(!window[..<start.lowerBound].contains("unlinkat("))

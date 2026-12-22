@@ -1,0 +1,65 @@
+{
+  "ingests" : [
+    {
+      "inserted" : 4,
+      "skipped" : 3
+    },
+    {
+      "inserted" : 1,
+      "skipped" : 2,
+      "unchanged" : 3
+    }
+  ],
+  "records" : [
+    {
+      "at" : "2026-03-02T10:00:00.000Z",
+      "branch" : "{{meta:branch}}",
+      "folder" : "/work/orchard",
+      "from" : "orchard/s1.jsonl:2",
+      "kind" : "owner-turn",
+      "reference" : "s1/o1",
+      "session" : "s1",
+      "text" : "Pears {{in:owner-prompt}}"
+    },
+    {
+      "at" : "2026-03-02T10:00:05.000Z",
+      "branch" : "{{meta:branch}}",
+      "detail" : "read",
+      "folder" : "/work/orchard",
+      "from" : "orchard/s1.jsonl:4",
+      "kind" : "tool-call",
+      "reference" : "s1/t1",
+      "session" : "s1"
+    },
+    {
+      "at" : "2026-03-02T10:00:06.000Z",
+      "branch" : "{{meta:branch}}",
+      "folder" : "/work/orchard",
+      "from" : "orchard/s1.jsonl:5",
+      "kind" : "agent-turn",
+      "reference" : "s1/a1",
+      "session" : "s1",
+      "text" : "Frost {{in:agent-reply}}",
+      "until" : "2026-03-02T10:00:09.000Z"
+    },
+    {
+      "at" : "2026-03-02T10:00:20.000Z",
+      "branch" : "{{meta:branch}}",
+      "folder" : "/work/orchard",
+      "from" : "orchard/s1.jsonl:6",
+      "kind" : "owner-turn",
+      "reference" : "s1/o2",
+      "session" : "s1",
+      "text" : "Quinces {{in:second-prompt}}"
+    },
+    {
+      "at" : "2026-03-02T10:01:00.000Z",
+      "folder" : "/work/orchard",
+      "from" : "orchard/s2.jsonl:2",
+      "kind" : "owner-turn",
+      "reference" : "s2/o1",
+      "session" : "s2",
+      "text" : "Plums {{in:other-session}}"
+    }
+  ]
+}

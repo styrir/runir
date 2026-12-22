@@ -1,0 +1,23 @@
+{
+  "title": "The owner asks in two parts, the agent runs a tool and answers, and a skill is used",
+  "protects": "Thinking, tool titles, inputs and results, hook output, prompts the tool made up and skill bodies stay out. The parts of one prompt are one item. A half-written line waits for its end.",
+  "from": [
+    "session review 1 and 8",
+    "store review 2, item 4"
+  ],
+  "steps": [
+    {
+      "write": "input",
+      "stopInside": "in:half-written-reply"
+    },
+    {
+      "ingest": {}
+    },
+    {
+      "append": "the rest"
+    },
+    {
+      "ingest": {}
+    }
+  ]
+}

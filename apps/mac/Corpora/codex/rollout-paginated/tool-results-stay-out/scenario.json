@@ -1,0 +1,23 @@
+{
+  "title": "The owner asks, the agent runs a command, sends a subagent and answers",
+  "protects": "Instructions, reasoning, tool inputs and results, and what agents say to each other stay out. A half-written line waits for its end.",
+  "from": [
+    "session review 2 and 8",
+    "store review 2, item 4"
+  ],
+  "steps": [
+    {
+      "write": "input",
+      "stopInside": "in:half-written-reply"
+    },
+    {
+      "ingest": {}
+    },
+    {
+      "append": "the rest"
+    },
+    {
+      "ingest": {}
+    }
+  ]
+}

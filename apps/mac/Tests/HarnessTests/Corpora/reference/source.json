@@ -1,0 +1,9 @@
+{
+  "name": "A source made up for these tests",
+  "eras": {
+    "v1": {
+      "versions": "1",
+      "seenIn": "nothing"
+    }
+  }
+}

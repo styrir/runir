@@ -1,0 +1,99 @@
+{
+  "ingests" : [
+    {
+      "inserted" : 6,
+      "skipped" : 6
+    },
+    {
+      "failed" : 1,
+      "inserted" : 1
+    }
+  ],
+  "records" : [
+    {
+      "at" : "2026-03-02T10:00:01.000Z",
+      "branch" : "{{meta:branch}}",
+      "folder" : "/work/{{meta:folder}}",
+      "from" : "2026/03/02/rollout-2026-03-02T10-00-00-00000000-0000-0000-0000-000000000001.jsonl:4",
+      "kind" : "owner-turn",
+      "prompt_origin" : "unknown",
+      "reference" : "00000000-0000-0000-0000-000000000001/item:item-1",
+      "session" : "00000000-0000-0000-0000-000000000001",
+      "started from" : "codex_cli",
+      "text" : "Why do the pears {{in:owner-prompt}} fail?",
+      "until" : "2026-03-02T10:00:02.000Z"
+    },
+    {
+      "at" : "2026-03-02T10:00:04.000Z",
+      "branch" : "{{meta:branch}}",
+      "detail" : "shell",
+      "folder" : "/work/{{meta:folder}}",
+      "from" : "2026/03/02/rollout-2026-03-02T10-00-00-00000000-0000-0000-0000-000000000001.jsonl:6",
+      "kind" : "tool-call",
+      "reference" : "00000000-0000-0000-0000-000000000001/call:call-1",
+      "session" : "00000000-0000-0000-0000-000000000001",
+      "started from" : "codex_cli"
+    },
+    {
+      "at" : "2026-03-02T10:00:08.000Z",
+      "branch" : "{{meta:branch}}",
+      "folder" : "/work/{{meta:folder}}",
+      "from" : "2026/03/02/rollout-2026-03-02T10-00-00-00000000-0000-0000-0000-000000000001.jsonl:8",
+      "kind" : "agent-turn",
+      "reference" : "00000000-0000-0000-0000-000000000001/item:item-2",
+      "session" : "00000000-0000-0000-0000-000000000001",
+      "started from" : "codex_cli",
+      "text" : "Reading the notes {{in:agent-reply}}.",
+      "until" : "2026-03-02T10:00:09.000Z"
+    },
+    {
+      "at" : "2026-03-02T10:00:19.000Z",
+      "branch" : "{{meta:branch}}",
+      "folder" : "/work/{{meta:folder}}",
+      "from" : "2026/03/02/rollout-2026-03-02T10-00-00-00000000-0000-0000-0000-000000000001.jsonl:9",
+      "kind" : "owner-turn",
+      "prompt_origin" : "unknown",
+      "reference" : "00000000-0000-0000-0000-000000000001/item:item-3",
+      "session" : "00000000-0000-0000-0000-000000000001",
+      "started from" : "codex_cli",
+      "text" : "And the quinces {{in:second-prompt}}?",
+      "until" : "2026-03-02T10:00:20.000Z"
+    },
+    {
+      "at" : "2026-03-02T10:00:30.000Z",
+      "detail" : "delegated prompt",
+      "folder" : "/work/{{meta:folder}}",
+      "from" : "2026/03/02/rollout-2026-03-02T10-00-30-00000000-0000-0000-0000-000000000002.jsonl:2",
+      "kind" : "subagent-work",
+      "prompt_automated" : "1",
+      "prompt_origin" : "parent-agent",
+      "reference" : "00000000-0000-0000-0000-000000000002/item:item-5",
+      "session" : "00000000-0000-0000-0000-000000000001",
+      "started from" : "codex_cli",
+      "until" : "2026-03-02T10:00:31.000Z"
+    },
+    {
+      "at" : "2026-03-02T10:00:39.000Z",
+      "detail" : "delegated reply",
+      "folder" : "/work/{{meta:folder}}",
+      "from" : "2026/03/02/rollout-2026-03-02T10-00-30-00000000-0000-0000-0000-000000000002.jsonl:3",
+      "kind" : "subagent-work",
+      "reference" : "00000000-0000-0000-0000-000000000002/item:item-6",
+      "session" : "00000000-0000-0000-0000-000000000001",
+      "started from" : "codex_cli",
+      "until" : "2026-03-02T10:00:40.000Z"
+    },
+    {
+      "at" : "2026-03-02T10:00:49.000Z",
+      "branch" : "{{meta:branch}}",
+      "folder" : "/work/{{meta:folder}}",
+      "from" : "2026/03/02/rollout-2026-03-02T10-00-00-00000000-0000-0000-0000-000000000001.jsonl:10",
+      "kind" : "agent-turn",
+      "reference" : "00000000-0000-0000-0000-000000000001/item:item-4",
+      "session" : "00000000-0000-0000-0000-000000000001",
+      "started from" : "codex_cli",
+      "text" : "Frost {{in:half-written-reply}} in April.",
+      "until" : "2026-03-02T10:00:50.000Z"
+    }
+  ]
+}

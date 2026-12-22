@@ -1,0 +1,71 @@
+{
+  "ingests" : [
+    {
+      "inserted" : 5,
+      "skipped" : 4
+    },
+    {
+      "failed" : 1,
+      "inserted" : 1
+    }
+  ],
+  "records" : [
+    {
+      "at" : "2026-03-02T10:00:01.000Z",
+      "folder" : "/work/{{meta:folder}}",
+      "from" : "--work-orchard--/2026-03-02T10-00-00-000Z_00000000-0000-0000-0000-000000000001.jsonl:3",
+      "kind" : "owner-turn",
+      "prompt_origin" : "unknown",
+      "reference" : "00000001@1772445601000",
+      "session" : "00000000-0000-0000-0000-000000000001",
+      "text" : "Why do the pears {{in:owner-prompt}} fail?"
+    },
+    {
+      "at" : "2026-03-02T10:00:09.000Z",
+      "folder" : "/work/{{meta:folder}}",
+      "from" : "--work-orchard--/2026-03-02T10-00-00-000Z_00000000-0000-0000-0000-000000000001.jsonl:4",
+      "kind" : "agent-turn",
+      "reference" : "00000002@1772445609000",
+      "session" : "00000000-0000-0000-0000-000000000001",
+      "text" : "Reading the notes {{in:agent-reply}}."
+    },
+    {
+      "at" : "2026-03-02T10:00:09.000Z",
+      "detail" : "read",
+      "folder" : "/work/{{meta:folder}}",
+      "from" : "--work-orchard--/2026-03-02T10-00-00-000Z_00000000-0000-0000-0000-000000000001.jsonl:4",
+      "kind" : "tool-call",
+      "reference" : "00000002@1772445609000/call-1",
+      "session" : "00000000-0000-0000-0000-000000000001"
+    },
+    {
+      "at" : "2026-03-02T10:00:20.000Z",
+      "folder" : "/work/{{meta:folder}}",
+      "from" : "--work-orchard--/2026-03-02T10-00-00-000Z_00000000-0000-0000-0000-000000000001.jsonl:6",
+      "kind" : "owner-turn",
+      "prompt_origin" : "unknown",
+      "reference" : "00000004@1772445620000",
+      "session" : "00000000-0000-0000-0000-000000000001",
+      "text" : "And the quinces {{in:words-after-file}}?"
+    },
+    {
+      "at" : "2026-03-02T10:00:30.000Z",
+      "folder" : "/work/{{meta:folder}}",
+      "from" : "--work-orchard--/2026-03-02T10-00-00-000Z_00000000-0000-0000-0000-000000000001.jsonl:7",
+      "kind" : "owner-turn",
+      "prompt_origin" : "unknown",
+      "reference" : "00000005@1772445630000",
+      "session" : "00000000-0000-0000-0000-000000000001",
+      "text" : "And the plums {{in:words-after-skill}}?"
+    },
+    {
+      "at" : "2026-03-02T10:00:50.000Z",
+      "folder" : "/work/{{meta:folder}}",
+      "from" : "--work-orchard--/2026-03-02T10-00-00-000Z_00000000-0000-0000-0000-000000000001.jsonl:9",
+      "kind" : "agent-turn",
+      "reference" : "00000006@1772445650000",
+      "session" : "00000000-0000-0000-0000-000000000001",
+      "text" : "Frost {{in:half-written-reply}} in April."
+    }
+  ]
+}

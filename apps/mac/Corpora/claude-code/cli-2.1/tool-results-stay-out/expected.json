@@ -1,0 +1,120 @@
+{
+  "ingests" : [
+    {
+      "inserted" : 8,
+      "skipped" : 1
+    },
+    {
+      "failed" : 1,
+      "inserted" : 1
+    }
+  ],
+  "records" : [
+    {
+      "at" : "2026-03-02T10:00:00.000Z",
+      "branch" : "{{meta:branch}}",
+      "folder" : "/work/orchard",
+      "from" : "-work-orchard/s1.jsonl:1",
+      "kind" : "owner-turn",
+      "prompt_origin" : "unknown",
+      "reference" : "s1/u1@1772445600000",
+      "session" : "s1",
+      "started from" : "cli",
+      "text" : "Why do the pears {{in:owner-prompt}} fail?"
+    },
+    {
+      "at" : "2026-03-02T10:00:09.000Z",
+      "branch" : "{{meta:branch}}",
+      "folder" : "/work/orchard",
+      "from" : "-work-orchard/s1.jsonl:2",
+      "kind" : "agent-turn",
+      "reference" : "s1/a1@1772445609000",
+      "session" : "s1",
+      "started from" : "cli",
+      "text" : "Reading the notes {{in:agent-reply}}."
+    },
+    {
+      "at" : "2026-03-02T10:00:09.000Z",
+      "branch" : "{{meta:branch}}",
+      "detail" : "Read",
+      "folder" : "/work/orchard",
+      "from" : "-work-orchard/s1.jsonl:2",
+      "kind" : "tool-call",
+      "reference" : "s1/a1@1772445609000/t1",
+      "session" : "s1",
+      "started from" : "cli"
+    },
+    {
+      "at" : "2026-03-02T10:00:20.000Z",
+      "branch" : "{{meta:branch}}",
+      "folder" : "/work/orchard",
+      "from" : "-work-orchard/s1.jsonl:4",
+      "kind" : "owner-turn",
+      "prompt_origin" : "unknown",
+      "reference" : "s1/u3@1772445620000",
+      "session" : "s1",
+      "started from" : "cli",
+      "text" : "And the quinces {{in:words-before-reminder}}?"
+    },
+    {
+      "at" : "2026-03-02T10:00:30.000Z",
+      "branch" : "{{meta:branch}}",
+      "folder" : "/work/orchard",
+      "from" : "-work-orchard/s1.jsonl:5",
+      "kind" : "owner-turn",
+      "prompt_origin" : "unknown",
+      "reference" : "s1/u4@1772445630000",
+      "session" : "s1",
+      "started from" : "cli",
+      "text" : "And the plums {{in:words-after-reminder}}?"
+    },
+    {
+      "at" : "2026-03-02T10:00:35.000Z",
+      "branch" : "{{meta:branch}}",
+      "detail" : "Agent",
+      "folder" : "/work/orchard",
+      "from" : "-work-orchard/s1.jsonl:6",
+      "kind" : "tool-call",
+      "reference" : "s1/a2@1772445635000/t2",
+      "session" : "s1",
+      "started from" : "cli"
+    },
+    {
+      "at" : "2026-03-02T10:00:36.000Z",
+      "branch" : "{{meta:branch}}",
+      "copy_rank" : "3",
+      "detail" : "delegated prompt",
+      "folder" : "/work/orchard",
+      "from" : "-work-orchard/s1/subagents/agent-a1.jsonl:1",
+      "kind" : "subagent-work",
+      "prompt_automated" : "1",
+      "prompt_origin" : "parent-agent",
+      "reference" : "s1/b1@1772445636000",
+      "session" : "s1",
+      "started from" : "cli"
+    },
+    {
+      "at" : "2026-03-02T10:00:40.000Z",
+      "branch" : "{{meta:branch}}",
+      "copy_rank" : "3",
+      "detail" : "delegated reply",
+      "folder" : "/work/orchard",
+      "from" : "-work-orchard/s1/subagents/agent-a1.jsonl:2",
+      "kind" : "subagent-work",
+      "reference" : "s1/b2@1772445640000",
+      "session" : "s1",
+      "started from" : "cli"
+    },
+    {
+      "at" : "2026-03-02T10:00:50.000Z",
+      "branch" : "{{meta:branch}}",
+      "folder" : "/work/orchard",
+      "from" : "-work-orchard/s1.jsonl:7",
+      "kind" : "agent-turn",
+      "reference" : "s1/a3@1772445650000",
+      "session" : "s1",
+      "started from" : "cli",
+      "text" : "Frost {{in:half-written-reply}} in April."
+    }
+  ]
+}

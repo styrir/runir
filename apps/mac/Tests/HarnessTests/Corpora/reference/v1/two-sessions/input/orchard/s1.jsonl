@@ -1,0 +1,6 @@
+{"type":"header","session":"s1","folder":"/work/orchard","branch":"{{meta:branch}}"}
+{"type":"owner","id":"o1","at":1772445600000,"text":"Pears {{in:owner-prompt}}","hidden":"{{out:hidden-one}}"}
+{"type":"note","text":"{{out:note}}"}
+{"type":"tool","id":"t1","at":1772445605000,"name":"read","hidden":"{{out:tool-input}}"}
+{"type":"agent","id":"a1","at":1772445606000,"end":1772445609000,"text":"Frost {{in:agent-reply}}","hidden":"{{out:hidden-two}}"}
+{"type":"owner","id":"o2","at":1772445620000,"hidden":"{{out:hidden-three}}","text":"Quinces {{in:second-prompt}}"}

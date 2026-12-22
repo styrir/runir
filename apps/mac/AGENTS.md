@@ -1,10 +1,13 @@
-# Rúnir for Mac: session and desktop backends
+# Rúnir for Mac
 
-Integrated Mac backend package containing the bundled SQLite build, the
-harness session store and reader dependencies, the authorized MCP session
-search/read backend, and the separate desktop recall backend (`MinniCore` /
-`minni`). Desktop GUI apps, companion UI, installers, and live capture menus
-remain excluded from this integrated package.
+The companion and menu app share the package with the session and desktop
+backends. Building the package does not install or register either app.
+
+- `RunirCompanion` shows the timeline, search and capture settings.
+- [MinniApp](Sources/MinniApp/AGENTS.md) owns live capture. Follow the
+  [OCR observation contract](../../docs/ops/mac-ocr-observation.md).
+- [RunirCaptureSource](Sources/RunirCaptureSource/README.md) imports capture records.
+- [RunirHarness](Sources/RunirHarness/README.md) checks adapters against invented data.
 
 - `CSQLite`: the bundled SQLite that everything here uses ([its README](Sources/CSQLite/README.md)).
 - `CPageLayout`: page-layout and search-mark helpers used by `MinniCore`.

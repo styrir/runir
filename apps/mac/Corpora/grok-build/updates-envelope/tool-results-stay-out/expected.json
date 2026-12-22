@@ -1,0 +1,61 @@
+{
+  "ingests" : [
+    {
+      "failed" : 1,
+      "inserted" : 4,
+      "skipped" : 5
+    },
+    {
+      "inserted" : 1
+    }
+  ],
+  "records" : [
+    {
+      "at" : "2026-03-02T10:00:01.000Z",
+      "folder" : "/work/orchard",
+      "from" : "%2Fwork%2Forchard/00000000-0000-0000-0000-000000000001/updates.jsonl:1",
+      "kind" : "owner-turn",
+      "prompt_origin" : "unknown",
+      "reference" : "00000000-0000-0000-0000-000000000001-1@1772445601000",
+      "session" : "00000000-0000-0000-0000-000000000001",
+      "text" : "Why do the pears {{in:owner-prompt}} fail?\nSee the notes {{in:second-part}}."
+    },
+    {
+      "at" : "2026-03-02T10:00:09.000Z",
+      "folder" : "/work/orchard",
+      "from" : "%2Fwork%2Forchard/00000000-0000-0000-0000-000000000001/updates.jsonl:5",
+      "kind" : "agent-turn",
+      "reference" : "00000000-0000-0000-0000-000000000001-5@1772445609000",
+      "session" : "00000000-0000-0000-0000-000000000001",
+      "text" : "Reading the notes {{in:agent-reply}}."
+    },
+    {
+      "at" : "2026-03-02T10:00:10.000Z",
+      "detail" : "{{meta:tool-name}}",
+      "folder" : "/work/orchard",
+      "from" : "%2Fwork%2Forchard/00000000-0000-0000-0000-000000000001/updates.jsonl:6",
+      "kind" : "tool-call",
+      "reference" : "00000000-0000-0000-0000-000000000001/call:call-1",
+      "session" : "00000000-0000-0000-0000-000000000001"
+    },
+    {
+      "at" : "2026-03-02T10:00:20.000Z",
+      "folder" : "/work/orchard",
+      "from" : "%2Fwork%2Forchard/00000000-0000-0000-0000-000000000001/updates.jsonl:10",
+      "kind" : "owner-turn",
+      "prompt_origin" : "unknown",
+      "reference" : "00000000-0000-0000-0000-000000000001-9@1772445620000",
+      "session" : "00000000-0000-0000-0000-000000000001",
+      "text" : "prune the plums {{in:typed-words}}"
+    },
+    {
+      "at" : "2026-03-02T10:00:50.000Z",
+      "folder" : "/work/orchard",
+      "from" : "%2Fwork%2Forchard/00000000-0000-0000-0000-000000000001/updates.jsonl:11",
+      "kind" : "agent-turn",
+      "reference" : "00000000-0000-0000-0000-000000000001-10@1772445650000",
+      "session" : "00000000-0000-0000-0000-000000000001",
+      "text" : "Frost {{in:half-written-reply}} in April."
+    }
+  ]
+}

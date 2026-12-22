@@ -1,0 +1,22 @@
+{
+  "title": "Two sessions, one of them read half-way",
+  "protects": "The harness itself",
+  "from": [
+    "harness design, section 3"
+  ],
+  "steps": [
+    {
+      "write": "input",
+      "stopInside": "out:hidden-three"
+    },
+    {
+      "ingest": {}
+    },
+    {
+      "append": "the rest"
+    },
+    {
+      "ingest": {}
+    }
+  ]
+}

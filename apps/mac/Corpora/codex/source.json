@@ -1,0 +1,9 @@
+{
+  "name": "Codex sessions",
+  "eras": {
+    "rollout-paginated": {
+      "versions": "files with ordinals and item_completed events",
+      "seenIn": "history_mode"
+    }
+  }
+}

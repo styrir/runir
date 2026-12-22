@@ -1,0 +1,9 @@
+{
+  "name": "Pi sessions",
+  "eras": {
+    "v3": {
+      "versions": "session format 3",
+      "seenIn": "version of the session line"
+    }
+  }
+}

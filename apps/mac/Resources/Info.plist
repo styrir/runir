@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleDisplayName</key><string>Minni</string>
+<key>CFBundleExecutable</key><string>MinniApp</string>
+<key>CFBundleIdentifier</key><string>com.styrir.minni</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>CFBundleName</key><string>Minni</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSUIElement</key><true/>
+<key>NSAccessibilityUsageDescription</key><string>Minni reads text from the active window to keep a private activity history on this Mac. You can pause or forget captures from the menu.</string>
+<key>NSScreenCaptureUsageDescription</key><string>Minni reads the active window only when Accessibility has no usable text. Recognition runs on this Mac and the image is discarded.</string>
+</dict></plist>

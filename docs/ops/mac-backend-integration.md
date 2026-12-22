@@ -1,8 +1,10 @@
-# Integrated Mac session and desktop backends (`apps/mac/`)
+# Initial Mac session and desktop backend integration (`apps/mac/`)
 
-Rúnir integrates the minimal, separately reviewable Mac session and desktop backend Swift targets, reader dependencies, bundled `CSQLite`, and unit/boundary tests directly under `apps/mac/`, removing the duplicate shipped Swift sources previously held under `scripts/mac-session-search/`. The repository `mac` check (`cd apps/mac && swift build --disable-sandbox && swift test --disable-sandbox`) now runs directly on `apps/mac/`.
+This record covers the original backend port. The package now also includes the companion, capture agent, installer and synthetic test tools. See the [Mac package guide](../../apps/mac/AGENTS.md) for its current scope.
 
-All capabilities remain **disabled by default (held OFF)** pending downstream session-revocation and desktop ranking/pre-delivery/Forget repairs.
+Rúnir integrated the minimal, separately reviewable Mac session and desktop backend Swift targets, reader dependencies, bundled `CSQLite`, and unit/boundary tests directly under `apps/mac/`, removing the duplicate shipped Swift sources previously held under `scripts/mac-session-search/`. The repository `mac` check (`cd apps/mac && swift build --disable-sandbox && swift test --disable-sandbox`) now runs directly on `apps/mac/`.
+
+Delivery stayed off during the port. The [follow-up checks](mcp-delivery-holds-requalification.md) cover revocation, ranking and Forget. Source inclusion does not enable delivery.
 
 ## Provenance and strict scope boundary
 
@@ -14,7 +16,7 @@ All capabilities remain **disabled by default (held OFF)** pending downstream se
   - Opt-in session search/read backend: `RunirSessionSearch`, `runir-session-searchd` (strictly zero `MinniCore` or `RunirCaptureSource` linkage).
   - Separate desktop backend: `MinniCore`, `MinniCLI` (`minni`).
   - Verification scripts & test targets: `scripts/check-sqlite.sh`, `scripts/check-reader-dependencies.sh`, `TestSupport`, `TestSupportLoad`, `FileLayerSupport`, `store-helper`, `system-sqlite`, `RunirSessionSearchTests`, `RunirSourcesTests`, `RunirReaderLinkTests` (`ReaderHealthTests.swift`), and `MinniCoreTests`.
-- **Explicitly excluded (not published):** `MinniApp`, `MinniAppTests`, `RunirCompanion`, `RunirCompanionTests`, `RunirCaptureSource`, `RunirCaptureSourceTests`, `RunirTestRun`, `runir-test-data`, `runir-reader-testrun`, `runir-reader-status`, `RunirReaderTests` (depends on `RunirTestRun`), `RunirHarness`, `runir-harness`, `HarnessTests`, `SourceAcceptanceTests`, `Corpora/`, `Resources/`, `OCR_OBSERVATION.md`, and all 18 prototype/GUI/installer scripts.
+- **Excluded from the initial port:** `MinniApp`, `MinniAppTests`, `RunirCompanion`, `RunirCompanionTests`, `RunirCaptureSource`, `RunirCaptureSourceTests`, `RunirTestRun`, `runir-test-data`, `runir-reader-testrun`, `runir-reader-status`, `RunirReaderTests` (depends on `RunirTestRun`), `RunirHarness`, `runir-harness`, `HarnessTests`, `SourceAcceptanceTests`, `Corpora/`, `Resources/`, `OCR_OBSERVATION.md`, and all 18 prototype/GUI/installer scripts.
 - **Consumer migration & zero duplication:** Removed `scripts/mac-session-search/overlay/**` and `scripts/mac-session-search/apply-overlay.mjs`. Updated `scripts/verify-mcp-session-search.mjs` and `scripts/verify-mcp-session-read.mjs` to stage directly from integrated `apps/mac/` into disposable `.styrir/` scratch (never mutating `apps/mac/` and never relying on `git archive 1ecff63`). Added `apps/mac/Sources/CSQLite/BUILD.txt` to `ALLOWED_DOCUMENTS` in `src/__tests__/repository-artifact-boundary.test.ts` because `check-sqlite.sh` and `BundledSQLiteTests` read it directly.
 
 ## Recorded TDD red → green progression
