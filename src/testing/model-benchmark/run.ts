@@ -410,7 +410,7 @@ export function assertPaidRunAllowed(
       : ["REQUESTY_API_KEY or OPENROUTER_API_KEY"];
   if (missingCredentialSources.length > 0) {
     throw new Error(
-      `Paid run blocked: missing credentials from Infisical-injected source(s): ${missingCredentialSources.join(", ")}. No network call made.`,
+      `Paid run blocked: missing credentials from injected source(s): ${missingCredentialSources.join(", ")}. No network call made.`,
     );
   }
 }

@@ -120,7 +120,7 @@ export async function runThinkBenchmark(
     source: { git, fixtureContentHash, promptTemplateHash },
     ...(retrievalPreflight ? { retrieval: retrievalPreflight.retrieval } : {}),
     costCapUsd: options.maxTotalCostUsd,
-    credentialSource: "process environment (Infisical-compatible; value never logged)",
+    credentialSource: "process environment (value never logged)",
   };
   log(JSON.stringify(disclosure, null, 2));
   if (options.dryRun) {

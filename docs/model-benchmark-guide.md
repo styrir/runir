@@ -89,9 +89,8 @@ audit requires them.
 - an OpenAI-compatible gateway for paid runs
 - credentials injected into the runner by an approved secret manager
 
-Rúnir's own runs use Infisical Universal Auth. The exact operator wrapper is
-machine-specific and intentionally not committed. Other operators may use
-their own secret manager, but the runner process must receive one of:
+Use your own secret manager and keep its wrapper out of the repository. The runner
+process must receive one of:
 
 - `REQUESTY_API_KEY` or `OPENROUTER_API_KEY` for configured-gateway candidates
 - `OPENAI_API_KEY` for direct OpenAI Responses candidates
@@ -387,7 +386,7 @@ when its isolated tenant contains the exact frozen IDs and texts.
 
 ### Approved fixed-evidence Think run
 
-Run paid execution only through the approved Infisical injection wrapper. The
+Run paid execution only through an approved credential-injection wrapper. The
 runner never accepts a secret as a command-line flag and logs only the
 credential source:
 

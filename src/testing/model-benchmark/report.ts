@@ -237,7 +237,7 @@ export function renderMarkdownReport(args: {
       ? "# Exact paid reproduction (fresh human approval required)"
       : "# Best-effort legacy paid reproduction (fresh human approval required)",
   );
-  lines.push("# Run the following only through the approved Infisical credential injection path:");
+  lines.push("# Run the following only through an approved credential injection path:");
   lines.push(reproductionCommand(args.manifest, true));
   lines.push("```");
   lines.push("");

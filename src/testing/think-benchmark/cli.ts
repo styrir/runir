@@ -38,7 +38,7 @@ Default is a zero-network preflight. Paid execution requires every gate:
   --input-usd-per-1m <usd>
   --output-usd-per-1m <usd>
   a clean Git worktree (unless --allow-dirty)
-  OPENROUTER_API_KEY injected into the process (for example by Infisical)
+  OPENROUTER_API_KEY injected into the process (for example by a secret manager)
 
 Options:
   --fixtures <path>              Frozen Think corpus

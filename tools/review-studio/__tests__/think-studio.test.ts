@@ -50,7 +50,7 @@ async function createThinkArtifacts(): Promise<string> {
       cwd: root,
       readFile: () => CORPUS,
       fetchFn,
-      env: { OPENROUTER_API_KEY: "infisical-injected" },
+      env: { OPENROUTER_API_KEY: "test-injected" },
       git: () => ({ sha: "a".repeat(40), dirty: false }),
       randomId: () => `think-${name}`,
       now: () => new Date("2026-08-07T12:00:00.000Z"),
