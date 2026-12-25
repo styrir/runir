@@ -1,5 +1,11 @@
 # Turn-by-turn replay release check on the embedded store
 
+**Result in brief:** with source recall on, exact details recovered rose from 0 to 6,
+all from excerpts, and no safety control failed. Selection changed on 15 of 124
+turns from shadow to on, but on 17 when on simply ran twice, so the selection
+change cannot be told apart from run-to-run noise. The 0 to 6 exact details are
+the real signal.
+
 ## What was wrong
 
 The release check in [`scripts/source-layer/README.md`](../../scripts/source-layer/README.md)
