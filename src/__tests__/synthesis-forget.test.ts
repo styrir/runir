@@ -123,8 +123,11 @@ it.each(["session", "memory"])("keeps a forgotten %s out of every synthesis note
   const context = { userId, projectId: "kestrel", client: "claudecode", path: "/workspace/kestrel" };
   const lost = "Wren-H3K8M2Q7V9X4P6TB";
   const text = `Kestrel rollout freeze agreed with Harbor for Friday, tracking code ${lost}.`;
+  // captureDebug makes capture await its entity linking before it responds,
+  // the same linkExtractedEntitiesToFacts call it otherwise runs in the
+  // background, so the entities read below cannot race it.
   const captured = await post("/hooks/capture", {
-    ...context, sessionId: "focus", messages: [{ role: "user", content: text }],
+    ...context, sessionId: "focus", captureDebug: true, messages: [{ role: "user", content: text }],
     captureFixtureFacts: [{ l2: text, l0: "focus", confidence: 0.95, source_turn_index: 0,
       category: "events", tier: "working", tags: ["speaker:user"] }],
   });
