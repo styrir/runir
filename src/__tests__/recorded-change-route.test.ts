@@ -1,0 +1,118 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { SurrealClient } from "../storage/surreal/surreal-client.js";
+
+let home: string;
+let server: ChildProcess;
+let db: SurrealClient;
+const owner = "synthetic-owner";
+
+beforeAll(async () => {
+  home = await mkdtemp(join(tmpdir(), "recorded-change-"));
+  vi.stubEnv("HOME", home);
+  vi.stubEnv("RUNIR_SOURCE_SPOOL_DIR", join(home, "spool"));
+  vi.stubEnv("RUNIR_SOURCE_HMAC_KEY", randomBytes(32).toString("hex"));
+  vi.stubEnv("RUNIR_SOURCE_STORE", "on");
+  vi.stubEnv("RUNIR_TEST_MODE", "1");
+  vi.stubEnv("RUNIR_TEST_FAKE_EMBEDDINGS", "words");
+  vi.stubEnv("RUNIR_API_KEY", owner);
+  vi.stubEnv("RUNIR_SINGLE_TENANT", undefined);
+  vi.stubEnv("OPENROUTER_API_KEY", "");
+  vi.stubEnv("RUNIR_LLM_BASE_URL", "http://127.0.0.1:9");
+
+  const probe = createServer().listen(0, "127.0.0.1");
+  await once(probe, "listening");
+  const { port } = probe.address() as { port: number };
+  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  const address = `127.0.0.1:${port}`;
+  const password = randomBytes(24).toString("hex");
+  server = spawn("surreal", ["start", "--bind", address, "--user", "root", "--pass", password, "--no-banner", "--log", "info", "memory"],
+    { env: { PATH: process.env.PATH, HOME: home } });
+  await new Promise<void>((resolve, reject) => {
+    let log = "";
+    const ready = (chunk: Buffer) => {
+      log += chunk.toString();
+      if (log.includes("Started web server")) resolve();
+    };
+    server.stdout!.on("data", ready);
+    server.stderr!.on("data", ready);
+    server.once("error", reject);
+    server.once("exit", () => reject(new Error("test database exited during startup")));
+  });
+  db = new SurrealClient({ url: "http://" + address, username: "root", password, namespace: "main", database: "main" });
+  // Bind the service to the owned loopback database. Every query uses the real client.
+  vi.spyOn(await import("../storage/service-storage.js"), "openServiceStorage").mockResolvedValue(db as never);
+  const { startStorage, provider } = await import("../app/runtime.js");
+  await startStorage();
+  const { runDeploymentPreflight } = await import("../app/readiness.js");
+  await runDeploymentPreflight({ db, provider });
+});
+
+afterAll(async () => {
+  try {
+    await (await import("../app/routes/hooks/index.js")).stopSourceDrainForTesting();
+    await db?.close();
+  } finally {
+    if (server?.pid && server.exitCode === null && server.signalCode === null) {
+      server.kill("SIGKILL");
+      await once(server, "exit");
+    }
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    if (home) await rm(home, { recursive: true, force: true });
+  }
+});
+
+it("puts the change notice on the replaced fact's lineage, not on a same-slot sibling", async () => {
+  const { createApp } = await import("../app/server.js");
+  const app = createApp();
+  const context = { userId: "notice-reader", projectId: "lark", client: "claudecode", path: "/workspace/lark" };
+  async function post(path: string, body: object) {
+    const response = await app.request(path, {
+      method: "POST", headers: { Authorization: "Bearer " + owner, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }, { incoming: { socket: { remoteAddress: "127.0.0.1" } } });
+    const result = await response.json();
+    expect(response.status, JSON.stringify(result)).toBe(200);
+    return result;
+  }
+  // Tags as the real extractor gave them in the Q7 capture run.
+  const lark = ["speaker:user", "owner:project", "subject:lark"];
+  const fact = (l2: string, tags: string[]) => ({
+    l2, l0: l2, confidence: 0.95, source_turn_index: 0, category: "entities", tier: "durable", tags,
+  });
+  // Sentence shapes from the same run. The shared tail only lifts the word-count test
+  // embedding of the staging pair into the merge band, as the real embedder did.
+  const tail = ", for the weekly rehearsal window that the release team uses before every deploy to check the migration scripts and smoke tests";
+  const production = "User recorded the Lark production booking as Heron-R5TB8LQ2NWZ4JX7C on the granite lane.";
+  const staging = `User recorded the Lark staging rehearsal booking as Plover-WQ3K7ZN2XH5RBT6M on the amber lane${tail}.`;
+  const corrected = `Update: the Lark staging rehearsal booking is now Tern-J4VY2C7PQM6XKD3H on the violet lane${tail}, superseding the prior booking.`;
+  const seed = await post("/hooks/capture", {
+    ...context, sessionId: "seed", messages: [{ role: "user", content: `${production} ${staging}` }],
+    captureFixtureFacts: [
+      fact(production, [...lark, "production", "booking", "granite-lane"]),
+      fact(staging, [...lark, "staging", "booking", "amber-lane"]),
+    ],
+  });
+  expect(seed.units.map((u: { outcome: string }) => u.outcome)).toEqual(["create", "create"]);
+  const fix = await post("/hooks/capture", {
+    ...context, sessionId: "fix", messages: [{ role: "user", content: corrected }],
+    captureFixtureFacts: [fact(corrected, [...lark, "staging", "booking", "update", "supersedes_prior", "currently_true"])],
+  });
+  expect(fix.units.map((u: { outcome: string }) => u.outcome), JSON.stringify(fix)).toEqual(["supersede"]);
+
+  const recall = await post("/hooks/recall", { ...context, sessionId: "reader", prompt: "What are the Lark bookings?" });
+  const text: string = recall.prependContext;
+  expect(text).toContain("Heron-R5TB8LQ2NWZ4JX7C");
+  expect(text).toContain("Tern-J4VY2C7PQM6XKD3H");
+  expect(text).not.toContain("Plover-WQ3K7ZN2XH5RBT6M");
+  const productionLine = text.split("\n").find((line) => line.includes("Heron-R5TB8LQ2NWZ4JX7C"));
+  expect(productionLine).not.toContain("may bear on this");
+  expect(text).not.toContain("may bear on this");
+});

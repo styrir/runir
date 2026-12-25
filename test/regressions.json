@@ -7,6 +7,10 @@
     "regression": "Forgetting one memory leaves its progress in the continuity note and extraction context. A repeat also rewrites its inactivation time.",
     "gap": "Session erasure deletes source turns. It cannot exercise soft inactivation by memory ID or verify that the other focus survives that path."
   },
+  "src/__tests__/recorded-change-route.test.ts > puts the change notice on the replaced fact's lineage, not on a same-slot sibling": {
+    "regression": "After capture superseded a staging booking, recall put the change notice on the unchanged production booking that shares its slot tags.",
+    "gap": "The rendering tests set the lineage root by hand. None captures the correction through the service and checks that recall reads the stored lineage."
+  },
   "test/mcp-harness.test.mjs > capture requires a successful response and progress in the same session": {
     "regression": "The host runner reported a completed capture after a failed or skipped HTTP response or a cursor from a different session.",
     "gap": "The plugin tests check cursor writes. They cannot detect the supervisor accepting missing, unrelated or stale progress after a detached worker exits."

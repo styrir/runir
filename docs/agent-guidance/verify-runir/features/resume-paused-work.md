@@ -45,6 +45,10 @@ Read `prependContext` in the response. Expect all three:
    `[Recorded <date>. A later memory in this list records a change that may bear on this.]`,
    the upgrade line starts with `[Recorded <date>.]` and nothing labels either as current.
    Order, scores and `selected[].content` are the same as without the prefixes.
+   The notice pairs a newer correction with an older fact in its slot only while capture
+   kept both. A correction that capture applied (a supersede, so it carries the replaced
+   fact's lineage root) marks only facts of that lineage, never a sibling in the same
+   slot such as a production row beside a corrected staging row.
 
 It must not say the pause is wrong or that the migration is safe to resume. The upgrade
 alone does not show that.

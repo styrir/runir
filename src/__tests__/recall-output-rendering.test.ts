@@ -199,6 +199,37 @@ describe("formatRecallInjection depth-aware rendering (MIM-69)", () => {
       const plain = hits.map((h) => h.text);
       expect(markRecordedChanges(hits, plain), name).toBe(plain);
     }
+
+    // Q7 shape (vk-4977 record §4.2): production and staging seeded in one turn,
+    // staging corrected then reversed by capture. Each correction superseded its
+    // staging row, so it carries that row's lineage root; production is a sibling
+    // in the same slot whose value never changed and must get no notice.
+    const lark = ["speaker:user", "owner:project", "subject:lark"];
+    const production = makeHit("Lark production booking is Heron-1 on the granite lane.", {
+      id: "prod", createdAt: "2026-12-25T01:13:07.247Z", tags: [...lark, "production", "booking", "granite-lane"],
+    });
+    const stagingChanged = makeHit("Update: Lark staging booking is now Tern-2 on the violet lane.", {
+      id: "stage-b", createdAt: "2026-12-25T01:13:10.446Z", lineageRootId: "stage-a",
+      tags: [...lark, "staging", "booking", "update", "supersedes_prior", "currently_true"],
+    });
+    const stagingReversed = makeHit("Correction: Lark staging is back on Plover-1 on the amber lane.", {
+      id: "stage-a2", createdAt: "2026-12-25T01:13:14.838Z", lineageRootId: "stage-a",
+      tags: [...lark, "subject:lark-staging", "update", "supersedes_prior", "currently_true"],
+    });
+    for (const [name, hits] of [["after correction", [stagingChanged, production]], ["after reversal", [stagingReversed, production]]] as const) {
+      const plain = hits.map((h) => h.text);
+      expect(markRecordedChanges([...hits], plain), name).toBe(plain);
+    }
+    // A fact of the correction's own lineage that is still selected is the one it bears on.
+    const stagingOriginal = makeHit("Lark staging booking is Plover-1 on the amber lane.", {
+      id: "stage-a", createdAt: "2026-12-25T01:13:07.128Z", tags: [...lark, "staging", "booking", "amber-lane"],
+    });
+    expect(markRecordedChanges([production, stagingOriginal, stagingChanged], [production.text, stagingOriginal.text, stagingChanged.text])).toEqual([
+      production.text,
+      `[Recorded 2026-12-25. A later memory in this list records a change that may bear on this.] ${stagingOriginal.text}`,
+      `[Recorded 2026-12-25.] ${stagingChanged.text}`,
+    ]);
+
     const label = renderSourceExcerpts([{ factId: "f", turnId: "t", client: "pi", role: "user", text: "q", truncated: false }], "n");
     expect(label).toContain("Where a quote and its memory line differ, the memory line takes precedence.");
     expect(label).not.toMatch(/is current/);
