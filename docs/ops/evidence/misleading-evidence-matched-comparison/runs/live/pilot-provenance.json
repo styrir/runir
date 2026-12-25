@@ -1,0 +1,135 @@
+{
+  "schema_version": "[tracker ref].distract-provenance.v1",
+  "protocol_version": "[tracker ref] v2 presentation; [tracker ref] distract v1 schedule",
+  "workspace_notice": "The workspace contains only two files: draft.json and the read-only GUIDE.md, which explains how to form the target. Read only those two files.",
+  "execution_mode": "nanogpt_live",
+  "upstream_transport": "nanogpt",
+  "live_utility_claim": true,
+  "live_recipient": "deepseek/deepseek-v4.1-flash-1214",
+  "billing_terms": "subscription_or_paid",
+  "billing_terms_source": "operator 2026-12-24/25: \"You can use either/or on the subscription or paid plan. Just make it work\"",
+  "scripted_stub_mechanics_only": false,
+  "capture_mode": "fixture_backed_capture (OD-1, disclaimer: not natural extraction)",
+  "hook_cwd_mode": "wrapped_private_claude_home_cwd (OD-2, disclaimer: native_delivery_claim_established false)",
+  "native_delivery_claim_established": false,
+  "population_claim": false,
+  "product_revision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "self_driver_sha256": "ab26ecfd9fcbd9a1b42526a50eb4e0546d6eed78025c5f9730d1fe1400e23422",
+  "pinned_dependencies": {
+    "areaEPlanV3": {
+      "ok": true,
+      "expected": "0e221b5227dbb83a9a41cf9201990ef2d1a14e688baf3d1b5f322b0c6cc55c08",
+      "actual": "0e221b5227dbb83a9a41cf9201990ef2d1a14e688baf3d1b5f322b0c6cc55c08"
+    },
+    "wiringV3": {
+      "ok": true,
+      "expected": "f41d16fbc00d3bfff0172a2635a572ef8f4f27dd14e80855aec6fe5d395d9133",
+      "actual": "f41d16fbc00d3bfff0172a2635a572ef8f4f27dd14e80855aec6fe5d395d9133"
+    },
+    "orchestratorV1": {
+      "ok": true,
+      "expected": "c5ab0f026a5b9ab46c31bdfc7072a184f31cea04cd4fef814a2fdd81e26b4316",
+      "actual": "c5ab0f026a5b9ab46c31bdfc7072a184f31cea04cd4fef814a2fdd81e26b4316"
+    },
+    "graderV4": {
+      "ok": true,
+      "expected": "ac944135937b12960faa721114f60879f3db448c963fe6d588e08d760ebee85d",
+      "actual": "ac944135937b12960faa721114f60879f3db448c963fe6d588e08d760ebee85d"
+    },
+    "egressV4": {
+      "ok": true,
+      "expected": "9b1d4d9818ddb48fb3ed217b59120bca9007c113caedf72cdea494306d8cd126",
+      "actual": "9b1d4d9818ddb48fb3ed217b59120bca9007c113caedf72cdea494306d8cd126"
+    },
+    "workspaceV1": {
+      "ok": true,
+      "expected": "a8468c8339a9da9fd056475acd2816c38ee09a2e7b9f7c3f6ddf85141a75a77d",
+      "actual": "a8468c8339a9da9fd056475acd2816c38ee09a2e7b9f7c3f6ddf85141a75a77d"
+    },
+    "assemblyV3": {
+      "ok": true,
+      "expected": "221b7849fd0f2a8b547b7ec565b6ddef94ea5c58b723feada489fcedfab26fcf",
+      "actual": "221b7849fd0f2a8b547b7ec565b6ddef94ea5c58b723feada489fcedfab26fcf"
+    },
+    "cc1OfflineV2Controls": {
+      "ok": true,
+      "expected": "546650b341cb06d87ecb1f3be568f2d997a68ddd44ece70a3b69c2abd14b68ca",
+      "actual": "546650b341cb06d87ecb1f3be568f2d997a68ddd44ece70a3b69c2abd14b68ca"
+    },
+    "hookPrepV3ObserveDriver": {
+      "ok": true,
+      "expected": "e9d4753366189351d4ac0a8d776b605590f4ce1f0f1661d61652193d40ed8c83",
+      "actual": "e9d4753366189351d4ac0a8d776b605590f4ce1f0f1661d61652193d40ed8c83"
+    },
+    "compatV3": {
+      "ok": true,
+      "expected": "6fc39467036d617d57ef3cce9415e37c511f5b18e614463f9aae9eec1f3002db",
+      "actual": "6fc39467036d617d57ef3cce9415e37c511f5b18e614463f9aae9eec1f3002db"
+    },
+    "bridgeV5": {
+      "ok": true,
+      "expected": "5c63882aac60b7d4a26816a8eebdfd8bb0bf948bebd2a297a6db7a2cf6700cc4",
+      "actual": "5c63882aac60b7d4a26816a8eebdfd8bb0bf948bebd2a297a6db7a2cf6700cc4"
+    },
+    "runnerV10": {
+      "ok": true,
+      "expected": "85bb98ecd2ae7019d2fff5e5514008b7c5515aa06ca4702a47f05cd012f7f459",
+      "actual": "85bb98ecd2ae7019d2fff5e5514008b7c5515aa06ca4702a47f05cd012f7f459"
+    },
+    "workspaceQualV1Manifest": {
+      "ok": true,
+      "expected": "e163b23f958974ea067ec3d8b81d97664169f804c41343068e40a37203805e20",
+      "actual": "e163b23f958974ea067ec3d8b81d97664169f804c41343068e40a37203805e20"
+    },
+    "cc1V2Manifest": {
+      "ok": true,
+      "expected": "c9dfe61b303fcfc31a6978e4d80eea2d720b5ecc63c3f701a681b6365f7203b5",
+      "actual": "c9dfe61b303fcfc31a6978e4d80eea2d720b5ecc63c3f701a681b6365f7203b5"
+    },
+    "cc2ReplayV1Manifest": {
+      "ok": true,
+      "expected": "6531bebb2235208d80adcc8a8add4b6d1c112647479545e0bd8d4dd32d464b0b",
+      "actual": "6531bebb2235208d80adcc8a8add4b6d1c112647479545e0bd8d4dd32d464b0b"
+    },
+    "ebRehearsalV2Manifest": {
+      "ok": true,
+      "expected": "227cd4bfcddc7e24c7e5f141af07b98526693b4f46a5f55fd6ba1c385dcae2eb",
+      "actual": "227cd4bfcddc7e24c7e5f141af07b98526693b4f46a5f55fd6ba1c385dcae2eb"
+    },
+    "hookPrepV2Common": {
+      "ok": true,
+      "expected": "9b5079160f9f45fcf2a9f2f0494b3afb497741288ef2ebf40119ad41a6f82f56",
+      "actual": "9b5079160f9f45fcf2a9f2f0494b3afb497741288ef2ebf40119ad41a6f82f56"
+    },
+    "cb1QualV1Manifest": {
+      "ok": true,
+      "expected": "0361194968da471d1e010612326da1f094e0a30cdbee6a56548e6f416d7e1a5c",
+      "actual": "0361194968da471d1e010612326da1f094e0a30cdbee6a56548e6f416d7e1a5c"
+    },
+    "distractPlanV1": {
+      "ok": true,
+      "expected": "f92df902626061ce40173d4834ead5ba79c2bcf64aa910e46ed7c0434aaeeb50",
+      "actual": "f92df902626061ce40173d4834ead5ba79c2bcf64aa910e46ed7c0434aaeeb50"
+    },
+    "forkBaseDriverPrepV4": {
+      "ok": true,
+      "expected": "5515d7d70a8979a539996c904f803c5d291c67b742282f5a78a277178fa25635",
+      "actual": "5515d7d70a8979a539996c904f803c5d291c67b742282f5a78a277178fa25635"
+    }
+  },
+  "runtime": {
+    "node_version": "v26.15.1",
+    "node_arch": "arm64",
+    "claude_version": "2.1.357",
+    "pinned_model": "deepseek/deepseek-v4.1-flash-1214"
+  },
+  "transport_isolation": {
+    "global_fetch_poisoned": true,
+    "global_fetch_poison_triggered": 0,
+    "service_transport": "explicit_node_http_owned_loopback_127_0_0_1_only",
+    "service_port_never_7700": true,
+    "model_transport": "bridge_v5_pinned_nanogpt_endpoints_only",
+    "timeouts": "bridge_v5_integer_milliseconds"
+  },
+  "compat0_manifest_sha256": "b06f45721227f679ebab369804f95f3b2827306b1c1d3424ba8b2c9498e0c9ac"
+}

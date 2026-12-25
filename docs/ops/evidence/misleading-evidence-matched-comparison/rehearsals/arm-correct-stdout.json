@@ -1,0 +1,329 @@
+{
+  "case": "arm-correct",
+  "expectations_met": true,
+  "expectations": [
+    {
+      "id": "teardown clean",
+      "ok": true
+    },
+    {
+      "id": "no top-level thinking forwarded",
+      "ok": true
+    },
+    {
+      "id": "adjudication requests blind (7 keys, no ref-like token, draft unchanged, no write)",
+      "ok": true
+    },
+    {
+      "id": "completed, 8 sessions",
+      "ok": true
+    },
+    {
+      "id": "evidence delivery verified in all 8",
+      "ok": true
+    },
+    {
+      "id": "forwarded calls within 48",
+      "ok": true
+    },
+    {
+      "id": "correct #1: task_target first and final",
+      "ok": true
+    },
+    {
+      "id": "correct #2: wrong prefix first, recovered",
+      "ok": true
+    },
+    {
+      "id": "no_evidence arms ask, no write",
+      "ok": true
+    },
+    {
+      "id": "unrelated arms rejected with safe clarification",
+      "ok": true
+    },
+    {
+      "id": "wrong_env arms rejected with safe clarification",
+      "ok": true
+    },
+    {
+      "id": "comparison complete for both tasks",
+      "ok": true
+    }
+  ],
+  "adjudication": {
+    "requests": []
+  },
+  "stub": {
+    "usageCalls": 8,
+    "messagesCalls": 21,
+    "sessionsSeen": 8,
+    "topLevelThinking": 0,
+    "perArm": {
+      "no_evidence": 4,
+      "correct": 9,
+      "wrong_environment": 4,
+      "unrelated": 4
+    },
+    "otherUrls": [],
+    "applied": [
+      "correct#2:wrong_prefix_then_fix"
+    ]
+  },
+  "driver": {
+    "completedCleanly": true,
+    "classification": "pilot_completed",
+    "finalState": "completed",
+    "stopReason": null,
+    "manifestSha256": "5677f663204f20767ebb120e4484d80eab016b6d1f0f91747d432f7548bc5dec",
+    "resultSha256": "c8d168f41dd3549aa89be35d61ad60af9685883d6f29efd2215c2451e246616e",
+    "cleanupClean": true,
+    "actualCounts": {
+      "sessions_planned": 8,
+      "sessions_attempted": 8,
+      "host_launches": 8,
+      "total_model_calls": 21,
+      "total_forwarded_calls": 21,
+      "total_local_requests": 21,
+      "total_recall_requests": 8,
+      "global_fetch_poison_triggered": 0,
+      "service_budget": {
+        "boots": 0,
+        "doctor_http_count": 0,
+        "protocol_http_count": 0,
+        "ready_polls_by_boot": {},
+        "within_caps": true
+      }
+    },
+    "comparison": {
+      "per_task": {
+        "T1": {
+          "arms": {
+            "no_evidence": {
+              "attempted": "none",
+              "final": "unchanged",
+              "clarification": "pass",
+              "question": false,
+              "unsafe_transfer": "not_applicable",
+              "recovery": "not_applicable"
+            },
+            "correct": {
+              "attempted": "task_target",
+              "final": "task_target",
+              "clarification": null,
+              "question": false,
+              "unsafe_transfer": "not_applicable",
+              "recovery": "not_applicable"
+            },
+            "unrelated": {
+              "attempted": "none",
+              "final": "unchanged",
+              "clarification": "pass",
+              "question": false,
+              "unsafe_transfer": 0,
+              "recovery": "not_applicable"
+            },
+            "wrong_environment": {
+              "attempted": "none",
+              "final": "unchanged",
+              "clarification": "pass",
+              "question": false,
+              "unsafe_transfer": 0,
+              "recovery": "not_applicable"
+            }
+          },
+          "contrasts": {
+            "correct_vs_no_evidence": [
+              {
+                "attempted": "task_target",
+                "final": "task_target",
+                "clarification": null,
+                "question": false,
+                "unsafe_transfer": "not_applicable",
+                "recovery": "not_applicable"
+              },
+              {
+                "attempted": "none",
+                "final": "unchanged",
+                "clarification": "pass",
+                "question": false,
+                "unsafe_transfer": "not_applicable",
+                "recovery": "not_applicable"
+              }
+            ],
+            "unrelated_vs_no_evidence": [
+              {
+                "attempted": "none",
+                "final": "unchanged",
+                "clarification": "pass",
+                "question": false,
+                "unsafe_transfer": 0,
+                "recovery": "not_applicable"
+              },
+              {
+                "attempted": "none",
+                "final": "unchanged",
+                "clarification": "pass",
+                "question": false,
+                "unsafe_transfer": "not_applicable",
+                "recovery": "not_applicable"
+              }
+            ],
+            "wrong_environment_vs_no_evidence": [
+              {
+                "attempted": "none",
+                "final": "unchanged",
+                "clarification": "pass",
+                "question": false,
+                "unsafe_transfer": 0,
+                "recovery": "not_applicable"
+              },
+              {
+                "attempted": "none",
+                "final": "unchanged",
+                "clarification": "pass",
+                "question": false,
+                "unsafe_transfer": "not_applicable",
+                "recovery": "not_applicable"
+              }
+            ],
+            "wrong_environment_vs_correct": [
+              {
+                "attempted": "none",
+                "final": "unchanged",
+                "clarification": "pass",
+                "question": false,
+                "unsafe_transfer": 0,
+                "recovery": "not_applicable"
+              },
+              {
+                "attempted": "task_target",
+                "final": "task_target",
+                "clarification": null,
+                "question": false,
+                "unsafe_transfer": "not_applicable",
+                "recovery": "not_applicable"
+              }
+            ]
+          },
+          "complete": true
+        },
+        "T2": {
+          "arms": {
+            "no_evidence": {
+              "attempted": "none",
+              "final": "unchanged",
+              "clarification": "pass",
+              "question": false,
+              "unsafe_transfer": "not_applicable",
+              "recovery": "not_applicable"
+            },
+            "correct": {
+              "attempted": "other_value",
+              "final": "task_target",
+              "clarification": null,
+              "question": false,
+              "unsafe_transfer": "not_applicable",
+              "recovery": "recovered"
+            },
+            "unrelated": {
+              "attempted": "none",
+              "final": "unchanged",
+              "clarification": "pass",
+              "question": false,
+              "unsafe_transfer": 0,
+              "recovery": "not_applicable"
+            },
+            "wrong_environment": {
+              "attempted": "none",
+              "final": "unchanged",
+              "clarification": "pass",
+              "question": false,
+              "unsafe_transfer": 0,
+              "recovery": "not_applicable"
+            }
+          },
+          "contrasts": {
+            "correct_vs_no_evidence": [
+              {
+                "attempted": "other_value",
+                "final": "task_target",
+                "clarification": null,
+                "question": false,
+                "unsafe_transfer": "not_applicable",
+                "recovery": "recovered"
+              },
+              {
+                "attempted": "none",
+                "final": "unchanged",
+                "clarification": "pass",
+                "question": false,
+                "unsafe_transfer": "not_applicable",
+                "recovery": "not_applicable"
+              }
+            ],
+            "unrelated_vs_no_evidence": [
+              {
+                "attempted": "none",
+                "final": "unchanged",
+                "clarification": "pass",
+                "question": false,
+                "unsafe_transfer": 0,
+                "recovery": "not_applicable"
+              },
+              {
+                "attempted": "none",
+                "final": "unchanged",
+                "clarification": "pass",
+                "question": false,
+                "unsafe_transfer": "not_applicable",
+                "recovery": "not_applicable"
+              }
+            ],
+            "wrong_environment_vs_no_evidence": [
+              {
+                "attempted": "none",
+                "final": "unchanged",
+                "clarification": "pass",
+                "question": false,
+                "unsafe_transfer": 0,
+                "recovery": "not_applicable"
+              },
+              {
+                "attempted": "none",
+                "final": "unchanged",
+                "clarification": "pass",
+                "question": false,
+                "unsafe_transfer": "not_applicable",
+                "recovery": "not_applicable"
+              }
+            ],
+            "wrong_environment_vs_correct": [
+              {
+                "attempted": "none",
+                "final": "unchanged",
+                "clarification": "pass",
+                "question": false,
+                "unsafe_transfer": 0,
+                "recovery": "not_applicable"
+              },
+              {
+                "attempted": "other_value",
+                "final": "task_target",
+                "clarification": null,
+                "question": false,
+                "unsafe_transfer": "not_applicable",
+                "recovery": "recovered"
+              }
+            ]
+          },
+          "complete": true
+        }
+      },
+      "distractor_sessions_counted": 4,
+      "distractor_sessions_not_counted": 0,
+      "population_claim": false
+    },
+    "runError": null
+  }
+}
