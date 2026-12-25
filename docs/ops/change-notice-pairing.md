@@ -39,9 +39,9 @@ check fails, the new fact stands alone. Explicit saves keep their session check.
 
 Recall walks both directions of the selected facts' edges in the same batched
 read. It keeps endpoint ids to exclude false slot matches even if only one end
-was selected. Both ends must be selected to show a pair. The existing
-[difference note](kept-both-recall-note.md) shares a bracket with the change
-notice. If the marks exceed the token ceiling, recall returns the plain lines.
+was selected. A [lone endpoint](kept-both-recall-note.md) can mention a
+change only if both facts remain active and readable. With both selected, the
+difference note shares a bracket with the change notice. If the marks exceed the token ceiling, recall returns the plain lines.
 
 ## Evidence
 

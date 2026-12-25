@@ -112,8 +112,9 @@ sentences through `POST /hooks/capture`, where the old value is retired, and pas
   or folded into it. Only a caller naming the old fact in `replaces` retires it. See the
   [named-replace run](../transcripts/correct-a-value-by-store-replace.md) and its
   [baseline](../transcripts/correct-a-value-by-store-replace-baseline.md).
-- **The note needs the stored link and both facts in the list.** When recall returns
-  only one of the pair, that line is unmarked. A pair saved before links were stored, or
+- **The note needs a stored link and two active, readable facts.** With only one
+  selected, its date and “Another memory records a different value.” appear
+  without the partner's text. A pair saved before links were stored, or
   a save whose match failed link validation, has no link and gets no note. Recall never
   guesses a pair from wording or tags. Forgetting either fact deletes the link, and
   restoring it does not bring the link back. If the dates and notes would break the

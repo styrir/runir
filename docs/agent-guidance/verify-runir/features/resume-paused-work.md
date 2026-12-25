@@ -72,12 +72,13 @@ alone does not show that.
 
 ## Gotchas
 
-- The mark is made at recall and is not stored. It appears only when recall selects both
+- The slot rule in this unlinked example applies only when recall selects both
   facts, the later one carries a correction tag (`update`, `supersedes_prior`,
   `invalidation` or `no_longer_true`) and the two share two slot tags without naming
   different subjects. If the upgrade is not retrieved, or the extractor leaves out the tag,
   the pause line reads as it does in the control. `GET /memory/lineage/<id>` still shows
-  the pause as active with no link.
+  the pause as active with no link. A stored [kept correction](../../../ops/kept-both-recall-note.md)
+  can mark the pause alone while both facts remain active and readable.
 - Both sessions run the same day here, so both dates are equal and only the note tells
   the lines apart.
 - A request with `budgetTokens` gets the plain lines when the prefixes would not fit.
