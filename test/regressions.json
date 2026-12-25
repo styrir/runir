@@ -1,4 +1,12 @@
 {
+  "src/__tests__/project-state-forget.test.ts > removes only the forgotten session from every project summary reader": {
+    "regression": "A later capture changes the last session while the earlier session's focus survives source erasure in both summaries, hook responses, export and extraction.",
+    "gap": "Source erasure tests check turns and linked facts. The hook and export suites never read the same warmed project before and after Forget and maintenance."
+  },
+  "src/__tests__/project-state-forget.test.ts > removes only the forgotten memory from every project summary reader": {
+    "regression": "Forgetting one memory leaves its progress in the continuity note and extraction context. A repeat also rewrites its inactivation time.",
+    "gap": "Session erasure deletes source turns. It cannot exercise soft inactivation by memory ID or verify that the other focus survives that path."
+  },
   "test/mcp-harness.test.mjs > capture requires a successful response and progress in the same session": {
     "regression": "The host runner reported a completed capture after a failed or skipped HTTP response or a cursor from a different session.",
     "gap": "The plugin tests check cursor writes. They cannot detect the supervisor accepting missing, unrelated or stale progress after a detached worker exits."
