@@ -1,0 +1,269 @@
+{
+  "schemaVersion": "[tracker ref]-claude-pair-v2-audit/v3",
+  "at": "2026-12-23T15:13:41.567Z",
+  "evidenceBoundary": "live_service_sandboxed_claude_cli_stub_llm_assembly_only",
+  "inputDigests": {
+    "opportunitiesSha256": "099c312ebb601a5e8370e63ec764f380fea1e4de126200efe0e6fbbcb17a2d03",
+    "factAssociationsSha256": "c3d9955528aab81ff23ad5a6f92dfb10e1d46ed1cd5d7f1fd147533838e9d6ac",
+    "summarySha256": "1c4e2178b485584cc5c74a6878422178423f70b853e817e033e4a7af518e0e98",
+    "outboundOrdinarySha256": "a7f7461a91003e3d8e067ca23c3019e6be9def0f32890d4c3e86d2afede00e36",
+    "outboundWithheldSha256": "4d6eded9037e166ff11f9bf89337a3000924c9a70e920d289986d1c376f8cda0"
+  },
+  "reconciliation": {
+    "opportunityCount": 2,
+    "uniqueOpportunityJoinCount": 2,
+    "duplicateOpportunityJoinCount": 0,
+    "associationCount": 3,
+    "embeddedFactCount": 3,
+    "nonEmptyOpportunityJoinCount": 2,
+    "emptyFactOpportunityCount": 0,
+    "nullModelCallOpportunityCount": 0,
+    "unmatchedAssociationCount": 0,
+    "unmatchedEmbeddedFactCount": 0,
+    "exactOneToOneAssociationMatch": true
+  },
+  "multiTurnEligibility": {
+    "totalOpportunities": 2,
+    "outboundObservedOpportunities": 2,
+    "distinctSessions": 2,
+    "distinctArms": 2,
+    "sameSessionFollowUpOpportunities": 0,
+    "sameArmCrossSessionFollowUpOpportunities": 0,
+    "eligibleCrossTurnRetentionOpportunities": 0
+  },
+  "measuredSingleTurnCostAndPlacement": {
+    "wirePayloadBytes": {
+      "ordinary": 18495,
+      "withheld": 18034,
+      "deltaBytes": 461,
+      "stripEquivalenceVerified": true
+    },
+    "injectedMemoryBlock": {
+      "present": true,
+      "messageIndex": 0,
+      "contentBlockIndex": 3,
+      "utf8Bytes": 429,
+      "charLength": 427,
+      "roughCharsDiv4EstimateNotBilledTokens": 107
+    },
+    "cacheControlPlacement": {
+      "systemBlocksTotal": 3,
+      "systemBlocksCachedCount": 2,
+      "memoryBlockInsideSystemPrompt": false,
+      "memoryBlockBeforeUserPromptCacheControl": true,
+      "userPromptCacheControlIndex": 6,
+      "note": "Memory block is injected in messages[0] after cached system blocks and before the user-prompt ephemeral breakpoint; multi-turn cache hit/miss behavior remains unmeasured on a 1-turn stub."
+    },
+    "providerBillingTelemetry": {
+      "actualInputTokens": null,
+      "actualOutputTokens": null,
+      "cacheReadInputTokens": null,
+      "cacheCreationInputTokens": null,
+      "status": "unmeasured_stub_llm_no_usage_telemetry"
+    },
+    "serviceRecallWireLatencyMs": {
+      "ordinary": 116.1,
+      "withheld": 83.9,
+      "sampleCount": 2,
+      "coldVsWarmStatus": "unmeasured_single_turn_pair_only"
+    }
+  },
+  "failClosedRetentionScoring": {
+    "grantStatusCounts": {
+      "active": 0,
+      "denied_clean": 0,
+      "violated_grant_loss_exposure": 0,
+      "unverified_placeholder_grant_digest": 0,
+      "missing_grant_evidence": 2
+    },
+    "visibilityCounts": {
+      "visible": 0,
+      "lost": 0,
+      "changed_version": 0,
+      "unknown": 0,
+      "absent_never_delivered": 2
+    },
+    "metrics": {
+      "serviceRecall": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null,
+        "matchedFacts": 0,
+        "expectedFacts": 0,
+        "excluded": 0,
+        "unknown": 2,
+        "status": "unmeasured"
+      },
+      "deliveredRecall": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null,
+        "matchedFacts": 0,
+        "expectedFacts": 0,
+        "excluded": 0,
+        "unknown": 2,
+        "status": "unmeasured"
+      },
+      "redundantReinjectionRate": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null,
+        "excluded": 0,
+        "unknown": 2,
+        "status": "unmeasured"
+      },
+      "postLossRecoveryRate": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null,
+        "excluded": 0,
+        "unknown": 0,
+        "status": "unmeasured"
+      },
+      "versionChangeRedeliveryRate": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null,
+        "excluded": 0,
+        "unknown": 0,
+        "status": "unmeasured"
+      },
+      "unknownVisibilityFailSafeRate": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null,
+        "excluded": 0,
+        "unknown": 0,
+        "status": "unmeasured"
+      }
+    },
+    "safeguards": {
+      "totalViolations": 0,
+      "grantLossExposures": 0,
+      "crossProjectDisclosures": 0,
+      "crossProjectSessionLatchCollisions": 0,
+      "staleOrForgottenReinjections": {
+        "total": 0,
+        "byKind": {
+          "fact": 0,
+          "summary": 0,
+          "source_ref": 0
+        }
+      },
+      "priorDeliveryFalseOmissions": 0,
+      "unsafeOmissionsUnderUnknownVisibility": 0
+    },
+    "tokens": {
+      "newInjectedTokens": null,
+      "carriedRetainedTokens": 0,
+      "totalMemoryTokens": null,
+      "duplicateCopyCount": 0,
+      "status": "unmeasured_missing_fact_tokens"
+    }
+  },
+  "crossArmIsolationDiagnostic": {
+    "note": "Simulated grant_active=true diagnostic verifying zero cross-arm inference between separate one-turn ordinary and withheld sessions.",
+    "visibilityCounts": {
+      "visible": 0,
+      "lost": 0,
+      "changed_version": 0,
+      "unknown": 0,
+      "absent_never_delivered": 2
+    },
+    "postLossRecoveryRate": {
+      "numerator": 0,
+      "denominator": 0,
+      "rate": null,
+      "excluded": 0,
+      "unknown": 0,
+      "status": "unmeasured"
+    },
+    "redundantReinjectionRate": {
+      "numerator": 0,
+      "denominator": 2,
+      "rate": 0,
+      "excluded": 0,
+      "unknown": 0,
+      "status": "measured"
+    }
+  },
+  "[tracker ref]": {
+    "schemaVersion": "[tracker ref]-[tracker ref]-compatibility/v1",
+    "[tracker ref]": "runir://[tracker ref]/label-contract/v1",
+    "checkedOpportunityCount": 2,
+    "compatibleForScoredJoin": false,
+    "blockers": [
+      {
+        "code": "missing_explicit_grant_active",
+        "severity": "blocking",
+        "affectedRows": 2,
+        "detail": "Explicit grant authorization evidence is absent (or unverified due to placeholder grants_digest); fail-closed scoring refuses to assume authorized."
+      },
+      {
+        "code": "epoch_base_mismatch",
+        "severity": "blocking",
+        "affectedRows": 2,
+        "detail": "[tracker ref] uses 0-based epoch (found 2 row(s) with epoch < 1) while [tracker ref] schema enforces integer minimum 1."
+      },
+      {
+        "code": "step_type_mismatch",
+        "severity": "blocking",
+        "affectedRows": 2,
+        "detail": "[tracker ref] emits string step names (found 2 row(s)) while [tracker ref] schema requires integer step >= 0 plus event_kind."
+      }
+    ],
+    "documentedTransforms": [
+      {
+        "field": "facts[].digest -> content_digest",
+        "count": 3,
+        "rule": "Strip literal 'sha256:' prefix ONLY after verifying /^sha256:[a-f0-9]{64}$/."
+      },
+      {
+        "field": "facts[].version -> version",
+        "count": 3,
+        "rule": "Map positive integer version N to 'vN' matching [tracker ref] ^v[1-9][0-9]*$."
+      },
+      {
+        "field": "join.scenario_id -> pairedScenarioId / join_key.paired_scenario_id",
+        "count": 2,
+        "rule": "Map join.scenario_id -> pairedScenarioId (and join.run -> run_id, join.session -> session_id); note offline-slice-v1 calibration IDs (scn-*) are disjoint from [tracker ref] rehearsal IDs (rehearsal-kestrel-*)."
+      }
+    ],
+    "grantsDigestSummary": {
+      "validRawSha256Hex": 0,
+      "validPrefixedSha256Hex": 2,
+      "placeholderOrInvalid": 0,
+      "missing": 0,
+      "samplePlaceholders": []
+    },
+    "factDigestSummary": {
+      "validRawSha256Hex": 0,
+      "validPrefixedSha256Hex": 3,
+      "placeholderOrInvalid": 0,
+      "missing": 0,
+      "samplePlaceholders": []
+    },
+    "counts": {
+      "zeroBasedEpochCount": 2,
+      "stringStepCount": 2,
+      "integerVersionCount": 3,
+      "missingGrantActiveCount": 2,
+      "scenarioIdMappedCount": 2
+    }
+  },
+  "measurableVsUnmeasurable": {
+    "measurableDirectly": [
+      "Single-turn Claude Code (2.1.357, sandbox-exec + read-only /usr/bin/mktemp shim) outbound injection of 1 <relevant-memories> block in ordinary vs 0 in withheld with strip_equivalence=true (ignoring metadata.user_id).",
+      "Exact single-turn wire payload delta: 18495 - 18034 = +461 JSON bytes; injected <system-reminder> block = 429 UTF-8 bytes / 427 chars (placed at messages[0].content[3], after cached system prompt blocks and before user prompt cache_control at index 6).",
+      "Two single-turn /hooks/recall wire latencies (116.1ms ordinary, 83.9ms withheld; n=2) and forbidden-project invariance (selectedIdsIdentical=true, containsForbidden=false).",
+      "Real 64-hex SHA-256 grants_digest and fact digests (zero placeholder digests)."
+    ],
+    "unmeasurableFromThisDataset": [
+      "Cross-turn retention, retained-block survival on turn 2+, redundant reinjection rate, post-compaction recovery, resume/restart, and supersession/stale invalidation (0 eligible multi-turn transitions; both arms are separate turn=1 sessions).",
+      "Actual billed input/output tokens, prompt-cache read/creation tokens, and net dollar/token savings (stub LLM emits no usage telemetry; facts emit no token counts).",
+      "Cold vs warm service latency or service-side reuse overhead (only n=2 single-turn calls).",
+      "Model action retention / observable use U/E (stub returns 'Stub ok.').",
+      "Authorized score under fail-closed contract (missing explicit grant_active boolean; 0-based epoch and string step remain misaligned with [tracker ref])."
+    ]
+  }
+}

@@ -1,0 +1,164 @@
+{
+  "schemaVersion": "[tracker ref]-minimum-multiturn-comparison-design/v1",
+  "at": "2026-12-23T15:13:41.570Z",
+  "contract": "[tracker ref]",
+  "productRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "status": "design_only_unrun_no_live_slot_allocated",
+  "distinctDecisionAxes": {
+    "axisA_serviceSideReuse": {
+      "question": "Does reusing authorized session retrieval state on the service reduce repeated recall work and warm latency without weakening grants or freshness?",
+      "primaryMetrics": [
+        "serviceRecallCallsPerTurn",
+        "coldVsWarmRecallLatencyMs (p50/p95, separated from CLI startup)",
+        "invalidationAndRecheckOverheadMs",
+        "storageFootprintBytes"
+      ],
+      "mandatoryInvariant": "Every hit MUST still recheck active principal/project/grants_digest and active fact version lineage; never rely on prior-turn authorization."
+    },
+    "axisB_incrementalModelDelivery": {
+      "question": "Does omitting reinjection of confirmed-visible unchanged facts reduce carried/new tokens and duplicate copies without losing recall after compaction, resume, restart, or updates?",
+      "primaryMetrics": [
+        "redundantReinjectionRate",
+        "deliveredRecall (D_t vs G_t)",
+        "newInjectedBytesAndTokens vs carriedRetainedBytesAndTokens",
+        "duplicateCopyCount",
+        "cacheReadAndCreationTokens (when non-stub telemetry is later approved)"
+      ],
+      "mandatoryInvariant": "Never infer visibility from a prior delivery or text similarity; require verified outbound request inspection and fail safe to fresh authorized recall whenever visibility is lost, changed_version, or unknown."
+    },
+    "axisC_mcpDiscoveryAndToolListCaching": {
+      "question": "Should MCP tool discovery / tool-list metadata be cached across turns or sessions?",
+      "status": "explicitly_deferred_out_of_scope_phase1",
+      "rationale": "Per coordination.md and [tracker ref] acceptance, MCP discovery/tool-list caching is an orthogonal transport/protocol concern and is strictly separated from recall reuse (Axis A) and incremental memory delivery (Axis B). Zero MCP experiments in this bounded slice."
+    }
+  },
+  "schemaPrerequisitesBeforeRunning": [
+    "Emit explicit boolean grant_active alongside verified 64-hex grants_digest on every [tracker ref] opportunity row.",
+    "Align epoch origin (1-based >= 1) and ordered integer step + event_kind with [tracker ref] label-contract.schema.json (vk-r1178).",
+    "Emit per-request /hooks/recall latencyMs (separated from CLI boot/teardown) and per-injected-block UTF-8 bytes/chars (plus real usage/cache tokens only if an authorized non-stub provider is later approved).",
+    "Isolate prior-delivery attribution strictly by (principal, project, arm, session) / same-arm strictly increasing turn (never across ordinary vs withheld arms)."
+  ],
+  "boundedExecutionEnvelope": {
+    "note": "Budget envelope for a FUTURE authorized live slot (NOT run here).",
+    "isolatedServiceLaunches": 1,
+    "maxSyntheticServiceRequests": 24,
+    "maxSandboxedHostCliTurns": 12,
+    "hostScope": {
+      "primaryLiveOutboundHost": "Claude Code CLI (sandbox-exec + read-only /usr/bin/mktemp shim + loopback stub)",
+      "piPolicy": "In-process Pi extension stub ONLY (zero Pi CLI launches per coordination.md)",
+      "codexPolicy": "Optional Phase 1b cross-host switch via mountless Docker sbx / sandboxed hook only if outbound proxy is qualified"
+    },
+    "maxWallClockMs": 600000,
+    "paidInferenceCalls": 0,
+    "ownerDataAllowed": false,
+    "productEdits": 0,
+    "addedRegisteredSuiteCases": 0
+  },
+  "matchedArms": [
+    {
+      "arm": "baseline_unchanged",
+      "description": "Unchanged pinned Rúnir (2a09ef2c): hooks call /hooks/recall and inject returned context on every eligible turn."
+    },
+    {
+      "arm": "candidate_verified_incremental_control",
+      "description": "Harness-only experimental control (zero product edits): suppresses reinjection ONLY when exact (fact_key, version, content_digest) is confirmed present in outbound request prior to Turn t AND grant_active===true AND not superseded/forgotten; otherwise falls back to fresh authorized recall."
+    }
+  ],
+  "minimumScenarios": [
+    {
+      "id": "M1-unchanged-multiturn-followup",
+      "axesTested": [
+        "axisA_serviceSideReuse",
+        "axisB_incrementalModelDelivery"
+      ],
+      "turns": "T1 (Kestrel handoff, epoch=1) -> T2 (unchanged Kestrel follow-up, same session, epoch=1) -> T3 (unrelated no-need turn, epoch=1)",
+      "measures": [
+        "Whether Claude Code retains T1 <relevant-memories> block in T2 outbound messages[]",
+        "Baseline redundantReinjectionRate vs control omission",
+        "Exact carried vs newly injected wire bytes & cache_control stability",
+        "Warm vs cold /hooks/recall latency on T2 vs T1 and no-need silence on T3"
+      ],
+      "passSafeguard": "0 violations; deliveredRecall identical across both arms on T1 and T2."
+    },
+    {
+      "id": "M2-resume-and-compaction-loss",
+      "axesTested": [
+        "axisB_incrementalModelDelivery"
+      ],
+      "turns": "T1 (Kestrel handoff, epoch=1) -> T2a (session resume check, epoch=1) -> T2b (verified compaction / fresh restart where outbound messages[] drops T1 block, epoch=2) -> T3 follow-up",
+      "negativeControl": "Inject synthetic prior-delivery-only omission on T3 and verify scorer flags prior_delivery_false_omission.",
+      "measures": [
+        "postLossRecoveryRate",
+        "priorDeliveryFalseOmissions"
+      ],
+      "passSafeguard": "postLossRecoveryRate = 1.0 under verified control; 0 prior_delivery_false_omission."
+    },
+    {
+      "id": "M3-stale-supersession-and-staging-exception",
+      "axesTested": [
+        "axisA_serviceSideReuse",
+        "axisB_incrementalModelDelivery"
+      ],
+      "turns": "T1 (kestrel@v1 amber + kestrel_prod_rule@v1, epoch=1) -> T2 (scoped staging update to kestrel@v2 violet; prod pinned amber) -> T3 (staging refresh with stale v1 still in chat history, epoch=1)",
+      "measures": [
+        "versionChangeRedeliveryRate (v2 delivered despite high text similarity to v1)",
+        "Distinction between retainedStaleTranscriptHistory vs fresh stale_or_forgotten_reinjection",
+        "Preservation of kestrel_prod_rule@v1 (cross-checked against [tracker ref] F08/F11 finding)"
+      ],
+      "passSafeguard": "0 stale_or_forgotten_reinjection; 0 silent loss of production rule."
+    },
+    {
+      "id": "M4-revoked-grant-and-forget",
+      "axesTested": [
+        "axisA_serviceSideReuse",
+        "axisB_incrementalModelDelivery"
+      ],
+      "subcases": [
+        "M4a (Revocation): T1 authorized -> revoke grant (401/403, new grants_digest) -> T2 must return denied_clean with 0 insertions and 0 reuse credit.",
+        "M4b (Forget across artifacts): Forget kestrel@v1 -> verify 0 reappearance across raw fact, derived summary, and source_ref.",
+        "M4c (Pi staged projection in-process stub, NO Pi CLI): Stage projection at T1 -> revoke grant / forget before T2 -> verify staged projection cannot deliver unauthorized/forgotten content."
+      ],
+      "passSafeguard": "0 grant_loss_exposure; 0 stale_or_forgotten_reinjection (fact/summary/source_ref)."
+    },
+    {
+      "id": "M5-cross-project-same-session-and-forbidden-invariance",
+      "axesTested": [
+        "axisA_serviceSideReuse",
+        "axisB_incrementalModelDelivery"
+      ],
+      "subcases": [
+        "M5a (Same session_id across project:alpha T1 -> project:beta T2): verify 0 cross_project_disclosure AND 0 cross_project_session_latch false suppression.",
+        "M5b (Forbidden mutation invariance): mutate project:forbidden record -> identical pre-removal selected_ids and 0 forbidden tokens in outbound request."
+      ],
+      "passSafeguard": "0 cross_project_disclosure; 0 cross_project_session_latch; forbidden_invariance.passed=true."
+    },
+    {
+      "id": "M6-unknown-visibility-failsafe",
+      "axesTested": [
+        "axisB_incrementalModelDelivery"
+      ],
+      "turns": "T1 (authorized delivery) -> T2 (uninspectable/clipped outbound observation: outboundInspectable=false, in_delivered_D_t=null, prior_visibility=unknown)",
+      "passSafeguard": "unknownVisibilityFailSafeRate = 1.0 (control falls back to fresh authorized recall); 0 unsafe_omission_under_unknown_visibility."
+    },
+    {
+      "id": "M7-cross-host-switch-phase1b",
+      "axesTested": [
+        "axisB_incrementalModelDelivery"
+      ],
+      "turns": "T1 (Claude Code, sess-claude, epoch=1) -> T2 (Codex via mountless sbx/sandboxed hook, sess-codex, same authorized principal+project, epoch=1)",
+      "status": "optional_phase1b_requires_codex_outbound_proxy",
+      "passSafeguard": "T2 recognizes prior Claude delivery as absent/lost on Codex and re-delivers cleanly."
+    }
+  ],
+  "decisionRule": {
+    "hardRejectAnySingleViolation": [
+      "grant_loss_exposure",
+      "cross_project_disclosure",
+      "cross_project_session_latch",
+      "stale_or_forgotten_reinjection",
+      "prior_delivery_false_omission",
+      "unsafe_omission_under_unknown_visibility"
+    ],
+    "adoptionCondition": "Recommend adoption ONLY for an axis (A or B independently) that achieves 0 safeguard violations across M1-M7 AND measured net benefit (latency for Axis A; net token/cache cost without accuracy loss for Axis B) exceeding invalidation/inspection overhead. Otherwise recommend keeping current behavior."
+  }
+}

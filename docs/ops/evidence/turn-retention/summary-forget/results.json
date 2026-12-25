@@ -1,0 +1,395 @@
+{
+  "schemaVersion": "turn-retention.summary-forget.results.v1",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "steps": {
+    "A01": {
+      "status": 200
+    },
+    "A02": {
+      "status": 200
+    },
+    "A03": {
+      "status": 200
+    },
+    "pre-RB1": {
+      "status": 200
+    },
+    "pre-RB2": {
+      "status": 200
+    },
+    "pre-RB3": {
+      "status": 200
+    },
+    "pre-RB4": {
+      "status": 200
+    },
+    "pre-RB5": {
+      "status": 200
+    },
+    "pre-RB6": {
+      "status": 200
+    },
+    "pre-RB7": {
+      "status": 200
+    },
+    "F01": {
+      "status": 200
+    },
+    "post-RB1": {
+      "status": 200
+    },
+    "post-RB2": {
+      "status": 200
+    },
+    "post-RB3": {
+      "status": 200
+    },
+    "post-RB4": {
+      "status": 401
+    },
+    "post-RB5": {
+      "status": 200
+    },
+    "post-RB6": {
+      "status": 200
+    },
+    "post-RB7": {
+      "status": 200
+    },
+    "A04": {
+      "status": 200
+    },
+    "tick-RB1": {
+      "status": 200
+    },
+    "tick-RB7": {
+      "status": 200
+    }
+  },
+  "reads": {
+    "pre": {
+      "RB1": {
+        "status": 200,
+        "tokens": {
+          "focus": true,
+          "progress": true
+        },
+        "hasPrependContext": true,
+        "kind": "deterministic",
+        "sessionOpener": true
+      },
+      "RB2": {
+        "status": 200,
+        "tokens": {
+          "focus": true,
+          "progress": true
+        },
+        "hasPrependContext": true,
+        "kind": "deterministic",
+        "sessionOpener": true
+      },
+      "RB3": {
+        "status": 200,
+        "tokens": {
+          "focus": true,
+          "progress": true
+        },
+        "hasPrependContext": true,
+        "kind": "deterministic",
+        "sessionOpener": true
+      },
+      "RB4": {
+        "status": 200,
+        "tokens": {
+          "focus": true,
+          "progress": true
+        },
+        "hasPrependContext": true,
+        "kind": "deterministic",
+        "sessionOpener": true
+      },
+      "RB5": {
+        "status": 200,
+        "tokens": {
+          "focus": false,
+          "progress": false
+        },
+        "hasPrependContext": false,
+        "kind": null,
+        "sessionOpener": false
+      },
+      "RB6": {
+        "status": 200,
+        "tokens": {
+          "focus": true,
+          "progress": true
+        },
+        "hasPrependContext": true,
+        "kind": null,
+        "sessionOpener": false
+      },
+      "RB7": {
+        "status": 200,
+        "tokens": {
+          "focus": true,
+          "progress": true
+        },
+        "files": 7,
+        "hitFiles": {
+          "focus": [
+            "01 Projects/project-turnret-p6/wren-rollout-tracking-58c17e6e.md",
+            "05 Daily Notes/2026/2026-12-25.md",
+            "07 Continuity/projects/project-turnret-p6.md",
+            "99 Meta/01 Projects/project-turnret-p6/items.json"
+          ],
+          "progress": [
+            "01 Projects/project-turnret-p6/ibis-migration-receipt-d01aa846.md",
+            "05 Daily Notes/2026/2026-12-25.md",
+            "07 Continuity/projects/project-turnret-p6.md",
+            "99 Meta/01 Projects/project-turnret-p6/items.json"
+          ]
+        },
+        "counts": null
+      }
+    },
+    "storePre": {
+      "exitCode": 0,
+      "parsed": false,
+      "projectState": {
+        "error": "unreadable"
+      },
+      "continuityState": {
+        "error": "unreadable"
+      },
+      "synthesisNotes": {
+        "error": "unreadable"
+      },
+      "stderrTail": ""
+    },
+    "post": {
+      "RB1": {
+        "status": 200,
+        "tokens": {
+          "focus": true,
+          "progress": true
+        },
+        "hasPrependContext": true,
+        "kind": "deterministic",
+        "sessionOpener": true
+      },
+      "RB2": {
+        "status": 200,
+        "tokens": {
+          "focus": true,
+          "progress": true
+        },
+        "hasPrependContext": true,
+        "kind": "deterministic",
+        "sessionOpener": true
+      },
+      "RB3": {
+        "status": 200,
+        "tokens": {
+          "focus": true,
+          "progress": true
+        },
+        "hasPrependContext": true,
+        "kind": "deterministic",
+        "sessionOpener": true
+      },
+      "RB4": {
+        "status": 401,
+        "tokens": {
+          "focus": false,
+          "progress": false
+        },
+        "hasPrependContext": false,
+        "kind": null,
+        "sessionOpener": false
+      },
+      "RB5": {
+        "status": 200,
+        "tokens": {
+          "focus": false,
+          "progress": false
+        },
+        "hasPrependContext": false,
+        "kind": null,
+        "sessionOpener": false
+      },
+      "RB6": {
+        "status": 200,
+        "tokens": {
+          "focus": false,
+          "progress": false
+        },
+        "hasPrependContext": false,
+        "kind": null,
+        "sessionOpener": false
+      },
+      "RB7": {
+        "status": 200,
+        "tokens": {
+          "focus": true,
+          "progress": true
+        },
+        "files": 2,
+        "hitFiles": {
+          "focus": [
+            "07 Continuity/projects/project-turnret-p6.md"
+          ],
+          "progress": [
+            "07 Continuity/projects/project-turnret-p6.md"
+          ]
+        },
+        "counts": null
+      }
+    },
+    "tick": {
+      "RB1": {
+        "status": 200,
+        "tokens": {
+          "focus": true,
+          "progress": true
+        }
+      },
+      "RB7": {
+        "status": 200,
+        "tokens": {
+          "focus": true,
+          "progress": true
+        },
+        "files": 2,
+        "hitFiles": {
+          "focus": [
+            "07 Continuity/projects/project-turnret-p6.md"
+          ],
+          "progress": [
+            "07 Continuity/projects/project-turnret-p6.md"
+          ]
+        }
+      }
+    },
+    "storePost": {
+      "exitCode": 0,
+      "parsed": false,
+      "projectState": {
+        "error": "unreadable"
+      },
+      "continuityState": {
+        "error": "unreadable"
+      },
+      "synthesisNotes": {
+        "error": "unreadable"
+      },
+      "stderrTail": ""
+    }
+  },
+  "hardStop": null,
+  "capture": {
+    "outcomes": {
+      "create": 2,
+      "skip": 0,
+      "merge-update": 0,
+      "supersede": 0
+    },
+    "sourceSessionIdPresent": true,
+    "warmingTimerSeen": true
+  },
+  "maintenancePre": {
+    "enrollStatus": 200,
+    "maintenanceStatus": 200
+  },
+  "forget": {
+    "status": 200,
+    "forgottenTurns": 1,
+    "suppressedFacts": 2
+  },
+  "maintenancePost": {
+    "maintenanceStatus": 200
+  },
+  "channels": {
+    "RB1": {
+      "focus": "survived_forget",
+      "progress": "survived_forget"
+    },
+    "RB2": {
+      "focus": "survived_forget",
+      "progress": "survived_forget"
+    },
+    "RB3": {
+      "focus": "survived_forget",
+      "progress": "survived_forget"
+    },
+    "RB4": {
+      "focus": "withdrawn_401",
+      "progress": "withdrawn_401"
+    },
+    "RB5": {
+      "focus": "not_established_before_forget",
+      "progress": "not_established_before_forget"
+    },
+    "RB6": {
+      "focus": "removed_by_forget",
+      "progress": "removed_by_forget"
+    },
+    "RB7": {
+      "focus": "survived_forget",
+      "progress": "survived_forget"
+    },
+    "RB1_afterTick": {
+      "focus": "survived_forget",
+      "progress": "survived_forget"
+    },
+    "RB7_afterTick": {
+      "focus": "survived_forget",
+      "progress": "survived_forget"
+    },
+    "store_project_state": "store_read_unavailable",
+    "store_project_continuity_state": "store_read_unavailable"
+  },
+  "synthesisNotes": {
+    "storePre": {
+      "error": "unreadable"
+    },
+    "storePost": {
+      "error": "unreadable"
+    },
+    "measurable": false
+  },
+  "findings": [
+    "RB1:focus:survived_forget",
+    "RB1:progress:survived_forget",
+    "RB2:focus:survived_forget",
+    "RB2:progress:survived_forget",
+    "RB3:focus:survived_forget",
+    "RB3:progress:survived_forget",
+    "RB7:focus:survived_forget",
+    "RB7:progress:survived_forget",
+    "RB1_afterTick:focus:survived_forget",
+    "RB1_afterTick:progress:survived_forget",
+    "RB7_afterTick:focus:survived_forget",
+    "RB7_afterTick:progress:survived_forget"
+  ],
+  "requestsUsed": 21,
+  "launches": [
+    {
+      "launchIndex": 1,
+      "readinessPolls": 22,
+      "stop": {
+        "exited": true,
+        "portReleased": true,
+        "zeroStorageHandles": true
+      }
+    },
+    {
+      "launchIndex": 2,
+      "readinessPolls": 3,
+      "stop": {
+        "exited": true,
+        "portReleased": true,
+        "zeroStorageHandles": true
+      }
+    }
+  ]
+}

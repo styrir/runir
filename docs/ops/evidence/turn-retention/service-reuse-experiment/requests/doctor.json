@@ -1,0 +1,9 @@
+{
+  "port": 55070,
+  "pid": 59780,
+  "portOwnedByService": true,
+  "revision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "readinessPolls": 22,
+  "unauthStatus": 401,
+  "authStatus": 200
+}

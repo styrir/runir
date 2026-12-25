@@ -1,0 +1,105 @@
+{
+  "id": "F2",
+  "kind": "compact",
+  "exitCode": 0,
+  "stubRequests": 2,
+  "stubViolation": null,
+  "primaryDigest": null,
+  "auxDigests": [
+    {
+      "messages": 3,
+      "perMessage": [
+        {
+          "index": 0,
+          "role": "user",
+          "runirBlocks": 0,
+          "hasToken": false,
+          "bytes": 1922
+        },
+        {
+          "index": 1,
+          "role": "assistant",
+          "runirBlocks": 0,
+          "hasToken": false,
+          "bytes": 15
+        },
+        {
+          "index": 2,
+          "role": "user",
+          "runirBlocks": 0,
+          "hasToken": false,
+          "bytes": 5527
+        }
+      ],
+      "runirBlocksTotal": 0,
+      "runirBlocksInLastMessage": 0,
+      "tokenInLastMessage": false,
+      "tokenInEarlierMessages": false,
+      "systemHasRunirBlock": false,
+      "totalBytes": 22400
+    },
+    {
+      "messages": 3,
+      "perMessage": [
+        {
+          "index": 0,
+          "role": "user",
+          "runirBlocks": 0,
+          "hasToken": false,
+          "bytes": 1922
+        },
+        {
+          "index": 1,
+          "role": "assistant",
+          "runirBlocks": 0,
+          "hasToken": false,
+          "bytes": 15
+        },
+        {
+          "index": 2,
+          "role": "user",
+          "runirBlocks": 0,
+          "hasToken": false,
+          "bytes": 5921
+        }
+      ],
+      "runirBlocksTotal": 0,
+      "runirBlocksInLastMessage": 0,
+      "tokenInLastMessage": false,
+      "tokenInEarlierMessages": false,
+      "systemHasRunirBlock": false,
+      "totalBytes": 22794
+    }
+  ],
+  "hookCalls": {
+    "opener": {
+      "count": 0,
+      "statuses": [],
+      "injected": 0
+    },
+    "recall": {
+      "count": 0,
+      "statuses": [],
+      "injected": 0
+    }
+  },
+  "transcriptFound": true,
+  "compaction": {
+    "marker": true,
+    "kinds": [
+      "api-request",
+      "api-request-blob",
+      "api-request-route",
+      "api-request-shape",
+      "assistant",
+      "atis-latch",
+      "attachment",
+      "cost-state",
+      "last-prompt",
+      "mode",
+      "queue-operation",
+      "system:compact_boundary",
+      "user"
+    ]
+  }
+}

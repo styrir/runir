@@ -1,0 +1,27 @@
+{
+  "at": "2026-12-23T19:39:19.951Z",
+  "seq": 10,
+  "id": "R10",
+  "label": "r10-forget-alpha-source-session",
+  "method": "POST",
+  "path": "/memory/forget",
+  "authAlias": "owner",
+  "tokenSha256": "[digest of ephemeral credential]",
+  "requestBody": {
+    "userId": "rserv-owner-syn",
+    "sourceSessionId": "runir_session_2502a890abb32bba37104aac"
+  },
+  "status": 200,
+  "elapsedMs": 52,
+  "response": {
+    "success": true,
+    "sourceSessionId": "runir_session_2502a890abb32bba37104aac",
+    "forgottenTurns": 1,
+    "suppressedFacts": [
+      "01d35665-b1ec-4cc0-bad6-0c0986fb1f95",
+      "f6d2c6a8-d5d9-4566-9939-38d7ae9cd4ca",
+      "7c6a52a1-33cb-4b86-98c0-58ab6f8a1d17"
+    ],
+    "message": "Source session runir_session_2502a890abb32bba37104aac permanently forgotten"
+  }
+}

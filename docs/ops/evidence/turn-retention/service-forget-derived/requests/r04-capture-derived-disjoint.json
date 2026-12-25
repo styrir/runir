@@ -1,0 +1,180 @@
+{
+  "at": "2026-12-23T19:39:19.505Z",
+  "seq": 4,
+  "id": "R04",
+  "label": "r04-capture-derived-disjoint",
+  "method": "POST",
+  "path": "/hooks/capture",
+  "authAlias": "owner",
+  "tokenSha256": "[digest of ephemeral credential]",
+  "requestBody": {
+    "userId": "rserv-owner-syn",
+    "client": "rserv-alpha-derived",
+    "projectId": "rserv-alpha",
+    "path": "/workspace/rserv/alpha",
+    "captureDebug": true,
+    "retrievalTraceId": "fdbced59-d2ae-4b5e-8aaa-ef93783b2bf1",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Derived follow-up turn: Because staging handoff checks require Ochre-N7P3R8V2K5M9W4X6 audit signoff, dispatch notifications wait until gate verification completes.",
+        "turnKey": "rserv-alpha-derived-turn-0",
+        "turnIndex": 0
+      }
+    ],
+    "captureFixtureFacts": [
+      {
+        "l2": "Because staging handoff checks require Ochre-N7P3R8V2K5M9W4X6 audit signoff, dispatch notifications wait until gate verification completes.",
+        "l0": "cobalt rehearsal routing rule",
+        "confidence": 0.95,
+        "category": "cases",
+        "tier": "durable",
+        "tags": [
+          "speaker:user",
+          "subject:ochre"
+        ]
+      }
+    ]
+  },
+  "status": 200,
+  "elapsedMs": 120,
+  "response": {
+    "skipped": false,
+    "factsFound": 1,
+    "outcomes": {
+      "create": 1,
+      "skip": 0,
+      "merge-update": 0,
+      "supersede": 0
+    },
+    "units": [
+      {
+        "id": "7c6a52a1-33cb-4b86-98c0-58ab6f8a1d17",
+        "content": "Because staging handoff checks require Ochre-N7P3R8V2K5M9W4X6 audit signoff, dispatch notifications wait until gate verification completes.",
+        "outcome": "create",
+        "confidence": 0.95,
+        "category": "cases",
+        "timestamp": "2026-12-23T19:39:19.427Z"
+      }
+    ],
+    "rejections": {
+      "suppressed": 0,
+      "rejected_short": 0,
+      "rejected_noise": 0
+    },
+    "_debug": {
+      "timings": {
+        "totalMs": 118,
+        "phases": [
+          {
+            "name": "parse_body",
+            "durationMs": 0
+          },
+          {
+            "name": "resolve_request_context",
+            "durationMs": 0
+          },
+          {
+            "name": "resolve_identity",
+            "durationMs": 0
+          },
+          {
+            "name": "resolve_session_hexis",
+            "durationMs": 7
+          },
+          {
+            "name": "normalize_and_schedule_usefulness",
+            "durationMs": 0
+          },
+          {
+            "name": "build_capture_context",
+            "durationMs": 2
+          },
+          {
+            "name": "score_salience",
+            "durationMs": 30
+          },
+          {
+            "name": "compress_and_gate_api_key",
+            "durationMs": 0
+          },
+          {
+            "name": "extract_memories",
+            "durationMs": 0
+          },
+          {
+            "name": "dedup_fact_embeddings",
+            "durationMs": 0
+          },
+          {
+            "name": "filter_shown_rementions",
+            "durationMs": 2
+          },
+          {
+            "name": "write_arbitration",
+            "durationMs": 70
+          },
+          {
+            "name": "project_state_warming",
+            "durationMs": 2
+          },
+          {
+            "name": "entity_linking",
+            "durationMs": 0
+          },
+          {
+            "name": "build_response_payload",
+            "durationMs": 5
+          }
+        ],
+        "longest": {
+          "name": "write_arbitration",
+          "durationMs": 70
+        },
+        "nested": {
+          "build_capture_context": [
+            {
+              "name": "retrieval_footprint",
+              "durationMs": 1
+            },
+            {
+              "name": "project_state",
+              "durationMs": 2
+            },
+            {
+              "name": "recent_facts",
+              "durationMs": 2
+            },
+            {
+              "name": "nearby_existing",
+              "durationMs": 2
+            }
+          ]
+        }
+      },
+      "retrievalTraceId": "fdbced59-d2ae-4b5e-8aaa-ef93783b2bf1",
+      "captureContext": {
+        "slotCounts": {
+          "recentFacts": 2,
+          "shownMemoryIds": 2,
+          "nearbyExisting": 2,
+          "relationHints": 0
+        },
+        "stateAnchorState": "omitted",
+        "identityMatchedFootprint": true
+      },
+      "suppressedShownRementionCount": 0,
+      "createdDerivedFromCount": 1,
+      "entityLinks": {
+        "mentions": 0,
+        "links": 0
+      },
+      "runirSession": {
+        "id": "runir_session_d45e4c4f8ea77e74c13013c5",
+        "projectIdentitySource": "explicit",
+        "status": "active",
+        "closeReason": null
+      }
+    }
+  }
+}

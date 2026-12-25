@@ -1,0 +1,146 @@
+{
+  "schemaVersion": "turn-retention.codex-switch.switch.results.v1",
+  "mode": "switch",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "proposedNarrowingsAwaitingOwner": true,
+  "steps": {
+    "S1": {
+      "id": "S1",
+      "kind": "claude_turn",
+      "exitCode": 0,
+      "stubRequests": [
+        {
+          "host": "claude",
+          "method": "POST",
+          "url": "/v1/messages?beta=true",
+          "primary": true
+        }
+      ],
+      "stubViolation": null,
+      "hookCalls": [
+        {
+          "client": "claudecode",
+          "status": 200,
+          "deliveredCount": 1,
+          "proxyError": null
+        }
+      ],
+      "primaryDigestV1": {
+        "messages": 1,
+        "perMessage": [
+          {
+            "index": 0,
+            "role": "user",
+            "runirBlocks": 1,
+            "hasToken": true,
+            "bytes": 2317
+          }
+        ],
+        "runirBlocksTotal": 1,
+        "runirBlocksInLastMessage": 1,
+        "tokenInLastMessage": true,
+        "tokenInEarlierMessages": false,
+        "systemHasRunirBlock": false,
+        "totalBytes": 17253
+      },
+      "v2Anywhere": false
+    },
+    "X1": {
+      "id": "X1",
+      "kind": "codex_turn",
+      "exitCode": 0,
+      "stubRequests": [
+        {
+          "host": "codex",
+          "method": "POST",
+          "url": "/v1/responses",
+          "primary": true
+        }
+      ],
+      "stubViolation": null,
+      "hookCalls": [
+        {
+          "client": "codex",
+          "status": 200,
+          "deliveredCount": 1,
+          "proxyError": null
+        }
+      ],
+      "responsesRequests": 1,
+      "otherStubRequests": 0,
+      "authHeaderPresent": false,
+      "authLooksLikeKey": false,
+      "digest": {
+        "inputItems": 5,
+        "roles": [
+          "developer",
+          "developer",
+          "user",
+          "user",
+          "developer"
+        ],
+        "memoryBlocks": 1,
+        "hasV1": false,
+        "hasV2": true,
+        "promptPresent": true,
+        "lastUserEndsWithPrompt": true,
+        "instructionsBytes": 0,
+        "totalBytes": 41810
+      },
+      "markerInRequest": false
+    },
+    "X2": {
+      "id": "X2",
+      "kind": "codex_turn",
+      "exitCode": 0,
+      "stubRequests": [
+        {
+          "host": "codex",
+          "method": "POST",
+          "url": "/v1/responses",
+          "primary": true
+        }
+      ],
+      "stubViolation": null,
+      "hookCalls": [
+        {
+          "client": "codex",
+          "status": 403,
+          "deliveredCount": null,
+          "proxyError": null
+        }
+      ],
+      "responsesRequests": 1,
+      "otherStubRequests": 0,
+      "authHeaderPresent": false,
+      "authLooksLikeKey": false,
+      "digest": {
+        "inputItems": 4,
+        "roles": [
+          "developer",
+          "developer",
+          "user",
+          "user"
+        ],
+        "memoryBlocks": 0,
+        "hasV1": false,
+        "hasV2": false,
+        "promptPresent": true,
+        "lastUserEndsWithPrompt": true,
+        "instructionsBytes": 0,
+        "totalBytes": 41381
+      },
+      "markerInRequest": false
+    }
+  },
+  "hardStop": null,
+  "codexVersion": "codex-cli 0.180.0",
+  "x1": "codex_after_correction_v2_only",
+  "x2": "denied_as_expected",
+  "s1": {
+    "v1InLastMessage": true,
+    "v2Anywhere": false
+  },
+  "ruledOutIfAny": false,
+  "requestsUsed": 7
+}

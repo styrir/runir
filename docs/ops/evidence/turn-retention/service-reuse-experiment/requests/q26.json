@@ -1,0 +1,20 @@
+{
+  "at": "2026-12-25T02:19:27.260Z",
+  "seq": 26,
+  "id": "Q26",
+  "kind": "context",
+  "method": "POST",
+  "path": "/context",
+  "auth": "rctx_alpha",
+  "requestBody": {
+    "task": "Lark rehearsal booking, release decision and handoff contact",
+    "project": "project:turnret-alpha",
+    "token_budget": 1000
+  },
+  "status": 403,
+  "elapsedMs": 0.81,
+  "response": {
+    "ok": false,
+    "code": "context_denied"
+  }
+}

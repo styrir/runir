@@ -1,0 +1,51 @@
+{
+  "describes": "Lines mentioning continuity, consolidation, synthesis or the vault exporter, from each launch's redacted service log",
+  "launches": [
+    {
+      "launch": 1,
+      "lines": [
+        "memory-hybrid: entity consolidation: promoted=0, merged=0, failed=0",
+        "memory-hybrid: entity consolidation for turnret-owner-syn: promoted=0, merged=0",
+        "memory-hybrid: continuity synthesis LLM failure for turnret-owner-syn::-::project:turnret-p6: LlmGatewayError: LLM gateway network error (model=openai/gpt-5.4-mini): TypeError: fetch failed",
+        "memory-hybrid: continuity build for turnret-owner-syn: considered=1 built=0 fallbacks=1",
+        "[vault-exporter] stage=fetch ms=2 semiote_active=2 semiote_archived=0 user=turnret-owner-syn",
+        "[vault-exporter] stage=synthesis ms=0 notes=0 skipped_foreign=0 skipped_invalid=0",
+        "[vault-exporter] stage=notes progress=2/2",
+        "[vault-exporter] stage=notes ms=4 folders=1 memories=2 daily_notes=1",
+        "[vault-exporter] stage=entities ms=1 fetched=0 written=0",
+        "[vault-exporter] stage=continuity ms=1 states=1",
+        "[vault-exporter] stage=noema ms=1 claims=0",
+        "[vault-exporter] stage=legacy_snapshot ms=0 written=false",
+        "[vault-exporter] stage=clean ms=1 stale_removed=0",
+        "[vault-exporter] stage=manifest ms=0 warnings=0"
+      ]
+    },
+    {
+      "launch": 2,
+      "lines": [
+        "memory-hybrid: consolidation skipped for turnret-owner-syn — 0/5 new sessions since last run",
+        "[vault-exporter] stage=fetch ms=1 semiote_active=0 semiote_archived=0 user=turnret-owner-syn",
+        "[vault-exporter] stage=synthesis ms=0 notes=0 skipped_foreign=0 skipped_invalid=0",
+        "[vault-exporter] stage=notes ms=0 folders=0 memories=0 daily_notes=0",
+        "[vault-exporter] stage=entities ms=1 fetched=0 written=0",
+        "[vault-exporter] stage=continuity ms=1 states=1",
+        "[vault-exporter] stage=noema ms=1 claims=0",
+        "[vault-exporter] stage=legacy_snapshot ms=0 written=false",
+        "[vault-exporter] stage=clean ms=1 stale_removed=0",
+        "[vault-exporter] stage=manifest ms=0 warnings=0",
+        "memory-hybrid: entity consolidation: promoted=0, merged=0, failed=0",
+        "memory-hybrid: entity consolidation for turnret-owner-syn: promoted=0, merged=0",
+        "memory-hybrid: continuity build for turnret-owner-syn: considered=1 built=0 fallbacks=0",
+        "[vault-exporter] stage=fetch ms=1 semiote_active=0 semiote_archived=0 user=turnret-owner-syn",
+        "[vault-exporter] stage=synthesis ms=0 notes=0 skipped_foreign=0 skipped_invalid=0",
+        "[vault-exporter] stage=notes ms=0 folders=0 memories=0 daily_notes=0",
+        "[vault-exporter] stage=entities ms=1 fetched=0 written=0",
+        "[vault-exporter] stage=continuity ms=0 states=1",
+        "[vault-exporter] stage=noema ms=1 claims=0",
+        "[vault-exporter] stage=legacy_snapshot ms=0 written=false",
+        "[vault-exporter] stage=clean ms=1 stale_removed=0",
+        "[vault-exporter] stage=manifest ms=1 warnings=0"
+      ]
+    }
+  ]
+}

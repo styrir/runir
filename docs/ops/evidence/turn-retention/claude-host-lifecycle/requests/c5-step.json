@@ -1,0 +1,57 @@
+{
+  "id": "C5",
+  "kind": "turn",
+  "exitCode": 0,
+  "stubRequests": 1,
+  "stubViolation": null,
+  "primaryDigest": {
+    "messages": 1,
+    "perMessage": [
+      {
+        "index": 0,
+        "role": "user",
+        "runirBlocks": 1,
+        "hasToken": true,
+        "bytes": 2317
+      }
+    ],
+    "runirBlocksTotal": 1,
+    "runirBlocksInLastMessage": 1,
+    "tokenInLastMessage": true,
+    "tokenInEarlierMessages": false,
+    "systemHasRunirBlock": false,
+    "totalBytes": 17253
+  },
+  "auxDigests": [],
+  "hookCalls": {
+    "opener": {
+      "count": 0,
+      "statuses": [],
+      "injected": 0
+    },
+    "recall": {
+      "count": 1,
+      "statuses": [
+        200
+      ],
+      "injected": 1
+    }
+  },
+  "transcriptFound": true,
+  "compaction": {
+    "marker": false,
+    "kinds": [
+      "api-request",
+      "api-request-blob",
+      "api-request-route",
+      "api-request-shape",
+      "assistant",
+      "atis-latch",
+      "attachment",
+      "cost-state",
+      "last-prompt",
+      "queue-operation",
+      "user"
+    ]
+  }
+}

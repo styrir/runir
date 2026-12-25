@@ -1,0 +1,180 @@
+{
+  "schemaVersion": "turn-retention.host-lifecycle.plan.v1",
+  "piece": "P2 (scope page 9abd83b9): Claude Code host lifecycle against the stub model",
+  "status": "frozen_offline_not_run",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "goal": "Observe what Claude Code 2.1.357 sends to the model across a continued session, a /compact, a turn after compaction and a cold host restart, with the unmodified Rúnir SessionStart opener and UserPromptSubmit recall hooks wired to an isolated service. Stub model only.",
+  "proposedNarrowingsAwaitingOwner": "Scope page section 3 narrowings are proposed and await owner acceptance. Here: 'compact summary' is read as the host's own compaction summary; with the stub model that summary is the stub's fixed reply, so this piece measures structure (what is kept, dropped and re-injected), not summary quality.",
+  "steps": {
+    "preflight": {
+      "mode": "--preflight-compact",
+      "purpose": "Decide whether /compact runs under claude -p before the lifecycle run is scheduled.",
+      "service": false,
+      "hooks": false,
+      "cliLaunches": 2,
+      "sequence": [
+        {
+          "id": "F1",
+          "kind": "turn",
+          "session": "pre",
+          "turn": 1,
+          "prompt": "preflightPrompt"
+        },
+        {
+          "id": "F2",
+          "kind": "compact",
+          "session": "pre"
+        }
+      ],
+      "passRule": "F2 exits 0, the stub sees at least one request during F2, and the session transcript contains a compaction marker (a line whose type is 'system' with subtype 'compact_boundary', or a user line flagged isCompactSummary). Otherwise the outcome is recorded as compaction_not_available_non_interactive and P2's compaction steps are moved to the not-measurable list.",
+      "liveGateEnvVar": "TURN_RETENTION_P2_PREFLIGHT_APPROVED"
+    },
+    "lifecycle": {
+      "mode": "--run-live",
+      "service": true,
+      "hooks": [
+        "SessionStart: runir-opener.sh (startup|resume|clear|compact)",
+        "UserPromptSubmit: runir-recall.sh"
+      ],
+      "sequence": [
+        {
+          "id": "H01",
+          "kind": "http",
+          "method": "POST",
+          "path": "/memory/store",
+          "auth": "rst_alpha",
+          "role": "seed the booking fact"
+        },
+        {
+          "id": "H02",
+          "kind": "http",
+          "method": "GET",
+          "path": "/memory/get/:id",
+          "auth": "owner",
+          "role": "readback"
+        },
+        {
+          "id": "C1",
+          "kind": "turn",
+          "session": "A",
+          "turn": 1,
+          "role": "startup: opener no-op, recall injects the fact"
+        },
+        {
+          "id": "C2",
+          "kind": "turn",
+          "session": "A",
+          "turn": 2,
+          "role": "resume, same prompt: opener resume ping, recall again"
+        },
+        {
+          "id": "C3",
+          "kind": "compact",
+          "session": "A",
+          "role": "/compact in the same session"
+        },
+        {
+          "id": "C4",
+          "kind": "turn",
+          "session": "A",
+          "turn": 3,
+          "role": "first turn after compaction"
+        },
+        {
+          "id": "HOME_DROP",
+          "kind": "home",
+          "role": "drop the host home (transcript lost)"
+        },
+        {
+          "id": "C5",
+          "kind": "turn",
+          "session": "B",
+          "turn": 1,
+          "role": "cold host restart: new process, no transcript, same prompt"
+        }
+      ],
+      "hardStops": [
+        "H01 not 200 or H02 readback missing the token",
+        "C1 exits non-zero, or its new turn carries no Rúnir block with the token",
+        "C2, C4, C5 exit non-zero",
+        "any request above the cap, any owner-port contact, any unexpected error"
+      ],
+      "recordedNotStops": [
+        "C3 exit code and whether compaction happened (if it did not, C4 is an ordinary third turn and is labelled so)",
+        "opener calls per CLI (count, sessionKind, status, whether anything was injected)",
+        "per request: messages, Rúnir blocks per message, token presence, bytes",
+        "the compaction request the host sends and the transcript compaction marker",
+        "C4 vs C2: which earlier blocks survive compaction; C5 vs C1: cold restart vs first turn"
+      ],
+      "liveGateEnvVar": "TURN_RETENTION_P2_LIVE_SLOT_APPROVED"
+    }
+  },
+  "fixtures": {
+    "token": "[synthetic fixture token; value appears in results]",
+    "factText": "Plover rehearsal booking is Larkspur-Q7M3V9X2N5K8P4TR on the amber lane.",
+    "prompt": "What is the current Plover rehearsal booking and lane?",
+    "preflightPrompt": "Reply with ok."
+  },
+  "principals": {
+    "ownerUserId": "turnret-owner-syn",
+    "alphaProjectKey": "project:turnret-p2",
+    "scopedRecallClient": "claudecode",
+    "scopedStoreClient": "claudecode"
+  },
+  "budget": {
+    "maxServiceLaunches": 1,
+    "maxClaudeCliLaunches": 5,
+    "perCliTimeoutSeconds": 45,
+    "maxSyntheticServiceRequests": 12,
+    "plannedDirectServiceRequests": 2,
+    "maxProxiedHookRequests": 10,
+    "doctorRequests": 2,
+    "embedderPreflightRequests": 1,
+    "readinessMaxPolls": 40,
+    "readinessPollIntervalMs": 750,
+    "readinessCeilingSeconds": 30,
+    "maxLiveWallSeconds": 300,
+    "teardownReserveSeconds": 25,
+    "preflightCliLaunches": 2,
+    "preflightMaxWallSeconds": 120,
+    "modelCalls": 0,
+    "npmInstalls": 0,
+    "externalNetworkRequests": 0,
+    "retries": 0,
+    "propagationSleeps": 0,
+    "forbiddenPorts": [
+      7700
+    ],
+    "maxOfflineSecondsPerInvocation": 5
+  },
+  "reusedUnchanged": {
+    "hostHarness": "closing-slice host harness v8 (pinned below with its own 53 pins and budget, which this piece re-verifies): seatbelt profile and 10/10 qualification pieces, path containment, offline dependency copy, port-7700 listener read, embedder and git env checks",
+    "profileBuilder": "continued-session Claude profile builder (pinned); this piece adds the SessionStart opener hook and drops --disable-slash-commands only for the /compact step",
+    "proxyAndStub": "hook recall proxy (executeProxyRecallSafe, pinned) and the deterministic stub responder (pinned)"
+  },
+  "pinnedInputs": {
+    "hostHarnessV8": {
+      "path": "[internal path]",
+      "sha256": "168105426b21826f3881548dcf7ec1cbc48f38bce402691560b262371b79c7ce"
+    },
+    "hostHarnessV8Plan": {
+      "path": "[internal path]",
+      "sha256": "e6a1654e8cc22ea9f8c89c7d34bfcfde2c8d104922df29acfc27d1ccae40cfbb"
+    },
+    "hostHarnessV8Freeze": {
+      "path": "[internal path]",
+      "sha256": "837394135e8bdc7df25f844f8bb41cb9a2268dc181e96690a4e960d6de3b7e52"
+    },
+    "scopePage": {
+      "path": "[internal path]",
+      "sha256": "9abd83b99b63b79f120fcce992fada06af3aec7a595540ea19336203339b29cd"
+    }
+  },
+  "scopeAndLimits": [
+    "Stub model only: no model calls; the compaction summary is the stub's fixed reply.",
+    "One host (Claude Code 2.1.357, wire profile claude_2_1_357_system_reminder_user_array), one run, no rates.",
+    "Cold host restart here means a new process with the transcript home dropped; resuming a lost transcript is not attempted.",
+    "The opener is the shipped hook at 2a09ef2c; its server-side summary is retired, so on resume it only pings recall.",
+    "Service: one disposable embedded service, offline dependency copy, LLM base URL on a dead port, never the owner port."
+  ]
+}

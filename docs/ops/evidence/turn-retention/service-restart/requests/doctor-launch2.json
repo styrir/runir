@@ -1,0 +1,16 @@
+{
+  "launchIndex": 2,
+  "port": 61099,
+  "commit": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "allPassed": true,
+  "checks": {
+    "portNot7700": true,
+    "portOwnedExclusively": true,
+    "dataDirOwnedByPid": true,
+    "revisionExact": true,
+    "cloneClean": true,
+    "ready": true,
+    "authRequired401": true,
+    "authAcceptedNot401": true
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "startedAt": "2026-12-23T21:05:41.210Z",
+  "launch1Exited": true,
+  "launch1ForcedExitUsed": false,
+  "launch1PortReleased": true,
+  "launch1ZeroStorageHandles": true,
+  "pidExited": true,
+  "forcedExitUsed": false,
+  "portReleased": true,
+  "zeroStorageHandles": true,
+  "port7700Untouched": true,
+  "homeRemoved": true,
+  "npmHomeRemoved": true,
+  "cloneRemoved": true,
+  "zeroRawSecrets": true,
+  "scannedEvidenceCount": 23,
+  "errors": [],
+  "elapsedTotalWallMs": 53302,
+  "within180sTotalCap": true,
+  "finishedAt": "2026-12-23T21:06:34.513Z",
+  "serviceSlotReleased": true
+}

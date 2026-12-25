@@ -1,0 +1,26 @@
+{
+  "seq": 4,
+  "id": "SR04",
+  "launch": 1,
+  "at": "2026-12-23T21:06:29.659Z",
+  "atMs": 1798059989659,
+  "method": "POST",
+  "path": "/memory/store",
+  "status": 200,
+  "cacheControl": null,
+  "latencyMs": 79.74,
+  "requestBody": {
+    "text": "Harrier sibling release window is MARBLE-RST-B1-6C3V7B5X on pier seven.",
+    "userId": "[tracker ref]-restart-owner",
+    "client": "claudecode",
+    "projectId": "restart-beta",
+    "path": "/workspace/restart/beta",
+    "scope": "user"
+  },
+  "response": {
+    "success": true,
+    "id": "a0031e4f-7b16-4a42-abea-d74c1536e37a",
+    "outcome": "create",
+    "reason": "no recent duplicate or merge candidate found"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "id": "S1",
+  "kind": "claude_turn",
+  "exitCode": 0,
+  "stubRequests": [
+    {
+      "host": "claude",
+      "method": "POST",
+      "url": "/v1/messages?beta=true",
+      "primary": true
+    }
+  ],
+  "stubViolation": null,
+  "hookCalls": [
+    {
+      "client": "claudecode",
+      "status": 200,
+      "deliveredCount": 1,
+      "proxyError": null
+    }
+  ],
+  "primaryDigestV1": {
+    "messages": 1,
+    "perMessage": [
+      {
+        "index": 0,
+        "role": "user",
+        "runirBlocks": 1,
+        "hasToken": true,
+        "bytes": 2317
+      }
+    ],
+    "runirBlocksTotal": 1,
+    "runirBlocksInLastMessage": 1,
+    "tokenInLastMessage": true,
+    "tokenInEarlierMessages": false,
+    "systemHasRunirBlock": false,
+    "totalBytes": 17253
+  },
+  "v2Anywhere": false
+}

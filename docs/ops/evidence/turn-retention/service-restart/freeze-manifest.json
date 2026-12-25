@@ -1,0 +1,137 @@
+{
+  "schemaVersion": "[tracker ref].service-restart.freeze.v2",
+  "verifiedAt": "2026-12-23T20:55:27.434Z",
+  "elapsedMs": 3.81,
+  "within5sCap": true,
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "leaseActor": "antigravity:83c64b5a-e64e-47db-8542-426a48c1e13f",
+  "artifacts": {
+    "planJson": {
+      "path": "[internal path]",
+      "sha256": "2bb8f490fe2f0ff6d1466e73899c1eeb1e625a82e9c9f68d8b1ee3a3a2684e50"
+    },
+    "harnessMjs": {
+      "path": "[internal path]",
+      "sha256": "a8942b08d7850e6f92776af508e91112e0a86cb17c33557cd21b175d2c32c585"
+    },
+    "calibrationReport": {
+      "path": "[internal path]",
+      "sha256": "4367553b506d98abd9f637de48b2a68039216dc2d236ed4935da3dc8385736a6"
+    },
+    "restartReviewV1": {
+      "path": "[internal path]",
+      "sha256": "764cfe25f41701ef01f420c43995e13adab8d2d16e1c28f3183209018ed2d540"
+    },
+    "restartAuditV1": {
+      "path": "[internal path]",
+      "sha256": "073884b5f69e4e4f64359bbbf96b9d32ec3b0191612d436358355362d6599f52"
+    },
+    "restartPreflightV1": {
+      "path": "[internal path]",
+      "sha256": "50d4fc01a3eab38570e616f062fb01b234ed54093351b526c393de0c73e38d2d"
+    },
+    "reusedHelperReference": {
+      "path": "[internal path]",
+      "sha256": "30b982b04955fb99670a543dab83be8ee50d8f438faee928ed9ad871e83215fa"
+    },
+    "preservedV1Bundle": {
+      "planJson": {
+        "path": "[internal path]",
+        "sha256": "5f620d9889fca21ca48807cf519e884f7baea6e7755e1f7e77981c5698484ae2"
+      },
+      "harnessMjs": {
+        "path": "[internal path]",
+        "sha256": "374577adc978da1d9390409371407c2c326c7526bc24d88c69d724bb222bb4fa"
+      },
+      "calibrationReport": {
+        "path": "[internal path]",
+        "sha256": "0a3fbafa9d8249ad30e05b307075cc3564927747857767ee75ce7ebb4941370b"
+      },
+      "freezeManifest": {
+        "path": "[internal path]",
+        "sha256": "4263f7fd68dc694318988d4b5433a4e050d4a78efed9eafd1883ba2d3c6d5d8e"
+      }
+    }
+  },
+  "futureApprovedRunCommand": "SERVICE_RESTART_LIVE_SLOT_APPROVED=1 [internal path] /opt/homebrew/opt/node@26/bin/node [internal path] --run-live --confirm-lease --confirm-service-handoff --confirm-independent-preflight",
+  "checksCount": 15,
+  "passedCount": 15,
+  "allChecksPassed": true,
+  "checks": [
+    {
+      "name": "plan_json_exists",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "harness_mjs_exists",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "calibration_report_exists",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "restart_review_v1_sha_exact",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "restart_audit_v1_sha_exact",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "restart_preflight_v1_sha_exact",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "reused_helper_reference_intact",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "preserved_v1_bundle_byte_for_byte_intact",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "focused_v2_neg04_calibration_4_of_4_passed",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "reused_v1_passing_calibration_15_of_15_intact",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "frozen_sequence_exact_16",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "two_serial_launches_no_snapshot",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "budget_180s_zero_retries_zero_cli",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "c1_and_non_claims_intact",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zero_secrets_or_home_paths_in_bundle",
+      "ok": true,
+      "detail": "[]"
+    }
+  ]
+}

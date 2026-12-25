@@ -1,0 +1,16 @@
+{
+  "id": "post-RB4",
+  "method": "POST",
+  "path": "/hooks/recall",
+  "status": 401,
+  "requestBody": {
+    "userId": "turnret-owner-syn",
+    "path": "/workspace/turnret/p6",
+    "sessionId": "turnret-p6-session",
+    "prompt": "",
+    "sessionKind": "pre_compaction"
+  },
+  "response": {
+    "error": "unauthorized"
+  }
+}

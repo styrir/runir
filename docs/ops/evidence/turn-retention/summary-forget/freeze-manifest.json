@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "turn-retention.summary-forget.freeze.v1",
+  "verifiedAt": "2026-12-25T03:18:45.295Z",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "artifacts": {
+    "harness": "6e6e6073f0725362e03c7d8a6d6904e0f20706d03428d900e94980f2cfe623ab",
+    "plan": "6f5da175b3528588b022164ac6ad679e950f22a6d026d905cae8dd745684c3b0",
+    "calibration": "e3c0d024154799a9ae8f8e79628595668d8c0f1f47a25a7e2b781406f21bb5c1"
+  },
+  "pins": {
+    "hostHarnessV8": true,
+    "p3Harness": true,
+    "serviceRestartV2Harness": true,
+    "scopePage": true
+  },
+  "checks": {
+    "allPinsMatch": true,
+    "calibrationPassed": true,
+    "calibrationBoundToTheseFiles": true,
+    "noPriorLiveArtifacts": true,
+    "withinOfflineBudget": true
+  },
+  "elapsedMs": 1,
+  "allChecksPassed": true
+}

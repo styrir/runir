@@ -1,0 +1,194 @@
+{
+  "schemaVersion": "turn-retention.retention-probe.calibration.v1",
+  "at": "2026-12-25T02:32:32.752Z",
+  "boundHarnessSha256": "fe6cf894982d97151cdf1708cdf7c402b07c4fc81730758999c326eb568a5f4c",
+  "boundPlanSha256": "439681069751cfd1870f99217650369e3b4fb3a6a303227b64476cffe595ab7b",
+  "boundFilesUnchangedDuringRun": true,
+  "elapsedMs": 4,
+  "controlsPassed": "12/12",
+  "allPassed": true,
+  "plannedRequests": [
+    {
+      "id": "ordinary",
+      "bytes": 18104,
+      "sha256": "40f32f57c59667e695a6d449cd490f94f2789260be7d9e030222dae2214903af"
+    },
+    {
+      "id": "withheld",
+      "bytes": 17736,
+      "sha256": "aa4008524c6626cac2182a7f420dd931d917c09911c865c580b28ecd335f2b6d"
+    },
+    {
+      "id": "compacted",
+      "bytes": 18446,
+      "sha256": "a77e33fdd413cde6b44c563390f2a024d1de837ca5bcb2f6aa89246801f3f075"
+    }
+  ],
+  "controls": [
+    {
+      "id": "P4K0_pins",
+      "passed": true,
+      "observed": {
+        "p2Harness": true,
+        "p2Plan": true,
+        "p2Freeze": true,
+        "p2Results": true,
+        "p2Cleanup": true,
+        "p2C2Primary": true,
+        "p2C4Primary": true,
+        "p2C2Step": true,
+        "p2C4Step": true,
+        "hostHarnessV8": true,
+        "realCaptureV8Harness": true,
+        "realCaptureV8Plan": true,
+        "bridgeV2": true,
+        "scopePage": true
+      }
+    },
+    {
+      "id": "P4K1_primary_confirmed_and_compaction",
+      "passed": true,
+      "observed": {
+        "primaryConfirmed": {
+          "c2": true,
+          "c4": true
+        },
+        "compactionObserved": true
+      }
+    },
+    {
+      "id": "P4K2_ordinary_input",
+      "passed": true,
+      "observed": {
+        "messages": 3,
+        "tokenInLast": true,
+        "tokenInEarlier": true,
+        "tokenInSystem": false,
+        "tokenAnywhere": true,
+        "runirBlocksInLast": 1,
+        "promptIsLastPart": true,
+        "hostThinkingField": {
+          "type": "adaptive",
+          "display": "omitted"
+        }
+      }
+    },
+    {
+      "id": "P4K3_withheld_input",
+      "passed": true,
+      "observed": {
+        "messages": 3,
+        "tokenInLast": false,
+        "tokenInEarlier": true,
+        "tokenInSystem": false,
+        "tokenAnywhere": true,
+        "runirBlocksInLast": 0,
+        "promptIsLastPart": true,
+        "hostThinkingField": {
+          "type": "adaptive",
+          "display": "omitted"
+        }
+      }
+    },
+    {
+      "id": "P4K4_compacted_input",
+      "passed": true,
+      "observed": {
+        "messages": 3,
+        "tokenInLast": false,
+        "tokenInEarlier": false,
+        "tokenInSystem": false,
+        "tokenAnywhere": false,
+        "runirBlocksInLast": 0,
+        "promptIsLastPart": true,
+        "hostThinkingField": {
+          "type": "adaptive",
+          "display": "omitted"
+        }
+      }
+    },
+    {
+      "id": "P4K5_no_thinking_in_action_body",
+      "passed": true,
+      "observed": {
+        "hostThinking": [
+          {
+            "type": "adaptive",
+            "display": "omitted"
+          },
+          {
+            "type": "adaptive",
+            "display": "omitted"
+          },
+          {
+            "type": "adaptive",
+            "display": "omitted"
+          }
+        ],
+        "injectedErrors": [
+          "body_keys_max_tokens+messages+model+temperature+thinking",
+          "body_has_thinking_or_reasoning_key"
+        ]
+      }
+    },
+    {
+      "id": "P4K6_requests_ready",
+      "passed": true,
+      "observed": [
+        {
+          "id": "ordinary",
+          "bytes": 18104,
+          "sha256": "40f32f57c59667e695a6d449cd490f94f2789260be7d9e030222dae2214903af"
+        },
+        {
+          "id": "withheld",
+          "bytes": 17736,
+          "sha256": "aa4008524c6626cac2182a7f420dd931d917c09911c865c580b28ecd335f2b6d"
+        },
+        {
+          "id": "compacted",
+          "bytes": 18446,
+          "sha256": "a77e33fdd413cde6b44c563390f2a024d1de837ca5bcb2f6aa89246801f3f075"
+        }
+      ]
+    },
+    {
+      "id": "P4K7_billing_subscription_only",
+      "passed": true,
+      "observed": null
+    },
+    {
+      "id": "P4K8_response_and_score",
+      "passed": true,
+      "observed": null
+    },
+    {
+      "id": "P4K9_sequence_rules",
+      "passed": true,
+      "observed": {
+        "r1": null,
+        "r2": "billing_gate",
+        "r3": "call_failed:ordinary:status_502+response_model_not_pinned+no_choices",
+        "r4": "not_ready:x",
+        "r5": "arms_exceed_call_cap",
+        "r6": [
+          "compacted",
+          "ordinary",
+          "withheld"
+        ]
+      }
+    },
+    {
+      "id": "P4K10_plan_limits",
+      "passed": true,
+      "observed": null
+    },
+    {
+      "id": "P4K11_owner_port_only_excluded",
+      "passed": true,
+      "observed": {
+        "lines": 1
+      }
+    }
+  ]
+}

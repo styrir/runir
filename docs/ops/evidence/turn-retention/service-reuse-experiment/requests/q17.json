@@ -1,0 +1,27 @@
+{
+  "at": "2026-12-25T02:19:26.675Z",
+  "seq": 17,
+  "id": "Q17",
+  "kind": "own_write",
+  "method": "POST",
+  "path": "/memory/store",
+  "auth": "rst_alpha",
+  "requestBody": {
+    "text": "Lark rehearsal booking is Robin-N7P3R8V2K5M9W4XD on the violet lane.",
+    "userId": "turnret-owner-syn",
+    "client": "turnret-scoped-store",
+    "path": "/workspace/turnret/alpha",
+    "scope": "user",
+    "replaces": "f69e91b1-b47d-48bd-8045-7a93cc6ad5f3"
+  },
+  "status": 200,
+  "elapsedMs": 192.21,
+  "response": {
+    "success": true,
+    "id": "021649c2-41f2-45b2-923d-ada84dcf511d",
+    "outcome": "supersede",
+    "reason": "replaced the fact the caller named; it is retired and kept in lineage",
+    "matchedId": "f69e91b1-b47d-48bd-8045-7a93cc6ad5f3",
+    "replacedId": "f69e91b1-b47d-48bd-8045-7a93cc6ad5f3"
+  }
+}

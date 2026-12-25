@@ -1,0 +1,74 @@
+{
+  "schemaVersion": "[tracker ref]-[tracker ref]-compatibility/v1",
+  "[tracker ref]": "[internal path]",
+  "checkedOpportunityCount": 20,
+  "compatibleForScoredJoin": false,
+  "blockers": [
+    {
+      "code": "placeholder_grants_digest",
+      "severity": "blocking",
+      "affectedRows": 20,
+      "detail": "grants_digest fails [tracker ref] pattern ^[a-f0-9]{64}$; found 20 placeholder(s) (sha256:grant_kestrel_trace_scoped_v1) and 0 missing"
+    },
+    {
+      "code": "missing_explicit_grant_active",
+      "severity": "blocking",
+      "affectedRows": 19,
+      "detail": "Explicit grant authorization evidence is absent (or unverified due to placeholder grants_digest); fail-closed scoring refuses to assume authorized."
+    },
+    {
+      "code": "epoch_base_mismatch",
+      "severity": "blocking",
+      "affectedRows": 16,
+      "detail": "[tracker ref] uses 0-based epoch (found 16 row(s) with epoch < 1) while [tracker ref] schema enforces integer minimum 1."
+    },
+    {
+      "code": "step_type_mismatch",
+      "severity": "blocking",
+      "affectedRows": 20,
+      "detail": "[tracker ref] emits string step names (found 20 row(s)) while [tracker ref] schema requires integer step >= 0 plus event_kind."
+    }
+  ],
+  "documentedTransforms": [
+    {
+      "field": "facts[].digest -> content_digest",
+      "count": 18,
+      "rule": "Strip literal 'sha256:' prefix ONLY after verifying /^sha256:[a-f0-9]{64}$/."
+    },
+    {
+      "field": "facts[].version -> version",
+      "count": 18,
+      "rule": "Map positive integer version N to 'vN' matching [tracker ref] ^v[1-9][0-9]*$."
+    },
+    {
+      "field": "join.scenario_id -> pairedScenarioId / join_key.paired_scenario_id",
+      "count": 20,
+      "rule": "Map join.scenario_id -> pairedScenarioId (and join.run -> run_id, join.session -> session_id); note offline-slice-v1 calibration IDs (scn-*) are disjoint from [tracker ref] rehearsal IDs (rehearsal-kestrel-*)."
+    }
+  ],
+  "grantsDigestSummary": {
+    "validRawSha256Hex": 0,
+    "validPrefixedSha256Hex": 0,
+    "placeholderOrInvalid": 20,
+    "missing": 0,
+    "samplePlaceholders": [
+      "sha256:grant_kestrel_trace_scoped_v1"
+    ]
+  },
+  "factDigestSummary": {
+    "validRawSha256Hex": 0,
+    "validPrefixedSha256Hex": 18,
+    "placeholderOrInvalid": 0,
+    "missing": 0,
+    "samplePlaceholders": []
+  },
+  "counts": {
+    "zeroBasedEpochCount": 16,
+    "stringStepCount": 20,
+    "integerVersionCount": 18,
+    "missingGrantActiveCount": 19,
+    "scenarioIdMappedCount": 20
+  },
+  "at": "2026-12-23T14:23:49.865Z",
+  "[tracker ref]SchemaSha256": "8470cb0061768b9e1ed9d22fba5cf97ebc71f36b5d902d6962d02180655366f8"
+}

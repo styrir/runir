@@ -1,0 +1,194 @@
+{
+  "schemaVersion": "[tracker ref].pi-staged-inprocess.plan.v1",
+  "contract": "[tracker ref]",
+  "attempt": "[tracker ref]",
+  "leaseActor": "antigravity:83c64b5a-e64e-47db-8542-426a48c1e13f",
+  "status": "frozen_for_independent_preflight_zero_execution",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "approvedSeam": {
+    "seam": "plugin_hooks",
+    "operatorApprovalUtc": "2026-12-23T13:54:33.401Z",
+    "coordinationPosition": 177
+  },
+  "reviewChainPins": {
+    "feasibility": {
+      "path": "[internal path]",
+      "sha256": "38d3258f150e08fd923d7377ec0cf1bddee6ecb95e96a6bd045a081bb3a6b636"
+    },
+    "planV1Preserved": {
+      "path": "[internal path]",
+      "sha256": "6b5cc2f0e913bea4de66513b5e712fc77e04e9534abad0f58d65779a4bc2d4e7"
+    },
+    "planV2": {
+      "path": "[internal path]",
+      "sha256": "85cf19f4eeefe992a0e7ff456aaa0f10fd2acc7995c85e955dfc20498599d93d"
+    },
+    "reviewV2": {
+      "path": "[internal path]",
+      "sha256": "c72950176fd6b7611ea34d6b6b9c47144584f74646d0fd2e098dae18a7883b51"
+    }
+  },
+  "pinnedRuntimeInputs": {
+    "nodeBinary": "/opt/homebrew/opt/node@26/bin/node",
+    "nodeVersionRequired": "v26.15.1",
+    "extensionSource": {
+      "relpath": "plugins/runir-pi/extensions/runir-memory.ts",
+      "sha256": "71fa9ed6ec4c70c09e95e74581415000b0259265e735e3817353e9191a1cbd23"
+    },
+    "typescriptCompiler": {
+      "version": "5.9.3",
+      "packageJsonRelpath": "node_modules/typescript/package.json",
+      "packageJsonSha256": "822ef7ca6452205657b6288b066481ecf508bfbf43455d715cf7d3ec457561e6",
+      "libRelpath": "node_modules/typescript/lib/typescript.js",
+      "libSha256": "3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675",
+      "transpileMode": "in_memory_ts_transpileModule_no_custom_transformers_no_disk_emit"
+    },
+    "expectedRuntimeStaticImports": [
+      "@earendil-works/pi-tui",
+      "node:child_process",
+      "node:fs",
+      "node:path"
+    ]
+  },
+  "reviewFixesApplied": {
+    "P1": "Await agent_end({ type: 'agent_end', messages: [] }, ctx) between Turn 1 and Turn 2 in C0, C1a, C1b, C2, C3a, C3b (verified activeRecallTurn reset at runir-memory.ts:1847), asserting captureAttempts === 0 and exact totalFetchCalls === 26.",
+    "P2": "Replace unconditional promise await in C3a/C3b with synchronous postFetchCalled/bodyConsumed flags checked inside a single bounded microtask loop (max 64 turns, wall cap <= 5000 ms checked every turn) until bodyConsumed === true AND /om:view prints the exact terminal trace; zero setTimeout timers, zero deadlock risk.",
+    "P3": "Assert exact printed /om:view substrings ('status: staged pre dropped — path changed' in C4b, 'status: staged pre dropped — session changed' in C4c, 'status: om-post_validation error (postcompact:manual)' in C3a, 'status: honest empty (postcompact:manual)' in C3b); track shim load counts (=== 1 each in load hook), resolve counts (=== 9 each in resolve hook), gitDiscoveryBlockedCount === 26, osProcessesSpawned === 0, extensionFsReadAttempts === 0 via Symbol.for('runir.piStagedV1.shimCounters')."
+  },
+  "executionGate": {
+    "liveOrExtensionExecutionAuthorizedNow": false,
+    "requiredEnvVar": "PI_STAGED_RUN_APPROVED",
+    "requiredEnvValue": "1",
+    "requiredCliFlag": "--run",
+    "noFallbackPolicy": "Fail closed as wiring_failure on any pin mismatch, transpile diagnostic, registerHooks/virtual-URL rejection, unexpected import, or control failure. Never fall back to source rewriting, disk temp files, esbuild/tsx, subprocesses, or installed Pi packages."
+  },
+  "budgetsAndLimits": {
+    "totalCases": 9,
+    "exactSyntheticRecallFetchCalls": 26,
+    "exactCaptureCallsAllowed": 0,
+    "maxWallTimeMs": 5000,
+    "maxMicrotaskLoopTurns": 64,
+    "nodeProcessLaunches": 1,
+    "childProcessesAllowed": 0,
+    "networkSocketsAllowed": 0,
+    "loopbackServersAllowed": 0,
+    "servicesLaunched": 0,
+    "hostCliOrPiLaunches": 0,
+    "harnessTimersOrSleeps": 0,
+    "retries": 0,
+    "addedRegisteredTestCases": 0,
+    "productOrPluginEdits": 0,
+    "ownerDataAccess": 0,
+    "port7700Access": 0,
+    "paidInferenceOrQwenCalls": 0
+  },
+  "syntheticEnvironment": {
+    "runirBase": "http://synthetic-runir.invalid",
+    "allowedFetchUrl": "http://synthetic-runir.invalid/hooks/recall",
+    "userId": "syn-pi-user",
+    "client": "pi-coding-agent",
+    "fakeHome": "/nonexistent-syn-pi-home",
+    "deletedEnvKeys": [
+      "RUNIR_ENV_FILE",
+      "RUNIR_API_KEY",
+      "RUNIR_STORE_TOKEN",
+      "RUNIR_PI_OWNER_ID_READ",
+      "GIT_DIR",
+      "GIT_WORK_TREE",
+      "GIT_COMMON_DIR",
+      "XDG_CONFIG_HOME",
+      "XDG_DATA_HOME"
+    ],
+    "cwdA": "/syn-pi-work-a",
+    "cwdB": "/syn-pi-work-b",
+    "sessionFileA": "/syn-pi-sessions/syn-sess-a.jsonl",
+    "sessionFileB": "/syn-pi-sessions/syn-sess-b.jsonl",
+    "baseSystemPrompt": "SYN_BASE_PROMPT",
+    "nonSkipPrompt": "Confirm the latest synthetic rehearsal staging rule.",
+    "stagedContext": "<runir-compaction-projection>\n[UNTRUSTED DATA]\nSynthetic staged rehearsal projection token: SYN-PI-STAGED-ALPHA.\n[END UNTRUSTED DATA]\n</runir-compaction-projection>",
+    "freshContext": "<relevant-memories>\n[UNTRUSTED DATA]\nSynthetic fresh recall token: SYN-PI-FRESH-BETA.\n[END UNTRUSTED DATA]\n</relevant-memories>"
+  },
+  "cases": [
+    {
+      "id": "C0",
+      "category": "wiring_positive_control",
+      "expectedFetchCalls": 3,
+      "agentEndBetweenTurns": true,
+      "description": "Pre-stage 200 -> non-skip T1 200 fresh (staged+fresh+base composition) -> awaited agent_end([]) -> T2 200 empty (undefined, one-shot cleared)."
+    },
+    {
+      "id": "C1a",
+      "category": "product_observation",
+      "expectedFetchCalls": 3,
+      "agentEndBetweenTurns": true,
+      "description": "Pre-stage 200 -> non-skip T1 mocked 401 -> awaited agent_end([]) -> T2 mocked 401 (one-shot clearing)."
+    },
+    {
+      "id": "C1b",
+      "category": "product_observation",
+      "expectedFetchCalls": 3,
+      "agentEndBetweenTurns": true,
+      "description": "Pre-stage 200 -> non-skip T1 mocked 403 -> awaited agent_end([]) -> T2 mocked 403 (one-shot clearing)."
+    },
+    {
+      "id": "C2",
+      "category": "product_observation",
+      "simulatedEmptyNotForgetProof": true,
+      "expectedFetchCalls": 3,
+      "agentEndBetweenTurns": true,
+      "description": "Pre-stage 200 -> non-skip T1 simulated authorized 200 { prependContext: null, count: 0 } -> awaited agent_end([]) -> T2 simulated 200 empty (one-shot clearing)."
+    },
+    {
+      "id": "C3a",
+      "category": "product_observation",
+      "expectedFetchCalls": 4,
+      "agentEndBetweenTurns": true,
+      "expectedTerminalTrace": "status: om-post_validation error (postcompact:manual)",
+      "description": "Pre-stage 200 -> session_compact post_validation mocked 403 (bounded completion flag + terminal /om:view trace) -> non-skip T1 403 -> awaited agent_end([]) -> T2 403."
+    },
+    {
+      "id": "C3b",
+      "category": "product_observation",
+      "simulatedEmptyNotForgetProof": true,
+      "expectedFetchCalls": 4,
+      "agentEndBetweenTurns": true,
+      "expectedTerminalTrace": "status: honest empty (postcompact:manual)",
+      "description": "Pre-stage 200 -> session_compact post_validation simulated 200 empty (bounded completion flag + terminal /om:view trace) -> non-skip T1 200 empty -> awaited agent_end([]) -> T2 200 empty."
+    },
+    {
+      "id": "C4a",
+      "category": "wiring_drop_control",
+      "expectedFetchCalls": 2,
+      "agentEndBetweenTurns": false,
+      "description": "Pre-stage 200 -> session_start(reason='new', 0 fetches) -> /om:view 'om staged: none' -> non-skip T1 200 empty returns undefined."
+    },
+    {
+      "id": "C4b",
+      "category": "wiring_drop_control",
+      "expectedFetchCalls": 2,
+      "agentEndBetweenTurns": false,
+      "expectedDropTrace": "status: staged pre dropped — path changed",
+      "description": "Pre-stage 200 (cwdA) -> non-skip T1 200 empty (cwdB) returns undefined and prints exact em-dash path-changed drop trace."
+    },
+    {
+      "id": "C4c",
+      "category": "wiring_drop_control",
+      "expectedFetchCalls": 2,
+      "agentEndBetweenTurns": false,
+      "expectedDropTrace": "status: staged pre dropped — session changed",
+      "description": "Pre-stage 200 (sessionFileA) -> non-skip T1 200 empty (sessionFileB) returns undefined and prints exact em-dash session-changed drop trace."
+    }
+  ],
+  "claimBoundaries": {
+    "simulatedEmptyNotForgetProof": true,
+    "piCliLaunched": false,
+    "modelWireObserved": false,
+    "hostOutboundExposureMeasured": false,
+    "externalServiceLaunched": false,
+    "networkSocketsOpened": 0,
+    "excludedRedundantPriorCoverage": [
+      "direct-controls-v3: 'ok' client skip staged delivery and one-shot clearing after 'ok' skip",
+      "direct-controls-v3 & om4-harness: HTTP 503/500 outage staged delivery, missing RUNIR_HOOK_TOKEN on skip, normal live-service handoff/dedup/unrelated recall"
+    ]
+  }
+}

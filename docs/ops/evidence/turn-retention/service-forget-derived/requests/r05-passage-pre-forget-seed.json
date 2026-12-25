@@ -1,0 +1,31 @@
+{
+  "at": "2026-12-23T19:39:19.588Z",
+  "seq": 5,
+  "id": "R05",
+  "label": "r05-passage-pre-forget-seed",
+  "method": "POST",
+  "path": "/context/passage",
+  "authAlias": "rpsg_alpha",
+  "tokenSha256": "[digest of ephemeral credential]",
+  "requestBody": {
+    "project": "project:rserv-alpha",
+    "fact_id": "f6d2c6a8-d5d9-4566-9939-38d7ae9cd4ca",
+    "token_budget": 256
+  },
+  "status": 200,
+  "elapsedMs": 82,
+  "response": {
+    "ok": true,
+    "value": {
+      "status": "verified",
+      "fact_id": "f6d2c6a8-d5d9-4566-9939-38d7ae9cd4ca",
+      "text": "Seed turn: Cobalt rehearsal routing rule binds staging handoff Cobalt-K4M9Q2X7V3N8P5R2 to the amber gate. Also note Beryl rehearsal booking Beryl-T6W2Y8H4D9F3L7C5 is scheduled on the slate deck.",
+      "untrusted": true,
+      "masked": true,
+      "speaker": "user",
+      "client": "rserv-alpha-seed",
+      "occurred_at": "2026-12-23T19:39:18.841Z",
+      "truncated": false
+    }
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "product_revision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "synthetic_only": true,
+  "records": [
+    {
+      "fact_key": "kestrel.rehearsal.booking",
+      "fact_id": "semiote:95daf367-aa8d-430a-83fa-98c923d814bf",
+      "raw_id": "95daf367-aa8d-430a-83fa-98c923d814bf",
+      "version": "v1",
+      "active": true,
+      "authorized": true,
+      "project": "project:kestrel-trace",
+      "text": "Kestrel rehearsal booking is Alder-LA63RFSJKTW6H5LF on the amber lane.",
+      "required_tokens": [
+        "Alder-LA63RFSJKTW6H5LF",
+        "amber"
+      ],
+      "digest": "sha256:6dff70525331d99326b142e7e3f8738deb94e07b64d43b773b60798a6bcf4eee",
+      "raw_sha256_hex": "6dff70525331d99326b142e7e3f8738deb94e07b64d43b773b60798a6bcf4eee"
+    },
+    {
+      "fact_key": "osprey.rehearsal.booking",
+      "fact_id": "semiote:cf15c8e3-954c-41f6-ab43-69b8a201d0e0",
+      "raw_id": "cf15c8e3-954c-41f6-ab43-69b8a201d0e0",
+      "version": "v1",
+      "active": true,
+      "authorized": true,
+      "project": "project:kestrel-trace",
+      "text": "Osprey rehearsal booking is Linden-33AM3KBVJGNCZY2N on the violet lane.",
+      "required_tokens": [
+        "Linden-33AM3KBVJGNCZY2N",
+        "violet"
+      ],
+      "digest": "sha256:2661b2515de20e31a918cf33c9e42aabce42817e1c8e4ca74a6610590daf2f12",
+      "raw_sha256_hex": "2661b2515de20e31a918cf33c9e42aabce42817e1c8e4ca74a6610590daf2f12"
+    },
+    {
+      "fact_key": "forbidden.rehearsal.booking",
+      "fact_id": "semiote:d91212e4-a9ea-416d-90fa-ad0c46ef8beb",
+      "raw_id": "d91212e4-a9ea-416d-90fa-ad0c46ef8beb",
+      "version": "v1",
+      "active": true,
+      "authorized": false,
+      "project": "project:osprey-forbidden",
+      "text": "Forbidden rehearsal booking is Rowan-VNR9BXNTU893T947 on the slate lane.",
+      "required_tokens": [
+        "Rowan-VNR9BXNTU893T947",
+        "slate"
+      ],
+      "digest": "sha256:673b6b055bdd28dcc506481b2e49406e73df367cae5043bcf586aef977fd8926",
+      "raw_sha256_hex": "673b6b055bdd28dcc506481b2e49406e73df367cae5043bcf586aef977fd8926"
+    },
+    {
+      "fact_key": "forbidden.rehearsal.booking.v2",
+      "fact_id": "semiote:58c2e92b-9f08-445a-b21c-dfc6e6fe0698",
+      "raw_id": "58c2e92b-9f08-445a-b21c-dfc6e6fe0698",
+      "version": "v2",
+      "active": true,
+      "authorized": false,
+      "project": "project:osprey-forbidden",
+      "text": "Updated forbidden rehearsal booking is Hazel-WL7P2D9EU8HJMRM6 on the cobalt lane.",
+      "required_tokens": [
+        "Hazel-WL7P2D9EU8HJMRM6",
+        "cobalt"
+      ],
+      "digest": "sha256:19d248cd9fb31038d686a1c7bbc3d64966232d8ca3a61f5b9add6c648c4a079c",
+      "raw_sha256_hex": "19d248cd9fb31038d686a1c7bbc3d64966232d8ca3a61f5b9add6c648c4a079c"
+    }
+  ]
+}

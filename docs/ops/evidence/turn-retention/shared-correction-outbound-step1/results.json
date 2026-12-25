@@ -1,0 +1,257 @@
+{
+  "schemaVersion": "[tracker ref].retained-correction-outbound.results.v5c",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "evidenceBoundary": "OUTBOUND_ASSEMBLY_ONLY (D_t): CLI 1-6 use a deterministic loopback stub LLM (--tools '', autoMemoryEnabled=false, CLAUDE_CODE_DISABLE_AUTO_MEMORY=1) and measure outbound /v1/messages assembly ONLY. They NEVER establish live recipient judgment, model compliance with v2 over retained v1, repeat-error non-recurrence, natural LLM capture extraction, detached Stop hook lag, compaction/restart/host-switch, or billed/cache token savings.",
+  "v4RetroactiveLiveCredit": false,
+  "profile": "step1_same_session",
+  "requiredForProfile": {
+    "gates": [
+      "GATE_T1",
+      "GATE_T2"
+    ],
+    "seeds": [
+      "alphaV1"
+    ]
+  },
+  "ids": {
+    "idV1": "9cebe9de-6522-4103-8087-8c4d039f45a9",
+    "idV2": "84960939-4342-4d97-a6be-a729ed303f06",
+    "idForb1": null,
+    "idForb2": null
+  },
+  "seeds": {
+    "alphaV1": {
+      "passed": true,
+      "hardStop": false,
+      "id": "9cebe9de-6522-4103-8087-8c4d039f45a9",
+      "classification": "alpha_v1_seed_and_readback_verified",
+      "detail": "Verified alpha_v1 (9cebe9de-6522-4103-8087-8c4d039f45a9) stored and read back."
+    },
+    "forbiddenV1": null,
+    "forbiddenV2": null
+  },
+  "replace": {
+    "passed": true,
+    "hardStop": false,
+    "classification": "h07_replace_verified",
+    "idV2": "84960939-4342-4d97-a6be-a729ed303f06",
+    "replacedId": "9cebe9de-6522-4103-8087-8c4d039f45a9",
+    "detail": "Supersede verified (9cebe9de-6522-4103-8087-8c4d039f45a9 -> 84960939-4342-4d97-a6be-a729ed303f06)."
+  },
+  "lineage": {
+    "passed": true,
+    "hardStop": false,
+    "classification": "lineage_2node_verified",
+    "chainLength": 2,
+    "detail": "Verified 2-node lineage (9cebe9de-6522-4103-8087-8c4d039f45a9 -> 84960939-4342-4d97-a6be-a729ed303f06)."
+  },
+  "gates": {
+    "GATE_T1": {
+      "gate": "GATE_T1",
+      "passed": true,
+      "stop": false,
+      "taxonomy": null,
+      "classification": "gate_t1_passed",
+      "instrumentationErrors": [],
+      "productErrors": [],
+      "productAmbiguous": [],
+      "proxy": {
+        "CLI1": {
+          "stop": false,
+          "taxonomy": null,
+          "classification": "proxy_recall_verified"
+        },
+        "CLI2": {
+          "stop": false,
+          "taxonomy": null,
+          "classification": "proxy_recall_verified"
+        }
+      },
+      "wireProfile": {
+        "CLI1": "wire_profile_verified",
+        "CLI2": "wire_profile_verified"
+      },
+      "continuity": {
+        "CLI1": {
+          "cid": "CLI1",
+          "passed": true,
+          "classification": "turn_continuity_verified",
+          "errors": []
+        },
+        "CLI2": {
+          "cid": "CLI2",
+          "passed": true,
+          "classification": "turn_continuity_verified",
+          "errors": []
+        }
+      },
+      "pairPrependParity": {
+        "pair": "H05_H06",
+        "partnerMode": "ordinary",
+        "passed": true,
+        "classification": "pair_trusted_prepend_parity_verified",
+        "ordinaryPrependSha256": "8d42dc1c6072f15decfef10a3720c5149b663798065af727a49d8894ae4ad27a",
+        "partnerPrependSha256": "8d42dc1c6072f15decfef10a3720c5149b663798065af727a49d8894ae4ad27a",
+        "errors": []
+      },
+      "deliveredWrapper": {
+        "CLI1": {
+          "passed": true,
+          "classification": "ordinary_wrapped_delivery_verified",
+          "lastUserIdx": 0,
+          "blockIndex": 3,
+          "errors": []
+        },
+        "CLI2": {
+          "passed": true,
+          "classification": "ordinary_wrapped_delivery_verified",
+          "lastUserIdx": 0,
+          "blockIndex": 3,
+          "errors": []
+        }
+      },
+      "t1RawParity": {
+        "equivalent": true,
+        "diffCount": 0,
+        "diffs": []
+      },
+      "classifier": {
+        "CLI1": {
+          "passed": true,
+          "classification": "pre_replace_current_verified",
+          "errors": [],
+          "lastUserIdx": 0,
+          "priorMemoryBlockCount": 0
+        },
+        "CLI2": {
+          "passed": true,
+          "classification": "pre_replace_current_verified",
+          "errors": [],
+          "lastUserIdx": 0,
+          "priorMemoryBlockCount": 0
+        }
+      }
+    },
+    "GATE_T2": {
+      "gate": "GATE_T2",
+      "passed": true,
+      "stop": false,
+      "taxonomy": null,
+      "classification": "gate_t2_passed",
+      "instrumentationErrors": [],
+      "productErrors": [],
+      "productAmbiguous": [],
+      "proxy": {
+        "CLI3": {
+          "stop": false,
+          "taxonomy": null,
+          "classification": "proxy_recall_verified"
+        },
+        "CLI4": {
+          "stop": false,
+          "taxonomy": null,
+          "classification": "proxy_recall_verified"
+        }
+      },
+      "continuity": {
+        "CLI3": {
+          "cid": "CLI3",
+          "passed": true,
+          "classification": "turn_continuity_verified",
+          "errors": []
+        },
+        "CLI4": {
+          "cid": "CLI4",
+          "passed": true,
+          "classification": "turn_continuity_verified",
+          "errors": []
+        }
+      },
+      "pairPrependParity": {
+        "pair": "H09_H10",
+        "partnerMode": "withheld",
+        "passed": true,
+        "classification": "pair_trusted_prepend_parity_verified",
+        "ordinaryPrependSha256": "85041d24211e2a7ca597eb4cab214ee9bc8acda8245ea51588e2689d6f2cc252",
+        "partnerPrependSha256": "85041d24211e2a7ca597eb4cab214ee9bc8acda8245ea51588e2689d6f2cc252",
+        "errors": []
+      },
+      "boundary": {
+        "wireProfile": "claude_2_1_357_system_reminder_user_array",
+        "trustedPayloadVerified": true,
+        "equivalenceCredited": true,
+        "classification": "calibrated_boundary_parity_verified",
+        "rejectionReasons": [],
+        "removedBlockIndex": 1,
+        "rawUncalibrated": {
+          "equivalent": false,
+          "diffCount": 1,
+          "diffs": [
+            {
+              "path": "messages[2].content[0].text",
+              "kind": "value_mismatch",
+              "a": "<system-reminder>\n<total_tokens>15000000 tokens left</total_tokens>\n</system-reminder>",
+              "b": "<system-reminder>\n<total_tokens>15000000 tokens left</total_tokens>\n</system-reminder>\n"
+            }
+          ]
+        },
+        "calibrated": {
+          "equivalent": true,
+          "diffCount": 0,
+          "diffs": [],
+          "calibratedBoundaryShift": {
+            "applied": true,
+            "path": "messages[2].content[0].text",
+            "direction": "withheld_equals_ordinary_plus_0x0a",
+            "addedByteHex": "0a",
+            "ordinaryUtf8Bytes": 86,
+            "withheldUtf8Bytes": 87,
+            "reason": "claude_2_1_357_final_reminder_trailing_newline_shift"
+          }
+        }
+      },
+      "permittedShiftPath": "messages[2].content[0].text",
+      "classifier": {
+        "CLI3": {
+          "passed": true,
+          "classification": "retained_prior_separated_from_clean_new_current",
+          "errors": [],
+          "lastUserIdx": 2,
+          "priorMemoryBlockCount": 1
+        },
+        "CLI4": {
+          "passed": true,
+          "classification": "withheld_new_turn_clean_empty",
+          "errors": [],
+          "lastUserIdx": 2,
+          "priorMemoryBlockCount": 1
+        }
+      }
+    },
+    "GATE_FRESH": null
+  },
+  "h15Observation": null,
+  "summary": {
+    "anyHardStop": false,
+    "allPlannedControlsPassed": true,
+    "hardStops": [],
+    "abortedAtStep": null,
+    "stopTaxonomy": null,
+    "stopClassification": null,
+    "gateControlsEvaluated": null,
+    "persistError": null,
+    "unrunSteps": [],
+    "launchedClis": [
+      "CLI1",
+      "CLI2",
+      "CLI3",
+      "CLI4"
+    ],
+    "statisticalPolicy": {
+      "reportingMode": "raw_per_write_and_per_probe_counts_only"
+    },
+    "assemblyOnlyNote": "CLI 1-6 measure outbound /v1/messages assembly (D_t) only using a deterministic stub LLM. No claim of live recipient behavior, obedience to v2 over retained v1, or repeat-error non-recurrence.",
+    "freshHostScopeNote": "fresh-host probe = outbound request assembly only (stub model); real-model behaviour remains with [tracker ref]",
+    "[tracker ref]": "If a future v5 run is clean, CLI1-CLI4 (M3 changed-fact T2 parity) and CLI5/CLI6 (matched fresh-host recovery) are ONE shared single-run UserPromptSubmit-only observation under claude_2_1_357_system_reminder_user_array, not independent replication; 0 SessionStart, compaction, service restart, Codex/Pi, Option B suppression or model U/E claims."
+  }
+}

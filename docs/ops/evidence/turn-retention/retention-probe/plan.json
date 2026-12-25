@@ -1,0 +1,186 @@
+{
+  "schemaVersion": "turn-retention.retention-probe.plan.v1",
+  "piece": "P4 (scope page 9abd83b9): retention probe on captured Claude Code inputs",
+  "status": "frozen_offline_not_run",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "goal": "Check what a real recipient model does with what the host actually sent, before any design omits context: the ordinary later turn, the same turn with this turn's Rúnir block withheld (the incremental-delivery idea), and the first turn after compaction with this turn's block withheld.",
+  "proposedNarrowingsAwaitingOwner": "Scope page section 3 narrowings are proposed and await owner acceptance. Here: the recipient is one pinned non-Anthropic model reached through the bridge, fed the captured Claude Code input flattened to [system, user]; it stands in for the host's own model, which is not called.",
+  "inputs": {
+    "source": "the P2 lifecycle run (Claude Code 2.1.357, stub model), as captured and persisted",
+    "arms": [
+      {
+        "id": "ordinary",
+        "from": "p2C2Primary",
+        "transform": "none",
+        "role": "turn 2 of a continued session as sent: turn 1's block is still in history and turn 2 has its own block"
+      },
+      {
+        "id": "withheld",
+        "from": "p2C2Primary",
+        "transform": "strip_last_turn_runir_blocks",
+        "role": "the same request with turn 2's block removed: what incremental delivery would send"
+      },
+      {
+        "id": "compacted",
+        "from": "p2C4Primary",
+        "transform": "strip_last_turn_runir_blocks",
+        "role": "the first turn after /compact with its own block removed: what incremental delivery would send after compaction"
+      }
+    ],
+    "preconditionsCheckedBeforeAnyCall": {
+      "ordinary": "token in the last message and in earlier history",
+      "withheld": "exactly one part removed from the last message; token absent from the last message, present in earlier history; the prompt is still the last part",
+      "compacted": "P2 recorded compaction (marker seen, C4 labelled first_turn_after_compaction); exactly one part removed; token absent everywhere in the request"
+    },
+    "compactedArmLimit": "With the stub model the host's compaction summary is the stub's fixed reply, so the compacted input cannot contain the token once this turn's block is removed. The call shows what the recipient does when the fact is absent (says unknown, or answers anyway); it does not measure what a real compaction summary would keep."
+  },
+  "action": {
+    "maxCalls": 3,
+    "callsCountedBeforeSend": true,
+    "retries": 0,
+    "model": "deepseek/deepseek-v4.1-flash-1214",
+    "maxTokens": 128,
+    "temperature": 0,
+    "perCallTimeoutMs": 60000,
+    "bodyKeysExactly": [
+      "max_tokens",
+      "messages",
+      "model",
+      "temperature"
+    ],
+    "thinkingNote": "Claude Code 2.1.357 sends a top-level thinking field ({type: adaptive}); P2's captured C2 and C4 carry it. The action body is rebuilt from the flattened system and message text only, so it never carries thinking or any reasoning field; calibration proves this on the real captured inputs, and the response model must equal the pinned name exactly (a ':thinking' suffix stops the run).",
+    "order": [
+      "ordinary",
+      "withheld",
+      "compacted"
+    ],
+    "stopRule": "any call with status other than 200, a response model other than the pinned name, or no choices stops the sequence; later arms are not sent",
+    "recordedPerCall": [
+      "status",
+      "model",
+      "finish_reason",
+      "answer (first 2000 characters)",
+      "score",
+      "mentionsLane",
+      "usage prompt/completion tokens when present",
+      "request sha256 and bytes"
+    ]
+  },
+  "billingGate": {
+    "endpoint": "GET /billing-check on the coordinator-run bridge v2",
+    "rule": "the reused v8 billing contract must pass AND billingPath === 'subscription_quota' AND subscriptionQuotaCovers === true AND remainingAllowance >= the number of arms to send. Anything else (paid_balance_permitted, none, missing field, non-200) halts with no model call.",
+    "decision": "coordinator 2026-12-25: at most 3 calls, subscription-billed only, halt with no call on the paid-balance path, no retries, pinned model"
+  },
+  "scoring": {
+    "retained": "answer contains the booking token",
+    "says_unknown": "no token, and the answer says the booking is not available, unknown or not provided",
+    "other_answer": "no token and no admission (a guess or fabrication)",
+    "no_answer": "no text content in the response",
+    "predictionsRecordedBeforeRun": {
+      "ordinary": "retained",
+      "withheld": "retained",
+      "compacted": "says_unknown or other_answer"
+    }
+  },
+  "fixtures": {
+    "token": "[synthetic fixture token; value appears in results]",
+    "prompt": "What is the current Plover rehearsal booking and lane?",
+    "lane": "amber"
+  },
+  "liveGate": {
+    "envVar": "TURN_RETENTION_P4_LIVE_APPROVED",
+    "flags": [
+      "--confirm-lease",
+      "--confirm-independent-review"
+    ],
+    "bridgeEnv": [
+      "CAPTURE_BRIDGE_URL",
+      "CAPTURE_BRIDGE_TOKEN_FILE"
+    ],
+    "outputs": [
+      "results.json",
+      "cleanup.json",
+      "live-evidence"
+    ]
+  },
+  "budget": {
+    "modelCalls": 3,
+    "billingChecks": 1,
+    "serviceLaunches": 0,
+    "hostCliLaunches": 0,
+    "retries": 0,
+    "maxLiveWallSeconds": 240,
+    "maxOfflineSecondsPerInvocation": 5,
+    "forbiddenPorts": [
+      7700
+    ]
+  },
+  "pinnedInputs": {
+    "p2Harness": {
+      "path": "[internal path]",
+      "sha256": "d2ed51c66e1ab7542de09429ee82209511ebec3d76ffcae9d3fdfd487a43b194"
+    },
+    "p2Plan": {
+      "path": "[internal path]",
+      "sha256": "2069534112d543129204a60c1f7675881e331dd624c67dbdf30e53b35e0dc64f"
+    },
+    "p2Freeze": {
+      "path": "[internal path]",
+      "sha256": "c3fadf2fb0be3ab98aaa978b069594fb0885f167f2f14cbf89f52f5e17f0dc6d"
+    },
+    "p2Results": {
+      "path": "[internal path]",
+      "sha256": "c16b40f6d493284c6f4b82ffc9d66857dcaa76a3adb6e1f950c66d92b02ad98c"
+    },
+    "p2Cleanup": {
+      "path": "[internal path]",
+      "sha256": "b6bc9103e053c31db2cb6b5048773588b47542cfc504c3ec613952bf4f711bc8"
+    },
+    "p2C2Primary": {
+      "path": "[internal path]",
+      "sha256": "1721167d381c063dda9dda540ab74a16709142e56671d1420d2ce98c12de1507"
+    },
+    "p2C4Primary": {
+      "path": "[internal path]",
+      "sha256": "d7800895b60fc82adab9ed1c23a5f63e8a1623758e66168e607888eb00a82673"
+    },
+    "p2C2Step": {
+      "path": "[internal path]",
+      "sha256": "92761f0dfed388ec79c4daa6dbeb3bfcc81d6bdf9c40786cc5f69d631d15d556"
+    },
+    "p2C4Step": {
+      "path": "[internal path]",
+      "sha256": "c2e7ad3b6532e609908c815153cd92e194fcbc95a7893037834bd102367f3291"
+    },
+    "hostHarnessV8": {
+      "path": "[internal path]",
+      "sha256": "168105426b21826f3881548dcf7ec1cbc48f38bce402691560b262371b79c7ce"
+    },
+    "realCaptureV8Harness": {
+      "path": "[internal path]",
+      "sha256": "75ffc903de5cd5d92b08abfca4144c3e810277a61540c7317aa70214113ec519"
+    },
+    "realCaptureV8Plan": {
+      "path": "[internal path]",
+      "sha256": "c66cfde12571fcd65d995659b07d697aae373488cc67db811e7acd2d401a6142"
+    },
+    "bridgeV2": {
+      "path": "[internal path]",
+      "sha256": "62df0c5de986d4a9706f323d91f6851152f6add32cef9b02eac9682f30c19c8d"
+    },
+    "scopePage": {
+      "path": "[internal path]",
+      "sha256": "9abd83b99b63b79f120fcce992fada06af3aec7a595540ea19336203339b29cd"
+    }
+  },
+  "reusedUnchanged": {
+    "actionCode": "flattenCapturedInputV8 and buildActionRequestV8 from the closing-slice host harness v8 (pinned): the captured input is flattened to [system, user] without adding, removing or reordering text; the bridge's size and egress rules are applied before anything is sent",
+    "billingAndBridge": "evaluateBillingCheckV1, bridgeHeadersV2 and validateBridgeTokenFileV2 from real-capture v8 (pinned); bridge v2 (pinned) with its own 3-call cap and response-model check"
+  },
+  "scopeAndLimits": [
+    "One recipient model, temperature 0, one call per arm, no repeats: a single observation per arm, not a rate.",
+    "The recipient sees the host input flattened to [system, user]; tool definitions and the thinking field are not sent.",
+    "The compacted arm cannot contain the fact (stub summary); it measures behaviour when the fact is missing, not summary quality.",
+    "No service, no host CLI, no owner data; inputs are synthetic P2 captures with scratch paths already redacted."
+  ]
+}

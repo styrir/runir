@@ -1,0 +1,21 @@
+{
+  "at": "2026-12-23T19:39:20.322Z",
+  "seq": 16,
+  "id": "R16",
+  "label": "r16-passage-post-forget-seed-denied",
+  "method": "POST",
+  "path": "/context/passage",
+  "authAlias": "rpsg_alpha",
+  "tokenSha256": "[digest of ephemeral credential]",
+  "requestBody": {
+    "project": "project:rserv-alpha",
+    "fact_id": "f6d2c6a8-d5d9-4566-9939-38d7ae9cd4ca",
+    "token_budget": 256
+  },
+  "status": 403,
+  "elapsedMs": 3,
+  "response": {
+    "ok": false,
+    "code": "passage_denied"
+  }
+}

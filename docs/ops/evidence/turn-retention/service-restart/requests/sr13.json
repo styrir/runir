@@ -1,0 +1,16 @@
+{
+  "seq": 13,
+  "id": "SR13",
+  "launch": 2,
+  "at": "2026-12-23T21:06:32.719Z",
+  "atMs": 1798059992719,
+  "method": "GET",
+  "path": "/memory/get/fa42a07f-79cd-43ad-9bf4-fdb1a91b7f27?userId=[tracker ref]-restart-owner",
+  "status": 404,
+  "cacheControl": null,
+  "latencyMs": 2.22,
+  "requestBody": null,
+  "response": {
+    "error": "Memory not found: fa42a07f-79cd-43ad-9bf4-fdb1a91b7f27"
+  }
+}

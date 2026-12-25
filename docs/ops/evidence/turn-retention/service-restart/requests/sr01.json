@@ -1,0 +1,25 @@
+{
+  "seq": 1,
+  "id": "SR01",
+  "launch": 1,
+  "at": "2026-12-23T21:06:29.369Z",
+  "atMs": 1798059989369,
+  "method": "POST",
+  "path": "/memory/store",
+  "status": 200,
+  "cacheControl": "no-store",
+  "latencyMs": 104.3,
+  "requestBody": {
+    "text": "Kestrel restart staging channel is BASALT-RST-V1-8M4K2N7P on the north dock.",
+    "userId": "[tracker ref]-restart-owner",
+    "client": "claudecode",
+    "path": "/workspace/restart/alpha",
+    "scope": "user"
+  },
+  "response": {
+    "success": true,
+    "id": "4124ff7e-53b8-4aca-a45c-438094da6998",
+    "outcome": "create",
+    "reason": "no recent duplicate or merge candidate found"
+  }
+}

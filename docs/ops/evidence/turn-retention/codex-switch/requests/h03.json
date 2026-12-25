@@ -1,0 +1,14 @@
+{
+  "id": "H03",
+  "method": "POST",
+  "path": "/memory/store",
+  "status": 200,
+  "response": {
+    "success": true,
+    "id": "9bddae56-9364-442a-95b2-850ec3514dde",
+    "outcome": "supersede",
+    "reason": "replaced the fact the caller named; it is retired and kept in lineage",
+    "matchedId": "d2db9fbb-70a9-4bf6-9aeb-5f940d99e75a",
+    "replacedId": "d2db9fbb-70a9-4bf6-9aeb-5f940d99e75a"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "id": "post-RB5",
+  "method": "POST",
+  "path": "/hooks/recall",
+  "status": 200,
+  "requestBody": {
+    "userId": "turnret-owner-syn",
+    "path": "/workspace/turnret/p6",
+    "projectId": "turnret-p6",
+    "sessionId": "turnret-p6-session",
+    "prompt": "",
+    "sessionKind": "opener"
+  },
+  "response": {
+    "skipped": true,
+    "reason": "opener_retired"
+  }
+}

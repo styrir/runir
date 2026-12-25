@@ -1,0 +1,118 @@
+{
+  "schema": "[tracker ref].nano-openai-bridge-launcher-evidence.v2",
+  "port": 51224,
+  "closedCleanly": true,
+  "bridge": {
+    "haltedBy": null,
+    "forwarded": 3,
+    "upstreamAttempts": 3,
+    "usageCalls": 1,
+    "billing": {
+      "billingTerms": "subscription_or_paid",
+      "subscriptionOnly": false,
+      "paidFallbackEnabled": true,
+      "model": "deepseek/deepseek-v4.1-flash-1214",
+      "remainingAllowance": 3,
+      "remainingAllowanceUnit": "calls",
+      "billingPath": "subscription_quota",
+      "subscriptionQuotaCovers": true,
+      "balanceSpendingPermitted": true,
+      "effectiveRemainingInputTokens": 59822213,
+      "reservePerCallInputTokens": 50000,
+      "classification": "billing_path_available"
+    },
+    "events": [
+      {
+        "kind": "billing_check",
+        "allowed": true,
+        "classification": "billing_path_available",
+        "billingPath": "subscription_quota",
+        "remainingAllowance": 3,
+        "gateErrors": [
+          "routing_paidSpendPolicyAllowsBalance_not_false:true"
+        ],
+        "usage": {
+          "readable": true,
+          "active": true,
+          "allowOverage": false,
+          "routing": {
+            "recommendedMode": "subscription",
+            "subscriptionQuotaAvailable": true,
+            "paidSpendPolicyAllowsBalance": true,
+            "paidOverageEnabled": false
+          },
+          "weeklyInputTokens": {
+            "remaining": 59822213
+          },
+          "dailyInputTokens": null
+        }
+      },
+      {
+        "kind": "upstream_call",
+        "index": 1,
+        "status": 200,
+        "billing": {
+          "billingMode": "not_reported",
+          "balanceDebited": false,
+          "overage": false,
+          "bodyBalanceIndicator": false
+        },
+        "promptTokens": 3835,
+        "completionTokens": 30,
+        "totalTokens": 3865
+      },
+      {
+        "kind": "forwarded_call",
+        "index": 1,
+        "status": 200,
+        "model": "deepseek/deepseek-v4.1-flash-1214",
+        "promptTokens": 3835,
+        "completionTokens": 30
+      },
+      {
+        "kind": "upstream_call",
+        "index": 2,
+        "status": 200,
+        "billing": {
+          "billingMode": "not_reported",
+          "balanceDebited": false,
+          "overage": false,
+          "bodyBalanceIndicator": false
+        },
+        "promptTokens": 3738,
+        "completionTokens": 33,
+        "totalTokens": 3771
+      },
+      {
+        "kind": "forwarded_call",
+        "index": 2,
+        "status": 200,
+        "model": "deepseek/deepseek-v4.1-flash-1214",
+        "promptTokens": 3738,
+        "completionTokens": 33
+      },
+      {
+        "kind": "upstream_call",
+        "index": 3,
+        "status": 200,
+        "billing": {
+          "billingMode": "not_reported",
+          "balanceDebited": false,
+          "overage": false,
+          "bodyBalanceIndicator": false
+        },
+        "promptTokens": 3892,
+        "completionTokens": 53,
+        "totalTokens": 3945
+      },
+      {
+        "kind": "forwarded_call",
+        "index": 3,
+        "status": 200,
+        "model": "deepseek/deepseek-v4.1-flash-1214",
+        "promptTokens": 3892,
+        "completionTokens": 53
+      }
+    ]
+  }
+}

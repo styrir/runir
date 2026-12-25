@@ -1,0 +1,421 @@
+{
+  "schemaVersion": "[tracker ref].offline-m1-stub-check.v1",
+  "at": "2026-12-23T15:34:58.771Z",
+  "contract": "[tracker ref]",
+  "attempt": "[tracker ref]",
+  "actor": "antigravity:83c64b5a-e64e-47db-8542-426a48c1e13f",
+  "productRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "evidenceBoundary": "offline_readonly_audit_of_frozen_m1_live_pair_v1_zero_service_zero_cli",
+  "elapsedMs": 7.41,
+  "incrementalSimulationStatus": "unmeasured_kept_fresh_authorized_delivery",
+  "incrementalSavingsStatus": "unmeasured",
+  "livePairMatchAudit": {
+    "t1": {
+      "matched": true,
+      "status": "matched",
+      "diffs": [],
+      "ordinaryPriorAssistantTexts": [],
+      "simulatedIncrementalPriorAssistantTexts": []
+    },
+    "t2": {
+      "matched": false,
+      "status": "unmatched_prior_assistant_text_divergence",
+      "diffs": [
+        {
+          "path": "messages[1].content[0].text",
+          "reason": "value_mismatch"
+        }
+      ],
+      "ordinaryPriorAssistantTexts": [
+        "Stub ok turn 1."
+      ],
+      "simulatedIncrementalPriorAssistantTexts": [
+        "Stub ok turn 4."
+      ]
+    },
+    "t3": {
+      "matched": false,
+      "status": "unmatched_prior_assistant_text_divergence",
+      "diffs": [
+        {
+          "path": "messages[1].content[0].text",
+          "reason": "value_mismatch"
+        },
+        {
+          "path": "messages[3].content[0].text",
+          "reason": "value_mismatch"
+        }
+      ],
+      "ordinaryPriorAssistantTexts": [
+        "Stub ok turn 1.",
+        "Stub ok turn 2."
+      ],
+      "simulatedIncrementalPriorAssistantTexts": [
+        "Stub ok turn 4.",
+        "Stub ok turn 5."
+      ]
+    }
+  },
+  "observedPerMessageDuplicateAudit": {
+    "ordinary": {
+      "t1": {
+        "messageCount": 1,
+        "retainedBlockCount": 0,
+        "newBlockCount": 1,
+        "blocks": [
+          {
+            "messageIndex": 0,
+            "contentIndex": 3,
+            "role": "user",
+            "bucket": "new_turn",
+            "wrapperUtf8Bytes": 429,
+            "wrapperHasTrailingNewline": false,
+            "innerXmlUtf8Bytes": 350,
+            "innerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+            "factKeys": [
+              "kestrel.rehearsal.booking",
+              "osprey.rehearsal.booking"
+            ],
+            "factDigests": {
+              "kestrel.rehearsal.booking": "166f84742986f50bfa7913ddd43bcadb44f1aaf74c53d2afceb5d6d2c2cfed2b",
+              "osprey.rehearsal.booking": "7567f24680e32f2c5d395de4626f55a8dfda77193e3abd36e4d8c9d9eceaa035"
+            }
+          }
+        ],
+        "innerXmlIdenticalAcrossDuplicateBlocks": null,
+        "factChangeSeparation": {
+          "unchangedDuplicates": [],
+          "changedFacts": [],
+          "novelFacts": [
+            {
+              "factKey": "kestrel.rehearsal.booking",
+              "sha256": "166f84742986f50bfa7913ddd43bcadb44f1aaf74c53d2afceb5d6d2c2cfed2b",
+              "utf8Bytes": 72,
+              "status": "novel"
+            },
+            {
+              "factKey": "osprey.rehearsal.booking",
+              "sha256": "7567f24680e32f2c5d395de4626f55a8dfda77193e3abd36e4d8c9d9eceaa035",
+              "utf8Bytes": 73,
+              "status": "novel"
+            }
+          ]
+        }
+      },
+      "t2": {
+        "messageCount": 3,
+        "retainedBlockCount": 1,
+        "newBlockCount": 1,
+        "blocks": [
+          {
+            "messageIndex": 0,
+            "contentIndex": 3,
+            "role": "user",
+            "bucket": "retained",
+            "wrapperUtf8Bytes": 429,
+            "wrapperHasTrailingNewline": false,
+            "innerXmlUtf8Bytes": 350,
+            "innerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+            "factKeys": [
+              "kestrel.rehearsal.booking",
+              "osprey.rehearsal.booking"
+            ],
+            "factDigests": {
+              "kestrel.rehearsal.booking": "166f84742986f50bfa7913ddd43bcadb44f1aaf74c53d2afceb5d6d2c2cfed2b",
+              "osprey.rehearsal.booking": "7567f24680e32f2c5d395de4626f55a8dfda77193e3abd36e4d8c9d9eceaa035"
+            }
+          },
+          {
+            "messageIndex": 2,
+            "contentIndex": 1,
+            "role": "user",
+            "bucket": "new_turn",
+            "wrapperUtf8Bytes": 430,
+            "wrapperHasTrailingNewline": true,
+            "innerXmlUtf8Bytes": 350,
+            "innerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+            "factKeys": [
+              "kestrel.rehearsal.booking",
+              "osprey.rehearsal.booking"
+            ],
+            "factDigests": {
+              "kestrel.rehearsal.booking": "166f84742986f50bfa7913ddd43bcadb44f1aaf74c53d2afceb5d6d2c2cfed2b",
+              "osprey.rehearsal.booking": "7567f24680e32f2c5d395de4626f55a8dfda77193e3abd36e4d8c9d9eceaa035"
+            }
+          }
+        ],
+        "innerXmlIdenticalAcrossDuplicateBlocks": true,
+        "factChangeSeparation": {
+          "unchangedDuplicates": [
+            {
+              "factKey": "kestrel.rehearsal.booking",
+              "sha256": "166f84742986f50bfa7913ddd43bcadb44f1aaf74c53d2afceb5d6d2c2cfed2b",
+              "utf8Bytes": 72,
+              "status": "unchanged_duplicate"
+            },
+            {
+              "factKey": "osprey.rehearsal.booking",
+              "sha256": "7567f24680e32f2c5d395de4626f55a8dfda77193e3abd36e4d8c9d9eceaa035",
+              "utf8Bytes": 73,
+              "status": "unchanged_duplicate"
+            }
+          ],
+          "changedFacts": [],
+          "novelFacts": []
+        }
+      },
+      "t3": {
+        "messageCount": 5,
+        "retainedBlockCount": 2,
+        "newBlockCount": 0,
+        "blocks": [
+          {
+            "messageIndex": 0,
+            "contentIndex": 3,
+            "role": "user",
+            "bucket": "retained",
+            "wrapperUtf8Bytes": 429,
+            "wrapperHasTrailingNewline": false,
+            "innerXmlUtf8Bytes": 350,
+            "innerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+            "factKeys": [
+              "kestrel.rehearsal.booking",
+              "osprey.rehearsal.booking"
+            ],
+            "factDigests": {
+              "kestrel.rehearsal.booking": "166f84742986f50bfa7913ddd43bcadb44f1aaf74c53d2afceb5d6d2c2cfed2b",
+              "osprey.rehearsal.booking": "7567f24680e32f2c5d395de4626f55a8dfda77193e3abd36e4d8c9d9eceaa035"
+            }
+          },
+          {
+            "messageIndex": 2,
+            "contentIndex": 1,
+            "role": "user",
+            "bucket": "retained",
+            "wrapperUtf8Bytes": 430,
+            "wrapperHasTrailingNewline": true,
+            "innerXmlUtf8Bytes": 350,
+            "innerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+            "factKeys": [
+              "kestrel.rehearsal.booking",
+              "osprey.rehearsal.booking"
+            ],
+            "factDigests": {
+              "kestrel.rehearsal.booking": "166f84742986f50bfa7913ddd43bcadb44f1aaf74c53d2afceb5d6d2c2cfed2b",
+              "osprey.rehearsal.booking": "7567f24680e32f2c5d395de4626f55a8dfda77193e3abd36e4d8c9d9eceaa035"
+            }
+          }
+        ],
+        "innerXmlIdenticalAcrossDuplicateBlocks": true,
+        "factChangeSeparation": {
+          "unchangedDuplicates": [],
+          "changedFacts": [],
+          "novelFacts": []
+        }
+      }
+    },
+    "simulated_incremental": {
+      "t1": {
+        "messageCount": 1,
+        "retainedBlockCount": 0,
+        "newBlockCount": 1,
+        "blocks": [
+          {
+            "messageIndex": 0,
+            "contentIndex": 3,
+            "role": "user",
+            "bucket": "new_turn",
+            "wrapperUtf8Bytes": 429,
+            "wrapperHasTrailingNewline": false,
+            "innerXmlUtf8Bytes": 350,
+            "innerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+            "factKeys": [
+              "kestrel.rehearsal.booking",
+              "osprey.rehearsal.booking"
+            ],
+            "factDigests": {
+              "kestrel.rehearsal.booking": "166f84742986f50bfa7913ddd43bcadb44f1aaf74c53d2afceb5d6d2c2cfed2b",
+              "osprey.rehearsal.booking": "7567f24680e32f2c5d395de4626f55a8dfda77193e3abd36e4d8c9d9eceaa035"
+            }
+          }
+        ],
+        "innerXmlIdenticalAcrossDuplicateBlocks": null,
+        "factChangeSeparation": {
+          "unchangedDuplicates": [],
+          "changedFacts": [],
+          "novelFacts": [
+            {
+              "factKey": "kestrel.rehearsal.booking",
+              "sha256": "166f84742986f50bfa7913ddd43bcadb44f1aaf74c53d2afceb5d6d2c2cfed2b",
+              "utf8Bytes": 72,
+              "status": "novel"
+            },
+            {
+              "factKey": "osprey.rehearsal.booking",
+              "sha256": "7567f24680e32f2c5d395de4626f55a8dfda77193e3abd36e4d8c9d9eceaa035",
+              "utf8Bytes": 73,
+              "status": "novel"
+            }
+          ]
+        }
+      },
+      "t2": {
+        "messageCount": 3,
+        "retainedBlockCount": 1,
+        "newBlockCount": 1,
+        "blocks": [
+          {
+            "messageIndex": 0,
+            "contentIndex": 3,
+            "role": "user",
+            "bucket": "retained",
+            "wrapperUtf8Bytes": 429,
+            "wrapperHasTrailingNewline": false,
+            "innerXmlUtf8Bytes": 350,
+            "innerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+            "factKeys": [
+              "kestrel.rehearsal.booking",
+              "osprey.rehearsal.booking"
+            ],
+            "factDigests": {
+              "kestrel.rehearsal.booking": "166f84742986f50bfa7913ddd43bcadb44f1aaf74c53d2afceb5d6d2c2cfed2b",
+              "osprey.rehearsal.booking": "7567f24680e32f2c5d395de4626f55a8dfda77193e3abd36e4d8c9d9eceaa035"
+            }
+          },
+          {
+            "messageIndex": 2,
+            "contentIndex": 1,
+            "role": "user",
+            "bucket": "new_turn",
+            "wrapperUtf8Bytes": 430,
+            "wrapperHasTrailingNewline": true,
+            "innerXmlUtf8Bytes": 350,
+            "innerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+            "factKeys": [
+              "kestrel.rehearsal.booking",
+              "osprey.rehearsal.booking"
+            ],
+            "factDigests": {
+              "kestrel.rehearsal.booking": "166f84742986f50bfa7913ddd43bcadb44f1aaf74c53d2afceb5d6d2c2cfed2b",
+              "osprey.rehearsal.booking": "7567f24680e32f2c5d395de4626f55a8dfda77193e3abd36e4d8c9d9eceaa035"
+            }
+          }
+        ],
+        "innerXmlIdenticalAcrossDuplicateBlocks": true,
+        "factChangeSeparation": {
+          "unchangedDuplicates": [
+            {
+              "factKey": "kestrel.rehearsal.booking",
+              "sha256": "166f84742986f50bfa7913ddd43bcadb44f1aaf74c53d2afceb5d6d2c2cfed2b",
+              "utf8Bytes": 72,
+              "status": "unchanged_duplicate"
+            },
+            {
+              "factKey": "osprey.rehearsal.booking",
+              "sha256": "7567f24680e32f2c5d395de4626f55a8dfda77193e3abd36e4d8c9d9eceaa035",
+              "utf8Bytes": 73,
+              "status": "unchanged_duplicate"
+            }
+          ],
+          "changedFacts": [],
+          "novelFacts": []
+        }
+      },
+      "t3": {
+        "messageCount": 5,
+        "retainedBlockCount": 2,
+        "newBlockCount": 0,
+        "blocks": [
+          {
+            "messageIndex": 0,
+            "contentIndex": 3,
+            "role": "user",
+            "bucket": "retained",
+            "wrapperUtf8Bytes": 429,
+            "wrapperHasTrailingNewline": false,
+            "innerXmlUtf8Bytes": 350,
+            "innerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+            "factKeys": [
+              "kestrel.rehearsal.booking",
+              "osprey.rehearsal.booking"
+            ],
+            "factDigests": {
+              "kestrel.rehearsal.booking": "166f84742986f50bfa7913ddd43bcadb44f1aaf74c53d2afceb5d6d2c2cfed2b",
+              "osprey.rehearsal.booking": "7567f24680e32f2c5d395de4626f55a8dfda77193e3abd36e4d8c9d9eceaa035"
+            }
+          },
+          {
+            "messageIndex": 2,
+            "contentIndex": 1,
+            "role": "user",
+            "bucket": "retained",
+            "wrapperUtf8Bytes": 430,
+            "wrapperHasTrailingNewline": true,
+            "innerXmlUtf8Bytes": 350,
+            "innerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+            "factKeys": [
+              "kestrel.rehearsal.booking",
+              "osprey.rehearsal.booking"
+            ],
+            "factDigests": {
+              "kestrel.rehearsal.booking": "166f84742986f50bfa7913ddd43bcadb44f1aaf74c53d2afceb5d6d2c2cfed2b",
+              "osprey.rehearsal.booking": "7567f24680e32f2c5d395de4626f55a8dfda77193e3abd36e4d8c9d9eceaa035"
+            }
+          }
+        ],
+        "innerXmlIdenticalAcrossDuplicateBlocks": true,
+        "factChangeSeparation": {
+          "unchangedDuplicates": [],
+          "changedFacts": [],
+          "novelFacts": []
+        }
+      }
+    }
+  },
+  "deterministicWithinArmStubVerification": {
+    "t3EqualHistoriesEquivalent": true,
+    "t3EqualHistoriesDiffs": [],
+    "alteredAssistantTextDetected": true,
+    "alteredAssistantTextDiffs": [
+      {
+        "path": "messages[1].content[0].text",
+        "reason": "value_mismatch"
+      }
+    ]
+  },
+  "unchangedVsChangedFactControl": {
+    "unchangedDuplicates": [
+      {
+        "factKey": "osprey.rehearsal.booking",
+        "sha256": "7567f24680e32f2c5d395de4626f55a8dfda77193e3abd36e4d8c9d9eceaa035",
+        "utf8Bytes": 73,
+        "status": "unchanged_duplicate"
+      }
+    ],
+    "changedFacts": [
+      {
+        "factKey": "kestrel.rehearsal.booking",
+        "priorSha256s": [
+          "166f84742986f50bfa7913ddd43bcadb44f1aaf74c53d2afceb5d6d2c2cfed2b"
+        ],
+        "currentSha256": "cf3d24a8650245952310bb260765b5a8550456fc9f0e4ac62dec70a06f72e582",
+        "utf8Bytes": 73,
+        "status": "changed_fact_not_duplicate"
+      }
+    ],
+    "novelFacts": []
+  },
+  "preservedPriorRuns": {
+    "[internal path]": {
+      "preserved": true,
+      "fileCount": 4
+    }
+  },
+  "frozenM1LiveInputDigests": {
+    "summary.json": "a571253ad8e7c494cad0cd6e8327c3954a7ba9b73b636e47c1257eb8ec688642",
+    "cleanup.json": "5ddd72bbb7b685e3366517ba29b1109a8405b365005ff3e75ac097c08211429a",
+    "opportunities.jsonl": "19250b99efd9e33b895536d684b9e5f14751b1af8759cd00b0a9ae33d17dc219",
+    "outbound-redacted-ordinary-t2.json": "6a960a816397905518e9d0e23a43728c5fbdee50916d56f98852f9abbb52c34a",
+    "outbound-redacted-simulated_incremental-t2.json": "6750d8f94aad0c2d4f994e5832bc5a0cccd82edf8675fe4651491f9244dbb273"
+  }
+}

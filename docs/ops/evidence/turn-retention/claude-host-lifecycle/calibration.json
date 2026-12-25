@@ -1,0 +1,179 @@
+{
+  "schemaVersion": "turn-retention.host-lifecycle.calibration.v1",
+  "at": "2026-12-25T02:18:35.043Z",
+  "boundHarnessSha256": "d2ed51c66e1ab7542de09429ee82209511ebec3d76ffcae9d3fdfd487a43b194",
+  "boundPlanSha256": "2069534112d543129204a60c1f7675881e331dd624c67dbdf30e53b35e0dc64f",
+  "boundFilesUnchangedDuringRun": true,
+  "elapsedMs": 10,
+  "controlsPassed": "10/10",
+  "allPassed": true,
+  "controls": [
+    {
+      "id": "P2K1_cli_args",
+      "passed": true,
+      "observed": {
+        "t1": [
+          "-p",
+          "--setting-sources",
+          "user",
+          "--strict-mcp-config",
+          "--tools",
+          "",
+          "--model",
+          "claude-sonnet-4-6",
+          "--disable-slash-commands",
+          "--session-id",
+          "0f3c2a1e-1111-4222-8333-944455556666",
+          "q"
+        ],
+        "c": [
+          "-p",
+          "--setting-sources",
+          "user",
+          "--strict-mcp-config",
+          "--tools",
+          "",
+          "--model",
+          "claude-sonnet-4-6",
+          "--resume",
+          "0f3c2a1e-1111-4222-8333-944455556666",
+          "/compact"
+        ]
+      }
+    },
+    {
+      "id": "P2K2_hook_wiring",
+      "passed": true,
+      "observed": null
+    },
+    {
+      "id": "P2K3_digest_resumed",
+      "passed": true,
+      "observed": {
+        "messages": 5,
+        "perMessage": [
+          {
+            "index": 0,
+            "role": "user",
+            "runirBlocks": 1,
+            "hasToken": true,
+            "bytes": 169
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "runirBlocks": 0,
+            "hasToken": false,
+            "bytes": 2
+          },
+          {
+            "index": 2,
+            "role": "user",
+            "runirBlocks": 1,
+            "hasToken": true,
+            "bytes": 169
+          },
+          {
+            "index": 3,
+            "role": "assistant",
+            "runirBlocks": 0,
+            "hasToken": false,
+            "bytes": 2
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "runirBlocks": 1,
+            "hasToken": true,
+            "bytes": 169
+          }
+        ],
+        "runirBlocksTotal": 3,
+        "runirBlocksInLastMessage": 1,
+        "tokenInLastMessage": true,
+        "tokenInEarlierMessages": true,
+        "systemHasRunirBlock": false,
+        "totalBytes": 514
+      }
+    },
+    {
+      "id": "P2K4_compaction_marker",
+      "passed": true,
+      "observed": {
+        "yes": {
+          "marker": true,
+          "kinds": [
+            "system:compact_boundary",
+            "user"
+          ]
+        },
+        "no": {
+          "marker": false,
+          "kinds": [
+            "assistant",
+            "user"
+          ]
+        }
+      }
+    },
+    {
+      "id": "P2K5_hook_summary",
+      "passed": true,
+      "observed": {
+        "opener": {
+          "count": 1,
+          "statuses": [
+            200
+          ],
+          "injected": 0
+        },
+        "recall": {
+          "count": 2,
+          "statuses": [
+            200,
+            401
+          ],
+          "injected": 1
+        }
+      }
+    },
+    {
+      "id": "P2K6_preflight_verdict",
+      "passed": true,
+      "observed": null
+    },
+    {
+      "id": "P2K7_compaction_comparison",
+      "passed": true,
+      "observed": {
+        "messagesBefore": 3,
+        "messagesAfter": 3,
+        "earlierBlocksBefore": 1,
+        "earlierBlocksAfter": 0,
+        "newTurnBlockAfter": 1,
+        "tokenCarriedOnlyByNewTurnAfter": true,
+        "bytesBefore": 900,
+        "bytesAfter": 600
+      }
+    },
+    {
+      "id": "P2K8_plan_limits",
+      "passed": true,
+      "observed": null
+    },
+    {
+      "id": "P2K9_owner_port_only_excluded",
+      "passed": true,
+      "observed": {
+        "lines": 1
+      }
+    },
+    {
+      "id": "P2K10_reused_host_harness_pins",
+      "passed": true,
+      "observed": {
+        "budgetHashOk": true
+      }
+    }
+  ]
+}

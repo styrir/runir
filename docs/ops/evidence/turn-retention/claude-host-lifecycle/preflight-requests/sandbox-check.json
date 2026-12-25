@@ -1,0 +1,24 @@
+{
+  "passed": true,
+  "classification": "seatbelt_10_of_10_synthetic_and_hook_readonly_verified",
+  "probeMode": "synthetic_canaries_plus_readonly_cloned_hook_zero_owner_path_access",
+  "actualOwnerDirectoryAccessed": false,
+  "clonedHookInvoked": false,
+  "staticOwnerDenyPolicyEquivalent": true,
+  "pathContainmentVerified": true,
+  "checksCount": 10,
+  "checks": {
+    "allowedLoopbackProxySucceeded": true,
+    "allowedLoopbackStubSucceeded": true,
+    "unapprovedLoopbackRefused": true,
+    "syntheticClaudeCanaryBlocked": true,
+    "syntheticKeychainsCanaryBlocked": true,
+    "disposableServiceHomeBlocked": true,
+    "disposableChildHomeWritable": true,
+    "writeOutsideChildHomeBlocked": true,
+    "writeHarnessBinBlocked": true,
+    "clonedHookReadableUnderSandbox": true
+  },
+  "harnessBinExactMktempOnly": true,
+  "failed": []
+}

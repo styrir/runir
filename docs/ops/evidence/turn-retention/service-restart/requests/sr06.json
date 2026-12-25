@@ -1,0 +1,21 @@
+{
+  "seq": 6,
+  "id": "SR06",
+  "launch": 1,
+  "at": "2026-12-23T21:06:29.825Z",
+  "atMs": 1798059989825,
+  "method": "POST",
+  "path": "/memory/forget",
+  "status": 200,
+  "cacheControl": "no-store",
+  "latencyMs": 34.88,
+  "requestBody": {
+    "userId": "[tracker ref]-restart-owner",
+    "memoryId": "fa42a07f-79cd-43ad-9bf4-fdb1a91b7f27"
+  },
+  "response": {
+    "success": true,
+    "suppressedDependents": [],
+    "message": "Memory fa42a07f-79cd-43ad-9bf4-fdb1a91b7f27 inactivated"
+  }
+}

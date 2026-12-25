@@ -1,0 +1,28 @@
+{
+  "id": "A03",
+  "method": "POST",
+  "path": "/hooks/maintenance",
+  "status": 200,
+  "requestBody": {
+    "userId": "turnret-owner-syn",
+    "scopes": [
+      "user"
+    ]
+  },
+  "response": {
+    "ok": true,
+    "userId": "turnret-owner-syn",
+    "table": "semiote",
+    "results": [
+      {
+        "scope": "user",
+        "deduped": 0,
+        "archived": 0,
+        "backlogReplayed": 0,
+        "decayPruned": 0,
+        "promoted": 0,
+        "status": "completed"
+      }
+    ]
+  }
+}

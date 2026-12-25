@@ -1,0 +1,86 @@
+{
+  "schemaVersion": "[tracker ref].pi-staged-inprocess.ledger.v1",
+  "status": "frozen_for_independent_preflight",
+  "executed": false,
+  "extensionLoaded": false,
+  "typescriptCompiled": false,
+  "contract": "[tracker ref]",
+  "attempt": "[tracker ref]",
+  "leaseActor": "antigravity:83c64b5a-e64e-47db-8542-426a48c1e13f",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "approvedSeam": "plugin_hooks",
+  "frozenBundleArtifacts": {
+    "planJson": {
+      "path": "[internal path]",
+      "sha256": "598251c59c9541a6f56a70e59d861db7cd5b59819ef722fe55fcd07a255d5015",
+      "lines": 194,
+      "jsonSyntaxOk": true
+    },
+    "harnessMjs": {
+      "path": "[internal path]",
+      "sha256": "6a0b17a77f186eac65527153df94abb36ca43abd048a526cf7ead15076f86d43",
+      "lines": 907,
+      "nodeCheckSyntaxOk": true,
+      "nodeBinaryChecked": "/opt/homebrew/opt/node@26/bin/node",
+      "nodeVersionChecked": "v26.15.1"
+    }
+  },
+  "verifiedInputPins": {
+    "extensionSource": {
+      "path": "plugins/runir-pi/extensions/runir-memory.ts",
+      "sha256": "71fa9ed6ec4c70c09e95e74581415000b0259265e735e3817353e9191a1cbd23"
+    },
+    "typescriptPackageJson": {
+      "path": "node_modules/typescript/package.json",
+      "version": "5.9.3",
+      "sha256": "822ef7ca6452205657b6288b066481ecf508bfbf43455d715cf7d3ec457561e6"
+    },
+    "typescriptLibJs": {
+      "path": "node_modules/typescript/lib/typescript.js",
+      "sha256": "3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675"
+    },
+    "feasibility": {
+      "path": "[internal path]",
+      "sha256": "38d3258f150e08fd923d7377ec0cf1bddee6ecb95e96a6bd045a081bb3a6b636"
+    },
+    "planV1Preserved": {
+      "path": "[internal path]",
+      "sha256": "6b5cc2f0e913bea4de66513b5e712fc77e04e9534abad0f58d65779a4bc2d4e7"
+    },
+    "planV2": {
+      "path": "[internal path]",
+      "sha256": "85cf19f4eeefe992a0e7ff456aaa0f10fd2acc7995c85e955dfc20498599d93d"
+    },
+    "reviewV2": {
+      "path": "[internal path]",
+      "sha256": "c72950176fd6b7611ea34d6b6b9c47144584f74646d0fd2e098dae18a7883b51"
+    }
+  },
+  "preflightChecklist": {
+    "p1AwaitedEmptyAgentEndBetweenTurns": true,
+    "p1AssertsZeroCapturesAnd26RecallFetches": true,
+    "p2BoundedCompletionFlagsAndTerminalTraces": true,
+    "p2NoUnconditionalPromiseAwaitOrTimers": true,
+    "p3ExactEmDashDropStringsVerified": true,
+    "p3SymbolForShimLoadResolveAndBlockCounters": true,
+    "ambientRunirEnvClearedBeforeImport": true,
+    "strictWiringVsProductObservationsSeparation": true,
+    "noPersonalPathsInBundle": true,
+    "strictExecutionGateRefusesWithoutApprovalEnvAndFlag": true
+  },
+  "futureApprovedRunCommand": "PI_STAGED_RUN_APPROVED=1 /opt/homebrew/opt/node@26/bin/node [internal path] --run",
+  "plannedFetchLedgerSummary": {
+    "C0": 3,
+    "C1a": 3,
+    "C1b": 3,
+    "C2": 3,
+    "C3a": 4,
+    "C3b": 4,
+    "C4a": 2,
+    "C4b": 2,
+    "C4c": 2,
+    "totalSyntheticRecallFetches": 26,
+    "totalCaptureFetches": 0,
+    "totalGitDiscoveryBlocked": 26
+  }
+}

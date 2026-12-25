@@ -1,0 +1,17 @@
+{
+  "at": "2026-12-23T19:39:18.815Z",
+  "ok": true,
+  "pid": 69088,
+  "port": 64808,
+  "commit": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "checks": {
+    "portNot7700": true,
+    "portOwnedExclusively": true,
+    "dataDirOwnedByPid": true,
+    "revisionExact": true,
+    "cloneClean": true,
+    "ready": true,
+    "authRequired401": true,
+    "authAccepted200": true
+  }
+}

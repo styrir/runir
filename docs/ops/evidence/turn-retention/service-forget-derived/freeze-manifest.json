@@ -1,0 +1,65 @@
+{
+  "schemaVersion": "[tracker ref].derived-forget-rserv.freeze.v2",
+  "verifiedAt": "2026-12-23T19:32:09.411Z",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "leaseActor": "antigravity:83c64b5a-e64e-47db-8542-426a48c1e13f",
+  "liveExecutionAuthorized": false,
+  "artifacts": {
+    "planJsonV2": {
+      "path": "[internal path]",
+      "sha256": "17ad9acc0acf4b35709dfbff95cb005748d20f6e9ad72e66b1db8990e0b772b7"
+    },
+    "harnessMjsV2": {
+      "path": "[internal path]",
+      "sha256": "30b982b04955fb99670a543dab83be8ee50d8f438faee928ed9ad871e83215fa"
+    },
+    "calibrationReportV2": {
+      "path": "[internal path]",
+      "sha256": "95ccc7544b4eaf7cfc7aa0aaf0ca57baa81b582657037a682651023520b4bf81"
+    },
+    "preservedV1Plan": {
+      "path": "[internal path]",
+      "sha256": "67d0b01b75360e4b36077a8d567997366bdf3c49d3923e04d19da8b017cf1711"
+    },
+    "preservedV1Harness": {
+      "path": "[internal path]",
+      "sha256": "1b80dcc1963418b410b5ee801776bd36f9a370c5becf93a0e716f8d052482259"
+    },
+    "predecessorCleanup": {
+      "path": "[internal path]",
+      "sha256": "99ef4ae59468942640e6dd0af65c309881ae2fe9b4b2468ad1fc29163d573bad"
+    },
+    "proposalV2": {
+      "path": "[internal path]",
+      "sha256": "75e6683c4a3b138805442225b1b22efe0aaa13a1c1ebb5abc834dfecf77dff7e"
+    },
+    "reviewV1": {
+      "path": "[internal path]",
+      "sha256": "1c49d6b245eb532b3ca89b925bfa2a2473585bbf3fdf554597348a930d6ec66f"
+    },
+    "reviewV2": {
+      "path": "[internal path]",
+      "sha256": "16842723f00dc1f2565e4159c367eb606584951dc93877aa634600039825ec86"
+    },
+    "preflightV1": {
+      "path": "[internal path]",
+      "sha256": "e4913d7d26aa3a376ab79d1f0e9e28194f761ed570ec7faf73eebe78e88c2d48"
+    }
+  },
+  "checks": {
+    "preservedV1IntactByteForByte": true,
+    "predecessorCleanupValidAndMatched": true,
+    "c1OptionBAppliedZeroPhysicalErasureInference": true,
+    "upstreamReviewHashesMatched": true,
+    "frozenSequenceExact16IncludingSpoolAndPassageControls": true,
+    "wallCap180sWith25sTeardownReserve": true,
+    "noPollingOrSleepsOrRetries": true,
+    "noPort7700ProbingPolicy": true,
+    "wilsonDisabled": true,
+    "priorVk4779ArtifactsPresent": true,
+    "zeroRawSecretsInFrozenFiles": true,
+    "calibrationPassed": true
+  },
+  "elapsedMs": 7.08,
+  "allChecksPassed": true
+}

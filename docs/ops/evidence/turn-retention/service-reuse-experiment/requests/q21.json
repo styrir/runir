@@ -1,0 +1,25 @@
+{
+  "at": "2026-12-25T02:19:26.935Z",
+  "seq": 21,
+  "id": "Q21",
+  "kind": "owner_forget",
+  "method": "POST",
+  "path": "/memory/forget",
+  "auth": "owner",
+  "requestBody": {
+    "userId": "turnret-owner-syn",
+    "sourceSessionId": "runir_session_4882add9c4632bdfa1427447"
+  },
+  "status": 200,
+  "elapsedMs": 45.4,
+  "response": {
+    "success": true,
+    "sourceSessionId": "runir_session_4882add9c4632bdfa1427447",
+    "forgottenTurns": 1,
+    "suppressedFacts": [
+      "f10ca08b-7928-4acd-80c3-064acfa997c0",
+      "f69e91b1-b47d-48bd-8045-7a93cc6ad5f3"
+    ],
+    "message": "Source session runir_session_4882add9c4632bdfa1427447 permanently forgotten"
+  }
+}

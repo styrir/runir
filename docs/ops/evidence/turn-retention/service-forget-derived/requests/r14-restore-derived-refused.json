@@ -1,0 +1,19 @@
+{
+  "at": "2026-12-23T19:39:20.222Z",
+  "seq": 14,
+  "id": "R14",
+  "label": "r14-restore-derived-refused",
+  "method": "POST",
+  "path": "/memory/restore",
+  "authAlias": "owner",
+  "tokenSha256": "[digest of ephemeral credential]",
+  "requestBody": {
+    "userId": "rserv-owner-syn",
+    "memoryId": "7c6a52a1-33cb-4b86-98c0-58ab6f8a1d17"
+  },
+  "status": 404,
+  "elapsedMs": 4,
+  "response": {
+    "error": "Memory not found or already active: 7c6a52a1-33cb-4b86-98c0-58ab6f8a1d17"
+  }
+}

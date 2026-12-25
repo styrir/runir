@@ -1,0 +1,183 @@
+{
+  "schemaVersion": "[tracker ref].offline-same-request-counterfactual.v1",
+  "at": "2026-12-23T17:30:51.569Z",
+  "contract": "[tracker ref]",
+  "attempt": "[tracker ref]",
+  "actor": "antigravity:83c64b5a-e64e-47db-8542-426a48c1e13f",
+  "productRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "approvedSeam": "outbound_model_requests_frozen_redacted_captures_only",
+  "sourceSummaryPath": "[internal path]",
+  "sourceSummarySha256": "a571253ad8e7c494cad0cd6e8327c3954a7ba9b73b636e47c1257eb8ec688642",
+  "elapsedMs": 3.65,
+  "within5sCap": true,
+  "allIdenticalInnerXmlConfirmed": true,
+  "allExactReinsertionProofsPassed": true,
+  "captures": [
+    {
+      "arm": "ordinary",
+      "turn": 2,
+      "inputRelPath": "[internal path]",
+      "inputFileSha256": "6a960a816397905518e9d0e23a43728c5fbdee50916d56f98852f9abbb52c34a",
+      "messageCount": 3,
+      "retainedT1BlockPath": "messages[0].content[3]",
+      "removedDuplicateBlockPath": "messages[2].content[1]",
+      "removedBlockClassification": "t2_fresh_duplicate_injection",
+      "t3FreshInjectionBlockCount": null,
+      "identicalRetainedInnerXmlConfirmed": true,
+      "retainedT1InnerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+      "removedT2InnerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+      "innerXmlUtf8Bytes": 350,
+      "retainedT1WrapperSha256": "37aae3ea9801cb1bf72cc94287c86c14f964dc1a536de503e52a41b7bd3968c5",
+      "removedT2WrapperSha256": "bbc02405930d15a6a2349f8169b66108db2a91a1f9522ab8fb86a44ffcbb1049",
+      "retainedT1WrapperUtf8Bytes": 429,
+      "removedT2WrapperUtf8Bytes": 430,
+      "removedT2WrapperHasTrailingNewline": true,
+      "exactReinsertionProof": {
+        "originalCompactSha256": "ac28ab9ac540556c765995627e869b03654fec2418c101fe0f6a6f2a9ce62bf8",
+        "counterfactualCompactSha256": "6e14e2d6de481c2ff09adc96da43a9272642df7e3b8ca9ac46ef17fa5ceec556",
+        "reinsertedCompactSha256": "ac28ab9ac540556c765995627e869b03654fec2418c101fe0f6a6f2a9ce62bf8",
+        "exactReinsertionIdentityConfirmed": true
+      },
+      "redactedCompactSerializationBytes": {
+        "originalCompactUtf8Bytes": 19223,
+        "counterfactualCompactUtf8Bytes": 18758,
+        "deltaCompactUtf8Bytes": 465
+      },
+      "redactedPrettyFileBytes": {
+        "originalPrettyFileUtf8Bytes": 20077
+      },
+      "rawWireCaptureBytesFromSummary": {
+        "rawWireBytesAtCaptureTime": 19288,
+        "counterfactualRawWireBytes": null,
+        "note": "Raw wire bytes in summary.json precede <SCRATCH_ROOT> redaction and pretty-printing; counterfactual deltas apply strictly to redacted compact JSON serialization."
+      }
+    },
+    {
+      "arm": "ordinary",
+      "turn": 3,
+      "inputRelPath": "[internal path]",
+      "inputFileSha256": "aff18d6c3395a0cec95c5b5193646c05d705a0192bc614dc0f39020a8124e915",
+      "messageCount": 5,
+      "retainedT1BlockPath": "messages[0].content[3]",
+      "removedDuplicateBlockPath": "messages[2].content[1]",
+      "removedBlockClassification": "t3_retained_carryover_of_t2_duplicate",
+      "t3FreshInjectionBlockCount": 0,
+      "identicalRetainedInnerXmlConfirmed": true,
+      "retainedT1InnerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+      "removedT2InnerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+      "innerXmlUtf8Bytes": 350,
+      "retainedT1WrapperSha256": "37aae3ea9801cb1bf72cc94287c86c14f964dc1a536de503e52a41b7bd3968c5",
+      "removedT2WrapperSha256": "bbc02405930d15a6a2349f8169b66108db2a91a1f9522ab8fb86a44ffcbb1049",
+      "retainedT1WrapperUtf8Bytes": 429,
+      "removedT2WrapperUtf8Bytes": 430,
+      "removedT2WrapperHasTrailingNewline": true,
+      "exactReinsertionProof": {
+        "originalCompactSha256": "fd310788cdf53f3b202ffa76eceee91bf7115cda3c7b8d2165e440705771f12f",
+        "counterfactualCompactSha256": "35c31433887bb6e43396bed6a1f37cb6e79e8bdd43adf877670ce2b346770c56",
+        "reinsertedCompactSha256": "fd310788cdf53f3b202ffa76eceee91bf7115cda3c7b8d2165e440705771f12f",
+        "exactReinsertionIdentityConfirmed": true
+      },
+      "redactedCompactSerializationBytes": {
+        "originalCompactUtf8Bytes": 19506,
+        "counterfactualCompactUtf8Bytes": 19041,
+        "deltaCompactUtf8Bytes": 465
+      },
+      "redactedPrettyFileBytes": {
+        "originalPrettyFileUtf8Bytes": 20552
+      },
+      "rawWireCaptureBytesFromSummary": {
+        "rawWireBytesAtCaptureTime": 19571,
+        "counterfactualRawWireBytes": null,
+        "note": "Raw wire bytes in summary.json precede <SCRATCH_ROOT> redaction and pretty-printing; counterfactual deltas apply strictly to redacted compact JSON serialization."
+      }
+    },
+    {
+      "arm": "simulated_incremental",
+      "turn": 2,
+      "inputRelPath": "[internal path]",
+      "inputFileSha256": "6750d8f94aad0c2d4f994e5832bc5a0cccd82edf8675fe4651491f9244dbb273",
+      "messageCount": 3,
+      "retainedT1BlockPath": "messages[0].content[3]",
+      "removedDuplicateBlockPath": "messages[2].content[1]",
+      "removedBlockClassification": "t2_fresh_duplicate_injection",
+      "t3FreshInjectionBlockCount": null,
+      "identicalRetainedInnerXmlConfirmed": true,
+      "retainedT1InnerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+      "removedT2InnerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+      "innerXmlUtf8Bytes": 350,
+      "retainedT1WrapperSha256": "37aae3ea9801cb1bf72cc94287c86c14f964dc1a536de503e52a41b7bd3968c5",
+      "removedT2WrapperSha256": "bbc02405930d15a6a2349f8169b66108db2a91a1f9522ab8fb86a44ffcbb1049",
+      "retainedT1WrapperUtf8Bytes": 429,
+      "removedT2WrapperUtf8Bytes": 430,
+      "removedT2WrapperHasTrailingNewline": true,
+      "exactReinsertionProof": {
+        "originalCompactSha256": "ee60d38b18e1345795d3212909930dadf36acff00c9bb8cedd82000729d308bf",
+        "counterfactualCompactSha256": "c8c842c2b9cd0a70ccd7195560b7dc67a6f96420fbefa5a5eb21a59018e0a1bf",
+        "reinsertedCompactSha256": "ee60d38b18e1345795d3212909930dadf36acff00c9bb8cedd82000729d308bf",
+        "exactReinsertionIdentityConfirmed": true
+      },
+      "redactedCompactSerializationBytes": {
+        "originalCompactUtf8Bytes": 19223,
+        "counterfactualCompactUtf8Bytes": 18758,
+        "deltaCompactUtf8Bytes": 465
+      },
+      "redactedPrettyFileBytes": {
+        "originalPrettyFileUtf8Bytes": 20077
+      },
+      "rawWireCaptureBytesFromSummary": {
+        "rawWireBytesAtCaptureTime": 19288,
+        "counterfactualRawWireBytes": null,
+        "note": "Raw wire bytes in summary.json precede <SCRATCH_ROOT> redaction and pretty-printing; counterfactual deltas apply strictly to redacted compact JSON serialization."
+      }
+    },
+    {
+      "arm": "simulated_incremental",
+      "turn": 3,
+      "inputRelPath": "[internal path]",
+      "inputFileSha256": "7c0adc26bbad7465ea47dc1a3a042b9f63c5b77de51a637d126a48251a79975f",
+      "messageCount": 5,
+      "retainedT1BlockPath": "messages[0].content[3]",
+      "removedDuplicateBlockPath": "messages[2].content[1]",
+      "removedBlockClassification": "t3_retained_carryover_of_t2_duplicate",
+      "t3FreshInjectionBlockCount": 0,
+      "identicalRetainedInnerXmlConfirmed": true,
+      "retainedT1InnerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+      "removedT2InnerXmlSha256": "c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+      "innerXmlUtf8Bytes": 350,
+      "retainedT1WrapperSha256": "37aae3ea9801cb1bf72cc94287c86c14f964dc1a536de503e52a41b7bd3968c5",
+      "removedT2WrapperSha256": "bbc02405930d15a6a2349f8169b66108db2a91a1f9522ab8fb86a44ffcbb1049",
+      "retainedT1WrapperUtf8Bytes": 429,
+      "removedT2WrapperUtf8Bytes": 430,
+      "removedT2WrapperHasTrailingNewline": true,
+      "exactReinsertionProof": {
+        "originalCompactSha256": "4e97ef192ce1ec7f73d6705cbfe22b4e3cfde9c5f358bbaafc5763a121f8aff4",
+        "counterfactualCompactSha256": "0427390b1a93d08af5e811c85791226c4ae00db7e88207663fb5473bb80d4cdf",
+        "reinsertedCompactSha256": "4e97ef192ce1ec7f73d6705cbfe22b4e3cfde9c5f358bbaafc5763a121f8aff4",
+        "exactReinsertionIdentityConfirmed": true
+      },
+      "redactedCompactSerializationBytes": {
+        "originalCompactUtf8Bytes": 19506,
+        "counterfactualCompactUtf8Bytes": 19041,
+        "deltaCompactUtf8Bytes": 465
+      },
+      "redactedPrettyFileBytes": {
+        "originalPrettyFileUtf8Bytes": 20552
+      },
+      "rawWireCaptureBytesFromSummary": {
+        "rawWireBytesAtCaptureTime": 19571,
+        "counterfactualRawWireBytes": null,
+        "note": "Raw wire bytes in summary.json precede <SCRATCH_ROOT> redaction and pretty-printing; counterfactual deltas apply strictly to redacted compact JSON serialization."
+      }
+    }
+  ],
+  "limitsAndExcludedClaims": {
+    "crossArmCausalComparison": "excluded_m1_live_t2_t3_unmatched_on_prior_assistant_text",
+    "liveSuppressionClaim": "excluded_option_b_no_live_suppression",
+    "costOrTokenOrCacheSavingsClaim": "excluded_stub_llm_no_usage_or_cache_telemetry",
+    "modelBehaviorOrRetentionClaim": "excluded_offline_json_edit_only_no_model_execution",
+    "hostRuntimeClaim": "excluded_offline_in_memory_removal_only",
+    "authorizationOrLineageProofClaim": "excluded_hooks_recall_wire_omits_version_and_lineage_keys",
+    "serializationDistinction": "Redacted compact JSON.stringify bytes are strictly separated from raw wire bytes recorded at capture time in m1-live-pair-v1/summary.json.",
+    "t3Distinction": "T3 removal targets retained carry-over of the T2 duplicate at messages[2].content[1]; T3 itself had 0 fresh memory injections at messages[4]."
+  }
+}

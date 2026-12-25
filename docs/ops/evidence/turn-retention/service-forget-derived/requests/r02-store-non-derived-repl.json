@@ -1,0 +1,28 @@
+{
+  "at": "2026-12-23T19:39:19.259Z",
+  "seq": 2,
+  "id": "R02",
+  "label": "r02-store-non-derived-repl",
+  "method": "POST",
+  "path": "/memory/store",
+  "authAlias": "rst_alpha",
+  "tokenSha256": "[digest of ephemeral credential]",
+  "requestBody": {
+    "text": "Beryl rehearsal booking Topaz-H5C9L3F7D2Y8T4W6 is reassigned to the violet deck.",
+    "userId": "rserv-owner-syn",
+    "client": "rserv-scoped-store",
+    "path": "/workspace/rserv/alpha",
+    "scope": "user",
+    "replaces": "01d35665-b1ec-4cc0-bad6-0c0986fb1f95"
+  },
+  "status": 200,
+  "elapsedMs": 116,
+  "response": {
+    "success": true,
+    "id": "557a84e1-b904-4552-aa82-6d5701dad9e2",
+    "outcome": "supersede",
+    "reason": "replaced the fact the caller named; it is retired and kept in lineage",
+    "matchedId": "01d35665-b1ec-4cc0-bad6-0c0986fb1f95",
+    "replacedId": "01d35665-b1ec-4cc0-bad6-0c0986fb1f95"
+  }
+}

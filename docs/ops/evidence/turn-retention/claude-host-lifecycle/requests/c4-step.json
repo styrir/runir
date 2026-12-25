@@ -1,0 +1,75 @@
+{
+  "id": "C4",
+  "kind": "turn",
+  "exitCode": 0,
+  "stubRequests": 1,
+  "stubViolation": null,
+  "primaryDigest": {
+    "messages": 3,
+    "perMessage": [
+      {
+        "index": 0,
+        "role": "user",
+        "runirBlocks": 0,
+        "hasToken": false,
+        "bytes": 775
+      },
+      {
+        "index": 1,
+        "role": "assistant",
+        "runirBlocks": 0,
+        "hasToken": false,
+        "bytes": 15
+      },
+      {
+        "index": 2,
+        "role": "user",
+        "runirBlocks": 1,
+        "hasToken": true,
+        "bytes": 2761
+      }
+    ],
+    "runirBlocksTotal": 1,
+    "runirBlocksInLastMessage": 1,
+    "tokenInLastMessage": true,
+    "tokenInEarlierMessages": false,
+    "systemHasRunirBlock": false,
+    "totalBytes": 18487
+  },
+  "auxDigests": [],
+  "hookCalls": {
+    "opener": {
+      "count": 1,
+      "statuses": [
+        200
+      ],
+      "injected": 0
+    },
+    "recall": {
+      "count": 1,
+      "statuses": [
+        200
+      ],
+      "injected": 1
+    }
+  },
+  "transcriptFound": true,
+  "compaction": {
+    "marker": true,
+    "kinds": [
+      "api-request",
+      "api-request-blob",
+      "api-request-route",
+      "api-request-shape",
+      "assistant",
+      "atis-latch",
+      "attachment",
+      "cost-state",
+      "last-prompt",
+      "mode",
+      "queue-operation",
+      "system:compact_boundary",
+      "user"
+    ]
+  }
+}

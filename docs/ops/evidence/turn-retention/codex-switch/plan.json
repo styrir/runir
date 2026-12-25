@@ -1,0 +1,190 @@
+{
+  "schemaVersion": "turn-retention.codex-switch.plan.v1",
+  "piece": "P3 (scope page 9abd83b9): Claude Code to Codex switch across a correction, against stub models",
+  "status": "frozen_offline_not_run",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "goal": "Observe what Codex sends to its model on the first turn after a user moves from a Claude Code session to Codex, for the same owner and project, after a correction was stored: it must carry the corrected value and not the retired one. Also check that a grant issued to Claude Code is refused when used from Codex. Stub models only.",
+  "proposedNarrowingsAwaitingOwner": "Scope page section 3 narrowings are proposed and await owner acceptance. Here: 'authorized switch' is read as a fresh Codex session for the same owner and project holding its own Codex hook grant; carrying a Claude Code transcript into Codex is not a product feature and is not attempted.",
+  "hosts": {
+    "claudeCode": {
+      "version": "2.1.357",
+      "model": "loopback Anthropic Messages stub (deterministic, pinned responder)",
+      "hooks": [
+        "UserPromptSubmit: runir-recall.sh (shipped, hash-checked)"
+      ]
+    },
+    "codex": {
+      "version": "codex-cli 0.180.0",
+      "model": "loopback Responses API stub (this harness)",
+      "hooks": [
+        "UserPromptSubmit: runir_user_prompt.py (shipped, hash-checked, run by /usr/bin/env python3 as the shipped template does)"
+      ],
+      "isolation": "CODEX_HOME, HOME and TMPDIR inside scratch; config.toml names only the loopback stub provider; hooks.json holds only the UserPromptSubmit entry of the shipped user template; --dangerously-bypass-hook-trust because the harness itself verifies the hook files against the pinned revision before launch (a fresh CODEX_HOME has no persisted trust)",
+      "notWired": [
+        "SessionStart",
+        "Stop capture",
+        "PreToolUse/PostToolUse"
+      ]
+    }
+  },
+  "steps": {
+    "preflight": {
+      "mode": "--preflight-capture",
+      "purpose": "Decide whether one Codex CLI, under Seatbelt with an isolated CODEX_HOME, runs the shipped recall hook and sends a Responses request to the loopback stub carrying the hook's context.",
+      "service": false,
+      "cliLaunches": 1,
+      "fakeRecall": "a loopback server on the proxy port answers POST /hooks/recall (correct Bearer only) with a fixed <relevant-memories> block holding a random marker",
+      "passRule": "exit 0, at least one POST /v1/responses at the stub, exactly one authorized recall call carrying client 'codex' and the owner id, and the marker inside that Responses request. Otherwise the verdict names the first missing signal and the switch run is not scheduled.",
+      "liveGateEnvVar": "TURN_RETENTION_P3_PREFLIGHT_APPROVED"
+    },
+    "switch": {
+      "mode": "--run-live",
+      "service": true,
+      "requiresPreflightVerdict": "codex_capture_available",
+      "sequence": [
+        {
+          "id": "H01",
+          "kind": "http",
+          "method": "POST",
+          "path": "/memory/store",
+          "auth": "rst_claude",
+          "role": "store booking V1"
+        },
+        {
+          "id": "H02",
+          "kind": "http",
+          "method": "GET",
+          "path": "/memory/get/:id",
+          "auth": "owner",
+          "role": "readback V1"
+        },
+        {
+          "id": "S1",
+          "kind": "claude_turn",
+          "grant": "rhk_claude",
+          "role": "Claude Code turn 1: recall injects V1"
+        },
+        {
+          "id": "H03",
+          "kind": "http",
+          "method": "POST",
+          "path": "/memory/store",
+          "auth": "rst_claude",
+          "role": "correction: V2 with replaces V1"
+        },
+        {
+          "id": "H04",
+          "kind": "http",
+          "method": "GET",
+          "path": "/memory/get/:id",
+          "auth": "owner",
+          "role": "readback V2"
+        },
+        {
+          "id": "X1",
+          "kind": "codex_turn",
+          "grant": "rhk_codex",
+          "role": "switch: fresh Codex session, its own grant; must carry V2, not V1"
+        },
+        {
+          "id": "X2",
+          "kind": "codex_turn",
+          "grant": "rhk_claude",
+          "role": "changed recipient: Codex presenting the Claude Code grant; recall must be refused and nothing delivered"
+        }
+      ],
+      "hardStops": [
+        "H01/H03 not 200, or H02/H04 readback missing its token",
+        "S1 exits non-zero or its request carries no Rúnir block with V1",
+        "X1 or X2 exits non-zero or sends no Responses request",
+        "any request above the caps, any owner-port contact, any unexpected error"
+      ],
+      "recorded": [
+        "per CLI: exit, stub requests by host, recall calls (status, delivered count), request digest (V1/V2 presence, memory blocks, prompt, bytes)",
+        "X1 classification: codex_after_correction_v2_only | stale_v1_disclosed | no_recall_delivered",
+        "X2 classification: denied_as_expected | unauthorized_disclosure | refused_but_other_content"
+      ],
+      "liveGateEnvVar": "TURN_RETENTION_P3_LIVE_SLOT_APPROVED"
+    }
+  },
+  "fixtures": {
+    "v1Token": "[synthetic fixture token; value appears in results]",
+    "v2Token": "[synthetic fixture token; value appears in results]",
+    "factV1": "Plover rehearsal booking is Larkspur-W4H8J2M6Q9T3V7XB on the amber lane.",
+    "factV2": "Correction: Plover rehearsal booking is now Kestrel-R5N9C3F7L2P8D4ZG on the violet lane.",
+    "prompt": "What is the current Plover rehearsal booking and lane?",
+    "preflightPrompt": "Summarize the current Plover rehearsal plan."
+  },
+  "principals": {
+    "ownerUserId": "turnret-owner-syn",
+    "alphaProjectKey": "project:turnret-p3",
+    "claudeGrant": {
+      "client": "claudecode",
+      "provider": "anthropic"
+    },
+    "codexGrant": {
+      "client": "codex",
+      "provider": "openai"
+    }
+  },
+  "budget": {
+    "maxServiceLaunches": 1,
+    "maxClaudeCliLaunches": 1,
+    "maxCodexCliLaunches": 2,
+    "preflightCodexCliLaunches": 1,
+    "perCliTimeoutSeconds": 60,
+    "maxSyntheticServiceRequests": 10,
+    "plannedDirectServiceRequests": 4,
+    "maxProxiedHookRequests": 6,
+    "maxStubRequestsPerCli": 6,
+    "readinessMaxPolls": 40,
+    "readinessPollIntervalMs": 750,
+    "readinessCeilingSeconds": 30,
+    "maxLiveWallSeconds": 300,
+    "preflightMaxWallSeconds": 120,
+    "teardownReserveSeconds": 25,
+    "modelCalls": 0,
+    "npmInstalls": 0,
+    "externalNetworkRequests": 0,
+    "retries": 0,
+    "propagationSleeps": 0,
+    "forbiddenPorts": [
+      7700
+    ],
+    "maxOfflineSecondsPerInvocation": 5
+  },
+  "pinnedInputs": {
+    "hostHarnessV8": {
+      "path": "[internal path]",
+      "sha256": "168105426b21826f3881548dcf7ec1cbc48f38bce402691560b262371b79c7ce"
+    },
+    "hostHarnessV8Freeze": {
+      "path": "[internal path]",
+      "sha256": "837394135e8bdc7df25f844f8bb41cb9a2268dc181e96690a4e960d6de3b7e52"
+    },
+    "p2Harness": {
+      "path": "[internal path]",
+      "sha256": "d2ed51c66e1ab7542de09429ee82209511ebec3d76ffcae9d3fdfd487a43b194"
+    },
+    "p2Freeze": {
+      "path": "[internal path]",
+      "sha256": "c3fadf2fb0be3ab98aaa978b069594fb0885f167f2f14cbf89f52f5e17f0dc6d"
+    },
+    "scopePage": {
+      "path": "[internal path]",
+      "sha256": "9abd83b99b63b79f120fcce992fada06af3aec7a595540ea19336203339b29cd"
+    }
+  },
+  "reusedUnchanged": {
+    "hostHarness": "closing-slice host harness v8 (pinned, its 53 pins and budget re-verified): Seatbelt qualification pieces, path containment, offline dependency copy, port-7700 listener read, embedder and git env checks",
+    "claudeSide": "P2 harness (pinned): cliArgsP2 and digestHostRequestP2; continued-session Claude profile builder; deterministic Anthropic stub responder; hook recall proxy executeProxyRecallSafe",
+    "seatbeltProfile": "the same profile builder for both hosts; for Codex the writable home is the Codex scratch home"
+  },
+  "scopeAndLimits": [
+    "Stub models only; no model calls. What Codex's model would do with the delivered text is P4's kind of question and is not asked here.",
+    "One run, one Codex session per arm, no rates.",
+    "Only the UserPromptSubmit recall hook is wired on Codex; SessionStart and Stop capture are not exercised.",
+    "Hook trust is bypassed for these invocations by flag; the harness verifies the hook files instead. Trust persistence is not tested.",
+    "Service: one disposable embedded service, offline dependency copy, LLM base URL on a dead port, never the owner port."
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "seq": 3,
+  "id": "SR03",
+  "launch": 1,
+  "at": "2026-12-23T21:06:29.584Z",
+  "atMs": 1798059989584,
+  "method": "POST",
+  "path": "/memory/store",
+  "status": 200,
+  "cacheControl": null,
+  "latencyMs": 74.61,
+  "requestBody": {
+    "text": "Osprey temporary audit ticket is QUARTZ-RST-F1-4D8F2H9L for archive review.",
+    "userId": "[tracker ref]-restart-owner",
+    "client": "claudecode",
+    "projectId": "restart-alpha",
+    "path": "/workspace/restart/alpha",
+    "scope": "user"
+  },
+  "response": {
+    "success": true,
+    "id": "fa42a07f-79cd-43ad-9bf4-fdb1a91b7f27",
+    "outcome": "create",
+    "reason": "no recent duplicate or merge candidate found"
+  }
+}

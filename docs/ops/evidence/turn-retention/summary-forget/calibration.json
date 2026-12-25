@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "turn-retention.summary-forget.calibration.v1",
+  "at": "2026-12-25T03:18:41.315Z",
+  "boundHarnessSha256": "6e6e6073f0725362e03c7d8a6d6904e0f20706d03428d900e94980f2cfe623ab",
+  "boundPlanSha256": "6f5da175b3528588b022164ac6ad679e950f22a6d026d905cae8dd745684c3b0",
+  "boundFilesUnchangedDuringRun": true,
+  "elapsedMs": 248,
+  "controlsPassed": "9/9",
+  "allPassed": true,
+  "controls": [
+    {
+      "id": "P6K1_capture_warms",
+      "passed": true,
+      "observed": {
+        "categories": [
+          "events",
+          "cases"
+        ]
+      }
+    },
+    {
+      "id": "P6K2_readback_bodies",
+      "passed": true,
+      "observed": [
+        "RB1",
+        "RB2",
+        "RB3",
+        "RB4",
+        "RB5",
+        "RB6"
+      ]
+    },
+    {
+      "id": "P6K3_classification",
+      "passed": true,
+      "observed": {
+        "a": {
+          "focus": "removed_by_forget",
+          "progress": "survived_forget"
+        },
+        "b": {
+          "focus": "not_established_before_forget",
+          "progress": "removed_by_forget"
+        },
+        "w": {
+          "focus": "withdrawn_401",
+          "progress": "withdrawn_401"
+        }
+      }
+    },
+    {
+      "id": "P6K4_token_scan",
+      "passed": true,
+      "observed": {
+        "files": 2,
+        "hits": {
+          "focus": [
+            "07 Continuity/projects/a.md"
+          ],
+          "progress": []
+        },
+        "present": {
+          "focus": true,
+          "progress": false
+        }
+      }
+    },
+    {
+      "id": "P6K5_store_read_select_only",
+      "passed": true,
+      "observed": [
+        "SELECT * FROM project_state;",
+        "SELECT * FROM project_continuity_state;",
+        "SELECT count() AS n FROM synthesis_notes GROUP ALL;"
+      ]
+    },
+    {
+      "id": "P6K9_store_read_runs_against_clone_layout",
+      "passed": true,
+      "observed": {
+        "status": 0,
+        "stdoutBytes": 400208,
+        "stderrTail": "",
+        "v1Status": 1,
+        "v1ModuleNotFound": true
+      }
+    },
+    {
+      "id": "P6K6_plan_limits",
+      "passed": true,
+      "observed": null
+    },
+    {
+      "id": "P6K7_owner_port_only_excluded",
+      "passed": true,
+      "observed": {
+        "lines": 1
+      }
+    },
+    {
+      "id": "P6K8_pins",
+      "passed": true,
+      "observed": {
+        "hostHarnessV8": true,
+        "p3Harness": true,
+        "serviceRestartV2Harness": true,
+        "scopePage": true
+      }
+    }
+  ]
+}

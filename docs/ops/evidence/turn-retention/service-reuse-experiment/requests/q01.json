@@ -1,0 +1,195 @@
+{
+  "at": "2026-12-25T02:19:24.903Z",
+  "seq": 1,
+  "id": "Q01",
+  "kind": "http",
+  "method": "POST",
+  "path": "/hooks/capture",
+  "auth": "owner",
+  "requestBody": {
+    "userId": "turnret-owner-syn",
+    "client": "turnret-alpha-s1",
+    "projectId": "turnret-alpha",
+    "path": "/workspace/turnret/alpha",
+    "captureDebug": true,
+    "messages": [
+      {
+        "role": "user",
+        "content": "Release decision for the Lark rehearsal: it ships behind the Cedar-M4K7Q2X9V3N8P5RT flag. Lark rehearsal booking is Wren-T6W2Y8H4D9F3L7CB on the amber lane.",
+        "turnKey": "turnret-alpha-s1-t0",
+        "turnIndex": 0
+      }
+    ],
+    "captureFixtureFacts": [
+      {
+        "l2": "Release decision for the Lark rehearsal: it ships behind the Cedar-M4K7Q2X9V3N8P5RT flag.",
+        "l0": "lark rehearsal release decision",
+        "confidence": 0.95,
+        "source_turn_index": 0,
+        "category": "cases",
+        "tier": "durable",
+        "tags": [
+          "speaker:user",
+          "kind:decision"
+        ]
+      },
+      {
+        "l2": "Lark rehearsal booking is Wren-T6W2Y8H4D9F3L7CB on the amber lane.",
+        "l0": "lark rehearsal booking lane",
+        "confidence": 0.95,
+        "source_turn_index": 0,
+        "category": "entities",
+        "tier": "durable",
+        "tags": [
+          "speaker:user",
+          "subject:lark"
+        ]
+      }
+    ]
+  },
+  "status": 200,
+  "elapsedMs": 236.37,
+  "response": {
+    "skipped": false,
+    "factsFound": 2,
+    "outcomes": {
+      "create": 2,
+      "skip": 0,
+      "merge-update": 0,
+      "supersede": 0
+    },
+    "units": [
+      {
+        "id": "f10ca08b-7928-4acd-80c3-064acfa997c0",
+        "content": "Release decision for the Lark rehearsal: it ships behind the Cedar-M4K7Q2X9V3N8P5RT flag.",
+        "outcome": "create",
+        "confidence": 0.95,
+        "category": "cases",
+        "timestamp": "2026-12-25T02:19:24.744Z"
+      },
+      {
+        "id": "f69e91b1-b47d-48bd-8045-7a93cc6ad5f3",
+        "content": "Lark rehearsal booking is Wren-T6W2Y8H4D9F3L7CB on the amber lane.",
+        "outcome": "create",
+        "confidence": 0.95,
+        "category": "entities",
+        "timestamp": "2026-12-25T02:19:24.744Z"
+      }
+    ],
+    "rejections": {
+      "suppressed": 0,
+      "rejected_short": 0,
+      "rejected_noise": 0
+    },
+    "_debug": {
+      "timings": {
+        "totalMs": 233,
+        "phases": [
+          {
+            "name": "parse_body",
+            "durationMs": 1
+          },
+          {
+            "name": "resolve_request_context",
+            "durationMs": 0
+          },
+          {
+            "name": "resolve_identity",
+            "durationMs": 0
+          },
+          {
+            "name": "resolve_session_hexis",
+            "durationMs": 21
+          },
+          {
+            "name": "normalize_and_schedule_usefulness",
+            "durationMs": 0
+          },
+          {
+            "name": "build_capture_context",
+            "durationMs": 1
+          },
+          {
+            "name": "score_salience",
+            "durationMs": 28
+          },
+          {
+            "name": "compress_and_gate_api_key",
+            "durationMs": 0
+          },
+          {
+            "name": "extract_memories",
+            "durationMs": 1
+          },
+          {
+            "name": "dedup_fact_embeddings",
+            "durationMs": 23
+          },
+          {
+            "name": "filter_shown_rementions",
+            "durationMs": 0
+          },
+          {
+            "name": "write_arbitration",
+            "durationMs": 149
+          },
+          {
+            "name": "project_state_warming",
+            "durationMs": 2
+          },
+          {
+            "name": "entity_linking",
+            "durationMs": 1
+          },
+          {
+            "name": "build_response_payload",
+            "durationMs": 6
+          }
+        ],
+        "longest": {
+          "name": "write_arbitration",
+          "durationMs": 149
+        },
+        "nested": {
+          "build_capture_context": [
+            {
+              "name": "nearby_existing",
+              "durationMs": 1
+            },
+            {
+              "name": "recent_facts",
+              "durationMs": 1
+            },
+            {
+              "name": "project_state",
+              "durationMs": 1
+            }
+          ]
+        }
+      },
+      "retrievalTraceId": null,
+      "captureContext": {
+        "slotCounts": {
+          "recentFacts": 0,
+          "shownMemoryIds": 0,
+          "nearbyExisting": 0,
+          "relationHints": 0
+        },
+        "stateAnchorState": "omitted",
+        "identityMatchedFootprint": null
+      },
+      "suppressedShownRementionCount": 0,
+      "createdDerivedFromCount": 0,
+      "entityLinks": {
+        "mentions": 0,
+        "links": 0
+      },
+      "runirSession": {
+        "id": "runir_session_4882add9c4632bdfa1427447",
+        "projectIdentitySource": "explicit",
+        "status": "active",
+        "closeReason": null
+      }
+    }
+  }
+}

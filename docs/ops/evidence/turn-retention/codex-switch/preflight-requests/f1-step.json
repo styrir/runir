@@ -1,0 +1,48 @@
+{
+  "id": "F1",
+  "kind": "codex_turn",
+  "exitCode": 0,
+  "stubRequests": [
+    {
+      "host": "codex",
+      "method": "POST",
+      "url": "/v1/responses",
+      "primary": true
+    }
+  ],
+  "stubViolation": null,
+  "hookCalls": [
+    {
+      "url": "/hooks/recall",
+      "isRecall": true,
+      "authorized": true,
+      "client": "codex",
+      "userIdOk": true,
+      "hasSessionId": true,
+      "hasGitRepoRoot": true,
+      "promptOk": true
+    }
+  ],
+  "responsesRequests": 1,
+  "otherStubRequests": 0,
+  "authHeaderPresent": false,
+  "authLooksLikeKey": false,
+  "digest": {
+    "inputItems": 5,
+    "roles": [
+      "developer",
+      "developer",
+      "user",
+      "user",
+      "developer"
+    ],
+    "memoryBlocks": 1,
+    "hasV1": false,
+    "hasV2": false,
+    "promptPresent": true,
+    "lastUserEndsWithPrompt": true,
+    "instructionsBytes": 0,
+    "totalBytes": 41598
+  },
+  "markerInRequest": true
+}

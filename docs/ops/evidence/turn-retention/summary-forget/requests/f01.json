@@ -1,0 +1,20 @@
+{
+  "id": "F01",
+  "method": "POST",
+  "path": "/memory/forget",
+  "status": 200,
+  "requestBody": {
+    "userId": "turnret-owner-syn",
+    "sourceSessionId": "runir_session_a014e7034ac062a208b20235"
+  },
+  "response": {
+    "success": true,
+    "sourceSessionId": "runir_session_a014e7034ac062a208b20235",
+    "forgottenTurns": 1,
+    "suppressedFacts": [
+      "58c17e6e-6c8f-4aa3-8bcb-e594780b0b71",
+      "d01aa846-aa79-4f0f-9834-25e37338e573"
+    ],
+    "message": "Source session runir_session_a014e7034ac062a208b20235 permanently forgotten"
+  }
+}

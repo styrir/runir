@@ -1,0 +1,175 @@
+{
+  "at": "2026-12-25T02:19:25.135Z",
+  "seq": 3,
+  "id": "Q03",
+  "kind": "http",
+  "method": "POST",
+  "path": "/hooks/capture",
+  "auth": "owner",
+  "requestBody": {
+    "userId": "turnret-owner-syn",
+    "client": "turnret-beta-s1",
+    "projectId": "turnret-beta",
+    "path": "/workspace/turnret/beta",
+    "captureDebug": true,
+    "messages": [
+      {
+        "role": "user",
+        "content": "Heron rehearsal booking is Heron-R3V7X2N9P4K8M6WF on the cedar bay.",
+        "turnKey": "turnret-beta-s1-t0",
+        "turnIndex": 0
+      }
+    ],
+    "captureFixtureFacts": [
+      {
+        "l2": "Heron rehearsal booking is Heron-R3V7X2N9P4K8M6WF on the cedar bay.",
+        "l0": "heron rehearsal booking bay",
+        "confidence": 0.95,
+        "source_turn_index": 0,
+        "category": "entities",
+        "tier": "durable",
+        "tags": [
+          "speaker:user",
+          "subject:heron"
+        ]
+      }
+    ]
+  },
+  "status": 200,
+  "elapsedMs": 111.84,
+  "response": {
+    "skipped": false,
+    "factsFound": 1,
+    "outcomes": {
+      "create": 1,
+      "skip": 0,
+      "merge-update": 0,
+      "supersede": 0
+    },
+    "units": [
+      {
+        "id": "3b11b6f7-4868-48e2-9adb-a2e5e15868bb",
+        "content": "Heron rehearsal booking is Heron-R3V7X2N9P4K8M6WF on the cedar bay.",
+        "outcome": "create",
+        "confidence": 0.95,
+        "category": "entities",
+        "timestamp": "2026-12-25T02:19:25.060Z"
+      }
+    ],
+    "rejections": {
+      "suppressed": 0,
+      "rejected_short": 0,
+      "rejected_noise": 0
+    },
+    "_debug": {
+      "timings": {
+        "totalMs": 109,
+        "phases": [
+          {
+            "name": "parse_body",
+            "durationMs": 0
+          },
+          {
+            "name": "resolve_request_context",
+            "durationMs": 0
+          },
+          {
+            "name": "resolve_identity",
+            "durationMs": 0
+          },
+          {
+            "name": "resolve_session_hexis",
+            "durationMs": 10
+          },
+          {
+            "name": "normalize_and_schedule_usefulness",
+            "durationMs": 0
+          },
+          {
+            "name": "build_capture_context",
+            "durationMs": 2
+          },
+          {
+            "name": "score_salience",
+            "durationMs": 23
+          },
+          {
+            "name": "compress_and_gate_api_key",
+            "durationMs": 0
+          },
+          {
+            "name": "extract_memories",
+            "durationMs": 0
+          },
+          {
+            "name": "dedup_fact_embeddings",
+            "durationMs": 0
+          },
+          {
+            "name": "filter_shown_rementions",
+            "durationMs": 0
+          },
+          {
+            "name": "write_arbitration",
+            "durationMs": 67
+          },
+          {
+            "name": "project_state_warming",
+            "durationMs": 2
+          },
+          {
+            "name": "entity_linking",
+            "durationMs": 0
+          },
+          {
+            "name": "build_response_payload",
+            "durationMs": 5
+          }
+        ],
+        "longest": {
+          "name": "write_arbitration",
+          "durationMs": 67
+        },
+        "nested": {
+          "build_capture_context": [
+            {
+              "name": "nearby_existing",
+              "durationMs": 2
+            },
+            {
+              "name": "recent_facts",
+              "durationMs": 2
+            },
+            {
+              "name": "project_state",
+              "durationMs": 2
+            }
+          ]
+        }
+      },
+      "retrievalTraceId": null,
+      "captureContext": {
+        "slotCounts": {
+          "recentFacts": 0,
+          "shownMemoryIds": 0,
+          "nearbyExisting": 0,
+          "relationHints": 0
+        },
+        "stateAnchorState": "omitted",
+        "identityMatchedFootprint": null
+      },
+      "suppressedShownRementionCount": 0,
+      "createdDerivedFromCount": 0,
+      "entityLinks": {
+        "mentions": 0,
+        "links": 0
+      },
+      "runirSession": {
+        "id": "runir_session_3563c889b65feb8f2ce10242",
+        "projectIdentitySource": "explicit",
+        "status": "active",
+        "closeReason": null
+      }
+    }
+  }
+}

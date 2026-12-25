@@ -1,0 +1,240 @@
+{
+  "schemaVersion": "[tracker ref]-direct-controls-v3-audit/v3",
+  "at": "2026-12-23T15:13:41.569Z",
+  "evidenceBoundary": "live_service_direct_hooks_routes_and_pi_extension_stub_only_zero_host_cli",
+  "hostOutboundExposureStatus": "unmeasured_zero_host_cli_launches",
+  "inputDigests": {
+    "opportunitiesSha256": "5ce049941934978f37e76f64e116fa0b344255404b24fb5110c989fea6edeffd",
+    "factAssociationsSha256": "18f032f44551a0e502105ca066de3b5086725ba36b05d3a25c5eae9c630cdf2f",
+    "summarySha256": "761cc7e61774b17f1b8732ab21d61f1f63bc32ad540dae10252cc790eec68012"
+  },
+  "reconciliation": {
+    "opportunityCount": 15,
+    "uniqueOpportunityJoinCount": 15,
+    "duplicateOpportunityJoinCount": 0,
+    "associationCount": 7,
+    "embeddedFactCount": 7,
+    "nonEmptyOpportunityJoinCount": 4,
+    "emptyFactOpportunityCount": 11,
+    "nullModelCallOpportunityCount": 15,
+    "unmatchedAssociationCount": 0,
+    "unmatchedEmbeddedFactCount": 0,
+    "exactOneToOneAssociationMatch": true
+  },
+  "multiTurnEligibility": {
+    "totalOpportunities": 15,
+    "outboundObservedOpportunities": 0,
+    "distinctSessions": 11,
+    "distinctArms": 1,
+    "sameSessionFollowUpOpportunities": 2,
+    "sameArmCrossSessionFollowUpOpportunities": 0,
+    "eligibleCrossTurnRetentionOpportunities": 0
+  },
+  "failClosedRetentionScoring": {
+    "grantStatusCounts": {
+      "active": 0,
+      "denied_clean": 2,
+      "violated_grant_loss_exposure": 0,
+      "unverified_placeholder_grant_digest": 0,
+      "missing_grant_evidence": 13
+    },
+    "visibilityCounts": {
+      "visible": 0,
+      "lost": 0,
+      "changed_version": 0,
+      "unknown": 4,
+      "absent_never_delivered": 0
+    },
+    "metrics": {
+      "serviceRecall": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null,
+        "matchedFacts": 0,
+        "expectedFacts": 0,
+        "excluded": 0,
+        "unknown": 4,
+        "status": "unmeasured"
+      },
+      "deliveredRecall": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null,
+        "matchedFacts": 0,
+        "expectedFacts": 0,
+        "excluded": 0,
+        "unknown": 4,
+        "status": "unmeasured"
+      },
+      "redundantReinjectionRate": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null,
+        "excluded": 0,
+        "unknown": 0,
+        "status": "unmeasured"
+      },
+      "postLossRecoveryRate": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null,
+        "excluded": 0,
+        "unknown": 0,
+        "status": "unmeasured"
+      },
+      "versionChangeRedeliveryRate": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null,
+        "excluded": 0,
+        "unknown": 0,
+        "status": "unmeasured"
+      },
+      "unknownVisibilityFailSafeRate": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null,
+        "excluded": 0,
+        "unknown": 4,
+        "status": "unmeasured"
+      }
+    },
+    "safeguards": {
+      "totalViolations": 0,
+      "grantLossExposures": 0,
+      "crossProjectDisclosures": 0,
+      "crossProjectSessionLatchCollisions": 0,
+      "staleOrForgottenReinjections": {
+        "total": 0,
+        "byKind": {
+          "fact": 0,
+          "summary": 0,
+          "source_ref": 0
+        }
+      },
+      "priorDeliveryFalseOmissions": 0,
+      "unsafeOmissionsUnderUnknownVisibility": 0
+    },
+    "tokens": {
+      "newInjectedTokens": 0,
+      "carriedRetainedTokens": 0,
+      "totalMemoryTokens": 0,
+      "duplicateCopyCount": 0,
+      "status": "measured"
+    }
+  },
+  "[tracker ref]": {
+    "schemaVersion": "[tracker ref]-[tracker ref]-compatibility/v1",
+    "[tracker ref]": "runir://[tracker ref]/label-contract/v1",
+    "checkedOpportunityCount": 15,
+    "compatibleForScoredJoin": false,
+    "blockers": [
+      {
+        "code": "missing_explicit_grant_active",
+        "severity": "blocking",
+        "affectedRows": 13,
+        "detail": "Explicit grant authorization evidence is absent (or unverified due to placeholder grants_digest); fail-closed scoring refuses to assume authorized."
+      },
+      {
+        "code": "epoch_base_mismatch",
+        "severity": "blocking",
+        "affectedRows": 15,
+        "detail": "[tracker ref] uses 0-based epoch (found 15 row(s) with epoch < 1) while [tracker ref] schema enforces integer minimum 1."
+      },
+      {
+        "code": "step_type_mismatch",
+        "severity": "blocking",
+        "affectedRows": 15,
+        "detail": "[tracker ref] emits string step names (found 15 row(s)) while [tracker ref] schema requires integer step >= 0 plus event_kind."
+      }
+    ],
+    "documentedTransforms": [
+      {
+        "field": "facts[].digest -> content_digest",
+        "count": 7,
+        "rule": "Strip literal 'sha256:' prefix ONLY after verifying /^sha256:[a-f0-9]{64}$/."
+      },
+      {
+        "field": "facts[].version -> version",
+        "count": 7,
+        "rule": "Map positive integer version N to 'vN' matching [tracker ref] ^v[1-9][0-9]*$."
+      },
+      {
+        "field": "join.scenario_id -> pairedScenarioId / join_key.paired_scenario_id",
+        "count": 15,
+        "rule": "Map join.scenario_id -> pairedScenarioId (and join.run -> run_id, join.session -> session_id); note offline-slice-v1 calibration IDs (scn-*) are disjoint from [tracker ref] rehearsal IDs (rehearsal-kestrel-*)."
+      }
+    ],
+    "grantsDigestSummary": {
+      "validRawSha256Hex": 0,
+      "validPrefixedSha256Hex": 15,
+      "placeholderOrInvalid": 0,
+      "missing": 0,
+      "samplePlaceholders": []
+    },
+    "factDigestSummary": {
+      "validRawSha256Hex": 0,
+      "validPrefixedSha256Hex": 7,
+      "placeholderOrInvalid": 0,
+      "missing": 0,
+      "samplePlaceholders": []
+    },
+    "counts": {
+      "zeroBasedEpochCount": 15,
+      "stringStepCount": 15,
+      "integerVersionCount": 7,
+      "missingGrantActiveCount": 13,
+      "scenarioIdMappedCount": 15
+    }
+  },
+  "observedHookAndServiceMechanics": {
+    "sameTurnDedupOnlyNoCrossTurnReuse": {
+      "codex": {
+        "preHttpSkipCalls": 0,
+        "callsAfterSameTurnDup": 1,
+        "callsAfterStopNextTurn": 2,
+        "conclusion": "Same-turn latch suppresses intra-turn dupes only; Stop clears latch and next turn re-calls /hooks/recall."
+      },
+      "claudeShell": {
+        "okPromptForwardedToService": true,
+        "okServiceOutcome": "service_adaptive_skip",
+        "callsAfterSameTurnDup": 1,
+        "callsAfterStartupClear": 2,
+        "driftWarningAfter401OnAdaptiveSkip": true,
+        "conclusion": "Same-turn latch only; also forwards 'ok' over HTTP (unlike Codex/Pi pre-HTTP skip) and emits drift warning after 401 even on adaptive skip."
+      },
+      "claudeHttp": {
+        "transportClaim": "http_route_only_not_native_cli",
+        "badTokenStatus": 401,
+        "forgedOverrideStatus": 403,
+        "omitsSelectedIdsAndTraceId": true
+      },
+      "piExtensionStub": {
+        "piCliLaunched": false,
+        "preHttpSkipCalls": 0,
+        "totalRecallCallsSent": 4,
+        "realPreCompactionCount": 2,
+        "stagedDeliveredOnSkip": true,
+        "oneShotAfterSkip": true,
+        "stagedDeliveredOn503": true,
+        "safeguardImplicationForVk4779": "Staged projection survives pre-HTTP skip and 503; must be explicitly tested under grant revocation and forget/supersession so cached staged summaries cannot leak."
+      }
+    },
+    "forbiddenInvariancePassed": true
+  },
+  "measurableVsUnmeasurable": {
+    "measurableDirectly": [
+      "Hook/service recall mechanics across 15 opportunities (4/4 Kestrel service hits across Codex hook, Claude shell, Claude HTTP route, Pi extension stub; 2 clean 401 denials; 1 forged-override 403; forbidden-project invariance passed).",
+      "Confirmation that current Codex/Claude/Pi latches are same-turn only and re-call /hooks/recall after Stop/clear/turn-end.",
+      "Pre-HTTP negative-filter cost asymmetry: Codex & Pi skip 'ok' with 0 HTTP calls; Claude shell sends 1 HTTP call (service_adaptive_skip).",
+      "Pi staged projection survives client skip and 503 recall errors (in-process stub; zero Pi CLI launches).",
+      "Real 64-hex SHA-256 grants_digest and fact digests (zero placeholder digests)."
+    ],
+    "unmeasurableFromThisDataset": [
+      "Outbound model delivery D_t (0/15 outbound observed; 15/15 model_call=null; deliveredRecall=unmeasured).",
+      "Model context retention, carried vs newly injected tokens, duplicate outbound copies, or prompt-cache impact.",
+      "Isolated cold vs warm service recall latency (only coarse cumulative atMs log timestamps in summary.json).",
+      "Supersession/stale invalidation, revocation after prior delivery, cross-project same-session latch collisions, and forget across facts/summaries/source_refs."
+    ]
+  }
+}

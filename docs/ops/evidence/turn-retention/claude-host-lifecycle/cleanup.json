@@ -1,0 +1,20 @@
+{
+  "pidExited": true,
+  "portReleased": true,
+  "zeroStorageHandles": true,
+  "port7700ListenerPidUnchanged": true,
+  "before": [
+    "82236"
+  ],
+  "after": [
+    "82236"
+  ],
+  "errors": [],
+  "scratchRemoved": true,
+  "zeroRawSecrets": true,
+  "scannedEvidenceCount": 17,
+  "elapsedTotalWallMs": 31133,
+  "withinWallCap": true,
+  "serviceSlotReleased": true,
+  "finishedAt": "2026-12-25T02:29:06.150Z"
+}

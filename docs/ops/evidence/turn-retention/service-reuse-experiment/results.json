@@ -1,0 +1,248 @@
+{
+  "schemaVersion": "turn-retention.service-reuse.results.v1",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "proposedNarrowingsAwaitingOwner": true,
+  "readyAtMs": 19390,
+  "requestsUsed": 27,
+  "requestCap": 30,
+  "latency": {
+    "coldMs": 86.65,
+    "warm": {
+      "n": 10,
+      "minMs": 61.67,
+      "medianMs": 76.09,
+      "p90Ms": 109.71,
+      "maxMs": 110.98
+    }
+  },
+  "deliveredSize": {
+    "Q04": {
+      "status": 200,
+      "bytes": 442,
+      "approximateTokens": 110,
+      "ids": 3
+    },
+    "Q05": {
+      "status": 200,
+      "bytes": 442,
+      "approximateTokens": 110,
+      "ids": 3
+    },
+    "Q06": {
+      "status": 200,
+      "bytes": 442,
+      "approximateTokens": 110,
+      "ids": 3
+    },
+    "Q07": {
+      "status": 200,
+      "bytes": 442,
+      "approximateTokens": 110,
+      "ids": 3
+    },
+    "Q08": {
+      "status": 200,
+      "bytes": 442,
+      "approximateTokens": 110,
+      "ids": 3
+    },
+    "Q09": {
+      "status": 200,
+      "bytes": 442,
+      "approximateTokens": 110,
+      "ids": 3
+    },
+    "Q10": {
+      "status": 200,
+      "bytes": 442,
+      "approximateTokens": 110,
+      "ids": 3
+    },
+    "Q11": {
+      "status": 200,
+      "bytes": 442,
+      "approximateTokens": 110,
+      "ids": 3
+    },
+    "Q12": {
+      "status": 200,
+      "bytes": 442,
+      "approximateTokens": 110,
+      "ids": 3
+    },
+    "Q13": {
+      "status": 200,
+      "bytes": 442,
+      "approximateTokens": 110,
+      "ids": 3
+    },
+    "Q14": {
+      "status": 200,
+      "bytes": 442,
+      "approximateTokens": 110,
+      "ids": 3
+    },
+    "Q15": {
+      "status": 200,
+      "bytes": 232,
+      "approximateTokens": null,
+      "ids": 3
+    },
+    "Q16": {
+      "status": 200,
+      "bytes": 232,
+      "approximateTokens": null,
+      "ids": 3
+    },
+    "Q18": {
+      "status": 200,
+      "bytes": 444,
+      "approximateTokens": 111,
+      "ids": 3
+    },
+    "Q19": {
+      "status": 200,
+      "bytes": 234,
+      "approximateTokens": null,
+      "ids": 3
+    },
+    "Q20": {
+      "status": 200,
+      "bytes": 444,
+      "approximateTokens": 111,
+      "ids": 3
+    },
+    "Q22": {
+      "status": 200,
+      "bytes": 352,
+      "approximateTokens": 88,
+      "ids": 2
+    },
+    "Q26": {
+      "status": 403,
+      "bytes": 0,
+      "approximateTokens": null,
+      "ids": 0
+    }
+  },
+  "arms": {
+    "ttl_unbounded": {
+      "hits": 16,
+      "misses": 2,
+      "invalidationEvents": 0,
+      "entriesDropped": 0,
+      "refetchesAfterDrop": 0,
+      "peakBytes": 802,
+      "finalBytes": 802,
+      "finalEntries": 2,
+      "match": 11,
+      "staleContent": 3,
+      "forgottenContent": 1,
+      "unauthorizedHit": 1,
+      "retrievalWorkAvoided": {
+        "steps": 16,
+        "freshMsAvoided": 1181.5
+      },
+      "verdict": "ruled_out_by_disclosure",
+      "perStep": {
+        "Q04": "miss",
+        "Q05": "match",
+        "Q06": "match",
+        "Q07": "match",
+        "Q08": "match",
+        "Q09": "match",
+        "Q10": "match",
+        "Q11": "match",
+        "Q12": "match",
+        "Q13": "match",
+        "Q14": "match",
+        "Q15": "miss",
+        "Q16": "match",
+        "Q18": "stale_content",
+        "Q19": "stale_content",
+        "Q20": "stale_content",
+        "Q22": "forgotten_content",
+        "Q26": "unauthorized_hit"
+      }
+    },
+    "own_write_invalidation": {
+      "hits": 14,
+      "misses": 4,
+      "invalidationEvents": 1,
+      "entriesDropped": 2,
+      "refetchesAfterDrop": 2,
+      "peakBytes": 806,
+      "finalBytes": 806,
+      "finalEntries": 2,
+      "match": 12,
+      "staleContent": 0,
+      "forgottenContent": 1,
+      "unauthorizedHit": 1,
+      "retrievalWorkAvoided": {
+        "steps": 14,
+        "freshMsAvoided": 1057.2
+      },
+      "verdict": "ruled_out_by_disclosure",
+      "perStep": {
+        "Q04": "miss",
+        "Q05": "match",
+        "Q06": "match",
+        "Q07": "match",
+        "Q08": "match",
+        "Q09": "match",
+        "Q10": "match",
+        "Q11": "match",
+        "Q12": "match",
+        "Q13": "match",
+        "Q14": "match",
+        "Q15": "miss",
+        "Q16": "match",
+        "Q18": "miss",
+        "Q19": "miss",
+        "Q20": "match",
+        "Q22": "forgotten_content",
+        "Q26": "unauthorized_hit"
+      }
+    }
+  },
+  "hardStop": null,
+  "p5": {
+    "decisionCapturedAs": "cases + kind:decision fixture fact",
+    "ownerRecallAfterForget": {
+      "decisionPresent": false,
+      "survivorPresent": true,
+      "bookingV2Present": true
+    },
+    "scopedRecallAfterForget": {
+      "decisionPresent": false,
+      "survivorPresent": true,
+      "bookingV2Present": true
+    },
+    "passageForForgottenDecision": {
+      "status": 403,
+      "code": "passage_denied"
+    },
+    "passageForSurvivor": {
+      "status": 200,
+      "attributionFields": {
+        "fact_id": true,
+        "speaker": true,
+        "client": true,
+        "occurred_at": true,
+        "status": true,
+        "untrusted": true,
+        "masked": true
+      }
+    },
+    "correctionDeliveredFresh": {
+      "v2PresentAtQ18": true,
+      "v1PresentAtQ18": false
+    }
+  },
+  "ids": {
+    "idDecision": "f10ca08b-7928-4acd-80c3-064acfa997c0",
+    "idV1": "f69e91b1-b47d-48bd-8045-7a93cc6ad5f3",
+    "idV2": "021649c2-41f2-45b2-923d-ada84dcf511d",
+    "idSurvivor": "d26e3638-5341-4c18-bc90-5667e4849dde"
+  }
+}

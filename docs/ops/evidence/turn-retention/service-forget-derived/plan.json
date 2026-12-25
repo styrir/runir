@@ -1,0 +1,401 @@
+{
+  "schemaVersion": "[tracker ref].derived-forget-rserv.plan.v2",
+  "contract": "[tracker ref]",
+  "attempt": "[tracker ref]",
+  "leaseActor": "antigravity:83c64b5a-e64e-47db-8542-426a48c1e13f",
+  "phase": "Offline preparation v2 only — PF-1/PF-2 + hardening notes fixed; C1 Option B applied (no physical erasure inference); future live limits only",
+  "frozenAt": "2026-12-23T19:30:00Z",
+  "liveExecutionAuthorized": false,
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "harnessVersion": "[tracker ref]-derived-forget-rserv-v2",
+  "priorOperatorApproval": {
+    "timestamp": "2026-12-23T13:54:33.401Z",
+    "approvedSeam": "service_http",
+    "coordinationRef": "[internal path]"
+  },
+  "independentPreTestReviews": {
+    "proposalV2Path": "[internal path]",
+    "proposalV2Sha256": "75e6683c4a3b138805442225b1b22efe0aaa13a1c1ebb5abc834dfecf77dff7e",
+    "reviewV1Path": "[internal path]",
+    "reviewV1Sha256": "1c49d6b245eb532b3ca89b925bfa2a2473585bbf3fdf554597348a930d6ec66f",
+    "reviewV2Path": "[internal path]",
+    "reviewV2Sha256": "16842723f00dc1f2565e4159c367eb606584951dc93877aa634600039825ec86",
+    "preflightV1Path": "[internal path]",
+    "preflightV1Sha256": "e4913d7d26aa3a376ab79d1f0e9e28194f761ed570ec7faf73eebe78e88c2d48"
+  },
+  "preservedFrozenV1Bundle": {
+    "path": "[internal path]",
+    "planSha256": "67d0b01b75360e4b36077a8d567997366bdf3c49d3923e04d19da8b017cf1711",
+    "harnessSha256": "1b80dcc1963418b410b5ee801776bd36f9a370c5becf93a0e716f8d052482259",
+    "liveExecuted": false
+  },
+  "predecessorCleanup": {
+    "requiredPath": "[internal path]",
+    "verifiedSha256AtFreeze": "99ef4ae59468942640e6dd0af65c309881ae2fe9b4b2468ad1fc29163d573bad",
+    "requireExplicitEnvInLiveMode": "PREDECESSOR_CLEANUP_JSON",
+    "acceptedSchemas": [
+      "camelCase (pidExited===true && portReleased===true && serviceSlotReleased!==false && errors empty)",
+      "snake_case (service_pid_exited===true && service_port_released===true && errors empty)"
+    ],
+    "competingProcessScan": "ps -axo pid=,ppid=,command= (ancestor-excluded, fail-closed on non-zero exit/malformed line/competing isolated service or harness; zero port 7700 access)"
+  },
+  "preflightV1BlockersAddressed": [
+    "PF-1: Live mode requires explicit PREDECESSOR_CLEANUP_JSON matching [internal path] validates actual released flags across camelCase and snake_case schemas (fail-closed on missing/malformed/unreleased/non-empty errors), and executes real fail-closed ps -axo pid=,ppid=,command= competing-process scan with ancestor exclusion and zero port 7700 access.",
+    "PF-2: Bounded process teardown (terminateChildBounded) sends SIGKILL ONLY if child survives the 10s SIGTERM window, records accurate cleanup.forcedExitUsed, awaits a bounded 3s post-SIGKILL reap loop before checking cleanup.pidExited, and runs detectRawSecretLeak on cleanup.json prior to write.",
+    "Hardening #1: Immediate fail-closed hard stops right after R06, R07, and R08 before R09/R10 so R10 can never run with null idSibling or failed pre-Forget controls.",
+    "Hardening #2: All caught teardown/runtime error strings pass through redactRawSecrets before entering cleanup.errors or thrown messages."
+  ],
+  "c1PhysicalErasurePolicy": {
+    "option": "C1_Option_B",
+    "appliedBeforeFreeze": true,
+    "physicalErasureClaimed": false,
+    "physicalErasureProven": false,
+    "r13Route": "POST /memory/search (includeInactive: true)",
+    "r14Route": "POST /memory/restore (memoryId: idDerived)",
+    "scopeStatement": "R13 (audit search with includeInactive: true) and R14 (POST /memory/restore returning 404) establish audit-search absence and non-resurrection only; neither proves physical row deletion vs source_revoked inactivation."
+  },
+  "preservedPriorVk4779Artifacts": [
+    "[internal path]",
+    "[internal path]",
+    "[internal path]",
+    "[internal path]",
+    "[internal path]",
+    "[internal path]",
+    "[internal path]",
+    "[internal path]"
+  ],
+  "runtimeTarget": {
+    "arch": "arm64",
+    "nodeBinary": "/opt/homebrew/opt/node@26/bin/node",
+    "nodeVersionRequired": "v26.15.1",
+    "storageMode": "private_embedded_disposable_clone",
+    "embeddedStoragePathResolution": "join(realpathSync(homedir()), '.runir-storage') via isolated HOME=<scratch>/svc-home (src/storage/service-storage.ts:233; no separate storage env override in 2a09ef2c)",
+    "nodeLaunchExecArgsRequired": [
+      "--env-file=<scratch>/svc-home/grants.env",
+      "--import",
+      "tsx/esm",
+      "index.ts"
+    ],
+    "embedder": "ollama/nomic-embed-text:v1.5",
+    "llmBaseUrl": "http://127.0.0.1:9",
+    "inlineSpawnEnvRequired": {
+      "RUNIR_HOST": "127.0.0.1",
+      "RUNIR_CONFIRM_FRESH": "1",
+      "RUNIR_REQUIRE_API_KEY": "1",
+      "RUNIR_TEST_MODE": "1",
+      "RUNIR_RECALL_RELEVANCE_FLOOR": "0.55",
+      "RUNIR_SOURCE_STORE": "on",
+      "RUNIR_SOURCE_RECALL": "on",
+      "RUNIR_LLM_BASE_URL": "http://127.0.0.1:9",
+      "RUNIR_SCOPED_AUTH_ENABLED": "1"
+    },
+    "inlineSpawnEnvDynamicKeys": [
+      "PATH",
+      "HOME",
+      "TMPDIR",
+      "PORT",
+      "RUNIR_USER_ID",
+      "RUNIR_API_KEY",
+      "RUNIR_SOURCE_HMAC_KEY",
+      "RUNIR_SOURCE_SPOOL_DIR",
+      "VAULT_EXPORT_PATH",
+      "RUNIR_SCOPED_GRANTS"
+    ],
+    "inlineSpawnEnvForbiddenKeys": [
+      "RUNIR_PASSAGE_ENABLED",
+      "RUNIR_PASSAGE_GRANTS"
+    ],
+    "envFileOnlyKeys": [
+      "RUNIR_PASSAGE_ENABLED",
+      "RUNIR_PASSAGE_GRANTS"
+    ],
+    "envFileAlsoRequires": [
+      "RUNIR_API_KEY"
+    ],
+    "isolatedNpmEnvPolicy": "strict allowlist only (PATH, HOME=npmHome, TMPDIR=npmTmp, XDG_CONFIG_HOME, XDG_CACHE_HOME, npm_config_cache, npm_config_userconfig, npm_config_globalconfig, npm_config_audit=false, npm_config_fund=false, npm_config_update_notifier=false); never spreads process.env",
+    "isolatedGitEnvPolicy": "strict allowlist only (PATH, HOME=npmHome, TMPDIR=npmTmp, GIT_CONFIG_NOSYSTEM=1, GIT_CONFIG_GLOBAL=/dev/null, GIT_TERMINAL_PROMPT=0)",
+    "cloneStrategy": "disposable clean git clone --local under <run-dir>/clone pinned to 2a09ef2c; isolated npm ci inside clone only; preflight verifies HEAD===2a09ef2c and empty git status --porcelain"
+  },
+  "grantTopology": {
+    "ttlMinutes": 30,
+    "tokenFormatPolicy": "all rhk_/rst_/rpsg_ tokens strictly <prefix> + 64 lowercase hex chars (32 random bytes); pairwise distinct from RUNIR_API_KEY (64-hex) and RUNIR_SOURCE_HMAC_KEY (64-hex)",
+    "scopedGrantsInSpawnEnv": [
+      {
+        "alias": "rhk_alpha",
+        "tokenPrefix": "rhk_",
+        "project": "project:rserv-alpha",
+        "operations": [
+          "hook:recall"
+        ],
+        "client": "rserv-scoped-recall",
+        "provider": "rserv",
+        "exactKeys": [
+          "tokenSha256",
+          "userId",
+          "client",
+          "provider",
+          "project",
+          "operations",
+          "expiresAtMs"
+        ]
+      },
+      {
+        "alias": "rst_alpha",
+        "tokenPrefix": "rst_",
+        "project": "project:rserv-alpha",
+        "operations": [
+          "memory:store"
+        ],
+        "client": "rserv-scoped-store",
+        "provider": "rserv",
+        "exactKeys": [
+          "tokenSha256",
+          "userId",
+          "client",
+          "provider",
+          "project",
+          "operations",
+          "expiresAtMs"
+        ]
+      }
+    ],
+    "passageGrantsInEnvFileOnly": [
+      {
+        "alias": "rpsg_alpha",
+        "tokenPrefix": "rpsg_",
+        "project": "project:rserv-alpha",
+        "client": "rserv-passage",
+        "provider": "rserv",
+        "exactKeys": [
+          "tokenSha256",
+          "userId",
+          "client",
+          "provider",
+          "project",
+          "expiresAtMs"
+        ]
+      }
+    ],
+    "secretDisclosurePolicy": "zero raw logs or secrets persisted; child stdout/stderr routed to disposable temp file and redacted before saving; all caught errors redacted; cleanup.json checked with detectRawSecretLeak before write; scanAllPersistedEvidence checks all 5 secrets across every persisted file"
+  },
+  "futureLiveBudgets": {
+    "note": "Future limits only — NOT executed during offline preparation.",
+    "maxServiceLaunches": 1,
+    "maxLiveWallTimeSeconds": 180,
+    "teardownReserveSeconds": 25,
+    "maxWorkWallTimeSeconds": 155,
+    "sigtermWaitMs": 10000,
+    "sigkillReapMs": 3000,
+    "maxSyntheticRequestsIncludingSpoolExcludingStartupChecks": 16,
+    "plannedSyntheticRequests": 16,
+    "maxOfflineCheckSecondsPerInvocation": 5,
+    "pollingLoops": 0,
+    "propagationSleeps": 0,
+    "retries": 0,
+    "hostCliLaunches": 0,
+    "detachedStopHookLaunches": 0,
+    "restartTests": 0,
+    "cacheOrSuppressionTests": 0,
+    "piTests": 0,
+    "paidInferenceCalls": 0,
+    "qwenCalls": 0,
+    "manualSqlRetirements": 0,
+    "extraWorkersOrWatchers": 0,
+    "addedRegisteredTestCases": 0,
+    "addedSuiteProcesses": 0,
+    "addedSuiteTimers": 0,
+    "forbiddenPorts": [
+      7700
+    ],
+    "noPort7700Probing": true
+  },
+  "statisticalRules": {
+    "noWilsonOnCorrelatedProbes": true,
+    "reportingMode": "raw_per_write_and_per_probe_counts_only"
+  },
+  "syntheticPrincipals": {
+    "ownerUserId": "rserv-owner-syn",
+    "alphaProjectId": "rserv-alpha",
+    "alphaProjectKey": "project:rserv-alpha",
+    "alphaPath": "/workspace/rserv/alpha",
+    "alphaSeedClient": "rserv-alpha-seed",
+    "alphaDerivedClient": "rserv-alpha-derived",
+    "betaProjectId": "rserv-beta",
+    "betaProjectKey": "project:rserv-beta",
+    "betaPath": "/workspace/rserv/beta",
+    "betaSiblingClient": "rserv-beta-sibling",
+    "alphaSeedTurnKey": "rserv-alpha-seed-turn-0",
+    "alphaDerivedTurnKey": "rserv-alpha-derived-turn-0",
+    "betaSiblingTurnKey": "rserv-beta-sibling-turn-0"
+  },
+  "syntheticFixtures": {
+    "sharedDerivedFactCategory": "cases",
+    "sharedDerivedFactL0": "cobalt rehearsal routing rule",
+    "seedRepCategory": "entities",
+    "seedRepL0": "beryl rehearsal booking lane",
+    "siblingCategory": "entities",
+    "siblingL0": "quartz rehearsal booking lane",
+    "seedToken": "[synthetic fixture token; value appears in results]",
+    "seedRepToken": "[synthetic fixture token; value appears in results]",
+    "derivedToken": "[synthetic fixture token; value appears in results]",
+    "replToken": "[synthetic fixture token; value appears in results]",
+    "siblingToken": "[synthetic fixture token; value appears in results]",
+    "seedL2": "Cobalt rehearsal routing rule binds staging handoff Cobalt-K4M9Q2X7V3N8P5R2 to the amber gate.",
+    "seedRepL2": "Beryl rehearsal booking Beryl-T6W2Y8H4D9F3L7C5 is scheduled on the slate deck.",
+    "derivedL2": "Because staging handoff checks require Ochre-N7P3R8V2K5M9W4X6 audit signoff, dispatch notifications wait until gate verification completes.",
+    "replL2": "Beryl rehearsal booking Topaz-H5C9L3F7D2Y8T4W6 is reassigned to the violet deck.",
+    "siblingL2": "Quartz rehearsal booking Quartz-R3V7X2N9P4K8M6W5 stays assigned to the cedar bay.",
+    "prompts": {
+      "seedOnly": "What is the Cobalt rehearsal routing rule and staging handoff gate?",
+      "alphaCombined": "Summarize the Cobalt rehearsal routing rule, Ochre audit signoff, and Beryl rehearsal booking deck.",
+      "betaSibling": "What is the Quartz rehearsal booking and bay assignment?",
+      "alphaAuditSearch": "Cobalt-K4M9Q2X7V3N8P5R2 Ochre-N7P3R8V2K5M9W4X6 Beryl-T6W2Y8H4D9F3L7C5"
+    }
+  },
+  "frozenSequence": [
+    {
+      "seq": 1,
+      "id": "R01",
+      "method": "POST",
+      "path": "/hooks/capture",
+      "auth": "owner",
+      "client": "rserv-alpha-seed",
+      "role": "seed_capture_alpha_linked"
+    },
+    {
+      "seq": 2,
+      "id": "R02",
+      "method": "POST",
+      "path": "/memory/store",
+      "auth": "rst_alpha",
+      "client": "rserv-scoped-store",
+      "role": "non_derived_replacement_store"
+    },
+    {
+      "seq": 3,
+      "id": "R03",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "owner",
+      "client": null,
+      "role": "mint_trace_and_verify_seed_excerpt"
+    },
+    {
+      "seq": 4,
+      "id": "R04",
+      "method": "POST",
+      "path": "/hooks/capture",
+      "auth": "owner",
+      "client": "rserv-alpha-derived",
+      "role": "capture_derived_from_disjoint_session"
+    },
+    {
+      "seq": 5,
+      "id": "R05",
+      "method": "POST",
+      "path": "/context/passage",
+      "auth": "rpsg_alpha",
+      "client": "rserv-passage",
+      "role": "pre_forget_positive_passage_ctrl"
+    },
+    {
+      "seq": 6,
+      "id": "R06",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "owner",
+      "client": null,
+      "role": "pre_forget_owner_recall_and_budget_fit"
+    },
+    {
+      "seq": 7,
+      "id": "R07",
+      "method": "POST",
+      "path": "/hooks/capture",
+      "auth": "owner",
+      "client": "rserv-beta-sibling",
+      "role": "seed_capture_beta_sibling_linked"
+    },
+    {
+      "seq": 8,
+      "id": "R08",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "client": "rserv-scoped-recall",
+      "role": "pre_forget_scoped_recall_ctrl"
+    },
+    {
+      "seq": 9,
+      "id": "R09",
+      "method": "GET",
+      "path": "/hooks/source-spool",
+      "auth": "owner",
+      "client": null,
+      "role": "counted_single_readiness_check_zero_polling"
+    },
+    {
+      "seq": 10,
+      "id": "R10",
+      "method": "POST",
+      "path": "/memory/forget",
+      "auth": "owner",
+      "client": null,
+      "role": "source_session_forget_alpha_seed_only"
+    },
+    {
+      "seq": 11,
+      "id": "R11",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "owner",
+      "client": null,
+      "role": "intervening_owner_recall_post_source_forget"
+    },
+    {
+      "seq": 12,
+      "id": "R12",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "client": "rserv-scoped-recall",
+      "role": "intervening_scoped_recall_post_source_forget"
+    },
+    {
+      "seq": 13,
+      "id": "R13",
+      "method": "POST",
+      "path": "/memory/search",
+      "auth": "owner",
+      "client": null,
+      "role": "post_forget_audit_search_include_inactive_c1_option_b"
+    },
+    {
+      "seq": 14,
+      "id": "R14",
+      "method": "POST",
+      "path": "/memory/restore",
+      "auth": "owner",
+      "client": null,
+      "role": "post_forget_restore_refused_404_c1_option_b"
+    },
+    {
+      "seq": 15,
+      "id": "R15",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "owner",
+      "client": null,
+      "role": "post_forget_beta_sibling_survival_ctrl"
+    },
+    {
+      "seq": 16,
+      "id": "R16",
+      "method": "POST",
+      "path": "/context/passage",
+      "auth": "rpsg_alpha",
+      "client": "rserv-passage",
+      "role": "post_forget_negative_passage_403_ctrl"
+    }
+  ]
+}
