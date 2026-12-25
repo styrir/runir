@@ -19,6 +19,7 @@ import {
   isValidNoemaStatusTransition,
   normalizeNoemaClaimStatus,
 } from "../../noema/claim-contract.js";
+import type { ScopeFilter } from "../../recall/query/scope-predicate.js";
 import type { RetrievalAuditRecord } from "../../recall/policy/policy-types.js";
 import { embeddingForStore, extractId, type SurrealClient } from "./surreal-store.js";
 import { redactFact, redactFactText } from "../../shared/source-redaction.js";
@@ -1099,22 +1100,34 @@ export async function listSemioteRelationsForIds(
   }));
 }
 
-/**
- * Kept-both links touching the given facts, as [in, out] ids. Walks each
- * fact's incident edges from its record, so the cost follows the facts asked
- * about, not how many relations the user has.
- */
-export async function listKeptBothLinksFrom(db: SurrealClient, userId: string, ids: string[]): Promise<Array<[string, string]>> {
+// Walk incident edges only. Read both endpoints by record id in the same statement,
+// returning no text and exposing the newer tags only for a fully visible link.
+export async function listKeptBothLinksFrom(
+  db: SurrealClient, userId: string, ids: string[], filter: ScopeFilter,
+): Promise<Array<[string, string, string[]?]>> {
   if (ids.length === 0) return [];
-  const refs = ids.map((id) => `type::record('semiote', '${id.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}')`);
-  const results = await db.query<any>(
-    `RETURN array::distinct(array::flatten((
-       SELECT VALUE <->semiote_relations[WHERE kind = 'kept_both' AND user_id = $userId].{ in, out }
-       FROM [${refs.join(", ")}]
-     )));`,
-    { userId },
+  const [[{ links, facts }]] = await db.query<{
+    links: { in: RecordId; out: RecordId }[];
+    facts: { id: RecordId; tags?: string[] }[];
+  }>(
+    `RETURN {
+       LET $links = array::distinct(array::flatten((
+         SELECT VALUE <->semiote_relations[WHERE kind = 'kept_both' AND user_id = $userId].{ in, out }
+         FROM $refs
+       )));
+       LET $ends = array::union($links.in, $links.out);
+       RETURN { links: $links, facts: (SELECT id, payload.tags AS tags FROM $ends
+         WHERE user_id = $userId AND payload.userId = $userId AND active = true AND payload.active = true
+         ${filter.whereClause}) };
+     };`,
+    { ...filter.vars, userId, refs: ids.map(id => new RecordId("semiote", id)) },
   );
-  return (results[0] ?? []).map((row: any) => [extractId(row.in), extractId(row.out)] as [string, string]);
+  const visible = new Map(facts.map(row => [extractId(row.id), row.tags ?? []]));
+  return links.map(row => {
+    const a = extractId(row.in);
+    const b = extractId(row.out);
+    return [a, b, visible.has(b) ? visible.get(a) : undefined];
+  });
 }
 
 export async function patchSemioteUsefulness(

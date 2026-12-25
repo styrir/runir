@@ -709,6 +709,49 @@ export async function orchestrateRecall(
         || contextIdentity.derivation.projectKey.source === "gitRemote")
       ? contextIdentity.projectKey
       : undefined;
+    const sessionId: string | undefined = body.sessionId;
+    void runirSession;
+    const reqClient = scopedAuth ? scopedAuth.client : resolveAttrField(body.client, "RUNIR_SCOPE_CLIENT");
+    // For scoped hook grants, `auth.client` is the recipient identity rather
+    // than a writer-client exclusion or demotion filter so legitimate cross-client
+    // handoffs (e.g. Codex picking up Claude Code's authorized North memories)
+    // preserve exact parity within the server-bound (userId, project) boundary.
+    const preferredClient = scopedAuth
+      ? undefined
+      : resolveAttrField(body.preferredClient, "RUNIR_PREFERRED_CLIENT");
+    const clientScopeMode: "none" | "prefer" | "strict" = scopedAuth
+      ? "none"
+      : preferredClient
+        ? "prefer"
+        : reqClient
+          ? "strict"
+          : "none";
+    const staleExclusionFilter: ScopeFilter = {
+      whereClause: "AND (payload.isStale = NONE OR payload.isStale = false)",
+      vars: {},
+    };
+    const scopeFilter = scopedProject
+      ? mergeFilters(
+          resolveScopeFilter(undefined, sessionId),
+          buildProjectBoundaryFilter(scopedProject, "strict"),
+          staleExclusionFilter,
+        )
+      : mergeFilters(
+          resolveScopeFilter(undefined, sessionId),
+          resolvePathRecallFilter(reqPath),
+          ownerExplicitProjectKey
+            ? buildProjectBoundaryFilter(ownerExplicitProjectKey, "exclude-other")
+            : reqPath
+              ? {
+                  whereClause: "AND (payload.path = $recallPath OR project_key = NONE)",
+                  vars: {},
+                }
+              : { whereClause: "", vars: {} },
+          clientScopeMode === "strict" && reqClient
+            ? resolveAttributionFilter(undefined, reqClient)
+            : { whereClause: "", vars: {} },
+          staleExclusionFilter,
+        );
     if (policy.useDeterministicContinuity) {
       try {
         let projectState: Awaited<ReturnType<typeof getProjectStateByProjectKey>>;
@@ -783,7 +826,7 @@ export async function orchestrateRecall(
             learnedNoiseIds,
             budgetTokens,
           });
-          const renderedText = markRecordedChanges(selected, plainText, budgetTokens, await readKeptBothPairs(db, uid, selected));
+          const renderedText = markRecordedChanges(selected, plainText, budgetTokens, await readKeptBothPairs(db, uid, selected, scopeFilter));
           const continuityAudit: RetrievalAuditRecord = {
             lane: policy.lane,
             baseCandidateCount: continuityResults.length,
@@ -1022,49 +1065,6 @@ export async function orchestrateRecall(
     } catch (embErr) {
       return { kind: "embed_error", body: { prependContext: null, count: 0, warning: String(embErr) } };
     }
-    const sessionId: string | undefined = body.sessionId;
-    void runirSession;
-    const reqClient = scopedAuth ? scopedAuth.client : resolveAttrField(body.client, "RUNIR_SCOPE_CLIENT");
-    // For scoped hook grants, `auth.client` is the recipient identity rather
-    // than a writer-client exclusion or demotion filter so legitimate cross-client
-    // handoffs (e.g. Codex picking up Claude Code's authorized North memories)
-    // preserve exact parity within the server-bound (userId, project) boundary.
-    const preferredClient = scopedAuth
-      ? undefined
-      : resolveAttrField(body.preferredClient, "RUNIR_PREFERRED_CLIENT");
-    const clientScopeMode: "none" | "prefer" | "strict" = scopedAuth
-      ? "none"
-      : preferredClient
-        ? "prefer"
-        : reqClient
-          ? "strict"
-          : "none";
-    const staleExclusionFilter: ScopeFilter = {
-      whereClause: "AND (payload.isStale = NONE OR payload.isStale = false)",
-      vars: {},
-    };
-    const scopeFilter = scopedProject
-      ? mergeFilters(
-          resolveScopeFilter(undefined, sessionId),
-          buildProjectBoundaryFilter(scopedProject, "strict"),
-          staleExclusionFilter,
-        )
-      : mergeFilters(
-          resolveScopeFilter(undefined, sessionId),
-          resolvePathRecallFilter(reqPath),
-          ownerExplicitProjectKey
-            ? buildProjectBoundaryFilter(ownerExplicitProjectKey, "exclude-other")
-            : reqPath
-              ? {
-                  whereClause: "AND (payload.path = $recallPath OR project_key = NONE)",
-                  vars: {},
-                }
-              : { whereClause: "", vars: {} },
-          clientScopeMode === "strict" && reqClient
-            ? resolveAttributionFilter(undefined, reqClient)
-            : { whereClause: "", vars: {} },
-          staleExclusionFilter,
-        );
     const traceCollector = isDebug ? new TraceCollector() : undefined;
     // Debug-only Layer-2 attribution capture (Rúnir-x41m.10). Populated only when isDebug,
     // via the read-only onLegRanks/onCandidateStages callbacks; never affects ranking.
@@ -1312,7 +1312,7 @@ export async function orchestrateRecall(
       ).catch((err) => console.warn("runir-service: access tracking update failed:", err));
     }
 
-    renderedText = markRecordedChanges(selected, renderedText, budgetTokens, await readKeptBothPairs(db, uid, selected));
+    renderedText = markRecordedChanges(selected, renderedText, budgetTokens, await readKeptBothPairs(db, uid, selected, scopeFilter));
     const nonEmptyRendered = renderedText.filter((l) => l.trim() !== "");
     const sessionOpener = intent.label === "session_opener"
       ? buildSessionOpenerPayload({

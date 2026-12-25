@@ -162,3 +162,62 @@ it("drops the difference note once a named replace retires one fact of the linke
   expect(after.prependContext).not.toContain(NOTE);
   expect(after.prependContext).not.toContain("[Recorded");
 });
+
+it("reveals a kept correction only while the omitted partner is active, granted and not forgotten", async () => {
+  const { createApp } = await import("../app/server.js");
+  const { loadScopedServicePolicy, sha256Hex } = await import("../app/scoped-authority.js");
+  const userId = "synthetic-grantee";
+  const token = "rhk_" + randomBytes(32).toString("hex");
+  const scopedPolicy = loadScopedServicePolicy({
+    RUNIR_API_KEY: owner, RUNIR_SCOPED_AUTH_ENABLED: "1",
+    RUNIR_SCOPED_GRANTS: JSON.stringify([{
+      userId, tokenSha256: sha256Hex(token), client: "codex", provider: "openai",
+      project: "project:lark", operations: ["hook:recall"], expiresAtMs: Date.now() + 60_000,
+    }]),
+  }, "127.0.0.1");
+  const app = createApp({ scopedPolicy });
+  async function post(path: string, body: object, key = owner) {
+    const response = await app.request(path, {
+      method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({ userId, ...body }),
+    }, { incoming: { socket: { remoteAddress: "127.0.0.1" } } });
+    const result = await response.json();
+    expect(response.status, JSON.stringify(result)).toBe(200);
+    return result;
+  }
+
+  const capture = async (sessionId: string, value: string, tag: string) => {
+    const l2 = `The Lark staging booking uses ${value}. This is for the weekly rehearsal before every release to check migration scripts and smoke tests.`;
+    const result = await post("/hooks/capture", {
+      projectId: "lark", sessionId, messages: [{ role: "user", content: l2 }],
+      captureFixtureFacts: [{
+        l2, l0: l2, confidence: 0.95, source_turn_index: 0, category: "entities", tier: "durable",
+        tags: ["speaker:user", "owner:project", "subject:lark", "staging", tag],
+      }],
+    });
+    return result.units[0];
+  };
+  const prior = await capture("seed", "Plover on amber", "original");
+  const fix = await capture("fix", "Tern on violet", "update");
+  const recall = (sessionId: string) => post("/hooks/recall", {
+    sessionId, prompt: "What are the Lark bookings?", tags: ["original"],
+  }, token);
+  const visible = await recall("allowed");
+  expect(visible.selected).toMatchObject([{ id: prior.id }]);
+  expect(visible.prependContext).toContain("Another memory records a change that may bear on this.");
+  expect(JSON.stringify(visible)).not.toContain(fix.id);
+  expect(JSON.stringify(visible)).not.toContain("Tern");
+  const plain = visible.prependContext.replace(/\[Recorded [^\]]+\] /, "");
+  const checkHidden = async (session: string) => {
+    const result = await recall(session);
+    expect(result.prependContext).toBe(plain);
+    expect(JSON.stringify(result)).not.toContain(fix.id);
+    expect(JSON.stringify(result)).not.toContain("Tern");
+  };
+  await db.query("UPDATE type::record('semiote', $id) SET project_key = 'project:south';", { id: fix.id });
+  await checkHidden("denied");
+  await db.query("UPDATE type::record('semiote', $id) SET project_key = 'project:lark';", { id: fix.id });
+  expect((await recall("restored-grant")).prependContext).toBe(visible.prependContext);
+  await post("/memory/forget", { memoryId: fix.id });
+  await checkHidden("forgotten");
+});

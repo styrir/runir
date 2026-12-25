@@ -1,4 +1,16 @@
 {
+  "src/__tests__/recall-output-rendering.test.ts > formatRecallInjection depth-aware rendering (MIM-69) > dates either lone endpoint 30 days apart without declaring a winner or granting permission": {
+    "regression": "A lone fact reads as uncontested or takes the omitted partner's date, text or authority.",
+    "gap": "The paired case always selects both facts. It cannot verify the wording for either lone direction or the smaller selection's budget fallback."
+  },
+  "src/__tests__/recall-output-rendering.test.ts > formatRecallInjection depth-aware rendering (MIM-69) > leaves a retired partner unmentioned even if it retired between selection and the link read": {
+    "regression": "A surviving edge marks a line after its partner retires, including when both facts were selected just before retirement.",
+    "gap": "The named replace case retires the fact before retrieval. It cannot hold the selection fixed across a failed visibility check or a failed link read with matching slot tags."
+  },
+  "src/__tests__/kept-both-link.test.ts > reveals a kept correction only while the omitted partner is active, granted and not forgotten": {
+    "regression": "A scoped caller misses an authorized correction or sees evidence of it after a project boundary change or Forget.",
+    "gap": "The owner save case has no project grant and selects both endpoints. It cannot distinguish an omitted but readable correction from a restricted one."
+  },
   "src/__tests__/recorded-change-route.test.ts > links a kept correction once and falls back to slot notices only without the link": {
     "regression": "A staging correction kept across sessions has no link to its match, so recall warns about unchanged production as well as staging.",
     "gap": "The existing capture case retires staging. It cannot observe an edge between two active facts, its uniqueness on replay or the older slot behavior with just that edge removed."

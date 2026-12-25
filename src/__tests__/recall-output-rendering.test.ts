@@ -235,6 +235,30 @@ describe("formatRecallInjection depth-aware rendering (MIM-69)", () => {
     expect(label).not.toMatch(/is current/);
   });
 
+  it("dates either lone endpoint 30 days apart without declaring a winner or granting permission", () => {
+    const old = makeHit("Migration paused.", { id: "a", createdAt: "2026-11-18T09:00:00Z" });
+    const recent = makeHit("Client upgraded.", { id: "b", createdAt: "2026-12-18T09:00:00Z" });
+    const correction = markRecordedChanges([old], [old.text], undefined, [["b", "a", ["update"]]]);
+    const difference = markRecordedChanges([recent], [recent.text], undefined, [["b", "a", []]]);
+    expect(correction).toEqual(["[Recorded 2026-11-18. Another memory records a change that may bear on this.] Migration paused."]);
+    expect(difference).toEqual(["[Recorded 2026-12-18. Another memory records a different value.] Client upgraded."]);
+    expect([...correction, ...difference].join(" ")).not.toMatch(/current|wrong|outdated|no longer|safe|resume/i);
+    const plain = [old.text];
+    expect(markRecordedChanges([old], plain, 10, [["b", "a", ["update"]]])).toBe(plain);
+  });
+
+  it("leaves a retired partner unmentioned even if it retired between selection and the link read", () => {
+    const tags = ["owner:project", "subject:lark"];
+    const old = makeHit("Lark paused.", { id: "a", createdAt: "2026-11-18T09:00:00Z", tags });
+    const fix = makeHit("Lark upgraded.", { id: "b", createdAt: "2026-12-18T09:00:00Z", tags: [...tags, "update"] });
+    const lone = [old.text];
+    const both = [old.text, fix.text];
+    // The edge survives retirement, but the read no longer returns tags for it.
+    expect(markRecordedChanges([old], lone, undefined, [["b", "a", undefined]])).toBe(lone);
+    expect(markRecordedChanges([old, fix], both, undefined, [["b", "a", undefined]])).toBe(both);
+    expect(markRecordedChanges([old, fix], both, undefined, null)).toBe(both);
+  });
+
   it("a stored kept-both link dates both selected lines and notes the difference without naming one current", () => {
     // Bare saves carry no tags or correction marker, so only the stored link can pair them.
     const older = makeHit("Northwind runs client 3.2.", { id: "a", score: 0.91, createdAt: "2026-12-16T09:00:00.000Z" });
@@ -244,7 +268,7 @@ describe("formatRecallInjection depth-aware rendering (MIM-69)", () => {
     const snapshot = structuredClone(selected);
     const lines = selected.map((h) => h.text);
     const note = "Another memory in this list records a different value.";
-    const marked = markRecordedChanges(selected, lines, undefined, [["c", "a"]]);
+    const marked = markRecordedChanges(selected, lines, undefined, [["c", "a", []]]);
     expect(marked).toEqual([
       `[Recorded 2026-12-16. ${note}] Northwind runs client 3.2.`,
       "Orders API uses port 5500.",
@@ -254,16 +278,16 @@ describe("formatRecallInjection depth-aware rendering (MIM-69)", () => {
     expect(selected).toEqual(snapshot); // order, scores and content untouched
     expect(lines).toEqual(snapshot.map((h) => h.text));
 
-    // No note when the link has an endpoint outside the list, or there is no link.
+    // An unverified endpoint or an absent link gives no note.
     for (const pairs of [[["c", "retired"]], [], undefined] as const) {
       expect(markRecordedChanges(selected, lines, undefined, pairs as never)).toBe(lines);
     }
-    expect(markRecordedChanges([older, newer], [older.text, newer.text], 10, [["c", "a"]])).toEqual([older.text, newer.text]);
+    expect(markRecordedChanges([older, newer], [older.text, newer.text], 10, [["c", "a", []]])).toEqual([older.text, newer.text]);
 
     // When a change notice also applies, the line carries one date and both sentences.
     const slot = ["speaker:user", "project:orders-api", "subject:northwind"];
     const both = markRecordedChanges(
-      [{ ...older, tags: slot }, { ...newer, tags: [...slot, "update"] }], [older.text, newer.text], undefined, [["c", "a"]]);
+      [{ ...older, tags: slot }, { ...newer, tags: [...slot, "update"] }], [older.text, newer.text], undefined, [["c", "a", ["update"]]]);
     expect(both).toEqual([
       `[Recorded 2026-12-16. A later memory in this list records a change that may bear on this. ${note}] ${older.text}`,
       `[Recorded 2026-12-18. ${note}] ${newer.text}`,
