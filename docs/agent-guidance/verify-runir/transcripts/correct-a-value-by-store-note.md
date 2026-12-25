@@ -1,7 +1,7 @@
 # Final run: a linked kept-both pair at recall
 
 Run on 25 December 2026 by following [SKILL.md](../SKILL.md). Revision driven, service and
-helper: `4734a6b6`, nothing uncommitted. Later commits in this change edit only
+helper: `b6a73df5`, nothing uncommitted. Later commits in this change edit only
 documentation. Recipe:
 [Correct a value with an explicit save](../features/correct-a-value-by-store.md), the
 journey, "Kept both, then resolved" and the control. The
@@ -14,7 +14,7 @@ different value." Neither line is called current, and the order is the baseline'
 After a replace names the 3.2 fact, recall returns 4.1 alone with no date and no note.
 The control, a save that only adds detail, stays unmarked.
 
-| Expectation | Baseline at `edfc76b4` | Final at `4734a6b6` |
+| Expectation | Baseline at `edfc76b4` | Final at `b6a73df5` |
 | --- | --- | --- |
 | Pair recalled | Both lines, unmarked | Both lines, each dated and noted |
 | After a named replace | Not driven | 4.1 only, unmarked |
@@ -30,13 +30,13 @@ A fresh instance with Doctor `"ok": true`.
 ```console
 $ scripts/verify-runir.mjs call "$RUN" store-3 POST /memory/store $IN/store-version-3.json
 POST /memory/store -> 200
-{ "success": true, "id": "b0010367", "outcome": "create" }
+{ "success": true, "id": "379ea3cd", "outcome": "create" }
 
 $ scripts/verify-runir.mjs call "$RUN" store-4 POST /memory/store $IN/store-version-4.json
 POST /memory/store -> 200
-{ "success": true, "id": "e956dc93", "outcome": "create",
+{ "success": true, "id": "10205cb1", "outcome": "create",
   "reason": "kept both (value-preservation guard: incoming carries a value the matched memory lacks; cosine 0.981)",
-  "matchedId": "b0010367" }
+  "matchedId": "379ea3cd" }
 
 $ scripts/verify-runir.mjs call "$RUN" version-question POST /hooks/recall $IN/client-version-question.json
 POST /hooks/recall -> 200
@@ -49,10 +49,11 @@ The following memories may be relevant to this conversation:
 [END UNTRUSTED DATA]
 </relevant-memories>
 
-$ printf '{"text":"Northwind runs client 4.1.",...,"replaces":"b0010367-..."}' | scripts/verify-runir.mjs call "$RUN" replace POST /memory/store -
+$ printf '{"text":"Northwind runs client 4.1.",...,"replaces":"379ea3cd-..."}' | scripts/verify-runir.mjs call "$RUN" replace POST /memory/store -
 POST /memory/store -> 200
-{ "success": true, "id": "e956dc93", "outcome": "supersede",
-  "matchedId": "b0010367", "replacedId": "b0010367" }
+{ "success": true, "id": "10205cb1", "outcome": "supersede",
+  "reason": "retired the fact the caller named in favour of a stored fact that already says this",
+  "matchedId": "379ea3cd", "replacedId": "379ea3cd" }
 
 $ scripts/verify-runir.mjs call "$RUN" version-question-after POST /hooks/recall $IN/client-version-question.json
 POST /hooks/recall -> 200
@@ -63,7 +64,7 @@ POST /hooks/recall -> 200
 
 $ scripts/verify-runir.mjs call "$RUN" list POST /memory/list $IN/store-list.json
 POST /memory/list -> 200
-one fact: e956dc93, "Northwind runs client 4.1."
+one fact: 10205cb1, "Northwind runs client 4.1."
 ```
 
 Both saves fell on the same day, so both lines show the same date. The note, not the
@@ -76,13 +77,13 @@ A second fresh instance.
 ```console
 $ scripts/verify-runir.mjs call "$RUN" store-3 POST /memory/store $IN/store-version-3.json
 POST /memory/store -> 200
-{ "success": true, "id": "17bc3dd3", "outcome": "create" }
+{ "success": true, "id": "3cf53286", "outcome": "create" }
 
 $ printf '{"text":"Northwind runs client 3.2 on port 5500.",...}' | scripts/verify-runir.mjs call "$RUN" store-detail POST /memory/store -
 POST /memory/store -> 200
-{ "success": true, "id": "1a799543", "outcome": "create",
+{ "success": true, "id": "0015bea5", "outcome": "create",
   "reason": "kept both (value-preservation guard: incoming carries a value the matched memory lacks; cosine 0.949)",
-  "matchedId": "17bc3dd3" }
+  "matchedId": "3cf53286" }
 
 $ scripts/verify-runir.mjs call "$RUN" version-question POST /hooks/recall $IN/client-version-question.json
 POST /hooks/recall -> 200
