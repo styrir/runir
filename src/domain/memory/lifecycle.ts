@@ -122,8 +122,8 @@ export type ArbitrationDecision = {
   reason: string;
   candidate?: SimilarCandidate;
   /** The stored fact this decision matched when there is no `candidate` to carry it: a
-   *  hit in the recent-write cache, or a write kept beside a similar fact. Reported to
-   *  the caller only; shadow and ledger records keep reading `candidate`. */
+   *  hit in the recent-write cache, or a write kept beside a similar fact. A create
+   *  can link this match. Shadow and ledger records keep reading `candidate`. */
   matchedMemoryId?: string;
   mergedText?: string;
   /** Rúnir-w077/pn1l: which signal drove a supersede — "deterministic_text"

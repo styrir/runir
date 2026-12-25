@@ -1,4 +1,8 @@
 {
+  "src/__tests__/kept-both-link.test.ts > links only reciprocal value differences and preserves both facts and their recall on replay": {
+    "regression": "An explicit save returns the matched fact id and keeps both build numbers active, but reading relations for the pair returns no link.",
+    "gap": "The store identity test mocks persistence. It cannot observe a missing or duplicate edge, compare recall with the edge removed, or detect a link left after Forget."
+  },
   "src/__tests__/project-state-forget.test.ts > removes only the forgotten session from every project summary reader": {
     "regression": "A later capture changes the last session while the earlier session's focus survives source erasure in both summaries, hook responses, export and extraction.",
     "gap": "Source erasure tests check turns and linked facts. The hook and export suites never read the same warmed project before and after Forget and maintenance."

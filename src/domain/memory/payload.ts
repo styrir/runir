@@ -189,10 +189,10 @@ export type RunirSessionRecord = {
   resolverKey: string;
 };
 
-export type SemioteRelationKind = "related_to" | "derived_from";
+export type SemioteRelationKind = "related_to" | "derived_from" | "kept_both";
 
 export function isSemioteRelationKind(value: unknown): value is SemioteRelationKind {
-  return value === "related_to" || value === "derived_from";
+  return value === "related_to" || value === "derived_from" || value === "kept_both";
 }
 
 export type SemioteRelationRecord = {

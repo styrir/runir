@@ -334,8 +334,11 @@ export async function upsertMemory(
   lifecycle: MemoryLifecycleState = DEFAULT_ACTIVE_LIFECYCLE,
   // Rúnir-ekos B4: defaults to the current-era table, never the legacy one.
   tableName: MemoryRecordTable = PRIMARY_MEMORY_TABLE,
+  keptBoth?: { id: string; text: string },
 ): Promise<string> {
-  const { statement, vars } = composeUpsertMemory(
+  const link = tableName === PRIMARY_MEMORY_TABLE && keptBoth;
+  const { statement, vars } = composeMemoryRecord(
+    link ? "CREATE ONLY" : "UPSERT",
     id,
     text,
     userId,
@@ -346,6 +349,23 @@ export async function upsertMemory(
     lifecycle,
     tableName,
   );
+  if (link) {
+    // A cached match may have changed or been forgotten. Only link the
+    // active version that arbitration compared, in this write's scope.
+    await db.queryTransaction(`${statement}
+      LET $prior = type::record('${tableName}', $matchedId);
+      IF (SELECT VALUE id FROM $prior WHERE user_id = $userId AND payload.userId = $userId
+          AND processing_lineage = NONE AND payload.l2 = $matchedText
+          AND (scope ?? 'user') = $scope AND session_id = $sessionId
+          AND ($path = NONE OR path = NONE OR path = $path)
+          ${ACTIVE_MEMORY_FILTER}) != [] {
+        LET $saved = type::record('${tableName}', $recordId);
+        RELATE $saved->semiote_relations->$prior SET kind = 'kept_both',
+          user_id = $userId, scope = $scope, session_id = $sessionId, path = $path,
+          created_at = <datetime>$now, updated_at = <datetime>$now;
+      };`, { ...vars, matchedId: link.id, matchedText: link.text });
+    return id;
+  }
   const result = await db.query(statement, vars);
   if (db instanceof SurrealClient && Array.isArray(result[0]) && result[0].length === 0) {
     // The guarded UPSERT matched an existing row with present lineage. The
@@ -463,7 +483,12 @@ export async function deleteMemoryById(
   await db.query(
     `BEGIN TRANSACTION;
      ${remove}
-     ${tableName === PRIMARY_MEMORY_TABLE ? FORGET_PROJECT_STATE : ""}
+     ${tableName === PRIMARY_MEMORY_TABLE ? `${FORGET_PROJECT_STATE}
+       IF $tables.semiote_relations != NONE {
+         LET $forgotten = type::record('${tableName}', $id);
+         DELETE semiote_relations WHERE user_id = $userId AND kind = 'kept_both'
+           AND (in = $forgotten OR out = $forgotten);
+       };` : ""}
      COMMIT TRANSACTION;`,
     { id, userId, now: new Date().toISOString(), inactiveReason: "forgotten",
       memoryIds: [id, ...suppressedDependents], sessionId: undefined },

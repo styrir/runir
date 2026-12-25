@@ -2130,6 +2130,13 @@ export async function arbitrateWrite(
     writeSource: (input.metadata?.writeSource as WriteSource | undefined) ?? input.source,
     arbitrationOutcome: "create",
   });
+  // Only the value-preservation guard names a match on create. Prefer the
+  // stored text, since a recent skip can cache a paraphrase under the same id.
+  const matchId = input.source === "memory_store" ? decision.matchedMemoryId : undefined;
+  const matchText = matchId && (similarCandidates.find(c => c.id === matchId)?.l2
+    ?? recentCandidates.find(c => c.memoryId === matchId)?.text);
+  const keptBoth = matchId && matchText && incomingAddsValue(matchText, input.text)
+    && incomingAddsValue(input.text, matchText) ? { id: matchId, text: matchText } : undefined;
   await upsertMemory(
     input.db,
     id,
@@ -2142,6 +2149,7 @@ export async function arbitrateWrite(
     undefined,
     // Rúnir-ekos B4: explicit table, never upsertMemory's own legacy default.
     input.targetTable ?? PRIMARY_MEMORY_TABLE,
+    keptBoth,
   );
   rememberWrite(
     input.recentWrites,
