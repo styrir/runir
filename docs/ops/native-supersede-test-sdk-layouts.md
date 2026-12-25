@@ -1,6 +1,6 @@
 # Native supersede test in both storage layouts
 
-Record for Verk contract vk-5046. It shows that `test/processing-lineage-supersede-compose-native.test.ts` passes whether or not the storage engine is installed under `src/node_modules`.
+This record shows that `test/processing-lineage-supersede-compose-native.test.ts` passes whether or not the storage engine is installed under `src/node_modules`.
 
 ## Cause
 
