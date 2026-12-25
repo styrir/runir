@@ -334,7 +334,7 @@ export async function upsertMemory(
   lifecycle: MemoryLifecycleState = DEFAULT_ACTIVE_LIFECYCLE,
   // Rúnir-ekos B4: defaults to the current-era table, never the legacy one.
   tableName: MemoryRecordTable = PRIMARY_MEMORY_TABLE,
-  keptBoth?: { id: string; text: string; sessionId?: string },
+  keptBoth?: { id: string; text: string; sessionId?: string; provenance?: string },
 ): Promise<string> {
   const link = tableName === PRIMARY_MEMORY_TABLE && keptBoth;
   const { statement, vars } = composeMemoryRecord(
@@ -362,8 +362,16 @@ export async function upsertMemory(
         LET $saved = type::record('${tableName}', $recordId);
         RELATE $saved->semiote_relations->$prior SET kind = 'kept_both',
           user_id = $userId, scope = $scope, session_id = $sessionId, path = $path,
+          ${link.provenance ? "provenance = $linkProvenance," : ""}
           created_at = <datetime>$now, updated_at = <datetime>$now;
-      };`, { ...vars, matchedId: link.id, matchedText: link.text, matchedSessionId: scope === "user" ? link.sessionId : sessionId });
+      };`, {
+      ...vars,
+      matchedId: link.id,
+      matchedText: link.text,
+      matchedSessionId: scope === "user" ? link.sessionId : sessionId,
+      // Unset for a merge-band or explicit-save link; names the rule otherwise.
+      ...(link.provenance ? { linkProvenance: link.provenance } : {}),
+    });
     return id;
   }
   const result = await db.query(statement, vars);

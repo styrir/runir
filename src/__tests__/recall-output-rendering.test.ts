@@ -245,6 +245,14 @@ describe("formatRecallInjection depth-aware rendering (MIM-69)", () => {
     expect([...correction, ...difference].join(" ")).not.toMatch(/current|wrong|outdated|no longer|safe|resume/i);
     const plain = [old.text];
     expect(markRecordedChanges([old], plain, 10, [["b", "a", ["update"]]])).toBe(plain);
+
+    // The paused-work journey: a link capture made below the merge band keeps the
+    // reason verbatim and adds only the date and the change sentence.
+    const reason = "The Orders API v2 migration is paused because customer Northwind still runs client 3.2, which needs the XML responses that v2 removes.";
+    const pause = makeHit(reason, { id: "p", createdAt: "2026-12-25T13:19:19Z", tags: ["speaker:user", "project:orders-api", "subject:northwind", "blocker"] });
+    expect(markRecordedChanges([pause], [reason], undefined, [["u", "p", ["speaker:user", "project:orders-api", "subject:northwind", "update", "supersedes_prior"]]]))
+      .toEqual([`[Recorded 2026-12-25. Another memory records a change that may bear on this.] ${reason}`]);
+    expect(markRecordedChanges([pause], [reason], undefined, [])).toEqual([reason]);
   });
 
   it("leaves a retired partner unmentioned even if it retired between selection and the link read", () => {

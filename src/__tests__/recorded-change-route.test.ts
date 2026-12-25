@@ -167,3 +167,67 @@ it("links a kept correction once and falls back to slot notices only without the
   expect(legacy).toMatch(/may bear on this.*Plover/);
   expect(await links()).toEqual([]);
 });
+
+it("links a correction below the merge band to its only same-slot fact so the pause recalled alone shows the change", async () => {
+  const post = await createPost();
+  const userId = "paused-reader";
+  const context = { userId, client: "claudecode", path: "/workspace/orders-api" };
+  const slot = ["speaker:user", "project:orders-api", "subject:northwind"];
+  const pause = "The Orders API v2 migration is paused because customer Northwind still runs client 3.2, which needs the XML responses that v2 removes.";
+  const upgrade = "Customer Northwind finished upgrading from client 3.2 to client 4.1, which reads JSON.";
+  const capture = (sessionId: string, l2: string, tags: string[]) => post("/hooks/capture", {
+    ...context, sessionId, messages: [{ role: "user", content: l2 }],
+    captureFixtureFacts: [{ l2, l0: l2, confidence: 0.95, source_turn_index: 0, category: "cases", tier: "working", tags }],
+  });
+  const paused = await capture("session-1", pause, [...slot, "blocker"]);
+  const upgradeTags = [...slot, "update", "supersedes_prior"];
+  const upgraded = await capture("session-2", upgrade, upgradeTags);
+  for (const result of [paused, upgraded]) expect(result.units).toMatchObject([{ outcome: "create" }]);
+  const ids = [paused.units[0].id, upgraded.units[0].id];
+  const links = async () => (await listSemioteRelationsForIds(db, userId, ids)).filter(r => r.kind === "kept_both");
+  const edge = [{ in: ids[1], out: ids[0], provenance: "unique_slot_candidate" }];
+  expect(await links()).toMatchObject(edge);
+  expect((await capture("session-2", upgrade, upgradeTags)).outcomes.create).toBe(0);
+  expect(await links()).toHaveLength(1);
+
+  const alone = await post("/hooks/recall", {
+    ...context, sessionId: "session-3", tags: ["blocker"],
+    prompt: "Why did the Orders API v2 migration stop, and what has changed since?",
+  });
+  expect(alone.count).toBe(1);
+  const date = paused.units[0].timestamp.slice(0, 10);
+  expect(alone.prependContext.split("\n")).toContain(
+    `- [Recorded ${date}. Another memory records a change that may bear on this.] ${pause}`);
+  expect(alone.prependContext).not.toMatch(/safe to resume|no longer|outdated|wrong/i);
+  const [row] = (await db.query("SELECT VALUE active FROM type::record('semiote', $id);", { id: ids[0] }))[0] as boolean[];
+  expect(row).toBe(true);
+});
+
+it("links a correction to the only same-slot fact even when it names another row, and never with two candidates", async () => {
+  const post = await createPost();
+  const capture = (userId: string, sessionId: string, l2: string, ...tags: string[]) => post("/hooks/capture", {
+    userId, projectId: "lark", client: "claudecode", path: "/workspace/lark", sessionId,
+    messages: [{ role: "user", content: l2 }],
+    captureFixtureFacts: [{
+      l2, l0: l2, confidence: 0.95, source_turn_index: 0, category: "entities", tier: "durable",
+      tags: ["speaker:user", "owner:project", "subject:lark", ...tags],
+    }],
+  });
+  const production = "The Lark production booking uses Heron on the granite lane.";
+  const correction = "Update: the Lark staging booking now uses Tern on the violet lane.";
+  const kept = async (userId: string, ids: string[]) =>
+    (await listSemioteRelationsForIds(db, userId, ids)).filter(r => r.kind === "kept_both");
+
+  // Staging was never captured, so production is the only same-slot candidate. The tags
+  // name no conflicting subject, so the rule links the staging correction to production.
+  const prod = await capture("lone-prod", "deploy", production, "production");
+  const fix = await capture("lone-prod", "fix", correction, "staging", "update");
+  expect(await kept("lone-prod", [prod.units[0].id, fix.units[0].id]))
+    .toMatchObject([{ in: fix.units[0].id, out: prod.units[0].id, provenance: "unique_slot_candidate" }]);
+
+  // A second same-slot row makes the match ambiguous: no link.
+  const prod2 = await capture("two-rows", "deploy", production, "production");
+  const qa = await capture("two-rows", "qa", "The Lark QA booking uses Wren on the slate lane.", "qa");
+  const fix2 = await capture("two-rows", "fix", correction, "staging", "update");
+  expect(await kept("two-rows", [prod2.units[0].id, qa.units[0].id, fix2.units[0].id])).toEqual([]);
+});

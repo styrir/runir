@@ -388,8 +388,11 @@ type ReplayTurnArtifact = {
   failedChecks: string[];
 };
 
+type ReplayKeptBothLink = { rule: string; newer: string; older: string };
+
 type ReplayScenarioArtifact = {
   scenarioId: string;
+  keptBothLinks?: ReplayKeptBothLink[];
   sourceRecallMode?: string;
   title: string;
   description: string;
@@ -494,6 +497,7 @@ type ReplayHarnessReport = {
     selectedSeededCount: number;
     selectedGeneratedCount: number;
     failedTurns: string[];
+    keptBothLinks?: ReplayKeptBothLink[];
   }>;
   summary: {
     total: number;
@@ -2212,8 +2216,22 @@ async function runReplayWorker(jobPath: string): Promise<void> {
   await waitForHealth(url, SERVICE_START_TIMEOUT_MS);
   await waitForDbReady(url, SERVICE_START_TIMEOUT_MS);
   const artifact = await executeLiveScenario(job.plan, job.scenario, { url, db: runtime.db });
+  artifact.keptBothLinks = await readKeptBothLinks(runtime.db);
   fs.writeFileSync(job.artifactPath, JSON.stringify(artifact), { mode: 0o600 });
   await runtime.db.close();
+}
+
+/** Links capture stored between kept facts. A rule-made link names its rule in
+ *  `provenance`; a merge-band match leaves it unset. */
+async function readKeptBothLinks(db: SurrealClient): Promise<ReplayKeptBothLink[]> {
+  const [rows] = await db.query(
+    "SELECT provenance, in.payload.l2 AS newer, out.payload.l2 AS older FROM semiote_relations WHERE kind = 'kept_both';",
+  );
+  return ((rows ?? []) as Array<{ provenance?: string; newer?: string; older?: string }>).map((row) => ({
+    rule: row.provenance ?? "merge_band",
+    newer: String(row.newer ?? ""),
+    older: String(row.older ?? ""),
+  }));
 }
 
 async function ensureReplaySchema(db: SurrealClient): Promise<void> {
@@ -3793,6 +3811,7 @@ export async function runTurnByTurnReplayHarness(options?: CliOptions): Promise<
         selectedSeededCount: artifact.summary.selectedSeededCount,
         selectedGeneratedCount: artifact.summary.selectedGeneratedCount,
         failedTurns: artifact.summary.failedTurnIds,
+        keptBothLinks: artifact.keptBothLinks,
       });
     }
   } } finally {

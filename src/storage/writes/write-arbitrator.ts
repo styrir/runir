@@ -974,9 +974,25 @@ export function resolveDecision(
     };
   }
 
+  // A tagged correction below the merge band can still name the fact it bears on:
+  // the one recent candidate in its slot. Similarity only ranks the candidates;
+  // zero or several qualifying candidates leave the correction unlinked.
+  let keptBothRule: ArbitrationDecision["keptBothRule"];
+  if (markerPresent && correctionMatch === undefined) {
+    const slotMates = similarCandidates.filter((candidate) =>
+      withinHours(candidate, config.mergeWindowHours, withinHoursNowMs)
+      && sharesSlotTags(candidate.tags, incomingTags)
+      && !conflictingSubjects(candidate.tags, incomingTags));
+    if (slotMates.length === 1) {
+      correctionMatch = slotMates[0].id;
+      keptBothRule = "unique_slot_candidate";
+    }
+  }
+
   return {
     outcome: "create",
     matchedMemoryId: correctionMatch,
+    ...(keptBothRule ? { keptBothRule } : {}),
     reason: markerPresent
       ? "tagged correction with no compatible supersede target — created to avoid compound merge"
       : "no recent duplicate or merge candidate found",
@@ -2148,7 +2164,12 @@ export async function arbitrateWrite(
   if (input.source === "agent_end" && match && hasCorrectionMarker(incomingTags)
       && !conflictingSubjects(match.tags, incomingTags)
       && (decision.band === "correction-supersede" || sharesSlotTags(match.tags, incomingTags))) {
-    keptBoth = { id: match.id, text: match.l2, sessionId: match.sessionId };
+    keptBoth = {
+      id: match.id,
+      text: match.l2,
+      sessionId: match.sessionId,
+      ...(decision.keptBothRule ? { provenance: decision.keptBothRule } : {}),
+    };
   } else if (input.source === "memory_store" && decision.matchedMemoryId) {
     // A recent skip can cache a paraphrase under the same id.
     const id = decision.matchedMemoryId;

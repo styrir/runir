@@ -125,6 +125,9 @@ export type ArbitrationDecision = {
    *  hit in the recent-write cache, or a write kept beside a similar fact. A create
    *  can link this match. Shadow and ledger records keep reading `candidate`. */
   matchedMemoryId?: string;
+  /** Set when `matchedMemoryId` came from the unique same-slot candidate below the
+   *  merge band rather than from a merge-band match. Stored as the link's provenance. */
+  keptBothRule?: "unique_slot_candidate";
   mergedText?: string;
   /** Rúnir-w077/pn1l: which signal drove a supersede — "deterministic_text"
    *  (same-subject-key value change), "extractor_correction:{slot,named_value}"
