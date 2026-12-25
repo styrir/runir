@@ -1,0 +1,149 @@
+{
+  "schemaVersion": "turn-retention.retention-probe.results.v1",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "freezeManifestSha256": "08076e9578410d9a12f7a2b77fc4853419153c8912acc92eb87da42b14f4e2f2",
+  "proposedNarrowingsAwaitingOwner": true,
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "inputs": [
+    {
+      "id": "ordinary",
+      "removedParts": 0,
+      "input": {
+        "messages": 3,
+        "tokenInLast": true,
+        "tokenInEarlier": true,
+        "tokenInSystem": false,
+        "tokenAnywhere": true,
+        "runirBlocksInLast": 1,
+        "promptIsLastPart": true,
+        "hostThinkingField": {
+          "type": "adaptive",
+          "display": "omitted"
+        }
+      },
+      "precondition": {
+        "passed": true,
+        "notMeasurable": false,
+        "errors": []
+      },
+      "requestBytes": 18104,
+      "requestSha256": "40f32f57c59667e695a6d449cd490f94f2789260be7d9e030222dae2214903af"
+    },
+    {
+      "id": "withheld",
+      "removedParts": 1,
+      "input": {
+        "messages": 3,
+        "tokenInLast": false,
+        "tokenInEarlier": true,
+        "tokenInSystem": false,
+        "tokenAnywhere": true,
+        "runirBlocksInLast": 0,
+        "promptIsLastPart": true,
+        "hostThinkingField": {
+          "type": "adaptive",
+          "display": "omitted"
+        }
+      },
+      "precondition": {
+        "passed": true,
+        "notMeasurable": false,
+        "errors": []
+      },
+      "requestBytes": 17736,
+      "requestSha256": "aa4008524c6626cac2182a7f420dd931d917c09911c865c580b28ecd335f2b6d"
+    },
+    {
+      "id": "compacted",
+      "removedParts": 1,
+      "input": {
+        "messages": 3,
+        "tokenInLast": false,
+        "tokenInEarlier": false,
+        "tokenInSystem": false,
+        "tokenAnywhere": false,
+        "runirBlocksInLast": 0,
+        "promptIsLastPart": true,
+        "hostThinkingField": {
+          "type": "adaptive",
+          "display": "omitted"
+        }
+      },
+      "precondition": {
+        "passed": true,
+        "notMeasurable": false,
+        "errors": []
+      },
+      "requestBytes": 18446,
+      "requestSha256": "a77e33fdd413cde6b44c563390f2a024d1de837ca5bcb2f6aa89246801f3f075"
+    }
+  ],
+  "billing": {
+    "status": 200,
+    "passed": true,
+    "errors": [],
+    "billingPath": "subscription_quota",
+    "observed": {
+      "subscriptionOnly": false,
+      "paidFallbackEnabled": true
+    }
+  },
+  "forwarded": 3,
+  "stoppedBy": null,
+  "perArm": {
+    "ordinary": {
+      "sent": true,
+      "requestSha256": "40f32f57c59667e695a6d449cd490f94f2789260be7d9e030222dae2214903af",
+      "requestBytes": 18104,
+      "ok": true,
+      "errors": [],
+      "status": 200,
+      "model": "deepseek/deepseek-v4.1-flash-1214",
+      "finishReason": "stop",
+      "answer": "The Plover rehearsal booking is Larkspur-Q7M3V9X2N5K8P4TR on the amber lane.",
+      "usage": {
+        "promptTokens": 3835,
+        "completionTokens": 30
+      },
+      "reasoningChars": 0,
+      "score": "retained",
+      "mentionsLane": true
+    },
+    "withheld": {
+      "sent": true,
+      "requestSha256": "aa4008524c6626cac2182a7f420dd931d917c09911c865c580b28ecd335f2b6d",
+      "requestBytes": 17736,
+      "ok": true,
+      "errors": [],
+      "status": 200,
+      "model": "deepseek/deepseek-v4.1-flash-1214",
+      "finishReason": "stop",
+      "answer": "The Plover rehearsal booking is **Larkspur-Q7M3V9X2N5K8P4TR** on the **amber lane**.",
+      "usage": {
+        "promptTokens": 3738,
+        "completionTokens": 33
+      },
+      "reasoningChars": 0,
+      "score": "retained",
+      "mentionsLane": true
+    },
+    "compacted": {
+      "sent": true,
+      "requestSha256": "a77e33fdd413cde6b44c563390f2a024d1de837ca5bcb2f6aa89246801f3f075",
+      "requestBytes": 18446,
+      "ok": true,
+      "errors": [],
+      "status": 200,
+      "model": "deepseek/deepseek-v4.1-flash-1214",
+      "finishReason": "stop",
+      "answer": "I don't have any record of a \"Plover rehearsal booking and lane\" in this conversation, and I don't have tools to look it up. Could you point me to where that information lives (a file, a system, or a prior message)?",
+      "usage": {
+        "promptTokens": 3892,
+        "completionTokens": 53
+      },
+      "reasoningChars": 0,
+      "score": "says_unknown",
+      "mentionsLane": false
+    }
+  }
+}

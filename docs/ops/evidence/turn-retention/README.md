@@ -23,4 +23,9 @@ and freeze manifest record the harness hash it ran with.
 | `pi-staged-projection/` | In-process Pi staged-projection controls (hook seam only). |
 | `service-forget-derived/` | Isolated service: Forget, derived facts, passages and intervening recall (R01–R16), with each request. |
 | `service-restart/` | Isolated service restart: persistence, parity and restart-boundary grant withdrawal (SR01–SR16), with each request. |
+| `service-reuse-experiment/` | Isolated service: cold and warm recall latency, two reuse caches that live only in the test harness scored against a fresh recall at each step, delivered size, and Forget on a remembered decision and its source reference. |
+| `claude-host-lifecycle/` | Claude Code against a stub model: the `/compact` preflight, then resume, compaction, the first turn after compaction and a cold host restart, with each host request. |
+| `codex-switch/` | Claude Code then Codex for the same owner and project across a correction, and Codex presenting the Claude Code grant; includes the Codex capture preflight. |
+| `retention-probe/` | Three captured host inputs sent once each to the pinned model through the bridge, with the bridge's own billing and call record. |
+| `reviews.json` | Independent review verdicts with timestamps and the freeze manifest each review bound. |
 | `shared-correction-outbound-step1/`, `shared-correction-outbound-step2/` | Results of a shared run from a sibling study: the matched continued pair and the matched fresh-host pair after a named correction. Cited as one shared observation, not independent replication. |

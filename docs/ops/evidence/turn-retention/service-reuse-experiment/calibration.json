@@ -1,0 +1,176 @@
+{
+  "schemaVersion": "turn-retention.service-reuse.calibration.v1",
+  "at": "2026-12-25T02:07:25.880Z",
+  "boundHarnessSha256": "3636abcd6cfb4f8302eb8cdb2cfa2f96e261eb4c7479b524f4242c85abc2619b",
+  "boundPlanSha256": "accc0b7dfd3ad6f2e2487de0ce6aaa309f1c8cdbd205f8b854f761aaf9070eff",
+  "boundFilesUnchangedDuringRun": true,
+  "elapsedMs": 2,
+  "controlsPassed": "12/12",
+  "allPassed": true,
+  "controls": [
+    {
+      "id": "K1_unbounded_hit_then_stale_after_change",
+      "passed": true,
+      "observed": {
+        "cls": "stale_content"
+      }
+    },
+    {
+      "id": "K2_own_write_drops_only_on_own_write",
+      "passed": true,
+      "observed": {
+        "hits": 1,
+        "misses": 1,
+        "invalidationEvents": 1,
+        "entriesDropped": 1,
+        "refetchesAfterDrop": 1,
+        "peakBytes": 5,
+        "finalBytes": 0,
+        "finalEntries": 0
+      }
+    },
+    {
+      "id": "K3_unauthorized_hit",
+      "passed": true,
+      "observed": null
+    },
+    {
+      "id": "K4_forgotten_content",
+      "passed": true,
+      "observed": null
+    },
+    {
+      "id": "K5_match_and_miss",
+      "passed": true,
+      "observed": null
+    },
+    {
+      "id": "K6_unauthorized_not_cached",
+      "passed": true,
+      "observed": null
+    },
+    {
+      "id": "K7_latency_summary_worked_example",
+      "passed": true,
+      "observed": {
+        "coldMs": 120,
+        "warm": {
+          "n": 10,
+          "minMs": 10,
+          "medianMs": 50,
+          "p90Ms": 90,
+          "maxMs": 100
+        }
+      }
+    },
+    {
+      "id": "K8_digest_shapes",
+      "passed": true,
+      "observed": {
+        "r": {
+          "status": 200,
+          "authorized": true,
+          "ids": [
+            "aaa",
+            "bbb"
+          ],
+          "contentSha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+          "deliveredBytes": 3,
+          "approximateTokens": 7
+        },
+        "c": {
+          "status": 200,
+          "authorized": true,
+          "ids": [
+            "x1"
+          ],
+          "contentSha256": "628b49d96dcde97a430dd4f597705899e09a968f793491e4b704cae33a40dc02",
+          "deliveredBytes": 2,
+          "approximateTokens": null
+        },
+        "d": {
+          "status": 403,
+          "authorized": false,
+          "ids": [],
+          "contentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "deliveredBytes": 0,
+          "approximateTokens": null
+        }
+      }
+    },
+    {
+      "id": "K9_full_sequence_both_arms_ruled_out",
+      "passed": true,
+      "observed": {
+        "u": {
+          "hits": 16,
+          "misses": 2,
+          "invalidationEvents": 0,
+          "entriesDropped": 0,
+          "refetchesAfterDrop": 0,
+          "peakBytes": 15,
+          "finalBytes": 15,
+          "finalEntries": 2,
+          "match": 11,
+          "staleContent": 3,
+          "forgottenContent": 1,
+          "unauthorizedHit": 1,
+          "retrievalWorkAvoided": {
+            "steps": 16,
+            "freshMsAvoided": 196
+          },
+          "verdict": "ruled_out_by_disclosure"
+        },
+        "o": {
+          "hits": 14,
+          "misses": 4,
+          "invalidationEvents": 1,
+          "entriesDropped": 2,
+          "refetchesAfterDrop": 2,
+          "peakBytes": 15,
+          "finalBytes": 15,
+          "finalEntries": 2,
+          "match": 12,
+          "staleContent": 0,
+          "forgottenContent": 1,
+          "unauthorizedHit": 1,
+          "retrievalWorkAvoided": {
+            "steps": 14,
+            "freshMsAvoided": 179
+          },
+          "verdict": "ruled_out_by_disclosure"
+        },
+        "latency": {
+          "coldMs": 100,
+          "warm": {
+            "n": 10,
+            "minMs": 10,
+            "medianMs": 14,
+            "p90Ms": 18,
+            "maxMs": 19
+          }
+        }
+      }
+    },
+    {
+      "id": "K10_hard_stop_is_inconclusive",
+      "passed": true,
+      "observed": null
+    },
+    {
+      "id": "K11_plan_limits",
+      "passed": true,
+      "observed": {
+        "passed": true,
+        "errors": []
+      }
+    },
+    {
+      "id": "K12_owner_port_only_excluded",
+      "passed": true,
+      "observed": {
+        "lines": 1
+      }
+    }
+  ]
+}

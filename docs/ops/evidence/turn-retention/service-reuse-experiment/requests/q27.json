@@ -1,0 +1,31 @@
+{
+  "at": "2026-12-25T02:19:27.301Z",
+  "seq": 27,
+  "id": "Q27",
+  "kind": "http",
+  "method": "POST",
+  "path": "/context",
+  "auth": "rctx_beta",
+  "requestBody": {
+    "task": "Heron rehearsal booking and bay",
+    "project": "project:turnret-beta",
+    "token_budget": 1000
+  },
+  "status": 200,
+  "elapsedMs": 40.68,
+  "response": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "text": "Heron rehearsal booking is Heron-R3V7X2N9P4K8M6WF on the cedar bay.",
+          "source": {
+            "type": "semiote",
+            "id": "3b11b6f7-4868-48e2-9adb-a2e5e15868bb"
+          }
+        }
+      ],
+      "truncated": false
+    }
+  }
+}

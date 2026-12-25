@@ -1,0 +1,14 @@
+{
+  "id": "H02",
+  "method": "GET",
+  "path": "/memory/get/d2db9fbb-70a9-4bf6-9aeb-5f940d99e75a?userId=turnret-owner-syn",
+  "status": 200,
+  "response": {
+    "id": "d2db9fbb-70a9-4bf6-9aeb-5f940d99e75a",
+    "memory": "Plover rehearsal booking is Larkspur-W4H8J2M6Q9T3V7XB on the amber lane.",
+    "created_at": "2026-12-25T02:54:08.815Z",
+    "updated_at": "2026-12-25T02:54:08.815Z",
+    "tags": [],
+    "source": "memory-hybrid"
+  }
+}

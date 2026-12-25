@@ -1,0 +1,123 @@
+{
+  "schemaVersion": "turn-retention.codex-switch.calibration.v1",
+  "at": "2026-12-25T02:37:36.975Z",
+  "boundHarnessSha256": "5e08674baeae73bb83e48358957580db486d7e166a2d906c2ab0ba435dc5ea8c",
+  "boundPlanSha256": "e0091f4dd6b33c68629ba91703065a8ca85f27e174fcec967f3a315b439a3f1a",
+  "boundFilesUnchangedDuringRun": true,
+  "elapsedMs": 19,
+  "controlsPassed": "11/11",
+  "allPassed": true,
+  "controls": [
+    {
+      "id": "P3K1_codex_args",
+      "passed": true,
+      "observed": [
+        "exec",
+        "--skip-git-repo-check",
+        "--dangerously-bypass-hook-trust",
+        "--sandbox",
+        "read-only",
+        "--color",
+        "never",
+        "--json",
+        "-C",
+        "/w",
+        "What is the current Plover rehearsal booking and lane?"
+      ]
+    },
+    {
+      "id": "P3K2_codex_config",
+      "passed": true,
+      "observed": {
+        "lines": 13
+      }
+    },
+    {
+      "id": "P3K3_codex_hooks",
+      "passed": true,
+      "observed": {
+        "cmd": "/usr/bin/env python3 \"/c/plugins/runir-codex/hooks/runir_user_prompt.py\"",
+        "templateSha256": "6b4c3fec99a07770207aee51434cc7162d115f9998217b6a4111fa63be1900b0"
+      }
+    },
+    {
+      "id": "P3K4_responses_sse",
+      "passed": true,
+      "observed": [
+        "response.created",
+        "response.output_text.delta",
+        "response.output_item.done",
+        "response.completed"
+      ]
+    },
+    {
+      "id": "P3K5_codex_digest",
+      "passed": true,
+      "observed": {
+        "inputItems": 2,
+        "roles": [
+          "developer",
+          "user"
+        ],
+        "memoryBlocks": 1,
+        "hasV1": false,
+        "hasV2": true,
+        "promptPresent": true,
+        "lastUserEndsWithPrompt": true,
+        "instructionsBytes": 3,
+        "totalBytes": 413
+      }
+    },
+    {
+      "id": "P3K6_classification",
+      "passed": true,
+      "observed": null
+    },
+    {
+      "id": "P3K7_preflight_verdict",
+      "passed": true,
+      "observed": null
+    },
+    {
+      "id": "P3K8_codex_profile",
+      "passed": true,
+      "observed": {
+        "ok": {
+          "passed": true,
+          "missing": [],
+          "extraPorts": [],
+          "ownerPortAllowed": false
+        },
+        "bad": [
+          "(deny network*)"
+        ]
+      }
+    },
+    {
+      "id": "P3K9_plan_limits",
+      "passed": true,
+      "observed": null
+    },
+    {
+      "id": "P3K10_owner_port_only_excluded",
+      "passed": true,
+      "observed": {
+        "lines": 1
+      }
+    },
+    {
+      "id": "P3K11_pins",
+      "passed": true,
+      "observed": {
+        "p": {
+          "hostHarnessV8": true,
+          "hostHarnessV8Freeze": true,
+          "p2Harness": true,
+          "p2Freeze": true,
+          "scopePage": true
+        },
+        "budgetHashOk": true
+      }
+    }
+  ]
+}

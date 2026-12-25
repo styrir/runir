@@ -1,0 +1,43 @@
+{
+  "id": "X2",
+  "kind": "codex_turn",
+  "exitCode": 0,
+  "stubRequests": [
+    {
+      "host": "codex",
+      "method": "POST",
+      "url": "/v1/responses",
+      "primary": true
+    }
+  ],
+  "stubViolation": null,
+  "hookCalls": [
+    {
+      "client": "codex",
+      "status": 403,
+      "deliveredCount": null,
+      "proxyError": null
+    }
+  ],
+  "responsesRequests": 1,
+  "otherStubRequests": 0,
+  "authHeaderPresent": false,
+  "authLooksLikeKey": false,
+  "digest": {
+    "inputItems": 4,
+    "roles": [
+      "developer",
+      "developer",
+      "user",
+      "user"
+    ],
+    "memoryBlocks": 0,
+    "hasV1": false,
+    "hasV2": false,
+    "promptPresent": true,
+    "lastUserEndsWithPrompt": true,
+    "instructionsBytes": 0,
+    "totalBytes": 41381
+  },
+  "markerInRequest": false
+}

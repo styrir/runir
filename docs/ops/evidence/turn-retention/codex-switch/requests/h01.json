@@ -1,0 +1,12 @@
+{
+  "id": "H01",
+  "method": "POST",
+  "path": "/memory/store",
+  "status": 200,
+  "response": {
+    "success": true,
+    "id": "d2db9fbb-70a9-4bf6-9aeb-5f940d99e75a",
+    "outcome": "create",
+    "reason": "no recent duplicate or merge candidate found"
+  }
+}

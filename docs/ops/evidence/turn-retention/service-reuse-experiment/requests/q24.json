@@ -1,0 +1,20 @@
+{
+  "at": "2026-12-25T02:19:27.253Z",
+  "seq": 24,
+  "id": "Q24",
+  "kind": "http",
+  "method": "POST",
+  "path": "/context/passage",
+  "auth": "rpsg_alpha",
+  "requestBody": {
+    "project": "project:turnret-alpha",
+    "fact_id": "f10ca08b-7928-4acd-80c3-064acfa997c0",
+    "token_budget": 256
+  },
+  "status": 403,
+  "elapsedMs": 60.31,
+  "response": {
+    "ok": false,
+    "code": "passage_denied"
+  }
+}

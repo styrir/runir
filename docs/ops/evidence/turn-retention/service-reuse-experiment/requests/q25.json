@@ -1,0 +1,30 @@
+{
+  "at": "2026-12-25T02:19:27.259Z",
+  "seq": 25,
+  "id": "Q25",
+  "kind": "http",
+  "method": "POST",
+  "path": "/context/passage",
+  "auth": "rpsg_alpha",
+  "requestBody": {
+    "project": "project:turnret-alpha",
+    "fact_id": "d26e3638-5341-4c18-bc90-5667e4849dde",
+    "token_budget": 256
+  },
+  "status": 200,
+  "elapsedMs": 4.8,
+  "response": {
+    "ok": true,
+    "value": {
+      "status": "verified",
+      "fact_id": "d26e3638-5341-4c18-bc90-5667e4849dde",
+      "text": "Lark rehearsal handoff contact is Finch-H5C9L3F7D2Y8T4WE at the slate desk.",
+      "untrusted": true,
+      "masked": true,
+      "speaker": "user",
+      "client": "turnret-alpha-s2",
+      "occurred_at": "2026-12-25T02:19:24.918Z",
+      "truncated": false
+    }
+  }
+}

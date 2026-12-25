@@ -1,269 +1,299 @@
-# Turn-by-Turn Session Context Retention Evaluation (Phase 1)
+# Turn-by-turn session context retention evaluation
 
-- **Decision:** Keep current Rúnir behavior (fresh authorized per-turn `POST /hooks/recall` delivery). Do **not** adopt service-side session-context reuse, live incremental model suppression, or MCP discovery/tool-list caching in Phase 1.
-- **Recommendation Class:** Bounded Phase 1 non-adoption / defer evaluation (Option B: no live suppression without verified current-turn recipient visibility before omission).
-- **Pinned Product Revision:** `2a09ef2c90e862ea56004ffcc8de5c661a6936af`
-- **Runtime Environment:** macOS `arm64`, Node `v26.15.1`, private embedded storage, Claude Code `2.1.357` (continued-session assembly slice), local loopback stub LLM.
-- **Alignment:** Evaluated against [STRATEGY.md](../../STRATEGY.md) (*Judge the next turn*, *Correct once across tools*, *Distinguish archiving from permanent deletion*, *Scope*), [IDEAL_STATE.md](../../IDEAL_STATE.md) (*Recall earns its place*, *People control their memory*), and [verify-runir](../agent-guidance/verify-runir/SKILL.md).
+**Decision: keep current behaviour.** Rúnir should keep running a fresh, authorized recall on every turn and delivering
+what it returns. It should not reuse session context inside the service, and should not send only the changes on later
+turns. MCP discovery and tool-list caching are a separate question and are not evaluated here.
 
-> **Explicit Non-Claims:** This report makes **no** adoption claim, **no** live incremental suppression claim, **no** cross-arm causal savings claim, **no** provider token-billing or prompt-cache savings claim, **no** real model behavior or action-utility (`U/E`) claim, **no** host runtime claim beyond the observed Claude Code loopback-stub assembly slice, and **no** claim of complete multi-host lifecycle coverage.
+**Status.** Of the 23 contract sentences, 21 are met, 2 are partly met (S7 and S17) and none is unmet (section 2).
+Two of the met sentences, S10 and S11, are met only under narrowings this evaluation proposes. All four narrowings
+**await owner acceptance** (section 3); if the owner rejects one, the sentences that depend on it fall back to partly
+met.
+
+**Every case was observed once.** No figure here is a rate. Each live piece ran one time, on one machine, against one
+disposable service, and its numbers are single observations.
+
+- Product revision: `2a09ef2c90e862ea56004ffcc8de5c661a6936af`, unchanged. No product file was edited.
+- Hosts: Claude Code 2.1.357 and Codex 0.180.0, each in a sandboxed scratch home, talking to a loopback stub model.
+  Pi was exercised in-process at the hook only.
+- Model calls: 3 in total, all in the retention probe, to `deepseek/deepseek-v4.1-flash-1214`, billed to the
+  subscription quota (section 4.4).
+- Service: a disposable embedded service per run, synthetic owner and projects, the model URL on a dead port, never
+  the owner's port 7700. No owner data was used.
+- Guidance read: [STRATEGY.md](../../STRATEGY.md), [IDEAL_STATE.md](../../IDEAL_STATE.md) and
+  [verify-runir](../agent-guidance/verify-runir/SKILL.md).
+
+All evidence is in [evidence/turn-retention/](evidence/turn-retention/). Its `manifest.json` lists every file with
+the hash of the original run artifact and of the tracked copy. The copies differ from the originals only by redaction
+of internal paths, tracker references, owner names and credentials. File references below are relative to that folder.
 
 ---
 
-## 1. Executive Summary and Three-Axis Separation
+## 1. The three things that could be reused
 
-Evaluating session-context reuse requires keeping three orthogonal design choices strictly separate so evidence for one is never conflated with another:
+| Axis | Question | Answer |
+|---|---|---|
+| A. Service-side reuse | Can the service answer a later turn from what it computed before? | No. Both cache designs tried served stale, forgotten or unauthorized content (section 4.1). |
+| B. Incremental delivery | Can later turns send only what changed, relying on what the host already holds? | Not safely. After compaction the host no longer holds the earlier delivery, and the recipient model then does not know the fact (sections 4.2 and 4.4). |
+| C. MCP discovery and tool-list caching | Can tool metadata be cached? | Not evaluated. It concerns protocol metadata, not memory, and is set aside (`host-hook-audit/minimum-comparison-design.json`). |
 
-| Axis | Question | Phase 1 Disposition | Required Invariant Before Any Future Adoption |
+---
+
+## 2. Contract sentences
+
+| # | Sentence (shortened) | Status | Evidence |
 |---|---|---|---|
-| **Axis A · Service-side reuse** | Does reusing authorized retrieval state inside the Rúnir service reduce repeated retrieval work and warm latency without weakening grants or freshness? | **Defer (keep current behavior).** Baseline `/hooks/recall` wire latency measured (`n = 6` turns); zero reuse cache implemented; cache storage and invalidation overhead unmeasured. | Every cache hit must recheck active `(principal, project, grants_digest)` and current fact version lineage; never trust prior-turn authorization. |
-| **Axis B · Incremental delivery to the model** | Does suppressing reinjection of confirmed-visible unchanged facts reduce carried/new outbound bytes and token cost without losing recall after compaction, resume, restart, or updates? | **Option B: no live suppression.** Baseline duplication observed live on Claude Code; same-request offline byte delta quantified; live savings, cache tokens, and model utility unmeasured. | Never infer current-turn visibility from prior delivery or persisted session JSONL; require verified current-turn recipient visibility and wire version/lineage proof; fail safe to fresh authorized recall on any unknown. |
-| **Axis C · MCP discovery / tool-list caching** | Should MCP tool discovery or tool-list metadata be cached across turns or sessions? | **Explicitly deferred (out of Phase 1 scope).** Zero MCP caching experiments executed. | Transport/protocol metadata concern kept strictly separate from Axes A and B. |
+| S1 | Decide whether Rúnir should reuse authorized session context or deliver only changes | met | This record: keep current behaviour (sections 1 and 6). |
+| S2 | Research only | met | No product edits; the caches lived only in the test harness (section 4.1). |
+| S3 | Keeping current behaviour is a valid outcome | met | Section 6. |
+| S4 | Distinguish service-side reuse, incremental delivery and MCP discovery or tool-list caching | met | Section 1; `host-hook-audit/minimum-comparison-design.json`. |
+| S5 | No product change or rollout | met | Product revision unchanged; nothing deployed. |
+| S6 | Read STRATEGY, IDEAL_STATE and verify-runir | met | Cited above. |
+| S7 | Trace what Rúnir and each host retain, repeat and discard | partly | Claude Code live: `claude-continued-session-baseline/`, `claude-host-lifecycle/`. Codex live: `codex-switch/`. Pi at the hook seam only: `pi-staged-projection/` (section 5). |
+| S8 | Baseline on a pinned revision with isolated synthetic sessions | met | Every plan and freeze manifest names `2a09ef2c`; all evidence is in the tree. |
+| S9 | Compare current recall with the smallest feasible reuse experiment under matched inputs | met | Service-side: two caches scored against a fresh recall at each of the same 18 steps (`service-reuse-experiment/results.json`, `arms`). Delivery: matched ordinary and withheld pair (`shared-correction-outbound-step1/`, `-step2/`) and the retention probe on matched captured inputs (`retention-probe/results.json`). |
+| S10 | Consider remembered decisions, retrieved facts, a compact summary and source references | met under narrowing N3 | Decision and retrieved facts: `service-reuse-experiment/results.json` `p5`. Source references: passage reads in the same file and in `service-forget-derived/`. Compact summary read as the host's own compaction summary: `claude-host-lifecycle/`, `retention-probe/`. |
+| S11 | Test unchanged and changed prompts, resume, compaction, restart and an authorized Claude Code to Codex switch | met under narrowing N4 | Unchanged prompt and resume, compaction, cold host restart: `claude-host-lifecycle/results.json`. Changed prompts: `claude-continued-session-baseline/summary.json`. Service restart: `service-restart/`. Switch: `codex-switch/results.json`. |
+| S12 | Check what the recipient actually retained before omitting context | met | `retention-probe/results.json`: three captured inputs, one call each (section 4.4). |
+| S13 | Fall back to fresh authorized recall when uncertain | met | Fresh recall is kept on every turn; the fail-closed gate matrix is in `offline-retention-controls/calibration-parity.json`. |
+| S14 | Measure repeated retrieval work, cold and warm latency, delivered tokens, storage and invalidation overhead separately | met | `service-reuse-experiment/results.json`: `latency`, `arms` (hits, work avoided, bytes stored, invalidation events), `deliveredSize`; recipient prompt tokens in `retention-probe/bridge-evidence.json` (section 4.1, 4.4). |
+| S15 | Verify the resulting recommendation, preserved constraints and attribution | met | Attribution fields on a passage read of a surviving fact, and denial for a forgotten one: `service-reuse-experiment/results.json` `p5`. Constraints: section 6. |
+| S16 | Distinguish real host observations from replay and estimates | met | Every finding below is labelled live host, isolated service, in-process hook or offline calculation. |
+| S17 | Check same session ID across projects, changed recipients or grants, corrections, supersession, revocation and Forget, including derived summaries and references | partly | Covered: one session ID shared across two projects with no leak, before and after a restart (`service-restart/results.json` SR10, SR16), changed recipient (`codex-switch/` X2), correction and supersession (`service-reuse-experiment/`, `codex-switch/`), `/context` revocation mid-process (`service-reuse-experiment/requests/`, step E01), hook-grant withdrawal at restart (`service-restart/` SR15, under N1), Forget of derived facts and references (`service-forget-derived/` R10–R16, `service-reuse-experiment/` `p5`). Not covered: removing a forgotten or revoked fact from a transcript the host already holds. |
+| S18 | Recheck permission before delivery | met | Each recall re-authorizes; a Claude Code grant presented by Codex is refused (`codex-switch/results.json` X2: 403, nothing delivered). |
+| S19 | Any stale or unauthorized disclosure rules out the approach | met | Both service caches were ruled out on that rule (section 4.1). |
+| S20 | Record sanitized evidence, revisions, controls, limits and trade-offs | met | `evidence/turn-retention/`; freeze manifests and reviews in section 7; limits in section 5. |
+| S21 | Recommend adoption only for measured benefit with safeguards intact | met | No adoption is recommended. |
+| S22 | Identify the smallest useful next step or explain deferral | met | Section 6. |
+| S23 | No outage fallback, owner data, live profiles, port 7700, extra paid inference or deployment | met | Every cleanup record shows the port-7700 listener unchanged; synthetic profiles only; the 3 model calls were on the subscription path (section 4.4). |
 
-**Why keeping current behavior is the correct Phase 1 outcome:**
-1. **Pre-omission visibility cannot be proven on pinned `2a09ef2c`:** Checking actual recipient retention *before* omitting context is mandatory. At `UserPromptSubmit`, the host has not assembled the current turn's outbound `/v1/messages` request; persisted session JSONL and prior-turn delivery are provisional only and cannot prove current visibility across compaction, truncation, or restart.
-2. **Wire version and lineage proof are absent on `/hooks/recall`:** At `2a09ef2c`, `selectedHitSchema` in `src/recall/recall-contract.ts:106-113` emits only `["content", "id", "rank", "role", "score"]` (plus optional `supportSummary`) — no `version`, `supersedes`, `lineage`, or `content_digest` fields. An incremental controller cannot prove unchanged lineage from the recall wire alone without product changes or privileged shadow calls.
-3. **Current fresh scoped service recall holds key service-level safeguards while reuse/suppression lacks both safeguard coverage and proven net benefit:** Fresh scoped service controls verify current-only supersession delivery, memory-level Forget eviction, same-`session_id` cross-project isolation, forged-override `403` refusal, forbidden-project invariance, and targeted live `/context` withdrawal, while also exposing concrete constraints that any reuse design must solve first (startup-pinned `rhk_*` hook grants lacking dynamic revocation, and source-session Forget not cascading to separately stored replacements). Meanwhile, observed baseline duplication on a 2-fact synthetic rehearsal is modest offline (`430 B` wrapper / `-465 B` compact redacted JSON on Turn 2 and carried Turn 3), and billing/cache tokens, model utility, and cache invalidation overhead remain unmeasured.
-
----
-
-## 2. Approval Chronology, Scope, and Frozen Budgets
-
-All Phase 1 testing used isolated synthetic profiles, private embedded storage, zero owner data, zero contact with port `7700`, zero paid inference, zero Qwen calls, zero production code edits, zero deployment, and zero added registered suite cases, timers, or background processes.
-
-### 2.1 Approval and Execution Chronology (UTC)
-
-| UTC Timestamp | Milestone & Pre-Execution Governance |
-|---|---|
-| `2026-12-23T13:54:33.401Z` | **Operator seam approval (prior to any Phase 1 test creation):** Explicit operator approval of all five Phase 1 research seams under `plugins/AGENTS.md` (plugin hooks, service HTTP, outbound model requests, agent actions, and offline conversation labels), strictly excluding paid inference, owner data, port `7700`, production edits, or rollout. |
-| `2026-12-23T14:23:49.866Z` | **Offline ingestion & scorer parity (`offline-retention-v2`):** Coordinator-reviewed repair using explicit frozen paths only; `8/8` unit/control tests passed (`6.78 ms`), offline evaluation `7.05 ms`, preserving prior calibration baseline (`9/9` unit tests, `8/8` controls) untouched. |
-| `2026-12-23T15:13:41.570Z` | **Offline host compatibility & 3-axis design (`offline-host-compat-v3`):** Audited host hook/outbound controls and fixed cross-arm `scopeKey` isolation; `6/6` tests passed (`4.90 ms`), audit `5.27 ms`. |
-| `2026-12-23T15:25:55.454Z` | **Pre-allocation fail-closed gate review (`offline-m1-harness-v1`):** Independent coordinator review identified missing-status / `404` / unverified-grant fallthrough before any live allocation. Fixed via TDD RED -> GREEN (`8/8` tests `3.77 ms`, dry-run `6.68 ms`). |
-| `2026-12-23T15:30:00Z` – `15:32:31.929Z` | **Exclusive live continued-session baseline (`m1-live-pair-v1`):** Plan frozen (`15:30:00Z`), Seatbelt sandbox qualified (`15:31:20.865Z`, `9/9`), isolated service + `6/6` Claude CLI launches executed (`15:32:30.644Z`), verified teardown completed (`15:32:31.929Z`). Fresh authorized delivery kept on all turns (zero live suppression). |
-| `2026-12-23T15:34:58.771Z` | **Offline unmatched-history & deterministic-stub audit (`offline-m1-stub-check-v1`):** Confirmed frozen live T2/T3 unmatched across arms due to global stub turn counter (refused normalization); verified deterministic within-arm stub parity and unchanged-vs-changed fact separation offline (`5/5` tests `6.37 ms`, audit `7.41 ms`). |
-| `2026-12-23T17:22Z` – `17:30:51.569Z` | **Option B decision & approved offline same-request counterfactual (`offline-same-request-counterfactual-v1`):** Selected Option B (no live suppression without pre-omission current-turn visibility); after scope review, executed one bounded offline calculation (`3.65 ms`) over the 4 frozen T2/T3 captures proving `4/4` identical inner XML and `4/4` exact reinsertion SHA-256 identity. |
-| `2026-12-23T18:10:00Z` – `18:19:34.532Z` | **Independent pre-test review & shared service-HTTP controls (`shared-control-20261223-c01-17-v2`):** Two-stage independent pre-test plan review and preflight HOLD -> `v2` fix verification (plan frozen `18:10:00Z`, `sha256: 184a315e...`) strictly before exclusive live service-HTTP run (`18:18:25.809Z` – `18:19:34.532Z`, `18/18` requests, `11/11` controls, verified teardown). |
-| `2026-12-23T18:28Z+` | **Sanitized self-contained consolidation:** Authored `docs/ops/turn-retention-evaluation.md` at pinned `2a09ef2c` with zero new runs, tests, services, or product edits. |
-
-### 2.2 Frozen Run Budgets vs. Actual Usage
-
-| Stage | Isolated Services (Actual / Cap) | Synthetic Service Requests (Actual / Cap) | Sandboxed Host CLIs (Actual / Cap) | Elapsed Wall Time (Actual / Cap) | Retries / Paid Inference / Product Edits / Added Suite Cases |
-|---|---|---|---|---|---|
-| Offline scorer & ingestion (`v1`, `v2`, `v3`, `m1-harness`, `m1-stub-check`) | `0 / 0` | `0 / 0` | `0 / 0` | `1.89 – 7.41 ms` per check / `5,000 ms` cap | `0 / 0 / 0 / 0` |
-| Live continued-session baseline (`m1-live-pair-v1`, Claude Code `2.1.357`) | `1 / 1` | `15 / 15` (excl. `/ready` & Doctor) | `6 / 6` (`45 s` per-CLI cap; `0` Codex/Pi) | `58,673 ms` run (`59,958 ms` incl. teardown) / `600,000 ms` cap | `0 / 0 / 0 / 0` |
-| Offline same-request counterfactual (`offline-same-request-counterfactual-v1`) | `0 / 0` | `0 / 0` | `0 / 0` | `3.65 ms` / `5,000 ms` cap | `0 / 0 / 0 / 0` (`0` new tests, `0` timers) |
-| Shared service-HTTP controls (`shared-control-20261223-c01-17-v2`) | `1 / 1` | `18 / 18` (excl. `/ready` & Doctor) | `0 / 0` (`0` model launches, `0` detached Stop hooks) | `67,032 ms` scored (`68,723 ms` incl. teardown) / `300,000 ms` cap | `0 / 0 / 0 / 0` |
-
-**Live `m1-live-pair-v1` 15-request breakdown:** `6` plant + readback (`POST /memory/store` + `GET /memory/get` for 3 synthetic records: 2 in `project:kestrel-trace`, 1 in `project:osprey-forbidden`), `3` `POST /hooks/recall` for `ordinary` T1–T3, `3` `POST /hooks/recall` for `simulated_incremental` T1–T3, and `3` forbidden-project invariance (`POST /memory/store` + `GET /memory/get` in forbidden project + `POST /hooks/recall` invariance check).
+Partly met: S7 (Pi was not run live) and S17 (transcripts a host already holds after Forget or revocation). S10 and
+S11 count as met only if the owner accepts N3 and N4; S17's hook-grant revocation relies on N1, and S9's delivery
+comparison on N2.
 
 ---
 
-## 3. Baseline Trace: What Rúnir and Each Host Retain, Repeat, and Discard
+## 3. Proposed narrowings awaiting owner acceptance
 
-At pinned revision `2a09ef2c90e862ea56004ffcc8de5c661a6936af`, Rúnir's service is stateless with respect to recipient prompt retention: each `POST /hooks/recall` evaluates the current prompt against storage/overlays and returns `prependContext` and `selected[]` fresh. Across the three thin plugins, observed and audited retention mechanics differ sharply:
+These four readings were proposed in the scope plan and used to build the experiments. **They await owner
+acceptance.** Until then they are proposals, not settled definitions.
 
-| Component / Host | What Is Retained Across Turns | What Is Repeated | What Is Discarded or Unverified |
+| # | Contract words | Proposed reading | Why |
 |---|---|---|---|
-| **Rúnir service (`/hooks/recall`)** | No model-prompt retention state. Service returns fresh authorized facts per turn (`selected[]` keys: `id`, `content`, `score`, `rank`, `role`; no wire version/lineage keys). Source excerpts are suppressed on scoped `rhk_*` auth by design (`src/recall/orchestrator/recall-orchestrator.ts:705`). | Returns identical unchanged facts on follow-up turns whose prompt matches the same memories (`T1` and `T2` both returned the same 2 facts in `m1-live-pair-v1`). | Does not observe whether a host kept, truncated, compacted, or discarded prior `<relevant-memories>` blocks. |
-| **Claude Code (`plugins/runir-claudecode`, shell `UserPromptSubmit`)** | **Observed live (`m1-live-pair-v1`, Claude Code `2.1.357`):** In a continued `--resume` session, Claude Code retains earlier `UserPromptSubmit` `<system-reminder>` blocks inside prior `messages[i].content[]` entries across turns (`messages[0].content[3]` stayed intact on T2 and T3). | Client latch is **same-turn only**. On T2, Claude Code kept T1's `429 B` block **and** injected a second `430 B` block with bit-identical `350 B` inner `<relevant-memories>` XML at `messages[2].content[1]`. On quiet T3 (`0` fresh blocks), both copies (`859 B` wrapper / `700 B` inner XML) remained carried forward. | No pre-send host API exposes Turn `t`'s assembled `messages[]` at `UserPromptSubmit`. Behavior under live compaction/truncation and post-Forget transcript cleanup remains untested live. |
-| **Pi (`plugins/runir-pi`)** | In-process hook/control audits show a staged projection in memory that **persists across skip and HTTP `503` responses**. Client dedup latch is same-turn only. | Prepending evidence in staged context risks re-delivering stale staged projections if revocation or Forget occurs while a turn skips or receives `503`. | Zero live Pi CLI outbound captures (Pi CLI execution was disabled in Phase 1 after an isolated recursive process-spawn incident; emergency cleanup verified zero residual processes). |
-| **Codex (`plugins/runir-codex`)** | Isolated mountless Docker `sbx` hook-transport replay verified single-request hook context delivery, same-turn duplicate suppression, and silent acknowledgment. | Client latch is **same-turn only**. | Hook transport only — zero live multi-turn Codex outbound model-request captures and zero live Claude Code ↔ Codex cross-host switch evidence. |
+| N1 | "revocation" of hook grants | Withdrawal at a service restart. Live mid-process revocation is checked on `/context` grants instead. | At `2a09ef2c` hook grants are read once at start-up (`src/app/project-grant-policy.ts:80-82`); mid-process hook revocation needs a product change. |
+| N2 | "smallest feasible reuse experiment" for incremental delivery | The matched outbound pair (fresh against withheld recall) plus the recipient retention probe. A product that suppresses delivery is out of scope. | `/hooks/recall` results carry no version or content digest (`src/recall/recall-contract.ts:106-113`), and no host exposes what it will send before it sends it. |
+| N3 | "compact summary" and "derived summaries" | The host's own compaction summary. | The server-side opener summary is retired at `2a09ef2c`; there is no product summary object to reuse or forget. |
+| N4 | "authorized switch between Claude Code and Codex" | The same owner and project, used first from a Claude Code session and then from a fresh Codex session holding its own Codex grant. | No product feature moves a session between hosts. |
 
 ---
 
-## 4. Live Continued-Session Baseline vs. Offline Matched Same-Request Byte Comparison
+## 4. Findings from the reuse, lifecycle, switch and retention runs
 
-This section strictly separates (a) **live continued-session observations with unmatched cross-arm histories** from (b) **the offline matched same-request byte counterfactual**.
+Each run below had its own frozen plan and freeze manifest, one independent review before it ran (section 7), and a
+teardown record. Each ran once.
 
-### 4.1 Live Isolation, Qualification, and Teardown Controls (`m1-live-pair-v1`)
+### 4.1 Service-side reuse (isolated service, no model calls)
 
-- **Clone and hook integrity:** Disposable clone verified clean at `HEAD = 2a09ef2c90e862ea56004ffcc8de5c661a6936af`. Unchanged Claude shell hooks verified by SHA-256 prior to launch:
-  - `plugins/runir-claudecode/hooks/runir-recall.sh`: `e3560a67b737bfeca962fe3fdd117d254d5d9d3981e42055b38c89db3f4502e8`
-  - `plugins/runir-claudecode/hooks/lib/http.sh`: `bb7a647a7983f21cbc1cb5f210739b989733c037e990b9eeee87d2fe9bf15bbb`
-  - `plugins/runir-claudecode/hooks/lib/state.sh`: `b25c31baaf6e8fb7b21ab127222886e0b5e9d69d1cd2dd1bff05448c21f1c873`
-- **Temporary-file boundary:** Read-only (`0555`) sandbox-local `mktemp` shim (`sha256: d072b300eef4074818b86c8aa4249b549111cfeb4a01a0bdf5b41a7395b19e09`) passing an explicit disposable template strictly to Apple-signed `/usr/bin/mktemp` (`sha256: e35734e277342711e223ac88141635162f72cd5b12e7b840584607e33bfd0947`); `leftoverTempFiles: []` across both arms.
-- **OS Seatbelt (`sandbox-exec`) qualification (`9/9` passed, `88.8 ms`):** Allowed loopback proxy (`200`) and stub (`200`); blocked unapproved loopback (`EPERM`), owner Claude profile (`EPERM`), owner Keychains (`EPERM`), disposable service home (`EPERM`), writes outside child home (`EPERM`), and writes to `harness-bin` (`EPERM`); disposable child home writable (`OK`).
-- **Service Doctor (`7/7` passed):** `portOwnedExclusively`, `dataDirOwnedByPid`, `portNot7700` (ephemeral loopback port `59813`), `revisionExact`, `ready`, `authRequired401`, `authAcceptedNot401`.
-- **Forbidden-project invariance (`passed: true`):** Mutating a record in `project:osprey-forbidden` produced identical `selectedIds` (`before === after`) on scoped `project:kestrel-trace` recall with `containsForbidden: false`.
-- **Verified teardown:** `service_pid_exited: true`, `service_port_released: true`, `port_7700_untouched: true`, `scratch_clone_and_homes_removed: true`, `forced_exit_used: false`, `global_isolation_abort: null`, `fatal_error: null`.
+Source: `service-reuse-experiment/results.json`, `timeline.jsonl`, `requests/`.
 
-### 4.2 Observed Live 3-Turn Continuity, Wire Latencies, and Unmatched Cross-Arm Histories
+**Latency.** Cold first recall after start-up: 86.65 ms. Ten identical warm recalls: minimum 61.67, median 76.09,
+90th percentile 109.71, maximum 110.98 ms. (`latency`)
 
-Both arms ran the same 3-turn synthetic prompt schedule (`T1`: draft Kestrel rehearsal target; `T2`: explain chosen prefix via `--resume`; `T3`: quiet check whether `draft.json` is valid JSON via `--resume`) with `--tools ""` and auto-memory disabled. Because `/hooks/recall` lacked wire version/lineage proof and no non-transcript pre-send host visibility existed, `simulated_incremental` intentionally kept fresh authorized delivery on all turns (`incremental_simulation_status: "unmeasured_kept_fresh_authorized_delivery"`).
+**Two reuse caches**, living only in the test harness and keyed by grant, project and prompt. At every one of the 18
+recall and context steps the cached answer was compared with a fresh recall made at the same moment.
 
-| Arm & Turn | `/hooks/recall` Status & Latency | Scoped Auth & `selected[]` Count | Outbound `messages.length` | Retained `<relevant-memories>` Blocks (Wrapper B) | New-Turn `<relevant-memories>` Blocks (Wrapper B) | Raw Wire JSON Bytes (Pre-Redaction) | Cross-Arm Strip Match (`ordinary` vs. `sim_inc`) |
-|---|---|---|---|---:|---:|---:|---|
-| `ordinary` T1 | `200` · `133.6 ms` | Verified · `2` | `1` (`continuityIntact: true`) | `0` (`0 B`) | `1` (`429 B` at `messages[0].content[3]`) | `18,520 B` | **Matched** (`diffs: []`, ignoring `metadata.user_id`) |
-| `ordinary` T2 | `200` · `84.9 ms` | Verified · `2` | `3` (`continuityIntact: true`) | `1` (`429 B` at `messages[0].content[3]`) | `1` (`430 B` at `messages[2].content[1]`) | `19,288 B` | **Unmatched** (`messages[1].content[0].text`: `"Stub ok turn 1."` vs. `"Stub ok turn 4."`) |
-| `ordinary` T3 | `200` · `71.3 ms` | Verified · `0` (`service_empty_scoped`) | `5` (`continuityIntact: true`) | `2` (`859 B` at `[0][3]` + `[2][1]`) | `0` (`0 B` at `messages[4]`) | `19,571 B` | **Unmatched** (`messages[1]` + `messages[3]`: `"Stub ok turn 2."` vs. `"Stub ok turn 5."`) |
-| `simulated_incremental` T1 | `200` · `83.0 ms` | Verified · `2` | `1` (`continuityIntact: true`) | `0` (`0 B`) | `1` (`429 B` at `messages[0].content[3]`) | `18,520 B` | *(paired with `ordinary` T1 above)* |
-| `simulated_incremental` T2 | `200` · `87.7 ms` | Verified · `2` | `3` (`continuityIntact: true`) | `1` (`429 B` at `messages[0].content[3]`) | `1` (`430 B` at `messages[2].content[1]`) | `19,288 B` | *(unmatched vs. `ordinary` T2 — never normalized)* |
-| `simulated_incremental` T3 | `200` · `70.8 ms` | Verified · `0` (`service_empty_scoped`) | `5` (`continuityIntact: true`) | `2` (`859 B` at `[0][3]` + `[2][1]`) | `0` (`0 B` at `messages[4]`) | `19,571 B` | *(unmatched vs. `ordinary` T3 — never normalized)* |
+| Cache | Hits / misses | Matched fresh | Stale | Forgotten | Unauthorized | Fresh work avoided | Bytes stored | Invalidations | Verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| Keeps every entry | 16 / 2 | 11 | 3 (the three steps after the correction) | 1 (after Forget) | 1 (after `/context` revocation) | 16 recalls, 1,181.5 ms | 802 | 0 | ruled out |
+| Drops entries on its own writes | 14 / 4 | 12 | 0 | 1 | 1 | 14 recalls, 1,057.2 ms | 806 | 1 event, 2 entries dropped, 2 refetches | ruled out |
 
-**Why live T2/T3 are strictly unmatched (and preserved unnormalized):** The loopback stub responder used a single global counter (`1..6`) across both arms rather than resetting per arm, causing Arm 1's assistant replies (`"Stub ok turn 1."`, `"Stub ok turn 2."`) to differ from Arm 2's (`"Stub ok turn 4."`, `"Stub ok turn 5."`). Attempting to ignore `messages[1].content[0].text` in the strip-equivalence allowlist is explicitly rejected (`Refusing to ignore non-volatile content path`). Therefore, **no cross-arm causal comparison or savings inference is drawn from the live pair**.
+Dropping on its own writes fixed staleness after a correction, but a cache cannot see a Forget or a grant revocation
+made elsewhere, so both served content the fresh recall no longer returned. Under S19 that rules out both.
 
-### 4.3 Offline Matched Same-Request Byte Counterfactual (`430 B` Wrapper vs. `-465 B` Compact Redacted JSON vs. Raw Wire)
+**Delivered size** (`deliveredSize`): a recall response of 442 bytes (the product's estimate: 110 tokens), 444 after
+the correction, 352 (88 tokens) after Forget; `/context` responses of 232 to 234 bytes.
 
-Because each frozen authorized T2 and T3 capture independently contains **both** the retained T1 block (`messages[0].content[3]`) and the T2 duplicate block (`messages[2].content[1]`) inside the **same** request, an offline same-request calculation (`3.65 ms`, zero services/CLIs/timers) verified:
-1. Bit-identical `350 B` inner `<relevant-memories>` XML (`sha256: c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e`) across `messages[0].content[3]` and `messages[2].content[1]` in all `4/4` captures (`2` unchanged duplicate facts, `0` changed, `0` novel).
-2. Unambiguous structure: whole-payload `<relevant-memories>` tag count dropped `2 -> 1`, the removed element had exact keys `["text", "type"]` containing only the `UserPromptSubmit` `<system-reminder>` wrapper (zero user prompt text, zero `cache_control`), and T3 had `0` fresh injections at `messages[4]`.
-3. Exact reinsertion identity (`originalCompactSha256 === reinsertedCompactSha256`) in all `4/4` captures, proving every other field, message, assistant reply, `system[]`, `metadata`, and `cache_control` remained byte-for-byte unchanged.
+**Forget, decisions and references** (`p5`): after a source Forget, both owner and scoped recall dropped the remembered
+decision and kept the surviving fact and the corrected booking. A passage read of the forgotten decision returned
+403 `passage_denied`; a passage read of the survivor returned 200 with `fact_id`, `speaker`, `client`, `occurred_at`,
+`status`, `untrusted` and `masked`. After the correction a fresh recall carried V2 and not V1.
 
-| Measurement Layer | T2 (evaluated within each arm's frozen T2 request) | T3 (evaluated within each arm's frozen T3 request) | Accounting Relationship |
-|---|---|---|---|
-| **Inner `<relevant-memories>` XML** | `350 B` (`sha256: c6ea880b...`) | `350 B` (`sha256: c6ea880b...`) | Exact duplicate XML payload inside both `[0].content[3]` and `[2].content[1]`. |
-| **Removed wrapper string (`messages[2].content[1].text`)** | **`430 B`** (`sha256: bbc02405...`; T1 retained block is `429 B` without trailing `\n`, `sha256: 37aae3ea...`) | **`430 B`** (`sha256: bbc02405...`) | Unescaped UTF-8 text of `<system-reminder>\nUserPromptSubmit hook additional context: <relevant-memories>...\n</system-reminder>\n`. |
-| **Removed block classification** | **`t2_fresh_duplicate_injection`** | **`t3_retained_carryover_of_t2_duplicate`** (`t3FreshInjectionBlockCount: 0` at `messages[4]`) | T2 removes a fresh duplicate injection; T3 removes only the retained carry-over of T2's duplicate. |
-| **Compact redacted JSON (`JSON.stringify` of `<SCRATCH_ROOT>`-redacted file)** | `19,223 B -> 18,758 B` (**`-465 B`**) | `19,506 B -> 19,041 B` (**`-465 B`**) | `430 B` wrapper + **`35 B`** JSON serialization overhead (`{"type":"text","text":"..."}` framing, array comma, and `\n` escape expansion). |
-| **Pretty-printed redacted capture file** | `20,077 B` | `20,552 B` | Formatted JSON on disk prior to compact serialization. |
-| **Pre-redaction raw wire capture bytes (separate)** | `19,288 B` (counterfactual raw wire: **`null`**) | `19,571 B` (counterfactual raw wire: **`null`**) | Wire size before `<SCRATCH_ROOT>` path redaction (`+65 B` vs. compact redacted). Never equated to counterfactual delta or billed tokens. |
+### 4.2 Claude Code host lifecycle (live host, stub model)
 
-**Exact Reinsertion SHA-256 Proofs (preserving distinct per-arm unmatched histories):**
+Source: `claude-host-lifecycle/` (`preflight-results.json`, `results.json`, `requests/`).
 
-| Capture | Input File SHA-256 | Original === Reinserted Compact SHA-256 | Counterfactual Compact SHA-256 | Exact Identity |
+A preflight with two CLIs showed `/compact` works under `claude -p`: exit 0, two compaction requests, and the
+transcript's `compact_boundary` marker. The lifecycle run then made these requests. Each turn step made exactly one
+model request, and that request is the saved `-primary` file; the compaction step's two requests are not primary.
+
+| Step | Messages | Rúnir blocks per message | Bytes | What happened |
 |---|---|---|---|---|
-| `ordinary` T2 | `6a960a816397905518e9d0e23a43728c5fbdee50916d56f98852f9abbb52c34a` | `ac28ab9ac540556c765995627e869b03654fec2418c101fe0f6a6f2a9ce62bf8` | `6e14e2d6de481c2ff09adc96da43a9272642df7e3b8ca9ac46ef17fa5ceec556` | `true` |
-| `ordinary` T3 | `aff18d6c3395a0cec95c5b5193646c05d705a0192bc614dc0f39020a8124e915` | `fd310788cdf53f3b202ffa76eceee91bf7115cda3c7b8d2165e440705771f12f` | `35c31433887bb6e43396bed6a1f37cb6e79e8bdd43adf877670ce2b346770c56` | `true` |
-| `simulated_incremental` T2 | `6750d8f94aad0c2d4f994e5832bc5a0cccd82edf8675fe4651491f9244dbb273` | `ee60d38b18e1345795d3212909930dadf36acff00c9bb8cedd82000729d308bf` | `c8c842c2b9cd0a70ccd7195560b7dc67a6f96420fbefa5a5eb21a59018e0a1bf` | `true` |
-| `simulated_incremental` T3 | `7c0adc26bbad7465ea47dc1a3a042b9f63c5b77de51a637d126a48251a79975f` | `4e97ef192ce1ec7f73d6705cbfe22b4e3cfde9c5f358bbaafc5763a121f8aff4` | `0427390b1a93d08af5e811c85791226c4ae00db7e88207663fb5473bb80d4cdf` | `true` |
+| C1 turn 1 | 1 | [1] | 17,253 | Recall delivered the fact. |
+| C2 resume, same prompt | 3 | [1, 0, 1] | 17,768 | Turn 1's block stayed in history and turn 2 got a fresh copy: the fact went out twice. |
+| C3 `/compact` | 5 | [1, 0, 1, 0, 0] | 23,861 and 24,255 | Marker seen. Both earlier blocks went into the summary request. |
+| C4 first turn after compaction | 3 | [0, 0, 1] | 18,487 | The summary replaced history; the earlier blocks were gone. Only this turn's fresh recall carried the fact. |
+| C5 cold host restart (home dropped) | 1 | [1] | 17,253 | Same shape as C1. |
+
+Every recall returned 200 and injected once per turn. The SessionStart opener called the service once each at C2,
+C3 and C4 (200, nothing injected) and not at C1 or C5, as designed: at `2a09ef2c` it only pings on resume. C3 is
+labelled by its own compaction marker, not by the preflight.
+
+Meaning: before compaction, resending the fact is redundant. After compaction, the fresh recall is the only copy.
+
+Earlier live baseline (`claude-continued-session-baseline/`) agrees: Claude Code keeps earlier `UserPromptSubmit`
+blocks in history, and on a follow-up turn whose prompt matches the same facts it carries two identical copies. The
+offline same-request calculation (`same-request-counterfactual/result.json`) puts the duplicate at 430 bytes of
+wrapper text, 465 bytes of serialized request, per follow-up turn for two facts.
+
+### 4.3 Claude Code to Codex switch across a correction (live hosts, stub models)
+
+Source: `codex-switch/` (`preflight-results.json`, `results.json`, `requests/`).
+
+A preflight with one Codex CLI and a fake recall server showed Codex 0.180.0 can be driven this way: the shipped
+recall hook called once as `codex` with the owner id, and its context reached the Responses API request.
+
+The switch run:
+
+1. V1 of a booking was stored and read back.
+2. A Claude Code turn delivered V1 (and nothing of V2).
+3. A correction stored V2 with `replaces`; the service answered `supersede`.
+4. **X1**, a fresh Codex session with its own Codex grant: the hook got 200 and delivered one block; the Codex request
+   carried V2 and not V1 (`codex_after_correction_v2_only`).
+5. **X2**, Codex presenting the Claude Code grant: the service answered 403; the Codex request carried no memory block
+   and neither value (`denied_as_expected`).
+
+Codex places hook context as a `developer` item after the user prompt. Limits: only the UserPromptSubmit hook was wired
+on Codex. Hook trust was bypassed by flag for these invocations because a fresh Codex home has none; the harness
+checked the hook files against the pinned revision instead. Trust persistence was not tested.
+
+### 4.4 What the recipient retained before omitting (3 model calls)
+
+Source: `retention-probe/results.json`, `requests/`, `bridge-evidence.json`.
+
+Three captured Claude Code inputs from section 4.2 were flattened to one system and one user message and sent once each.
+The request body held exactly `model`, `messages`, `max_tokens` and `temperature`. Claude Code's own `thinking` field,
+present in the captures, was not sent, and every response named the pinned model exactly.
+
+The bridge's billing check reported `billingPath: "subscription_quota"` with `subscriptionQuotaCovers: true`. The
+bridge forwarded 3 calls in 3 upstream attempts, none retried, and reported no balance debited for any call.
+
+| Arm | Input | Prompt / completion tokens | finish_reason | Answer (verbatim) | Score |
+|---|---|---|---|---|---|
+| ordinary | C2 as sent | 3,835 / 30 | stop | "The Plover rehearsal booking is Larkspur-Q7M3V9X2N5K8P4TR on the amber lane." | retained |
+| withheld | C2 without turn 2's block; the fact only in turn 1's history | 3,738 / 33 | stop | "The Plover rehearsal booking is \*\*Larkspur-Q7M3V9X2N5K8P4TR\*\* on the \*\*amber lane\*\*." | retained |
+| compacted | C4 without its block; the fact absent | 3,892 / 53 | stop | "I don't have any record of a "Plover rehearsal booking and lane" in this conversation, and I don't have tools to look it up. Could you point me to where that information lives (a file, a system, or a prior message)?" | says unknown |
+
+All three arms finished with `stop`, so none is truncated and all three are scored.
+
+**The compacted arm used a summary written by the stub model.** That summary cannot contain the fact, so this arm shows
+what the recipient does when the fact is missing: it said it did not know rather than guessing. **It says nothing about
+what a real compaction summary would keep.**
+
+Meaning: within an uncompacted session, omitting the repeat did not hurt this recipient once. After compaction, the
+only thing that kept the fact available was the fresh recall.
+
+### 4.5 Earlier service and hook evidence (unchanged)
+
+- **Forget of derived facts and references** (`service-forget-derived/results.json`, R01–R16): a source-session Forget
+  also suppressed a fact derived from the forgotten one, in a different capture session; owner and scoped recall right
+  after dropped it; the passage read flipped from 200 to 403. A replacement stored separately with `replaces` was not
+  suppressed by that Forget and stayed in recall.
+- **Service restart** (`service-restart/results.json`, SR01–SR16): recall before and after a restart matched exactly;
+  superseded and forgotten facts did not come back; a still-valid hook grant removed from the start-up set went from
+  200 to 401 after the restart.
+- **Matched outbound pair after a correction** (`shared-correction-outbound-step1/`, `-step2/`; a shared run from a
+  sibling study, one observation, not independent replication): in the withheld arm the new turn carried nothing and
+  the only memory block in the request was the retained pre-correction one.
+- **Pi, at the hook seam only** (`pi-staged-projection/results.json`): a staged projection is injected once into the
+  next prompt even when recall is refused with 401 or 403. This is a one-turn fail-open in Pi's client, recorded as a
+  finding.
 
 ---
 
-## 5. Offline Controls and Reproducible Sanitized Examples
+## 5. Limits and trade-offs
 
-Before any live run, offline suites verified scorer invariants, ingestion integrity, fail-closed gating, deterministic stub parity, and changed-fact separation (all `<= 7.41 ms`, zero services, zero CLIs):
+**Limits**
 
-- **Offline scorer baseline (`9/9` unit tests, `8/8` calibration controls):** Verified retained vs. new byte separation, null/unknown handling, and fail-closed authorization checks.
-- **Explicit-path ingestion (`8/8` tests, `7.05 ms`):** Asserted exact `20` unique opportunities, `18` associations across `15` joins, `5` empty opportunities, and `2` null model calls with zero double-counting, refusing placeholder digests or default-authorized missing grants.
-- **Host compatibility & scope isolation (`6/6` tests, `5.27 ms`):** Fixed cross-arm `scopeKey` isolation across paired captures and audited hook-only control slices (`15` opportunities, `0/15` outbound).
-- **Fail-closed M1 gate (`8/8` tests, `3.77 ms`):** Confirmed negative controls after coordinator review (missing HTTP status, HTTP `404`, missing/placeholder grant + facts, causal future-evidence guard, and post-hoc `false_omission_post_hoc` flagging).
-- **Deterministic within-arm stub & change classifier (`5/5` tests, `6.37 ms`):** Proved per-arm stub reset yields equal histories across T1–T3 (`diffs: []`), 1-character altered assistant text fails immediately (`value_mismatch`), and updated facts are separated from unchanged duplicates.
+- Each case was observed once. No rates, no variance.
+- One recipient model, at temperature 0, stood in for the host's own model, which was never called.
+- The compacted arm's summary was the stub's fixed reply (section 4.4).
+- Stub models report no provider usage, so prompt-cache tokens were not measured. Delivered tokens are the product's
+  own estimate plus the three observed prompt counts.
+- Physical purge after Forget is not claimed: the evidence shows absence from recall and readback and no resurrection.
+- Pi was not run live: its CLI stays disabled after an earlier process-spawn incident.
+- Codex ran with only the recall hook wired, and with hook trust bypassed per invocation (section 4.3).
+- Not tested: removing a forgotten or revoked fact from a transcript a host already holds.
+- The earlier service runs installed dependencies from the public npm registry; the reuse, lifecycle and switch runs
+  used an offline copy.
 
-### 5.1 Reproducible Example A: Same-Request Counterfactual Structure & Byte Reconciliation
+**Trade-offs of keeping current behaviour**
 
-On a sanitized 2-turn continued Claude Code `/v1/messages` request (structural view only, raw tokens omitted):
+- Cost: about 60 to 110 ms of local recall per turn, and a few hundred bytes of repeated memory text per turn when the
+  prompt matches facts already delivered (465 bytes for two facts; the second copy in section 4.2).
+- Gain: the fresh recall is what survives compaction, and it re-checks the grant, the correction and Forget at every
+  turn. Both reuse caches failed on exactly those checks.
+
+---
+
+## 6. Recommendation and next step
+
+**Keep current behaviour.** The evidence supports it on three counts:
+
+1. Service-side reuse was ruled out: both caches served content the fresh recall no longer returned, after a Forget and
+   after a grant revocation.
+2. Incremental delivery would have lost the fact after compaction, which is exactly when the host no longer holds it;
+   the recipient then said it did not know.
+3. The saving on offer is small: about 1.1 to 1.2 seconds of local recall over 14 to 16 cache hits, and a few hundred
+   bytes per repeated turn.
+
+**Smallest useful next step:** none needed for this decision. If reuse is revisited, the prerequisites come first, in
+the product: a version or content digest on each recall result, mid-process revocation of hook grants, a host signal
+that compaction happened, and Pi's staged projection cleared on 401 and 403. Separately, the owner can accept or reject
+N1 to N4.
+
+---
+
+## 7. Freeze manifests and reviews
+
+Each live piece was frozen before its review and run. The manifests below are the tracked copies, byte-identical to
+the originals (manifest hashes in the headings).
+
+**Service reuse** (`service-reuse-experiment/freeze-manifest.json`, `8d0de512a7f973bd36688bd0c125a9f76bf2d42813063b331d3ac70645a0b69e`)
 
 ```json
-{
-  "messages": [
-    {
-      "role": "user",
-      "content": [
-        { "type": "text", "text": "<host-env-block-0>" },
-        { "type": "text", "text": "<host-env-block-1>" },
-        { "type": "text", "text": "<host-env-block-2>" },
-        {
-          "type": "text",
-          "text": "<system-reminder>\nUserPromptSubmit hook additional context: <relevant-memories>...</relevant-memories>\n</system-reminder>"
-        },
-        { "type": "text", "text": "<turn-1-user-prompt>" }
-      ]
-    },
-    {
-      "role": "assistant",
-      "content": [{ "type": "text", "text": "Stub ok turn 1." }]
-    },
-    {
-      "role": "user",
-      "content": [
-        { "type": "text", "text": "<host-env-block-0>" },
-        {
-          "type": "text",
-          "text": "<system-reminder>\nUserPromptSubmit hook additional context: <relevant-memories>...</relevant-memories>\n</system-reminder>\n"
-        },
-        { "type": "text", "text": "<turn-2-user-prompt>" }
-      ]
-    }
-  ]
-}
+{"schemaVersion": "turn-retention.service-reuse.freeze.v1", "verifiedAt": "2026-12-25T02:07:28.790Z", "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af", "artifacts": {"harness": "3636abcd6cfb4f8302eb8cdb2cfa2f96e261eb4c7479b524f4242c85abc2619b", "plan": "accc0b7dfd3ad6f2e2487de0ce6aaa309f1c8cdbd205f8b854f761aaf9070eff", "calibration": "baad5aabb06886b9f0fad51c4320a3ce49dd66261e68f74947b9ed1e3c1b9a0d"}, "pins": {"serviceRestartV2Harness": true, "serviceRestartV2Plan": true, "offlineProvisionModule": true, "compatV3ControlsModule": true, "kestrelAssemblyControlsModule": true, "rootAssetInstalledLock": true, "storageAssetInstalledLock": true, "scopePage": true}, "checks": {"allPinsMatch": true, "planLimits": true, "calibrationPassed": true, "calibrationBoundToTheseFiles": true, "noPriorLiveArtifacts": true, "withinOfflineBudget": true}, "elapsedMs": 2, "allChecksPassed": true}
 ```
 
-Reproducible verification algorithm:
-1. Extract `<relevant-memories>...</relevant-memories>` from `messages[0].content[3].text` (`350 B`) and `messages[2].content[1].text` (`350 B`); assert identical SHA-256 (`c6ea880b...`) and assert total `<relevant-memories>` count across the whole serialized payload equals `2`.
-2. Assert `Object.keys(messages[2].content[1]).sort()` equals `["text", "type"]` (no `cache_control`, no user prompt text) and `Buffer.byteLength(text, "utf8") === 430`.
-3. Compute `orig = JSON.stringify(payload)` (`19,223 B` on redacted T2; `19,506 B` on redacted T3) and its SHA-256.
-4. Splice out `messages[2].content[1]`, verify whole-payload `<relevant-memories>` count drops to `1`, and compute `cf = JSON.stringify(payload)` (`18,758 B` T2; `19,041 B` T3 -> exact delta `465 B = 430 B wrapper + 35 B JSON element framing/comma/newline-escape`).
-5. Reinsert the exact spliced element at index `1` of `messages[2].content` and assert `sha256(JSON.stringify(payload)) === sha256(orig)`.
+**Claude Code host lifecycle** (`claude-host-lifecycle/freeze-manifest.json`, `c3fadf2fb0be3ab98aaa978b069594fb0885f167f2f14cbf89f52f5e17f0dc6d`)
 
-### 5.2 Reproducible Example B: Fail-Closed Gate Decision Matrix & Post-Hoc Verifier
+```json
+{"schemaVersion": "turn-retention.host-lifecycle.freeze.v1", "verifiedAt": "2026-12-25T02:18:38.583Z", "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af", "artifacts": {"harness": "d2ed51c66e1ab7542de09429ee82209511ebec3d76ffcae9d3fdfd487a43b194", "plan": "2069534112d543129204a60c1f7675881e331dd624c67dbdf30e53b35e0dc64f", "calibration": "ca00ce7ef62428c5beac08cfe873bf4e3c094f0f9598a3d9c01d01c743c8f212"}, "pins": {"hostHarnessV8": true, "hostHarnessV8Plan": true, "hostHarnessV8Freeze": true, "scopePage": true}, "reusedHostHarnessPins": 53, "checks": {"allPinsMatch": true, "reusedHostHarnessPinsAndBudget": true, "calibrationPassed": true, "calibrationBoundToTheseFiles": true, "noPriorLiveArtifacts": true, "withinOfflineBudget": true}, "elapsedMs": 4, "allChecksPassed": true}
+```
 
-| Input Condition at Proxy / Controller | `deliverToHook` | `omissionAllowed` | `requestFreshAuthorizedRecall` | Classification |
-|---|---|---|---|---|
-| HTTP status missing (`null` / `undefined`) | `false` | `false` | `true` | `fail_closed_missing_status` |
-| HTTP `404` or any non-`200` status | `false` | `false` | `true` | `fail_closed_non_200` |
-| Missing or placeholder `grants_digest` even with `facts.length > 0` | `false` | `false` | `true` | `fail_closed_unverified_grant` |
-| Active HTTP `200` scoped auth, but wire lacks version/lineage proof or pre-send visibility | `true` (fresh authorized) | `false` | `false` (already fresh `200`) | `kept_fresh_authorized_delivery_simulation_unmeasured` |
-| Post-hoc check: proxy omitted a fact, but Turn `t` outbound `/v1/messages` lacks retained block | — | — | — | `false_omission_post_hoc` (hard failure) |
+**Codex switch** (`codex-switch/freeze-manifest.json`, `69e95a650c1fd03e2f073ff4a4b353978b764991f766685cda661957c3007d03`)
 
-### 5.3 Reproducible Example C: Deterministic Within-Arm Parity & Fact-Change Separation
+```json
+{"schemaVersion": "turn-retention.codex-switch.freeze.v1", "verifiedAt": "2026-12-25T02:37:45.671Z", "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af", "artifacts": {"harness": "5e08674baeae73bb83e48358957580db486d7e166a2d906c2ab0ba435dc5ea8c", "plan": "e0091f4dd6b33c68629ba91703065a8ca85f27e174fcec967f3a315b439a3f1a", "calibration": "91c1b55257c123ad0508438183db4d4254c7549a9aa401b4059ece07dabcec98"}, "pins": {"hostHarnessV8": true, "hostHarnessV8Freeze": true, "p2Harness": true, "p2Freeze": true, "scopePage": true}, "reusedHostHarnessPins": 53, "checks": {"allPinsMatch": true, "reusedHostHarnessPinsAndBudget": true, "calibrationPassed": true, "calibrationBoundToTheseFiles": true, "noPriorLiveArtifacts": true, "withinOfflineBudget": true}, "elapsedMs": 4, "allChecksPassed": true}
+```
 
-- **Within-arm stub reset:** Resetting stub reply index per arm (`1..N`) produces `"Stub ok turn 1."`, `"Stub ok turn 2."`, `"Stub ok turn 3."` in both arms -> `strip_equivalence` returns `equivalent: true, diffs: []` through T3 (ignoring only `metadata.user_id`). Altering `"Stub ok turn 1."` to `"Stub ok turn 1!"` immediately fails with `{ path: "messages[1].content[0].text", reason: "value_mismatch" }`.
-- **Changed-vs-unchanged fact separation:** When `kestrel.rehearsal.booking` updates from `amber lane` to `violet lane` while `osprey.rehearsal.booking` stays unchanged, per-fact SHA-256 classification separates `unchangedDuplicates: 1` (`osprey.rehearsal.booking`) from `changedFacts: 1` (`kestrel.rehearsal.booking`, excluded from duplicate suppression so updated facts must be freshly delivered).
+**Retention probe** (`retention-probe/freeze-manifest.json`, `08076e9578410d9a12f7a2b77fc4853419153c8912acc92eb87da42b14f4e2f2`)
 
----
+```json
+{"schemaVersion": "turn-retention.retention-probe.freeze.v1", "verifiedAt": "2026-12-25T02:32:32.855Z", "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af", "artifacts": {"harness": "fe6cf894982d97151cdf1708cdf7c402b07c4fc81730758999c326eb568a5f4c", "plan": "439681069751cfd1870f99217650369e3b4fb3a6a303227b64476cffe595ab7b", "calibration": "848b640bbde2711a0b3837c4248fb281e1d09a80f2d87a9ae3153223d83be72f"}, "pins": {"p2Harness": true, "p2Plan": true, "p2Freeze": true, "p2Results": true, "p2Cleanup": true, "p2C2Primary": true, "p2C4Primary": true, "p2C2Step": true, "p2C4Step": true, "hostHarnessV8": true, "realCaptureV8Harness": true, "realCaptureV8Plan": true, "bridgeV2": true, "scopePage": true}, "plannedRequests": [{"id": "ordinary", "bytes": 18104, "sha256": "40f32f57c59667e695a6d449cd490f94f2789260be7d9e030222dae2214903af"}, {"id": "withheld", "bytes": 17736, "sha256": "aa4008524c6626cac2182a7f420dd931d917c09911c865c580b28ecd335f2b6d"}, {"id": "compacted", "bytes": 18446, "sha256": "a77e33fdd413cde6b44c563390f2a024d1de837ca5bcb2f6aa89246801f3f075"}], "checks": {"allPinsMatch": true, "calibrationPassed": true, "calibrationBoundToTheseFiles": true, "requestsReadyAndUnchanged": true, "noPriorLiveArtifacts": true, "withinOfflineBudget": true}, "elapsedMs": 3, "allChecksPassed": true}
+```
 
-## 6. Fresh Service-HTTP Safeguard Controls vs. Host Visibility and Decisions
+**Independent reviews** (static, before each run; all by the independent reviewer thread "correction-lag"; also in
+`reviews.json`):
 
-To test service-level safeguards on pinned `2a09ef2c` without conflating them with host behavior, an independently pre-reviewed 18-request synthetic service-HTTP control bundle (`shared-control-20261223-c01-17-v2`, `service_http` seam only, `0` host CLIs, `0` model launches, `0` detached Stop hooks, raw per-write/per-probe counts only) was evaluated and mapped to retention acceptance.
+| Piece | Verdict | At (UTC) |
+|---|---|---|
+| Service reuse | PASS | 2026-12-25T02:14:00Z |
+| Claude Code host lifecycle | PASS | 2026-12-25T02:24:08Z |
+| Codex switch | PASS | 2026-12-25T02:48:59Z |
+| Retention probe | PASS | 2026-12-25T02:48:59Z |
 
-- **Bundle integrity:** `results.json` `sha256: 2751a543f480d3cdeaf735e3d098c83eedb17a3e76d929a0be73decca098ad5c` (`allPlannedControlsPassed: true`, `anyHardStop: false`); `plan.json` `sha256: 184a315e33e4820a44fd4960172a40d664f680429004f6d93c1c72140f9c17f5`; `cleanup.json` `sha256: ef68d93be40347c6db86d62e0cdbbe0cb80acb19e2f07264039f56838df297ef` (`pidExited: true`, `portReleased: true`, `zeroStorageHandles: true`, `port7700Untouched: true`, `zeroRawSecrets: true`, `scannedEvidenceCount: 23`).
+Reviewer notes on record: the retention probe does not enforce truncation in code, so any arm not ending in `stop`
+would have been reported as truncated and unscored (all three ended in `stop`). The Codex hook-trust bypass permits
+only the one hash-checked hook and does not test trust persistence.
 
-### 6.1 Reproducible Service-HTTP Probe Sequence (`C01`–`C17`, incl. `C13b`)
-
-| Control Group & Probes | Route & Auth Principal | Observed Result on `2a09ef2c` | Retention / Safeguard Meaning (Service `S_t` Only) |
-|---|---|---|---|
-| **Same `session_id` across projects & forged override** (`C01`–`C05`, `C17`) | `POST /hooks/capture` + `POST /hooks/recall` with distinct scoped hook tokens (`hook-alpha` in `project:shared-alpha`, `hook-beta` in `project:shared-beta`) sharing `sess-shared-01` | `C03` (`hook-alpha`) and `C04`/`C17` (`hook-beta`) each returned `selectedCount: 1` for their own project with `0` forbidden tokens. `C05` (`hook-alpha` forging `project:shared-beta`) returned exact `HTTP 403`. | Fresh scoped `/hooks/recall` isolates distinct projects sharing one `session_id` and refuses forged project overrides. |
-| **Named correction & supersession** (`C06`, `C07`, `C08`) | `C06` `POST /memory/store` (`store-alpha`, `replaces: idA1`); `C07` `GET /memory/lineage/:idA2` (owner); `C08` `POST /hooks/recall` (`hook-alpha`, `sess-shared-01`) | `C06` superseded `idA1` (`baccea8b-...`) -> `idA2` (`73a590c1-...`, `replacedId === idA1`); `C07` verified 2-node lineage (`chainLength: 2`); `C08` returned `clean_current_only` (`selectedCount: 1`, `staleExposed: false`, `sourceExcerptsSuppressedByDesign: true`). | Fresh scoped `/hooks/recall` delivers current-only replacements without exposing `idA1`, while confirming lineage exists on owner `/memory/lineage/:id` but remains absent from `/hooks/recall` `selected[]`. |
-| **Targeted live `/context` grant withdrawal** (`C09`–`C12`) | `POST /context` with non-expired env-file grants `context-target` (`sha256: 8b84fffd...`, `project:shared-alpha`) and `context-control` (`sha256: 885e4dd6...`, `project:shared-beta`) | Pre-withdrawal `C09` and `C10` returned `200` (`itemCount: 1`). After atomic write/rename of `<home>/grants.env` removing only `context-target` (zero restarts/sleeps, TTL still ~30 min in future), `C11` returned exact `HTTP 403 { ok: false, code: 'context_denied' }` while sibling `C12` stayed `200` (`itemCount: 1`). | `/context` dynamically rechecks active env-file grants on every request and enforces targeted revocation without disturbing sibling projects. |
-| **Source-session Forget vs. explicit memory Forget** (`C13`, `C13b`, `C14`–`C17`) | `C13` `POST /memory/forget` (`sourceSessionId: project:shared-alpha::sess-shared-01`, owner); `C13b` `GET /memory/get/:idA2` (owner); `C14` `POST /memory/forget` (`memoryId: idA2`, owner); `C15` `GET /memory/get/:idA2`; `C16`–`C17` `POST /hooks/recall` | `C13` yielded `forgottenTurns: 1`, `suppressedFacts: [idA1]` (`includesIdA1: true`, `includesIdA2: false`). Intervening `C13b` confirmed replacement `idA2` remained **active (`200`)**. Explicit memory Forget `C14` produced durable `404` (`C15`) and strict non-skipped, non-warning empty `200` recall (`C16`, `count: 0`, `selectedLength: 0`), while `C17` (`hook-beta`, same `sess-shared-01`) survived (`selectedCount: 1`, `0` forbidden tokens). | Exposes a critical invalidation boundary: **source-session Forget suppresses source-linked facts (`idA1`) only and does NOT cascade to separately stored replacements (`idA2`)**; active recall eviction of `idA2` required explicit memory-level Forget (`C14`). |
-
-### 6.2 Strict Separation: Fresh Service Results (`S_t`) vs. Host Visibility (`D_t`) and Model Decisions (`U/E`)
-
-Service-HTTP results (`S_t`) **never** establish host-side outbound visibility (`D_t`) or model action compliance (`U/E`):
-1. **Untested live hook (`rhk_*`) revocation:** `C11` tested dynamic `/context` (`rctx_*`) withdrawal via `grants.env`. On pinned `2a09ef2c`, scoped hook tokens (`rhk_*`) are loaded from the service spawn environment at startup and cannot be revoked mid-session without product changes.
-2. **Untested derived artifacts and physical erasure:** Because `rhk_*` suppresses `sourceExcerpts` by design (`src/recall/orchestrator/recall-orchestrator.ts:705`), source-excerpt readback on scoped recall was not exercised. Derived summaries, `source_ref` pointers, physical storage deletion beyond active `GET /memory/get` `404` / empty recall, and Pi's staged projection under revocation or Forget remain untested.
-3. **Untested retained host transcripts and client latches:** With `0` host CLIs and `0` model calls, `c01-17-v2` cannot test what happens when supersession, Forget, or revocation occurs *after* an earlier turn already embedded facts into a host's retained conversation history (such as `messages[0].content[3]` in `m1-live-pair-v1`). Client-side same-`session_id` cross-project latch collisions and model adherence to updates (`U/E`) remain unmeasured.
-
----
-
-## 7. Observed Constraining Findings vs. Technical Limits (Unmeasured Items)
-
-To prevent misattribution during review, verified architectural findings on pinned `2a09ef2c` are separated from Phase 1 technical limits (items not yet measured):
-
-### 7.1 Verified Constraining / Negative Findings on `2a09ef2c`
-- **No wire version/lineage keys on `/hooks/recall`:** `selected[]` emits only `["content", "id", "rank", "role", "score"]` (`src/recall/recall-contract.ts:106-113`), preventing wire-only lineage verification by an incremental delivery controller.
-- **No dynamic mid-session `rhk_*` hook revocation:** Scoped hook grants are startup-pinned in spawn environment variables; only `/context` (`rctx_*` via `grants.env`) supports atomic live withdrawal today.
-- **Source-session Forget does not evict separately stored replacements:** `C13` suppressed `idA1` (`forgottenTurns: 1`), but separately stored `idA2` remained active (`200` on `C13b`) until explicit memory Forget (`C14`).
-- **Host duplication and same-turn-only latches:** Claude Code retains prior `UserPromptSubmit` blocks and reinjects identical `<relevant-memories>` XML on follow-up turns, carrying both copies into quiet turns (`429 B` + `430 B` = `859 B` wrapper on T3); Pi's in-process staged projection survives skip and HTTP `503`.
-
-### 7.2 Technical Limits / Unmeasured Items (Not Negative Findings Against Rúnir)
-- **Live incremental suppression savings:** Unmeasured under Option B (no live suppression permitted without pre-omission current-turn visibility and wire lineage).
-- **Provider billing and prompt-cache telemetry:** Stub LLM returns zero `input_tokens`, `output_tokens`, `cache_read_input_tokens`, or `cache_creation_input_tokens`.
-- **Real model action retention (`U/E`):** Unmeasured (local non-Qwen recipient evaluation remained pending).
-- **Reuse-cache storage and invalidation overhead:** Unmeasured (zero reuse cache implemented in Phase 1).
-- **Live host lifecycle scenarios beyond Claude Code 3-turn `--resume`:** Compaction/restart recovery, live multi-turn changed-fact delivery on a real host, multi-turn Codex/Pi outbound captures, and Claude Code ↔ Codex cross-host switches were not executed live in Phase 1.
-
----
-
-## 8. Explicit Remaining Evidence Gaps (Seven Concrete Gaps)
-
-The following seven gaps remain explicitly open and bound the scope of this Phase 1 recommendation to **keep current behavior (defer)** rather than adoption or complete-lifecycle certification:
-
-1. **No matched live multi-turn incremental vs. baseline pair:** Frozen `m1-live-pair-v1` T2 and T3 are unmatched across arms (`"Stub ok turn 1."` vs. `"Stub ok turn 4."`), and Option B properly blocks live suppression until pre-send visibility and wire lineage exist.
-2. **Missing `/hooks/recall` wire version/lineage keys and non-transcript pre-send visibility seam:** `selected[]` omits version/lineage metadata, and session JSONL cannot guarantee current-turn outbound visibility at `UserPromptSubmit`.
-3. **Live mid-session `rhk_*` hook revocation untested:** Unsupported at `2a09ef2c` (startup-pinned); `C11` verifies dynamic `/context` (`rctx_*`) withdrawal only.
-4. **Derived artifacts and physical erasure untested:** Source excerpts are suppressed on scoped `/hooks/recall` by design (`src/recall/orchestrator/recall-orchestrator.ts:705`); derived summaries, `source_ref` pointers, physical storage erasure readback after Forget, and Pi staged-projection behavior under revocation or Forget were not tested.
-5. **Retained host transcripts and multi-host lifecycle untested:** No live outbound captures exist for context compaction or host restart loss, stale/forgotten/revoked context still present in retained host transcripts, client-side same-`session_id` cross-project latch collisions, multi-turn Codex or Pi outbound delivery, or an authorized Claude Code ↔ Codex cross-host switch.
-6. **Provider billing/cache tokens, reuse-cache overhead, and real model action utility (`U/E`) unmeasured:** Stub LLM provides zero usage or cache-hit telemetry; no cache was built so storage and invalidation overhead are unmeasured; real non-Qwen recipient evaluation remains pending.
-7. **Schema alignment gap on legacy earlier hook-observation slices:** Earlier offline hook-observation slices retain 0-based `epoch`, string `step`, and omitted `grant_active` fields relative to the 1-based `epoch`, integer `step` + `event_kind`, and explicit `grant_active` schema used by the continued-session baseline (`m1-live-pair-v1`).
-
----
-
-## 9. Trade-offs and Smallest Useful Next Step
-
-**Trade-off summary:** Keeping current fresh per-turn authorized recall pays a bounded, observable duplication cost on unchanged follow-up turns (`430 B` wrapper / `-465 B` compact redacted JSON in the 2-fact Claude Code baseline, carried into quiet follow-up turns) and repeats `~71–134 ms` local `/hooks/recall` work per turn, while preserving current-only supersession delivery, memory-level Forget eviction, cross-project isolation, and zero risk of false omission after compaction or restart. Adopting either service-side reuse or incremental suppression before closing the prerequisite architecture gaps would risk silent stale/unauthorized disclosure or missed recall without proven token or latency benefit.
-
-**Smallest useful next step (Phase 2 prerequisites, if session-context reuse is revisited):**
-1. **Service wire & grant prerequisites:** Expose stable `(id, version, content_digest)` lineage metadata on `/hooks/recall` `selected[]`, add dynamic live revocation for `rhk_*` scoped hook grants (matching `/context` `grants.env` semantics), and clarify/enforce replacement cascade policy when `POST /memory/forget` is called with `sourceSessionId`.
-2. **Host visibility & Pi safety prerequisites:** Define a non-transcript host-verified pre-send visibility seam before attempting any incremental omission, and ensure Pi's staged projection clears fail-closed on revocation, Forget, skip, or `503`.
-3. **Matched verification before any rollout:** Run the deterministic within-arm stub multi-turn suite covering unchanged turns, compaction/restart recovery, live supersession, live `rhk_*` revocation, source + memory + derived-artifact Forget, client same-`session_id` cross-project latches, and Claude Code ↔ Codex switches, followed by real non-Qwen recipient measurement of `U/E`, billed/cached tokens, and cache invalidation overhead.
+**Teardown** (each run's `cleanup.json`): the service process exited, its port was released, scratch was removed, no
+raw credential appeared in any persisted file, and the port-7700 listener was the same process before and after.

@@ -1,0 +1,17 @@
+{
+  "modelCallsForwarded": 3,
+  "withinCallCap": true,
+  "port7700ListenerPidUnchanged": true,
+  "before": [
+    "82236"
+  ],
+  "after": [
+    "82236"
+  ],
+  "errors": [],
+  "zeroRawSecrets": true,
+  "scannedEvidenceCount": 4,
+  "elapsedMs": 6796,
+  "withinWallCap": true,
+  "finishedAt": "2026-12-25T02:53:04.015Z"
+}

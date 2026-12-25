@@ -1,0 +1,462 @@
+{
+  "schemaVersion": "turn-retention.host-lifecycle.lifecycle.results.v1",
+  "mode": "lifecycle",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "proposedNarrowingsAwaitingOwner": true,
+  "steps": {
+    "C1": {
+      "id": "C1",
+      "kind": "turn",
+      "exitCode": 0,
+      "stubRequests": 1,
+      "stubViolation": null,
+      "primaryDigest": {
+        "messages": 1,
+        "perMessage": [
+          {
+            "index": 0,
+            "role": "user",
+            "runirBlocks": 1,
+            "hasToken": true,
+            "bytes": 2317
+          }
+        ],
+        "runirBlocksTotal": 1,
+        "runirBlocksInLastMessage": 1,
+        "tokenInLastMessage": true,
+        "tokenInEarlierMessages": false,
+        "systemHasRunirBlock": false,
+        "totalBytes": 17253
+      },
+      "auxDigests": [],
+      "hookCalls": {
+        "opener": {
+          "count": 0,
+          "statuses": [],
+          "injected": 0
+        },
+        "recall": {
+          "count": 1,
+          "statuses": [
+            200
+          ],
+          "injected": 1
+        }
+      },
+      "transcriptFound": true,
+      "compaction": {
+        "marker": false,
+        "kinds": [
+          "api-request",
+          "api-request-blob",
+          "api-request-route",
+          "api-request-shape",
+          "assistant",
+          "atis-latch",
+          "attachment",
+          "cost-state",
+          "last-prompt",
+          "queue-operation",
+          "user"
+        ]
+      }
+    },
+    "C2": {
+      "id": "C2",
+      "kind": "turn",
+      "exitCode": 0,
+      "stubRequests": 1,
+      "stubViolation": null,
+      "primaryDigest": {
+        "messages": 3,
+        "perMessage": [
+          {
+            "index": 0,
+            "role": "user",
+            "runirBlocks": 1,
+            "hasToken": true,
+            "bytes": 2317
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "runirBlocks": 0,
+            "hasToken": false,
+            "bytes": 15
+          },
+          {
+            "index": 2,
+            "role": "user",
+            "runirBlocks": 1,
+            "hasToken": true,
+            "bytes": 500
+          }
+        ],
+        "runirBlocksTotal": 2,
+        "runirBlocksInLastMessage": 1,
+        "tokenInLastMessage": true,
+        "tokenInEarlierMessages": true,
+        "systemHasRunirBlock": false,
+        "totalBytes": 17768
+      },
+      "auxDigests": [],
+      "hookCalls": {
+        "opener": {
+          "count": 1,
+          "statuses": [
+            200
+          ],
+          "injected": 0
+        },
+        "recall": {
+          "count": 1,
+          "statuses": [
+            200
+          ],
+          "injected": 1
+        }
+      },
+      "transcriptFound": true,
+      "compaction": {
+        "marker": false,
+        "kinds": [
+          "api-request",
+          "api-request-blob",
+          "api-request-route",
+          "api-request-shape",
+          "assistant",
+          "atis-latch",
+          "attachment",
+          "cost-state",
+          "last-prompt",
+          "mode",
+          "queue-operation",
+          "user"
+        ]
+      }
+    },
+    "C3": {
+      "id": "C3",
+      "kind": "compact",
+      "exitCode": 0,
+      "stubRequests": 2,
+      "stubViolation": null,
+      "primaryDigest": null,
+      "auxDigests": [
+        {
+          "messages": 5,
+          "perMessage": [
+            {
+              "index": 0,
+              "role": "user",
+              "runirBlocks": 1,
+              "hasToken": true,
+              "bytes": 2317
+            },
+            {
+              "index": 1,
+              "role": "assistant",
+              "runirBlocks": 0,
+              "hasToken": false,
+              "bytes": 15
+            },
+            {
+              "index": 2,
+              "role": "user",
+              "runirBlocks": 1,
+              "hasToken": true,
+              "bytes": 500
+            },
+            {
+              "index": 3,
+              "role": "assistant",
+              "runirBlocks": 0,
+              "hasToken": false,
+              "bytes": 15
+            },
+            {
+              "index": 4,
+              "role": "user",
+              "runirBlocks": 0,
+              "hasToken": false,
+              "bytes": 6078
+            }
+          ],
+          "runirBlocksTotal": 2,
+          "runirBlocksInLastMessage": 0,
+          "tokenInLastMessage": false,
+          "tokenInEarlierMessages": true,
+          "systemHasRunirBlock": false,
+          "totalBytes": 23861
+        },
+        {
+          "messages": 5,
+          "perMessage": [
+            {
+              "index": 0,
+              "role": "user",
+              "runirBlocks": 1,
+              "hasToken": true,
+              "bytes": 2317
+            },
+            {
+              "index": 1,
+              "role": "assistant",
+              "runirBlocks": 0,
+              "hasToken": false,
+              "bytes": 15
+            },
+            {
+              "index": 2,
+              "role": "user",
+              "runirBlocks": 1,
+              "hasToken": true,
+              "bytes": 500
+            },
+            {
+              "index": 3,
+              "role": "assistant",
+              "runirBlocks": 0,
+              "hasToken": false,
+              "bytes": 15
+            },
+            {
+              "index": 4,
+              "role": "user",
+              "runirBlocks": 0,
+              "hasToken": false,
+              "bytes": 6472
+            }
+          ],
+          "runirBlocksTotal": 2,
+          "runirBlocksInLastMessage": 0,
+          "tokenInLastMessage": false,
+          "tokenInEarlierMessages": true,
+          "systemHasRunirBlock": false,
+          "totalBytes": 24255
+        }
+      ],
+      "hookCalls": {
+        "opener": {
+          "count": 1,
+          "statuses": [
+            200
+          ],
+          "injected": 0
+        },
+        "recall": {
+          "count": 0,
+          "statuses": [],
+          "injected": 0
+        }
+      },
+      "transcriptFound": true,
+      "compaction": {
+        "marker": true,
+        "kinds": [
+          "api-request",
+          "api-request-blob",
+          "api-request-route",
+          "api-request-shape",
+          "assistant",
+          "atis-latch",
+          "attachment",
+          "cost-state",
+          "last-prompt",
+          "mode",
+          "queue-operation",
+          "system:compact_boundary",
+          "user"
+        ]
+      }
+    },
+    "C4": {
+      "id": "C4",
+      "kind": "turn",
+      "exitCode": 0,
+      "stubRequests": 1,
+      "stubViolation": null,
+      "primaryDigest": {
+        "messages": 3,
+        "perMessage": [
+          {
+            "index": 0,
+            "role": "user",
+            "runirBlocks": 0,
+            "hasToken": false,
+            "bytes": 775
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "runirBlocks": 0,
+            "hasToken": false,
+            "bytes": 15
+          },
+          {
+            "index": 2,
+            "role": "user",
+            "runirBlocks": 1,
+            "hasToken": true,
+            "bytes": 2761
+          }
+        ],
+        "runirBlocksTotal": 1,
+        "runirBlocksInLastMessage": 1,
+        "tokenInLastMessage": true,
+        "tokenInEarlierMessages": false,
+        "systemHasRunirBlock": false,
+        "totalBytes": 18487
+      },
+      "auxDigests": [],
+      "hookCalls": {
+        "opener": {
+          "count": 1,
+          "statuses": [
+            200
+          ],
+          "injected": 0
+        },
+        "recall": {
+          "count": 1,
+          "statuses": [
+            200
+          ],
+          "injected": 1
+        }
+      },
+      "transcriptFound": true,
+      "compaction": {
+        "marker": true,
+        "kinds": [
+          "api-request",
+          "api-request-blob",
+          "api-request-route",
+          "api-request-shape",
+          "assistant",
+          "atis-latch",
+          "attachment",
+          "cost-state",
+          "last-prompt",
+          "mode",
+          "queue-operation",
+          "system:compact_boundary",
+          "user"
+        ]
+      }
+    },
+    "HOME_DROP": {
+      "dropped": true
+    },
+    "C5": {
+      "id": "C5",
+      "kind": "turn",
+      "exitCode": 0,
+      "stubRequests": 1,
+      "stubViolation": null,
+      "primaryDigest": {
+        "messages": 1,
+        "perMessage": [
+          {
+            "index": 0,
+            "role": "user",
+            "runirBlocks": 1,
+            "hasToken": true,
+            "bytes": 2317
+          }
+        ],
+        "runirBlocksTotal": 1,
+        "runirBlocksInLastMessage": 1,
+        "tokenInLastMessage": true,
+        "tokenInEarlierMessages": false,
+        "systemHasRunirBlock": false,
+        "totalBytes": 17253
+      },
+      "auxDigests": [],
+      "hookCalls": {
+        "opener": {
+          "count": 0,
+          "statuses": [],
+          "injected": 0
+        },
+        "recall": {
+          "count": 1,
+          "statuses": [
+            200
+          ],
+          "injected": 1
+        }
+      },
+      "transcriptFound": true,
+      "compaction": {
+        "marker": false,
+        "kinds": [
+          "api-request",
+          "api-request-blob",
+          "api-request-route",
+          "api-request-shape",
+          "assistant",
+          "atis-latch",
+          "attachment",
+          "cost-state",
+          "last-prompt",
+          "queue-operation",
+          "user"
+        ]
+      }
+    }
+  },
+  "hardStop": null,
+  "compactionHappened": true,
+  "c4Label": "first_turn_after_compaction",
+  "c2VsC4": {
+    "messagesBefore": 3,
+    "messagesAfter": 3,
+    "earlierBlocksBefore": 1,
+    "earlierBlocksAfter": 0,
+    "newTurnBlockAfter": 1,
+    "tokenCarriedOnlyByNewTurnAfter": true,
+    "bytesBefore": 17768,
+    "bytesAfter": 18487
+  },
+  "c1VsC5": {
+    "c1": {
+      "messages": 1,
+      "perMessage": [
+        {
+          "index": 0,
+          "role": "user",
+          "runirBlocks": 1,
+          "hasToken": true,
+          "bytes": 2317
+        }
+      ],
+      "runirBlocksTotal": 1,
+      "runirBlocksInLastMessage": 1,
+      "tokenInLastMessage": true,
+      "tokenInEarlierMessages": false,
+      "systemHasRunirBlock": false,
+      "totalBytes": 17253
+    },
+    "c5": {
+      "messages": 1,
+      "perMessage": [
+        {
+          "index": 0,
+          "role": "user",
+          "runirBlocks": 1,
+          "hasToken": true,
+          "bytes": 2317
+        }
+      ],
+      "runirBlocksTotal": 1,
+      "runirBlocksInLastMessage": 1,
+      "tokenInLastMessage": true,
+      "tokenInEarlierMessages": false,
+      "systemHasRunirBlock": false,
+      "totalBytes": 17253
+    },
+    "sameShape": true
+  },
+  "requestsUsed": 9
+}

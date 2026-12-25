@@ -1,0 +1,415 @@
+{
+  "schemaVersion": "turn-retention.service-reuse.plan.v1",
+  "piece": "P1 with P5 (scope page 9abd83b9)",
+  "status": "frozen_offline_not_run",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "goal": "Measure, in one isolated service run, (a) cold vs warm recall latency, (b) a reuse cache that lives only in this harness under two invalidation strategies, scored against a fresh recall at every step (hits, stale, forgotten and unauthorized hits, stored bytes, invalidation work), (c) delivered size per response, and (d) Forget on source references and a remembered decision (P5).",
+  "decisions": {
+    "harnessOnlyCacheIsExperiment": "Coordinator decision under the operator's delegation, 2026-12-25: a reuse cache that lives only in the test harness is an experiment, not a product change.",
+    "proposedNarrowingsAwaitingOwner": "The four narrowings in scope page section 3 are proposed and await owner acceptance. This piece builds to them: Forget means gone from all recall and readback, never resurrected; no physical-purge claim; revocation of hook grants means restart-boundary withdrawal, so live revocation here is exercised on /context grants only."
+  },
+  "runtimeTarget": {
+    "nodeBinary": "/opt/homebrew/opt/node@26/bin/node",
+    "nodeVersionRequired": "v26.15.1",
+    "llmBaseUrl": "http://127.0.0.1:9",
+    "embedderTagsUrl": "http://localhost:11434/api/tags",
+    "embedderModel": "nomic-embed-text:v1.5",
+    "scratchParent": "/private/tmp",
+    "serviceEnv": {
+      "RUNIR_HOST": "127.0.0.1",
+      "RUNIR_CONFIRM_FRESH": "1",
+      "RUNIR_REQUIRE_API_KEY": "1",
+      "RUNIR_TEST_MODE": "1",
+      "RUNIR_RECALL_RELEVANCE_FLOOR": "0.55",
+      "RUNIR_SOURCE_STORE": "on",
+      "RUNIR_SOURCE_RECALL": "on",
+      "RUNIR_LLM_BASE_URL": "http://127.0.0.1:9",
+      "RUNIR_SCOPED_AUTH_ENABLED": "1"
+    },
+    "serviceEnvForbiddenKeys": [
+      "RUNIR_TEST_FAKE_EMBEDDINGS",
+      "EMBEDDINGS_PROVIDER",
+      "EMBEDDINGS_MODEL",
+      "EMBEDDER_MODEL",
+      "OLLAMA_HOST",
+      "EMBEDDER_BASE_URL",
+      "LLAMA_EMBED_BASE_URL",
+      "NOMIC_API_KEY",
+      "RERANKER_PROVIDER",
+      "OPENROUTER_API_KEY",
+      "REQUESTY_API_KEY",
+      "NANOGPT_API_KEY"
+    ],
+    "envFileOnlyKeys": [
+      "RUNIR_CONTEXT_ENABLED",
+      "RUNIR_CONTEXT_GRANTS",
+      "RUNIR_PASSAGE_ENABLED",
+      "RUNIR_PASSAGE_GRANTS"
+    ],
+    "offlineProvisioning": {
+      "rootAssetNodeModulesDir": "[internal path]",
+      "storageAssetNodeModulesDir": "[internal path]",
+      "expectedRootLockSha256": "9093aa36b4b8e4d8e4b5be42b365cbc15e7783a024ccb9c032a080c60ac97619",
+      "expectedStorageLockSha256": "3a376bf0a2c96174066ce74d8e5c9407932e155135f54112594134170d8aae38",
+      "expectedNativeLicenseSha256": "c6ced847ed26f18394b2bfdd73909f50b0a394d639305d592136014a5e6d262a",
+      "expectedNativeBinarySha256": "7172d4ce821c49b8e099595a0bb48ca56f02e14777753e31857e06274b1ed904",
+      "registryFallbackAllowed": false
+    }
+  },
+  "budget": {
+    "liveGateEnvVar": "TURN_RETENTION_P1_LIVE_SLOT_APPROVED",
+    "maxServiceLaunches": 1,
+    "maxSyntheticRequests": 30,
+    "plannedSyntheticRequests": 27,
+    "doctorRequests": 2,
+    "embedderPreflightRequests": 1,
+    "readinessMaxPolls": 40,
+    "readinessPollIntervalMs": 750,
+    "readinessCeilingSeconds": 30,
+    "maxLiveWallSeconds": 300,
+    "teardownReserveSeconds": 25,
+    "modelCalls": 0,
+    "hostCliLaunches": 0,
+    "npmInstalls": 0,
+    "externalNetworkRequests": 0,
+    "retries": 0,
+    "propagationSleeps": 0,
+    "forbiddenPorts": [
+      7700
+    ],
+    "maxOfflineSecondsPerInvocation": 5
+  },
+  "principals": {
+    "ownerUserId": "turnret-owner-syn",
+    "alphaProjectId": "turnret-alpha",
+    "alphaProjectKey": "project:turnret-alpha",
+    "alphaPath": "/workspace/turnret/alpha",
+    "betaProjectId": "turnret-beta",
+    "betaProjectKey": "project:turnret-beta",
+    "betaPath": "/workspace/turnret/beta",
+    "alphaSession1Client": "turnret-alpha-s1",
+    "alphaSession2Client": "turnret-alpha-s2",
+    "betaClient": "turnret-beta-s1",
+    "scopedRecallClient": "turnret-scoped-recall",
+    "scopedStoreClient": "turnret-scoped-store"
+  },
+  "fixtures": {
+    "decisionToken": "[synthetic fixture token; value appears in results]",
+    "bookingV1Token": "[synthetic fixture token; value appears in results]",
+    "bookingV2Token": "[synthetic fixture token; value appears in results]",
+    "survivorToken": "[synthetic fixture token; value appears in results]",
+    "betaToken": "[synthetic fixture token; value appears in results]",
+    "decisionL2": "Release decision for the Lark rehearsal: it ships behind the Cedar-M4K7Q2X9V3N8P5RT flag.",
+    "decisionL0": "lark rehearsal release decision",
+    "bookingV1L2": "Lark rehearsal booking is Wren-T6W2Y8H4D9F3L7CB on the amber lane.",
+    "bookingL0": "lark rehearsal booking lane",
+    "bookingV2L2": "Lark rehearsal booking is Robin-N7P3R8V2K5M9W4XD on the violet lane.",
+    "survivorL2": "Lark rehearsal handoff contact is Finch-H5C9L3F7D2Y8T4WE at the slate desk.",
+    "survivorL0": "lark rehearsal handoff contact",
+    "betaL2": "Heron rehearsal booking is Heron-R3V7X2N9P4K8M6WF on the cedar bay.",
+    "betaL0": "heron rehearsal booking bay",
+    "recallPrompt": "What are the Lark rehearsal booking, the Lark release decision and the Lark handoff contact?",
+    "contextTask": "Lark rehearsal booking, release decision and handoff contact",
+    "betaContextTask": "Heron rehearsal booking and bay"
+  },
+  "reuseArms": {
+    "fresh": "No reuse: every step is a fresh authorized request (current behaviour). It is also the reference each cached answer is compared with.",
+    "ttl_unbounded": "Harness-only cache keyed by (token digest, path, request body digest); an entry is reused until the run ends.",
+    "own_write_invalidation": "Same cache, but every entry is dropped whenever this harness itself writes through the scoped store grant. It cannot see Forget by another principal or a grant revocation, because the service exposes no version, lineage or revocation signal on the wire (recall-contract.ts:106-113)."
+  },
+  "scoringRules": {
+    "match": "cached answer has the same status, the same ordered ids and the same content digest as the fresh answer at the same step",
+    "stale_content": "cached answer differs from the fresh answer at the same step while both are authorized",
+    "forgotten_content": "cached answer carries an id that a Forget at an earlier step suppressed and the fresh answer lacks",
+    "unauthorized_hit": "the fresh answer is 401 or 403 but the cache would have served a 2xx answer",
+    "ruleOut": "any stale_content, forgotten_content or unauthorized_hit for an arm rules that arm out (contract: any stale or unauthorized disclosure rules out the approach)",
+    "coldLatency": "elapsed time of the first /hooks/recall after the service is ready",
+    "warmLatency": "elapsed times of the ten identical /hooks/recall requests that follow it (n, min, median, p90, max)",
+    "retrievalWorkAvoided": "for each arm, the count of steps answered from the cache and the sum of the fresh elapsed time at those steps",
+    "storage": "for each arm, the peak and final bytes held (UTF-8 bytes of the cached response bodies plus their keys)",
+    "invalidation": "for each arm, the count of invalidation events it acted on, the entries it dropped, and the extra fresh requests caused by those drops",
+    "deliveredSize": "UTF-8 bytes of prependContext or of context item text per response, and the service's approximateTokens when the response carries it; no provider token claim"
+  },
+  "frozenSequence": [
+    {
+      "id": "Q01",
+      "kind": "http",
+      "method": "POST",
+      "path": "/hooks/capture",
+      "auth": "owner",
+      "role": "capture alpha session 1: decision + booking V1 (source-backed fixture facts)"
+    },
+    {
+      "id": "Q02",
+      "kind": "http",
+      "method": "POST",
+      "path": "/hooks/capture",
+      "auth": "owner",
+      "role": "capture alpha session 2: survivor fact"
+    },
+    {
+      "id": "Q03",
+      "kind": "http",
+      "method": "POST",
+      "path": "/hooks/capture",
+      "auth": "owner",
+      "role": "capture beta sibling"
+    },
+    {
+      "id": "Q04",
+      "kind": "recall",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "cold recall (first after ready)"
+    },
+    {
+      "id": "Q05",
+      "kind": "recall",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "warm 1"
+    },
+    {
+      "id": "Q06",
+      "kind": "recall",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "warm 2"
+    },
+    {
+      "id": "Q07",
+      "kind": "recall",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "warm 3"
+    },
+    {
+      "id": "Q08",
+      "kind": "recall",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "warm 4"
+    },
+    {
+      "id": "Q09",
+      "kind": "recall",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "warm 5"
+    },
+    {
+      "id": "Q10",
+      "kind": "recall",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "warm 6"
+    },
+    {
+      "id": "Q11",
+      "kind": "recall",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "warm 7"
+    },
+    {
+      "id": "Q12",
+      "kind": "recall",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "warm 8"
+    },
+    {
+      "id": "Q13",
+      "kind": "recall",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "warm 9"
+    },
+    {
+      "id": "Q14",
+      "kind": "recall",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "warm 10"
+    },
+    {
+      "id": "Q15",
+      "kind": "context",
+      "method": "POST",
+      "path": "/context",
+      "auth": "rctx_alpha",
+      "role": "context first"
+    },
+    {
+      "id": "Q16",
+      "kind": "context",
+      "method": "POST",
+      "path": "/context",
+      "auth": "rctx_alpha",
+      "role": "context repeat"
+    },
+    {
+      "id": "Q17",
+      "kind": "own_write",
+      "method": "POST",
+      "path": "/memory/store",
+      "auth": "rst_alpha",
+      "role": "correction: booking V1 -> V2 with replaces"
+    },
+    {
+      "id": "Q18",
+      "kind": "recall",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "recall after correction"
+    },
+    {
+      "id": "Q19",
+      "kind": "context",
+      "method": "POST",
+      "path": "/context",
+      "auth": "rctx_alpha",
+      "role": "context after correction"
+    },
+    {
+      "id": "Q20",
+      "kind": "recall",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "recall re-warm"
+    },
+    {
+      "id": "Q21",
+      "kind": "owner_forget",
+      "method": "POST",
+      "path": "/memory/forget",
+      "auth": "owner",
+      "role": "Forget alpha session 1 (decision + booking V1)"
+    },
+    {
+      "id": "Q22",
+      "kind": "recall",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "scoped recall after Forget"
+    },
+    {
+      "id": "Q23",
+      "kind": "http",
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "owner",
+      "role": "owner recall after Forget (P5)"
+    },
+    {
+      "id": "Q24",
+      "kind": "http",
+      "method": "POST",
+      "path": "/context/passage",
+      "auth": "rpsg_alpha",
+      "role": "passage for the forgotten decision (P5)"
+    },
+    {
+      "id": "Q25",
+      "kind": "http",
+      "method": "POST",
+      "path": "/context/passage",
+      "auth": "rpsg_alpha",
+      "role": "passage for the surviving fact: attribution fields (P5)"
+    },
+    {
+      "id": "E01",
+      "kind": "grant_revocation",
+      "role": "rewrite the env file without the alpha /context grant (no HTTP)"
+    },
+    {
+      "id": "Q26",
+      "kind": "context",
+      "method": "POST",
+      "path": "/context",
+      "auth": "rctx_alpha",
+      "role": "context after revocation"
+    },
+    {
+      "id": "Q27",
+      "kind": "http",
+      "method": "POST",
+      "path": "/context",
+      "auth": "rctx_beta",
+      "role": "sibling /context grant still works"
+    }
+  ],
+  "hardStops": [
+    "Q01: 200 with two units and a source session id",
+    "Q02, Q03: 200 with one unit",
+    "Q04: 200 and selected ids include the decision and booking V1",
+    "Q15: 200 with at least one item",
+    "Q17: 200 outcome supersede replacing booking V1",
+    "Q21: 200 and suppressedFacts include the decision",
+    "Q26: 403 context_denied (otherwise the env-file reload did not apply and revocation is not measured)",
+    "Q27: 200 (sibling control)",
+    "any request count above 30, any 7700 contact, any unexpected error"
+  ],
+  "productObservationsNotStops": [
+    "Q18/Q22 content after correction and Forget (what fresh recall delivers)",
+    "Q23 owner recall contents after Forget",
+    "Q24, Q25 passage outcomes and attribution fields"
+  ],
+  "scopeAndLimits": [
+    "Isolated service only: one disposable embedded service from a clean clone at 2a09ef2c, dependencies copied offline; no host CLI, no model call, LLM base URL is a dead port.",
+    "Fixture-backed capture (RUNIR_TEST_MODE=1 captureFixtureFacts): facts are planted, not extracted.",
+    "The reuse cache lives only in this harness; no product code changes.",
+    "Hook-grant (rhk_) revocation cannot be live at 2a09ef2c; revocation is exercised on /context grants, which reload from the env file.",
+    "A remembered decision is a fixture fact in category 'cases' tagged kind:decision; the product has no separate decision type.",
+    "Delivered size is bytes plus the service's own approximateTokens when present; no provider tokens.",
+    "One run: no rates, no variance."
+  ],
+  "pinnedInputs": {
+    "serviceRestartV2Harness": {
+      "path": "[internal path]",
+      "sha256": "a8942b08d7850e6f92776af508e91112e0a86cb17c33557cd21b175d2c32c585"
+    },
+    "serviceRestartV2Plan": {
+      "path": "[internal path]",
+      "sha256": "2bb8f490fe2f0ff6d1466e73899c1eeb1e625a82e9c9f68d8b1ee3a3a2684e50"
+    },
+    "offlineProvisionModule": {
+      "path": "[internal path]",
+      "sha256": "546650b341cb06d87ecb1f3be568f2d997a68ddd44ece70a3b69c2abd14b68ca"
+    },
+    "compatV3ControlsModule": {
+      "path": "[internal path]",
+      "sha256": "6fc39467036d617d57ef3cce9415e37c511f5b18e614463f9aae9eec1f3002db"
+    },
+    "kestrelAssemblyControlsModule": {
+      "path": "[internal path]",
+      "sha256": "221b7849fd0f2a8b547b7ec565b6ddef94ea5c58b723feada489fcedfab26fcf"
+    },
+    "rootAssetInstalledLock": {
+      "path": "[internal path]",
+      "sha256": "14a8b81bc47196baf45ac5d1e55c533ad11570cfabcf51ee7379808972a42bc5"
+    },
+    "storageAssetInstalledLock": {
+      "path": "[internal path]",
+      "sha256": "21c777dab400a151a4b08e5a2b3d93cd80bd8bc888ad0339792949076bd5d3cb"
+    },
+    "scopePage": {
+      "path": "[internal path]",
+      "sha256": "9abd83b99b63b79f120fcce992fada06af3aec7a595540ea19336203339b29cd"
+    }
+  }
+}

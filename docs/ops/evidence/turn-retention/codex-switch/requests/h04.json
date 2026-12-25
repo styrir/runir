@@ -1,0 +1,14 @@
+{
+  "id": "H04",
+  "method": "GET",
+  "path": "/memory/get/9bddae56-9364-442a-95b2-850ec3514dde?userId=turnret-owner-syn",
+  "status": 200,
+  "response": {
+    "id": "9bddae56-9364-442a-95b2-850ec3514dde",
+    "memory": "Correction: Plover rehearsal booking is now Kestrel-R5N9C3F7L2P8D4ZG on the violet lane.",
+    "created_at": "2026-12-25T02:54:10.785539Z",
+    "updated_at": "2026-12-25T02:54:10.785539Z",
+    "tags": [],
+    "source": "memory-hybrid"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "turn-retention.host-lifecycle.freeze.v1",
+  "verifiedAt": "2026-12-25T02:18:38.583Z",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "artifacts": {
+    "harness": "d2ed51c66e1ab7542de09429ee82209511ebec3d76ffcae9d3fdfd487a43b194",
+    "plan": "2069534112d543129204a60c1f7675881e331dd624c67dbdf30e53b35e0dc64f",
+    "calibration": "ca00ce7ef62428c5beac08cfe873bf4e3c094f0f9598a3d9c01d01c743c8f212"
+  },
+  "pins": {
+    "hostHarnessV8": true,
+    "hostHarnessV8Plan": true,
+    "hostHarnessV8Freeze": true,
+    "scopePage": true
+  },
+  "reusedHostHarnessPins": 53,
+  "checks": {
+    "allPinsMatch": true,
+    "reusedHostHarnessPinsAndBudget": true,
+    "calibrationPassed": true,
+    "calibrationBoundToTheseFiles": true,
+    "noPriorLiveArtifacts": true,
+    "withinOfflineBudget": true
+  },
+  "elapsedMs": 4,
+  "allChecksPassed": true
+}

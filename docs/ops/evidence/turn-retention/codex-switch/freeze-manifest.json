@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "turn-retention.codex-switch.freeze.v1",
+  "verifiedAt": "2026-12-25T02:37:45.671Z",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "artifacts": {
+    "harness": "5e08674baeae73bb83e48358957580db486d7e166a2d906c2ab0ba435dc5ea8c",
+    "plan": "e0091f4dd6b33c68629ba91703065a8ca85f27e174fcec967f3a315b439a3f1a",
+    "calibration": "91c1b55257c123ad0508438183db4d4254c7549a9aa401b4059ece07dabcec98"
+  },
+  "pins": {
+    "hostHarnessV8": true,
+    "hostHarnessV8Freeze": true,
+    "p2Harness": true,
+    "p2Freeze": true,
+    "scopePage": true
+  },
+  "reusedHostHarnessPins": 53,
+  "checks": {
+    "allPinsMatch": true,
+    "reusedHostHarnessPinsAndBudget": true,
+    "calibrationPassed": true,
+    "calibrationBoundToTheseFiles": true,
+    "noPriorLiveArtifacts": true,
+    "withinOfflineBudget": true
+  },
+  "elapsedMs": 4,
+  "allChecksPassed": true
+}

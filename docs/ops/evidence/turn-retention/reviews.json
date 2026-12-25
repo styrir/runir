@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "turn-retention-reviews/v1",
+  "note": "One independent static review per piece, by a separate reviewer agent thread, before each live run. Verdict lines as reported.",
+  "reviews": [
+    {
+      "piece": "service-reuse-experiment",
+      "verdict": "PASS",
+      "at": "2026-12-25T02:14:00Z",
+      "reviewer": "independent reviewer thread (correction-lag)",
+      "boundFreezeManifestSha256": "8d0de512a7f973bd36688bd0c125a9f76bf2d42813063b331d3ac70645a0b69e"
+    },
+    {
+      "piece": "claude-host-lifecycle",
+      "verdict": "PASS",
+      "at": "2026-12-25T02:24:08Z",
+      "reviewer": "independent reviewer thread (correction-lag)",
+      "boundFreezeManifestSha256": "c3fadf2fb0be3ab98aaa978b069594fb0885f167f2f14cbf89f52f5e17f0dc6d"
+    },
+    {
+      "piece": "codex-switch",
+      "verdict": "PASS",
+      "at": "2026-12-25T02:48:59Z",
+      "reviewer": "independent reviewer thread (correction-lag)",
+      "boundFreezeManifestSha256": "69e95a650c1fd03e2f073ff4a4b353978b764991f766685cda661957c3007d03",
+      "notes": [
+        "The hook-trust bypass permits only the one hash-checked hook and does not test trust persistence."
+      ]
+    },
+    {
+      "piece": "retention-probe",
+      "verdict": "PASS",
+      "at": "2026-12-25T02:48:59Z",
+      "reviewer": "independent reviewer thread (correction-lag)",
+      "boundFreezeManifestSha256": "08076e9578410d9a12f7a2b77fc4853419153c8912acc92eb87da42b14f4e2f2",
+      "notes": [
+        "Truncation is not enforced in code: any arm whose finish_reason is not 'stop' must be reported as truncated and unscored. All three arms returned 'stop'."
+      ]
+    }
+  ]
+}

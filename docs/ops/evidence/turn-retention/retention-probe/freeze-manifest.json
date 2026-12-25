@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "turn-retention.retention-probe.freeze.v1",
+  "verifiedAt": "2026-12-25T02:32:32.855Z",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "artifacts": {
+    "harness": "fe6cf894982d97151cdf1708cdf7c402b07c4fc81730758999c326eb568a5f4c",
+    "plan": "439681069751cfd1870f99217650369e3b4fb3a6a303227b64476cffe595ab7b",
+    "calibration": "848b640bbde2711a0b3837c4248fb281e1d09a80f2d87a9ae3153223d83be72f"
+  },
+  "pins": {
+    "p2Harness": true,
+    "p2Plan": true,
+    "p2Freeze": true,
+    "p2Results": true,
+    "p2Cleanup": true,
+    "p2C2Primary": true,
+    "p2C4Primary": true,
+    "p2C2Step": true,
+    "p2C4Step": true,
+    "hostHarnessV8": true,
+    "realCaptureV8Harness": true,
+    "realCaptureV8Plan": true,
+    "bridgeV2": true,
+    "scopePage": true
+  },
+  "plannedRequests": [
+    {
+      "id": "ordinary",
+      "bytes": 18104,
+      "sha256": "40f32f57c59667e695a6d449cd490f94f2789260be7d9e030222dae2214903af"
+    },
+    {
+      "id": "withheld",
+      "bytes": 17736,
+      "sha256": "aa4008524c6626cac2182a7f420dd931d917c09911c865c580b28ecd335f2b6d"
+    },
+    {
+      "id": "compacted",
+      "bytes": 18446,
+      "sha256": "a77e33fdd413cde6b44c563390f2a024d1de837ca5bcb2f6aa89246801f3f075"
+    }
+  ],
+  "checks": {
+    "allPinsMatch": true,
+    "calibrationPassed": true,
+    "calibrationBoundToTheseFiles": true,
+    "requestsReadyAndUnchanged": true,
+    "noPriorLiveArtifacts": true,
+    "withinOfflineBudget": true
+  },
+  "elapsedMs": 3,
+  "allChecksPassed": true
+}

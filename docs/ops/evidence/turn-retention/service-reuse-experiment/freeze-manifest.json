@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "turn-retention.service-reuse.freeze.v1",
+  "verifiedAt": "2026-12-25T02:07:28.790Z",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "artifacts": {
+    "harness": "3636abcd6cfb4f8302eb8cdb2cfa2f96e261eb4c7479b524f4242c85abc2619b",
+    "plan": "accc0b7dfd3ad6f2e2487de0ce6aaa309f1c8cdbd205f8b854f761aaf9070eff",
+    "calibration": "baad5aabb06886b9f0fad51c4320a3ce49dd66261e68f74947b9ed1e3c1b9a0d"
+  },
+  "pins": {
+    "serviceRestartV2Harness": true,
+    "serviceRestartV2Plan": true,
+    "offlineProvisionModule": true,
+    "compatV3ControlsModule": true,
+    "kestrelAssemblyControlsModule": true,
+    "rootAssetInstalledLock": true,
+    "storageAssetInstalledLock": true,
+    "scopePage": true
+  },
+  "checks": {
+    "allPinsMatch": true,
+    "planLimits": true,
+    "calibrationPassed": true,
+    "calibrationBoundToTheseFiles": true,
+    "noPriorLiveArtifacts": true,
+    "withinOfflineBudget": true
+  },
+  "elapsedMs": 2,
+  "allChecksPassed": true
+}

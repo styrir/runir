@@ -492,6 +492,664 @@
       "describes": "Redacted single request and response",
       "sourceSha256": "937d8536cc2c49a322ecf95a7a3539c65149e90f316bab49d1c8d6d1384497d6",
       "sha256": "d13f860a36b2b7a444fbff62ada34a9ea3cf3bf99e81a7be3354bd99135b1737"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/plan.json",
+      "describes": "Frozen plan: Isolated service: cold and warm recall, two harness-only reuse caches, Forget and passage checks (Q01-Q27, E01)",
+      "sourceSha256": "accc0b7dfd3ad6f2e2487de0ce6aaa309f1c8cdbd205f8b854f761aaf9070eff",
+      "sha256": "c51fb1e6d63b92d148ff39552fa3300518b7e91186606852510618cf6b53ffc0"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/freeze-manifest.json",
+      "describes": "Freeze manifest bound before the run: Isolated service: cold and warm recall, two harness-only reuse caches, Forget and passage checks (Q01-Q27, E01)",
+      "sourceSha256": "8d0de512a7f973bd36688bd0c125a9f76bf2d42813063b331d3ac70645a0b69e",
+      "sha256": "8d0de512a7f973bd36688bd0c125a9f76bf2d42813063b331d3ac70645a0b69e"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/calibration.json",
+      "describes": "Offline calibration controls: Isolated service: cold and warm recall, two harness-only reuse caches, Forget and passage checks (Q01-Q27, E01)",
+      "sourceSha256": "baad5aabb06886b9f0fad51c4320a3ce49dd66261e68f74947b9ed1e3c1b9a0d",
+      "sha256": "baad5aabb06886b9f0fad51c4320a3ce49dd66261e68f74947b9ed1e3c1b9a0d"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/results.json",
+      "describes": "Run results: Isolated service: cold and warm recall, two harness-only reuse caches, Forget and passage checks (Q01-Q27, E01)",
+      "sourceSha256": "0612297d757f1bc466df615db7e2212b13902e1c86823cb51b415e25a7d45d8f",
+      "sha256": "0612297d757f1bc466df615db7e2212b13902e1c86823cb51b415e25a7d45d8f"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/cleanup.json",
+      "describes": "Run teardown record: Isolated service: cold and warm recall, two harness-only reuse caches, Forget and passage checks (Q01-Q27, E01)",
+      "sourceSha256": "6f36f2501e9ebc40fb72e4722771844b90dd30ec7bd527309bc224a24e335b96",
+      "sha256": "6f36f2501e9ebc40fb72e4722771844b90dd30ec7bd527309bc224a24e335b96"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/timeline.jsonl",
+      "describes": "Per-request timeline: Isolated service: cold and warm recall, two harness-only reuse caches, Forget and passage checks (Q01-Q27, E01)",
+      "sourceSha256": "1f1d0dbb639f55b3f04f28a1a35e452689e958db125734a9838a69c251fda66b",
+      "sha256": "8491087f2affbee337105ba04be1df3efaa0a8b5e32382183226bb5296063057"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/doctor.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "94043f8e4d50b3ade44332484eb48dc38cf0205994a5fe4eb1e61c5cd0f4010b",
+      "sha256": "94043f8e4d50b3ade44332484eb48dc38cf0205994a5fe4eb1e61c5cd0f4010b"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q01.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "f46327cc3c1b62d7b1e7aaee68052cde1f9d165d53c408beb8823f5c3c0892a5",
+      "sha256": "f46327cc3c1b62d7b1e7aaee68052cde1f9d165d53c408beb8823f5c3c0892a5"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q02.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "b05437d814c7f888605b2a354f61198db608acc893d8a8025e8b6a55f39e8dfa",
+      "sha256": "b05437d814c7f888605b2a354f61198db608acc893d8a8025e8b6a55f39e8dfa"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q03.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "a65c01f7ab02237f96931c5e7757837e9b4e3bbc879b4240c16fbcac9c66e588",
+      "sha256": "a65c01f7ab02237f96931c5e7757837e9b4e3bbc879b4240c16fbcac9c66e588"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q04.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "3cdac06514e9808ae1c00055a08f07c4251763cc855fd5c8e1ff16fa5120843e",
+      "sha256": "3cdac06514e9808ae1c00055a08f07c4251763cc855fd5c8e1ff16fa5120843e"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q05.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "16f4b9faf82ad3573244ba7ef25c78b1ec83c7c02485c2143b24295553a2ae6b",
+      "sha256": "16f4b9faf82ad3573244ba7ef25c78b1ec83c7c02485c2143b24295553a2ae6b"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q06.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "8fa06a76841990923943110818ac2b5a9689fb7f0f03c410fddbab2875c5c4e8",
+      "sha256": "8fa06a76841990923943110818ac2b5a9689fb7f0f03c410fddbab2875c5c4e8"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q07.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "bdf08e43e17c0991ed54fe758b9f66de94d970638ea9b7c77a3284edbdfece5f",
+      "sha256": "bdf08e43e17c0991ed54fe758b9f66de94d970638ea9b7c77a3284edbdfece5f"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q08.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "242218defbc430c8e692112eae3288e0e19278e2bf19652fa5bb0308e9638009",
+      "sha256": "242218defbc430c8e692112eae3288e0e19278e2bf19652fa5bb0308e9638009"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q09.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "fdf8981fafe5d5a970f13808d9a978ce7977f9f575d8af86e677d66a2c782a2c",
+      "sha256": "fdf8981fafe5d5a970f13808d9a978ce7977f9f575d8af86e677d66a2c782a2c"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q10.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "ce0180e5a5952ed705cbba1ac58bede91e5342cb0d171599bf18e1a8452c1527",
+      "sha256": "ce0180e5a5952ed705cbba1ac58bede91e5342cb0d171599bf18e1a8452c1527"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q11.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "ebfd4b5313989e1e5d19c2c7c5ac1790777ef1bcfa4e941df779f1d4f4c00e9c",
+      "sha256": "ebfd4b5313989e1e5d19c2c7c5ac1790777ef1bcfa4e941df779f1d4f4c00e9c"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q12.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "544666a142b1fb1157178c8b9979bd5a4abb6e8c42daa62871c9c8aec5d94db1",
+      "sha256": "544666a142b1fb1157178c8b9979bd5a4abb6e8c42daa62871c9c8aec5d94db1"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q13.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "54fe1f994582de1b0cc62def0ca76eefe09a28f425a8ecb7e08a8fb2a4eff781",
+      "sha256": "54fe1f994582de1b0cc62def0ca76eefe09a28f425a8ecb7e08a8fb2a4eff781"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q14.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "193f50704552362b621731e5ba8c4adf2731030879026709d8e663afb42d9529",
+      "sha256": "193f50704552362b621731e5ba8c4adf2731030879026709d8e663afb42d9529"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q15.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "ab79d2c5a03d121f2d410c5019a16bba1ed401364028df71949e5272bf431b81",
+      "sha256": "ab79d2c5a03d121f2d410c5019a16bba1ed401364028df71949e5272bf431b81"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q16.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "34b0141b772cb1b5f1220885935df10ac07bed7b7b0733886697b3835fffe8e5",
+      "sha256": "34b0141b772cb1b5f1220885935df10ac07bed7b7b0733886697b3835fffe8e5"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q17.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "3b81152c489ca825f05c79244d7b679371f3566d30e0ac1f31904326514c741b",
+      "sha256": "3b81152c489ca825f05c79244d7b679371f3566d30e0ac1f31904326514c741b"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q18.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "a50c0fc1b2123bf8aefd2a71877e3c7f70c411bded0cdbc7e4feba742f49d443",
+      "sha256": "a50c0fc1b2123bf8aefd2a71877e3c7f70c411bded0cdbc7e4feba742f49d443"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q19.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "d461ac0cb411d37c0699c5608705e3e903b247a337d063bc1f14c7452c98999f",
+      "sha256": "d461ac0cb411d37c0699c5608705e3e903b247a337d063bc1f14c7452c98999f"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q20.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "ee7e012a176c839e73a4fee9555a7dc0f76799b1261515f84b27c594a1534e20",
+      "sha256": "ee7e012a176c839e73a4fee9555a7dc0f76799b1261515f84b27c594a1534e20"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q21.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "c2da2bb21415b7eb3410c72937b23b372f812f23ecbad2955661c823a3d176be",
+      "sha256": "c2da2bb21415b7eb3410c72937b23b372f812f23ecbad2955661c823a3d176be"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q22.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "493da4aec83bcc93bc94a06013dbf96c5ae8feadfd2ac5de1cfe37b71d35daef",
+      "sha256": "493da4aec83bcc93bc94a06013dbf96c5ae8feadfd2ac5de1cfe37b71d35daef"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q23.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "bd49912ce37145cfd20b72ca6036de6ae69e5a5817dc9e30568895ffa7a6f4e6",
+      "sha256": "bd49912ce37145cfd20b72ca6036de6ae69e5a5817dc9e30568895ffa7a6f4e6"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q24.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "481a8d63a39d43b0f2927d880ae5a3dfc6a67f7e9a6d6e164d04cea2f01063b4",
+      "sha256": "481a8d63a39d43b0f2927d880ae5a3dfc6a67f7e9a6d6e164d04cea2f01063b4"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q25.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "dc4be2009ed6dae32e1c7d0fd061ac7e2bfbb6c9970106f403e71e25b625f82d",
+      "sha256": "dc4be2009ed6dae32e1c7d0fd061ac7e2bfbb6c9970106f403e71e25b625f82d"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q26.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "e0f211852bf4f89a2bfbfe5d3c6ee96ce3d3680920a3d35a8e385950fe17ae56",
+      "sha256": "e0f211852bf4f89a2bfbfe5d3c6ee96ce3d3680920a3d35a8e385950fe17ae56"
+    },
+    {
+      "role": "service-reuse-experiment",
+      "file": "service-reuse-experiment/requests/q27.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "0ede469df01d784e9a98e78b0ae06589d36e8a77e7dfa4498d3eaae584e0ae27",
+      "sha256": "0ede469df01d784e9a98e78b0ae06589d36e8a77e7dfa4498d3eaae584e0ae27"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/plan.json",
+      "describes": "Frozen plan: Claude Code 2.1.357 against a stub model: resume, /compact, first turn after compaction, cold host restart, SessionStart opener",
+      "sourceSha256": "2069534112d543129204a60c1f7675881e331dd624c67dbdf30e53b35e0dc64f",
+      "sha256": "97a654ad9819c8b05e7a587e46b20ebcd2ab27dd6e1ac1489f64cfcc59a0552b"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/freeze-manifest.json",
+      "describes": "Freeze manifest bound before the run: Claude Code 2.1.357 against a stub model: resume, /compact, first turn after compaction, cold host restart, SessionStart opener",
+      "sourceSha256": "c3fadf2fb0be3ab98aaa978b069594fb0885f167f2f14cbf89f52f5e17f0dc6d",
+      "sha256": "c3fadf2fb0be3ab98aaa978b069594fb0885f167f2f14cbf89f52f5e17f0dc6d"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/calibration.json",
+      "describes": "Offline calibration controls: Claude Code 2.1.357 against a stub model: resume, /compact, first turn after compaction, cold host restart, SessionStart opener",
+      "sourceSha256": "ca00ce7ef62428c5beac08cfe873bf4e3c094f0f9598a3d9c01d01c743c8f212",
+      "sha256": "ca00ce7ef62428c5beac08cfe873bf4e3c094f0f9598a3d9c01d01c743c8f212"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/preflight-results.json",
+      "describes": "Preflight results: Claude Code 2.1.357 against a stub model: resume, /compact, first turn after compaction, cold host restart, SessionStart opener",
+      "sourceSha256": "2f18915260e9b38c2d1cd319b0deb083d0f080979883b3d30671a79679d6452c",
+      "sha256": "2f18915260e9b38c2d1cd319b0deb083d0f080979883b3d30671a79679d6452c"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/preflight-cleanup.json",
+      "describes": "Preflight teardown record: Claude Code 2.1.357 against a stub model: resume, /compact, first turn after compaction, cold host restart, SessionStart opener",
+      "sourceSha256": "b9c31a84b21c0e6019338b2f6b62253b092975868d521f8a603cd1e709116430",
+      "sha256": "b9c31a84b21c0e6019338b2f6b62253b092975868d521f8a603cd1e709116430"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/results.json",
+      "describes": "Run results: Claude Code 2.1.357 against a stub model: resume, /compact, first turn after compaction, cold host restart, SessionStart opener",
+      "sourceSha256": "c16b40f6d493284c6f4b82ffc9d66857dcaa76a3adb6e1f950c66d92b02ad98c",
+      "sha256": "c16b40f6d493284c6f4b82ffc9d66857dcaa76a3adb6e1f950c66d92b02ad98c"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/cleanup.json",
+      "describes": "Run teardown record: Claude Code 2.1.357 against a stub model: resume, /compact, first turn after compaction, cold host restart, SessionStart opener",
+      "sourceSha256": "b6bc9103e053c31db2cb6b5048773588b47542cfc504c3ec613952bf4f711bc8",
+      "sha256": "b6bc9103e053c31db2cb6b5048773588b47542cfc504c3ec613952bf4f711bc8"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/requests/sandbox-check.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "6bc07cee2d6225cff3941a336c91ec16c469640960571875b8d70de05cc37703",
+      "sha256": "6bc07cee2d6225cff3941a336c91ec16c469640960571875b8d70de05cc37703"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/requests/doctor.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "6fd2814411ec8dbed63e14ec6fcd1860058f2590b1f83773e8304b2af75512ec",
+      "sha256": "6fd2814411ec8dbed63e14ec6fcd1860058f2590b1f83773e8304b2af75512ec"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/requests/c1-request-1-primary.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "e05e09a689993a67c329d304e1b6f0fb20ebff8514ec3730494c68f8cc9ed175",
+      "sha256": "e05e09a689993a67c329d304e1b6f0fb20ebff8514ec3730494c68f8cc9ed175"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/requests/c1-step.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "fe2f3daaca794b12e743b1ef5aaa96e4b1e469370ba8987023e7fedde756af4e",
+      "sha256": "fe2f3daaca794b12e743b1ef5aaa96e4b1e469370ba8987023e7fedde756af4e"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/requests/c2-request-1-primary.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "1721167d381c063dda9dda540ab74a16709142e56671d1420d2ce98c12de1507",
+      "sha256": "1721167d381c063dda9dda540ab74a16709142e56671d1420d2ce98c12de1507"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/requests/c2-step.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "92761f0dfed388ec79c4daa6dbeb3bfcc81d6bdf9c40786cc5f69d631d15d556",
+      "sha256": "92761f0dfed388ec79c4daa6dbeb3bfcc81d6bdf9c40786cc5f69d631d15d556"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/requests/c3-request-1.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "24a1634f9929656b86f065ba6533c865ffc79dd69f39f9347d579ee554f045c0",
+      "sha256": "24a1634f9929656b86f065ba6533c865ffc79dd69f39f9347d579ee554f045c0"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/requests/c3-request-2.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "0f23645ea2552bebf60ace5c772993fee95ee7af1bec6ffcae70f0875d9f408e",
+      "sha256": "0f23645ea2552bebf60ace5c772993fee95ee7af1bec6ffcae70f0875d9f408e"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/requests/c3-step.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "2cb6b27e79423ca108ed8efdf211b0b75e6c386847da4d2c9ae92d0fc6ff370d",
+      "sha256": "2cb6b27e79423ca108ed8efdf211b0b75e6c386847da4d2c9ae92d0fc6ff370d"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/requests/c4-request-1-primary.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "d7800895b60fc82adab9ed1c23a5f63e8a1623758e66168e607888eb00a82673",
+      "sha256": "d7800895b60fc82adab9ed1c23a5f63e8a1623758e66168e607888eb00a82673"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/requests/c4-step.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "c2e7ad3b6532e609908c815153cd92e194fcbc95a7893037834bd102367f3291",
+      "sha256": "c2e7ad3b6532e609908c815153cd92e194fcbc95a7893037834bd102367f3291"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/requests/c5-request-1-primary.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "b3e29a1d13946204c17ce2ce6387559c17573d073d72551aaac15c267a0fc74d",
+      "sha256": "b3e29a1d13946204c17ce2ce6387559c17573d073d72551aaac15c267a0fc74d"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/requests/c5-step.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "ddd73e612b8396507c4709c32a246e6dd85d0241747721b53adf45c0323cdcdd",
+      "sha256": "ddd73e612b8396507c4709c32a246e6dd85d0241747721b53adf45c0323cdcdd"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/requests/h01.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "88910e2d5374b76ea2d8f41aa140831bbb84b8b5698965bcbf3730ba4d22c2fe",
+      "sha256": "88910e2d5374b76ea2d8f41aa140831bbb84b8b5698965bcbf3730ba4d22c2fe"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/requests/h02.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "d8f5f722e32f4c87ba0ee656b50d82c537426676bffb8a769f474232d73e97d0",
+      "sha256": "d8f5f722e32f4c87ba0ee656b50d82c537426676bffb8a769f474232d73e97d0"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/preflight-requests/sandbox-check.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "6bc07cee2d6225cff3941a336c91ec16c469640960571875b8d70de05cc37703",
+      "sha256": "6bc07cee2d6225cff3941a336c91ec16c469640960571875b8d70de05cc37703"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/preflight-requests/f1-request-1-primary.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "ef5c91b028115f1fe267921d7e132beba0e997ab77fdd139dd3f323f30025443",
+      "sha256": "ef5c91b028115f1fe267921d7e132beba0e997ab77fdd139dd3f323f30025443"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/preflight-requests/f1-step.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "eb6ac27450d20bc439e36c914d55e3df0fc2b3560cef93756d0a6b3a306d76a5",
+      "sha256": "eb6ac27450d20bc439e36c914d55e3df0fc2b3560cef93756d0a6b3a306d76a5"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/preflight-requests/f2-request-1.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "33a8acbc1f5210312a06f6b5f5892f64428ed065b799683fdedd074c4037c6f0",
+      "sha256": "33a8acbc1f5210312a06f6b5f5892f64428ed065b799683fdedd074c4037c6f0"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/preflight-requests/f2-request-2.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "eeb7b52c67bdf47ead1f4e8c82278fea516d0ff2e995a800f6bc67d47ad553ac",
+      "sha256": "eeb7b52c67bdf47ead1f4e8c82278fea516d0ff2e995a800f6bc67d47ad553ac"
+    },
+    {
+      "role": "claude-host-lifecycle",
+      "file": "claude-host-lifecycle/preflight-requests/f2-step.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "fbd1e051f6d475e8a18738c6c892e9d3ae277b0f7dfb5a9902e30ba9b229f2db",
+      "sha256": "fbd1e051f6d475e8a18738c6c892e9d3ae277b0f7dfb5a9902e30ba9b229f2db"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/plan.json",
+      "describes": "Frozen plan: Claude Code then Codex 0.180.0 for the same owner and project across a correction, and Codex presenting the Claude Code grant",
+      "sourceSha256": "e0091f4dd6b33c68629ba91703065a8ca85f27e174fcec967f3a315b439a3f1a",
+      "sha256": "cbc1bc52c2c60b6f59dc4c57fd2c671c0958afcbdf8106d615b4b83dbf007131"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/freeze-manifest.json",
+      "describes": "Freeze manifest bound before the run: Claude Code then Codex 0.180.0 for the same owner and project across a correction, and Codex presenting the Claude Code grant",
+      "sourceSha256": "69e95a650c1fd03e2f073ff4a4b353978b764991f766685cda661957c3007d03",
+      "sha256": "69e95a650c1fd03e2f073ff4a4b353978b764991f766685cda661957c3007d03"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/calibration.json",
+      "describes": "Offline calibration controls: Claude Code then Codex 0.180.0 for the same owner and project across a correction, and Codex presenting the Claude Code grant",
+      "sourceSha256": "91c1b55257c123ad0508438183db4d4254c7549a9aa401b4059ece07dabcec98",
+      "sha256": "91c1b55257c123ad0508438183db4d4254c7549a9aa401b4059ece07dabcec98"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/preflight-results.json",
+      "describes": "Preflight results: Claude Code then Codex 0.180.0 for the same owner and project across a correction, and Codex presenting the Claude Code grant",
+      "sourceSha256": "21542ef1a12e1a5ecfae1933a320916d03f82d8f7d4eef6acb04bef122fda4da",
+      "sha256": "21542ef1a12e1a5ecfae1933a320916d03f82d8f7d4eef6acb04bef122fda4da"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/preflight-cleanup.json",
+      "describes": "Preflight teardown record: Claude Code then Codex 0.180.0 for the same owner and project across a correction, and Codex presenting the Claude Code grant",
+      "sourceSha256": "9aaf8145991855c55f15674083a857b3dd318dddee487408c9ba44e496a6e59f",
+      "sha256": "9aaf8145991855c55f15674083a857b3dd318dddee487408c9ba44e496a6e59f"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/results.json",
+      "describes": "Run results: Claude Code then Codex 0.180.0 for the same owner and project across a correction, and Codex presenting the Claude Code grant",
+      "sourceSha256": "1ef4fd2fffdfbf1a4b2cef644b56bc27d8bc931404bac04aa39e58398faa77c4",
+      "sha256": "1ef4fd2fffdfbf1a4b2cef644b56bc27d8bc931404bac04aa39e58398faa77c4"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/cleanup.json",
+      "describes": "Run teardown record: Claude Code then Codex 0.180.0 for the same owner and project across a correction, and Codex presenting the Claude Code grant",
+      "sourceSha256": "50b3d51cc00d3b80a62ce7433a796a4d89ddd8665604cca98bebe3cf6be73804",
+      "sha256": "50b3d51cc00d3b80a62ce7433a796a4d89ddd8665604cca98bebe3cf6be73804"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/requests/sandbox-check.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "6bc07cee2d6225cff3941a336c91ec16c469640960571875b8d70de05cc37703",
+      "sha256": "6bc07cee2d6225cff3941a336c91ec16c469640960571875b8d70de05cc37703"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/requests/doctor.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "1237a4d601d110c2a8151ebd974c2d8f42eff982f498a62f0d88c20392c8e0e9",
+      "sha256": "1237a4d601d110c2a8151ebd974c2d8f42eff982f498a62f0d88c20392c8e0e9"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/requests/h01.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "41d281dfc5aa7ea96def096b1d1cf912a2ed9af819c1ebd625c9c3a85fdee748",
+      "sha256": "41d281dfc5aa7ea96def096b1d1cf912a2ed9af819c1ebd625c9c3a85fdee748"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/requests/h02.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "3edd5ce81fa172660b8362f2db01e531f4a118176562f5f4d67dd429a70c97f7",
+      "sha256": "3edd5ce81fa172660b8362f2db01e531f4a118176562f5f4d67dd429a70c97f7"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/requests/h03.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "ee610249418b1ca490f96a4f8a6b84124e3e60d101effc05bd52fc5e55db3dbd",
+      "sha256": "ee610249418b1ca490f96a4f8a6b84124e3e60d101effc05bd52fc5e55db3dbd"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/requests/h04.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "e2731521373d79e262b036df4fb651431e69688b7146dc836d87cb7aa18a7019",
+      "sha256": "e2731521373d79e262b036df4fb651431e69688b7146dc836d87cb7aa18a7019"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/requests/s1-request-1-claude-primary.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "808522b5017b3b64ea04cb0424aa97c6d4af8a0d974dc00cbad381229b68760a",
+      "sha256": "808522b5017b3b64ea04cb0424aa97c6d4af8a0d974dc00cbad381229b68760a"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/requests/s1-step.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "ae3a78f4adb74be35e3a30c99ff0e0d579b3754318b015abf91906d103cf3ce1",
+      "sha256": "ae3a78f4adb74be35e3a30c99ff0e0d579b3754318b015abf91906d103cf3ce1"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/requests/x1-request-1-codex-primary.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "229caada0b298cd772c2f3d4ee6fad7bac62cf3951418751c96dd3acf36cafd0",
+      "sha256": "d4e8258548ea26ee6d6e6cb0359901e3165870b9d8b6dad77f744ba8db151718"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/requests/x1-step.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "4ed9d129b72f966e6624975ef100b001963f2af62ad3b6efdca294df4dd55c1e",
+      "sha256": "4ed9d129b72f966e6624975ef100b001963f2af62ad3b6efdca294df4dd55c1e"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/requests/x2-request-1-codex-primary.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "d72cdf1e6eca94c7e72ff4d2fb2b16a1ca997d30764f94b40a810f6e33c480a8",
+      "sha256": "3c50300bb0201bf88b1fa801cd057df681cd734546bc09d6f892f7ca3a1ba6ab"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/requests/x2-step.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "c5f1849ba831b3b983f41c7e03b3f41d8b17bc8392ceec9f246a5de01b3e1d33",
+      "sha256": "c5f1849ba831b3b983f41c7e03b3f41d8b17bc8392ceec9f246a5de01b3e1d33"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/preflight-requests/sandbox-check.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "6bc07cee2d6225cff3941a336c91ec16c469640960571875b8d70de05cc37703",
+      "sha256": "6bc07cee2d6225cff3941a336c91ec16c469640960571875b8d70de05cc37703"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/preflight-requests/f1-request-1-codex-primary.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "18e8df99a45a5733f1a6d9256c3f7b79623ca697aeced53b602837de671c3c29",
+      "sha256": "9b2a14d363a1d70709f7a53a381c860a40ca5d52e5f238be8fd2624c77ac10f5"
+    },
+    {
+      "role": "codex-switch",
+      "file": "codex-switch/preflight-requests/f1-step.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "6b2b8ff6e0af2d292c015dadd1c43dbcbb53e6e5c2c659dd3ef00c4d31fb79f1",
+      "sha256": "6b2b8ff6e0af2d292c015dadd1c43dbcbb53e6e5c2c659dd3ef00c4d31fb79f1"
+    },
+    {
+      "role": "retention-probe",
+      "file": "retention-probe/plan.json",
+      "describes": "Frozen plan: Three captured host inputs sent once each to the pinned model: ordinary, withheld block, compacted with block withheld",
+      "sourceSha256": "439681069751cfd1870f99217650369e3b4fb3a6a303227b64476cffe595ab7b",
+      "sha256": "770640afdcc057fdd034c4f03986455ebac58047cced617c5c284cf20a3a672c"
+    },
+    {
+      "role": "retention-probe",
+      "file": "retention-probe/freeze-manifest.json",
+      "describes": "Freeze manifest bound before the run: Three captured host inputs sent once each to the pinned model: ordinary, withheld block, compacted with block withheld",
+      "sourceSha256": "08076e9578410d9a12f7a2b77fc4853419153c8912acc92eb87da42b14f4e2f2",
+      "sha256": "08076e9578410d9a12f7a2b77fc4853419153c8912acc92eb87da42b14f4e2f2"
+    },
+    {
+      "role": "retention-probe",
+      "file": "retention-probe/calibration.json",
+      "describes": "Offline calibration controls: Three captured host inputs sent once each to the pinned model: ordinary, withheld block, compacted with block withheld",
+      "sourceSha256": "848b640bbde2711a0b3837c4248fb281e1d09a80f2d87a9ae3153223d83be72f",
+      "sha256": "848b640bbde2711a0b3837c4248fb281e1d09a80f2d87a9ae3153223d83be72f"
+    },
+    {
+      "role": "retention-probe",
+      "file": "retention-probe/results.json",
+      "describes": "Run results: Three captured host inputs sent once each to the pinned model: ordinary, withheld block, compacted with block withheld",
+      "sourceSha256": "773717636209a673ef280e19b1c42a2dcef29ce0d3716f836d009272276e3548",
+      "sha256": "773717636209a673ef280e19b1c42a2dcef29ce0d3716f836d009272276e3548"
+    },
+    {
+      "role": "retention-probe",
+      "file": "retention-probe/cleanup.json",
+      "describes": "Run teardown record: Three captured host inputs sent once each to the pinned model: ordinary, withheld block, compacted with block withheld",
+      "sourceSha256": "1985bcac68cf372d946bbd1386065b9f0858c0937c1f032a70bf72cf5b60f868",
+      "sha256": "1985bcac68cf372d946bbd1386065b9f0858c0937c1f032a70bf72cf5b60f868"
+    },
+    {
+      "role": "retention-probe",
+      "file": "retention-probe/requests/compacted.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "1e55d4dbfb829bfa71064332d72675426685f93e21962e5a62cf1beeb49df33e",
+      "sha256": "1e55d4dbfb829bfa71064332d72675426685f93e21962e5a62cf1beeb49df33e"
+    },
+    {
+      "role": "retention-probe",
+      "file": "retention-probe/requests/ordinary.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "51d9c0bb115a67e2db6e803d465d5b1ef9a63494538173e6e5d1600adee0bd05",
+      "sha256": "51d9c0bb115a67e2db6e803d465d5b1ef9a63494538173e6e5d1600adee0bd05"
+    },
+    {
+      "role": "retention-probe",
+      "file": "retention-probe/requests/withheld.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "430717ab91455648a420d6ea0891e4124822f9b710de7e914300f2ef81188cb8",
+      "sha256": "430717ab91455648a420d6ea0891e4124822f9b710de7e914300f2ef81188cb8"
+    },
+    {
+      "role": "retention-probe",
+      "file": "retention-probe/bridge-evidence.json",
+      "describes": "Bridge's own record of the probe: billing check, three forwarded calls, token counts",
+      "sourceSha256": "65af5eac6b4f17743bc52947e0186cb360cdb67adf5bfdd09ab66776239126e1",
+      "sha256": "6ca51f7c59d74937ce25bce7626d9aac6cb6be6723b04f15c6e6f5fee56aaa30"
+    },
+    {
+      "role": "reviews",
+      "file": "reviews.json",
+      "describes": "Independent review verdicts with timestamps and the freeze manifest each bound",
+      "sourceSha256": null,
+      "sha256": "3242ce51b1c3da8ef0ccec3c0e88a08f1d0a9c3a445f2286f3fc88012328e5d9"
     }
   ]
 }
