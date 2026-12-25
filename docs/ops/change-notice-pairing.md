@@ -1,10 +1,10 @@
-# vk-5014: the change notice goes only on the fact a correction bears on
+# The change notice goes only on the fact a correction bears on
 
 ## Change
 
 `markRecordedChanges` in `src/recall/recorded-change.ts` paired any newer fact with a
 correction marker to every older fact sharing two slot tags. In the Q7 real-capture run
-([vk-4977 record](vk-4977.md) §4.2) the staging correction and its reversal shared
+(the real-capture correction record in `docs/ops/`, §4.2) the staging correction and its reversal shared
 `owner:project` and `subject:lark` with the unchanged production row, so production got
 "A later memory in this list records a change that may bear on this."
 
