@@ -27,6 +27,7 @@ import {
 } from "../../domain/memory/processing-lineage.js";
 import { attachSelectedSearchHitLineage, isSearchHitLineageKey } from "../../domain/memory/search-hit-lineage.js";
 import { SurrealClient } from "./surreal-client.js";
+import { FORGET_PROJECT_STATE } from "./project-state-store.js";
 import { extractId, ACTIVE_MEMORY_FILTER, mapMemoryRowToSearchHit } from "./surreal-client.js";
 
 const DEFAULT_ACTIVE_LIFECYCLE: MemoryLifecycleState = {
@@ -445,29 +446,27 @@ export async function deleteMemoryById(
   mode: "soft-inactivate" | "hard-delete" = "soft-inactivate",
   // Rúnir-ekos B4: defaults to the current-era table, never the legacy one.
   tableName: MemoryRecordTable = PRIMARY_MEMORY_TABLE,
+  suppressedDependents: readonly string[] = [],
 ): Promise<void> {
-  if (mode === "hard-delete") {
-    // Reserved for an explicit compliance/erasure surface in 52e.7; not exposed by default tooling.
-    await db.query(
-      `DELETE type::record('${tableName}', $id) WHERE payload.userId = $userId;`,
-      { id, userId },
-    );
-    return;
-  }
-
-  const now = new Date().toISOString();
+  const remove = mode === "hard-delete"
+    ? `DELETE type::record('${tableName}', $id) WHERE payload.userId = $userId;`
+    : `UPDATE type::record('${tableName}', $id) SET
+         active = false,
+         inactive_at = <datetime>$now,
+         inactive_reason = $inactiveReason,
+         payload.active = false,
+         payload.inactiveAt = $now,
+         payload.inactiveReason = $inactiveReason,
+         payload.updatedAt = $now,
+         updated_at = <datetime>$now
+       WHERE payload.userId = $userId AND (active != false OR inactive_reason != $inactiveReason);`;
   await db.query(
-    `UPDATE type::record('${tableName}', $id) SET
-       active = false,
-       inactive_at = <datetime>$now,
-       inactive_reason = $inactiveReason,
-       payload.active = false,
-       payload.inactiveAt = $now,
-       payload.inactiveReason = $inactiveReason,
-       payload.updatedAt = $now,
-       updated_at = <datetime>$now
-     WHERE payload.userId = $userId;`,
-    { id, userId, now, inactiveReason: "forgotten" },
+    `BEGIN TRANSACTION;
+     ${remove}
+     ${tableName === PRIMARY_MEMORY_TABLE ? FORGET_PROJECT_STATE : ""}
+     COMMIT TRANSACTION;`,
+    { id, userId, now: new Date().toISOString(), inactiveReason: "forgotten",
+      memoryIds: [id, ...suppressedDependents], sessionId: undefined },
   );
 }
 

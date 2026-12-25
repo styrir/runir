@@ -1364,6 +1364,9 @@ export function registerHookRoutes(app: Hono) {
 
       // The source store is independent of extraction and of every early
       // capture exit below. Receipt binding has already completed here.
+      const sourceSessionId = typeof body.sessionId === "string" && body.sessionId
+        ? (scopedAuth?.project ? `${scopedAuth.project}::${body.sessionId}` : body.sessionId)
+        : runirSession.id;
       const sourceTurnsByMessage = new Map<number, { turn: SourceTurn; available: boolean }>();
       let compressedWithIndices = sourceStoreEnabled()
         ? compressMessagesWithIndices(formatted, cfg.extractMaxChars) : undefined;
@@ -1391,13 +1394,10 @@ export function registerHookRoutes(app: Hono) {
               !part || typeof part !== "object" || (part as Record<string, unknown>).type !== "text")) {
               throw new Error("non-text source block");
             }
-            const rawTurnSessionId = typeof body.sessionId === "string" && body.sessionId ? body.sessionId : runirSession.id;
             const turn = prepareSourceTurn({
               userId: uid,
               client: captureClient ?? "unknown",
-              sessionId: scopedAuth?.project && typeof body.sessionId === "string" && body.sessionId
-                ? `${scopedAuth.project}::${body.sessionId}`
-                : rawTurnSessionId,
+              sessionId: sourceSessionId,
               sessionEpoch: typeof raw.sessionEpoch === "string" ? raw.sessionEpoch : undefined,
               turnKey: typeof raw.turnKey === "string" ? raw.turnKey : undefined,
               turnIndex: Number.isSafeInteger(raw.turnIndex) ? raw.turnIndex as number : undefined,
@@ -1800,8 +1800,9 @@ export function registerHookRoutes(app: Hono) {
       }
       timer.mark("write_arbitration");
 
-      // Project state warming — opportunistic, lossy, subordinate to session-end
-      const warmingFacts: WarmingFact[] = perFactResults.map(({ fact, outcome, timestamp, order }) => ({
+      // Finish the summary write before a caller can Forget the returned fact IDs.
+      const warmingFacts: WarmingFact[] = perFactResults.map(({ fact, outcome, timestamp, order, memoryId }) => ({
+        memoryId: memoryId ?? undefined,
         text: fact.l2,
         category: fact.category,
         confidence: fact.confidence,
@@ -1822,10 +1823,10 @@ export function registerHookRoutes(app: Hono) {
           userId: uid,
           projectKey: contextIdentity.projectKey,
           path: capturePath ?? undefined,
-          sessionId: body.sessionId,
+          sessionId: sourceSessionId,
         });
         if (warmedProjectState) {
-          retainWork(upsertProjectState(runtime.db, warmedProjectState))
+          await upsertProjectState(runtime.db, warmedProjectState)
             .catch(() => console.warn("runir-service: capture warming upsertProjectState failed"));
         }
       }

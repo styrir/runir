@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { RecordId } from "surrealdb";
 import type { SurrealClient } from "./surreal-store.js";
 import type { SourceTurn } from "../../capture/source-turn-identity.js";
+import { FORGET_PROJECT_STATE } from "./project-state-store.js";
 import { assertSourceKeyFingerprint } from "./session-turn-store.js";
 import type { SourceTurnSpool } from "../../capture/source-turn-spool.js";
 
@@ -294,7 +295,6 @@ export async function forgetSourceSession(
   const dbDirectlySuppressed = [...new Set((affectedFactRows[0] ?? []).filter((id): id is string => typeof id === "string" && !!id))];
   recordPendingCleanup(spool, scopeKey, dbIds, dbDirectlySuppressed);
   const seedFactIds = [...new Set([...dbDirectlySuppressed, ...pendingBeforeDb.factIds].filter(Boolean))];
-  if (!allTurnIds.length && !seedFactIds.length) return { forgottenTurns: 0, suppressedFacts: [] };
   // Compute sole-supported derived dependents BEFORE deleting seed semiote rows so relation edges stay traversable.
   const cascaded = seedFactIds.length
     ? await suppressUnsupportedDerivedFacts(db, userId, seedFactIds, nowIso)
@@ -311,7 +311,7 @@ export async function forgetSourceSession(
       if (!String(err).includes("does not exist")) throw err;
     }
   }
-  const params: Record<string, unknown> = { userId };
+  const params: Record<string, unknown> = { userId, sessionId, memoryIds: allFactIds };
   const turnStatements = allTurnIds.map((id, i) => {
     params[`turn${i}`] = id;
     return `DELETE source_turn_evidence WHERE user_id = $userId AND turn_id = $turn${i};
@@ -322,7 +322,7 @@ export async function forgetSourceSession(
     params[`fact${i}`] = id;
     return `DELETE type::record('semiote', $fact${i}) WHERE user_id = $userId;`;
   });
-  await db.query(`BEGIN TRANSACTION;\n${[...turnStatements, ...factStatements].join("\n")}\nCOMMIT TRANSACTION;`, params);
+  await db.query(`BEGIN TRANSACTION;\n${[...turnStatements, ...factStatements, FORGET_PROJECT_STATE].join("\n")}\nCOMMIT TRANSACTION;`, params);
   clearPendingCleanup(spool, scopeKey, allTurnIds, allFactIds);
   return { forgottenTurns: allTurnIds.length, suppressedFacts: allFactIds };
 }

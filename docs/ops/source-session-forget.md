@@ -64,7 +64,10 @@ facts, and Rúnir-controlled source spool bytes (`turns.jsonl`).
    Affected `semiote_relations` edges are removed, and an atomic SurrealDB
    transaction deletes matching `source_turn_evidence`, `session_turn_chunk`,
    `session_turn`, and all directly backed and sole-supported derived `semiote`
-   rows.
+   rows. The transaction also clears each matching [project status field](project-state-forget.md)
+   and resets affected continuity snapshots to the surviving fields. Forget by
+   memory ID or query applies the same rule to the selected fact and its
+   suppressed dependents. Existing exports change on the next export.
 4. **Immediate live reader eviction:** `POST /memory/forget` evicts all
    forgotten/suppressed IDs via `runtime.overlayRegistry.evictMemoryIds(...)`
    (without creating empty tenant buckets) and clears `bm25StatsCache`,

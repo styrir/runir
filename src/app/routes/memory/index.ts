@@ -142,7 +142,7 @@ async function forgetSingleMemory(
   // Suppress sole-supported derived dependents before record deletion so hard-delete cannot orphan edges.
   const suppressedDependents = await suppressUnsupportedDerivedFacts(runtime.db, userId, [memoryId]);
   await unlinkFactSource(runtime.db, userId, memoryId);
-  await deleteMemoryById(runtime.db, memoryId, userId, mode, "semiote");
+  await deleteMemoryById(runtime.db, memoryId, userId, mode, PRIMARY_MEMORY_TABLE, suppressedDependents);
   return suppressedDependents;
 }
 

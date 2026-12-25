@@ -70,6 +70,10 @@ export type ProjectStateRecord = {
   directives?: ContinuityDirective[];
   updatedAt: string;
   sourceSessionId?: string;
+  focusMemoryId?: string;
+  focusSessionId?: string;
+  progressMemoryId?: string;
+  progressSessionId?: string;
   supportingMemoryIds: string[];
   confidence: number;
   version: number;

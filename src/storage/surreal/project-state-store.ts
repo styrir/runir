@@ -38,6 +38,10 @@ export async function ensureProjectStateTable(db: SurrealClient): Promise<void> 
     DEFINE FIELD IF NOT EXISTS directives ON TABLE project_state TYPE option<array<object>>;
     DEFINE FIELD IF NOT EXISTS updated_at ON TABLE project_state TYPE datetime;
     DEFINE FIELD IF NOT EXISTS source_session_id ON TABLE project_state TYPE option<string>;
+    DEFINE FIELD IF NOT EXISTS focus_memory_id ON TABLE project_state TYPE option<string>;
+    DEFINE FIELD IF NOT EXISTS focus_session_id ON TABLE project_state TYPE option<string>;
+    DEFINE FIELD IF NOT EXISTS progress_memory_id ON TABLE project_state TYPE option<string>;
+    DEFINE FIELD IF NOT EXISTS progress_session_id ON TABLE project_state TYPE option<string>;
     DEFINE FIELD IF NOT EXISTS supporting_memory_ids ON TABLE project_state TYPE option<array<string>>;
     DEFINE FIELD IF NOT EXISTS confidence ON TABLE project_state TYPE float;
     DEFINE FIELD IF NOT EXISTS version ON TABLE project_state TYPE int;
@@ -48,6 +52,59 @@ export async function ensureProjectStateTable(db: SurrealClient): Promise<void> 
   `);
   await db.query("UPDATE project_state SET version = 1 WHERE version = NONE OR version = NULL;");
 }
+
+// Run inside the deletion transaction with userId, memoryIds and an optional
+// sessionId. Focus and progress can come from different sessions. The separate
+// supporting_memory_ids list selects extra recall hits.
+export const FORGET_PROJECT_STATE = `
+  -- Standalone source stores may have neither summary table.
+  LET $tables = (INFO FOR DB).tables;
+  IF $tables.project_state != NONE {
+    LET $affected = (SELECT * FROM project_state WHERE user_id = $userId AND (
+      focus_memory_id IN $memoryIds OR progress_memory_id IN $memoryIds
+      OR ($sessionId != NONE AND (focus_session_id = $sessionId OR progress_session_id = $sessionId))
+      OR supporting_memory_ids CONTAINSANY $memoryIds
+    ));
+    FOR $row IN $affected {
+      LET $focus = $row.focus_memory_id IN $memoryIds OR ($sessionId != NONE AND $row.focus_session_id = $sessionId);
+      LET $progress = $row.progress_memory_id IN $memoryIds OR ($sessionId != NONE AND $row.progress_session_id = $sessionId);
+      LET $summaryId = $row.id;
+      UPDATE $summaryId SET
+        current_focus = IF $focus { NONE } ELSE { $row.current_focus },
+        focus_memory_id = IF $focus { NONE } ELSE { $row.focus_memory_id },
+        focus_session_id = IF $focus { NONE } ELSE { $row.focus_session_id },
+        latest_progress = IF $progress { NONE } ELSE { $row.latest_progress },
+        progress_memory_id = IF $progress { NONE } ELSE { $row.progress_memory_id },
+        progress_session_id = IF $progress { NONE } ELSE { $row.progress_session_id },
+        source_session_id = IF $focus AND $progress { NONE } ELSE IF $focus { $row.progress_session_id }
+          ELSE IF $progress { $row.focus_session_id } ELSE { $row.source_session_id },
+        supporting_memory_ids = array::complement($row.supporting_memory_ids ?? [], $memoryIds),
+        version += 1;
+    };
+    IF $tables.project_continuity_state != NONE {
+      -- Model output can paraphrase any input. Replace the whole affected copy
+      -- with the surviving warmer fields, even when no further tick is due.
+      LET $copies = (SELECT id, project_key FROM project_continuity_state WHERE user_id = $userId AND (
+        project_key IN $affected.project_key OR supporting_semiote_ids CONTAINSANY $memoryIds
+      ));
+      FOR $copy IN $copies {
+        LET $key = $copy.project_key;
+        LET $state = (SELECT * FROM project_state WHERE user_id = $userId AND project_key = $key LIMIT 1)[0];
+        LET $copyId = $copy.id;
+        UPDATE $copyId SET
+          current_focus = IF $state.current_focus != NONE { [$state.current_focus] } ELSE { [] },
+          latest_progress = IF $state.latest_progress != NONE { [$state.latest_progress] } ELSE { [] },
+          next_steps = $state.next_steps ?? [], blockers = $state.blockers ?? [],
+          open_loops = [], unfiled_intentions = [], pending_verification = [],
+          recently_changed_artifacts = [], likely_stale_beads = [], active_agent_runs = [],
+          source_evidence_refs = '[]',
+          source_session_ids = array::distinct(array::filter([$state.focus_session_id, $state.progress_session_id], |$v| $v != NONE)),
+          supporting_semiote_ids = array::distinct(array::filter([$state.focus_memory_id, $state.progress_memory_id], |$v| $v != NONE)),
+          confidence = 0.5, version += 1, valid_at = time::now(), updated_at = time::now();
+      };
+    };
+  };
+`;
 
 function projectStateVersion(value: unknown): number {
   return Number(value ?? 1);
@@ -125,6 +182,8 @@ export async function upsertProjectState(db: SurrealClient, state: ProjectStateW
   const updatedAt = state.updatedAt || new Date().toISOString();
   const version = state.version ?? 1;
   const directives = normalizeContinuityDirectives(state.directives);
+  // Forget advances the version. An older capture or path migration must
+  // never write its pre-Forget snapshot over the cleared fields.
   await db.query(
     `UPSERT type::record('project_state', $recordId) CONTENT {
        user_id: $userId,
@@ -138,11 +197,15 @@ export async function upsertProjectState(db: SurrealClient, state: ProjectStateW
        directives: $directives,
        updated_at: <datetime>$updatedAt,
        source_session_id: $sourceSessionId,
+       focus_memory_id: $focusMemoryId,
+       focus_session_id: $focusSessionId,
+       progress_memory_id: $progressMemoryId,
+       progress_session_id: $progressSessionId,
        supporting_memory_ids: $supportingMemoryIds,
        confidence: $confidence,
        version: <int>$version,
        previous_project_state_id: $previousProjectStateId
-     };`,
+     } WHERE version = NONE OR version <= $version;`,
     {
       recordId: id,
       userId: state.userId,
@@ -156,6 +219,10 @@ export async function upsertProjectState(db: SurrealClient, state: ProjectStateW
       directives: directives.length > 0 ? directives : undefined,
       updatedAt,
       sourceSessionId: state.sourceSessionId ?? undefined,
+      focusMemoryId: state.focusMemoryId,
+      focusSessionId: state.focusSessionId,
+      progressMemoryId: state.progressMemoryId,
+      progressSessionId: state.progressSessionId,
       supportingMemoryIds: state.supportingMemoryIds,
       confidence: state.confidence,
       version,
@@ -233,6 +300,10 @@ export async function compareAndSwapProjectState(
          directives: $directives,
          updated_at: <datetime>$updatedAt,
          source_session_id: $sourceSessionId,
+         focus_memory_id: $focusMemoryId,
+         focus_session_id: $focusSessionId,
+         progress_memory_id: $progressMemoryId,
+         progress_session_id: $progressSessionId,
          supporting_memory_ids: $supportingMemoryIds,
          confidence: $confidence,
          version: <int>$version,
@@ -251,6 +322,10 @@ export async function compareAndSwapProjectState(
         directives: directives.length > 0 ? directives : undefined,
         updatedAt,
         sourceSessionId: state.sourceSessionId ?? undefined,
+        focusMemoryId: state.focusMemoryId,
+        focusSessionId: state.focusSessionId,
+        progressMemoryId: state.progressMemoryId,
+        progressSessionId: state.progressSessionId,
         supportingMemoryIds: state.supportingMemoryIds,
         confidence: state.confidence,
         version,
@@ -301,6 +376,10 @@ export async function compareAndSwapProjectState(
          directives = $directives,
          updated_at = <datetime>$updatedAt,
          source_session_id = $sourceSessionId,
+         focus_memory_id = $focusMemoryId,
+         focus_session_id = $focusSessionId,
+         progress_memory_id = $progressMemoryId,
+         progress_session_id = $progressSessionId,
          supporting_memory_ids = $supportingMemoryIds,
          confidence = $confidence,
          version = <int>$version,
@@ -321,6 +400,10 @@ export async function compareAndSwapProjectState(
         directives: directives.length > 0 ? directives : undefined,
         updatedAt,
         sourceSessionId: state.sourceSessionId ?? undefined,
+        focusMemoryId: state.focusMemoryId,
+        focusSessionId: state.focusSessionId,
+        progressMemoryId: state.progressMemoryId,
+        progressSessionId: state.progressSessionId,
         supportingMemoryIds: state.supportingMemoryIds,
         confidence: state.confidence,
         version,
@@ -350,7 +433,7 @@ export async function compareAndSwapProjectState(
   };
 }
 
-/** Maps a persisted project_state row → ProjectStateRecord (shared 17-field mapping). */
+/** Maps a persisted project_state row → ProjectStateRecord (shared mapping). */
 function mapProjectStateRow(row: any): ProjectStateRecord {
   return {
     id: extractId(row.id),
@@ -365,6 +448,10 @@ function mapProjectStateRow(row: any): ProjectStateRecord {
     directives: normalizeContinuityDirectives(row.directives),
     updatedAt: String(row.updated_at),
     sourceSessionId: row.source_session_id ?? undefined,
+    focusMemoryId: row.focus_memory_id ?? undefined,
+    focusSessionId: row.focus_session_id ?? undefined,
+    progressMemoryId: row.progress_memory_id ?? undefined,
+    progressSessionId: row.progress_session_id ?? undefined,
     supportingMemoryIds: row.supporting_memory_ids ?? [],
     confidence: Number(row.confidence ?? 0.7),
     version: projectStateVersion(row.version),
@@ -372,68 +459,53 @@ function mapProjectStateRow(row: any): ProjectStateRecord {
   };
 }
 
+const PROJECT_STATE_FIELDS = `id, user_id, project_key, path, current_focus, active_ticket_ids, latest_progress,
+  blockers, next_steps, directives, updated_at, source_session_id, focus_memory_id, focus_session_id,
+  progress_memory_id, progress_session_id, supporting_memory_ids, confidence, version, previous_project_state_id`;
+
 export async function getProjectState(
   db: SurrealClient,
   userId: string,
   path?: string,
   projectKey?: string,
 ): Promise<ProjectStateRecord | null> {
-  const mapRow = (row: any): ProjectStateRecord => ({
-    id: extractId(row.id),
-    userId: row.user_id,
-    projectKey: row.project_key ?? undefined,
-    path: row.path ?? undefined,
-    currentFocus: row.current_focus ?? undefined,
-    activeTicketIds: row.active_ticket_ids ?? [],
-    latestProgress: row.latest_progress ?? undefined,
-    blockers: row.blockers ?? [],
-    nextSteps: row.next_steps ?? [],
-    directives: normalizeContinuityDirectives(row.directives),
-    updatedAt: String(row.updated_at),
-    sourceSessionId: row.source_session_id ?? undefined,
-    supportingMemoryIds: row.supporting_memory_ids ?? [],
-    confidence: Number(row.confidence ?? 0.7),
-    version: projectStateVersion(row.version),
-    previousProjectStateId: row.previous_project_state_id ? extractId(row.previous_project_state_id) : undefined,
-  });
-
   if (projectKey) {
     const results = await db.query<any>(
-      `SELECT id, user_id, project_key, path, current_focus, active_ticket_ids, latest_progress, blockers, next_steps, directives, updated_at, source_session_id, supporting_memory_ids, confidence, version, previous_project_state_id
+      `SELECT ${PROJECT_STATE_FIELDS}
          FROM project_state
          WHERE user_id = $userId AND project_key = $projectKey
          LIMIT 1;`,
       { userId, projectKey },
     );
     const row = (results[0] ?? [])[0];
-    if (row) return mapRow(row);
+    if (row) return mapProjectStateRow(row);
   }
 
   if (path) {
     const results = await db.query<any>(
-      `SELECT id, user_id, project_key, path, current_focus, active_ticket_ids, latest_progress, blockers, next_steps, directives, updated_at, source_session_id, supporting_memory_ids, confidence, version, previous_project_state_id
+      `SELECT ${PROJECT_STATE_FIELDS}
          FROM project_state
          WHERE user_id = $userId AND path = $path
          LIMIT 1;`,
       { userId, path },
     );
     const row = (results[0] ?? [])[0];
-    return row ? mapRow(row) : null;
+    return row ? mapProjectStateRow(row) : null;
   }
 
   const pathlessSingletonId = projectStateRecordId(userId, { projectKey, path: undefined });
   const pathlessResults = await db.query<any>(
-    `SELECT id, user_id, project_key, path, current_focus, active_ticket_ids, latest_progress, blockers, next_steps, directives, updated_at, source_session_id, supporting_memory_ids, confidence, version, previous_project_state_id
+    `SELECT ${PROJECT_STATE_FIELDS}
        FROM project_state
        WHERE id = type::record('project_state', $singletonId)
        LIMIT 1;`,
     { singletonId: pathlessSingletonId },
   );
   const pathlessRow = (pathlessResults[0] ?? [])[0];
-  if (pathlessRow) return mapRow(pathlessRow);
+  if (pathlessRow) return mapProjectStateRow(pathlessRow);
 
   const latestResults = await db.query<any>(
-    `SELECT id, user_id, project_key, path, current_focus, active_ticket_ids, latest_progress, blockers, next_steps, directives, updated_at, source_session_id, supporting_memory_ids, confidence, version, previous_project_state_id
+    `SELECT ${PROJECT_STATE_FIELDS}
        FROM project_state
        WHERE user_id = $userId
        ORDER BY updated_at DESC
@@ -441,7 +513,7 @@ export async function getProjectState(
     { userId },
   );
   const latestRow = (latestResults[0] ?? [])[0];
-  return latestRow ? mapRow(latestRow) : null;
+  return latestRow ? mapProjectStateRow(latestRow) : null;
 }
 
 /**
@@ -460,7 +532,7 @@ export async function getProjectStateByProjectKey(
 ): Promise<ProjectStateRecord | null> {
   if (!projectKey) return null;
   const results = await db.query<any>(
-    `SELECT id, user_id, project_key, path, current_focus, active_ticket_ids, latest_progress, blockers, next_steps, directives, updated_at, source_session_id, supporting_memory_ids, confidence, version, previous_project_state_id
+    `SELECT ${PROJECT_STATE_FIELDS}
        FROM project_state
        WHERE user_id = $userId AND project_key = $projectKey
        LIMIT 1;`,
@@ -480,64 +552,26 @@ export async function getProjectStateForCaptureContext(
     case "project": {
       if (identity.projectKey) {
         const byProjectKey = await db.query<any>(
-          `SELECT id, user_id, project_key, path, current_focus, active_ticket_ids, latest_progress, blockers, next_steps, directives, updated_at, source_session_id, supporting_memory_ids, confidence, version, previous_project_state_id
+          `SELECT ${PROJECT_STATE_FIELDS}
              FROM project_state
              WHERE user_id = $userId AND project_key = $projectKey
              LIMIT 1;`,
           { userId, projectKey: identity.projectKey },
         );
         const row = (byProjectKey[0] ?? [])[0];
-        if (row) {
-          return {
-            id: extractId(row.id),
-            userId: row.user_id,
-            projectKey: row.project_key ?? undefined,
-            path: row.path ?? undefined,
-            currentFocus: row.current_focus ?? undefined,
-            activeTicketIds: row.active_ticket_ids ?? [],
-            latestProgress: row.latest_progress ?? undefined,
-            blockers: row.blockers ?? [],
-            nextSteps: row.next_steps ?? [],
-            directives: normalizeContinuityDirectives(row.directives),
-            updatedAt: String(row.updated_at),
-            sourceSessionId: row.source_session_id ?? undefined,
-            supportingMemoryIds: row.supporting_memory_ids ?? [],
-            confidence: Number(row.confidence ?? 0.7),
-            version: Number(row.version ?? 1),
-            previousProjectStateId: row.previous_project_state_id ? extractId(row.previous_project_state_id) : undefined,
-          };
-        }
+        if (row) return mapProjectStateRow(row);
       }
 
       if (identity.raw.path) {
         const byPath = await db.query<any>(
-          `SELECT id, user_id, project_key, path, current_focus, active_ticket_ids, latest_progress, blockers, next_steps, directives, updated_at, source_session_id, supporting_memory_ids, confidence, version, previous_project_state_id
+          `SELECT ${PROJECT_STATE_FIELDS}
              FROM project_state
              WHERE user_id = $userId AND path = $path
              LIMIT 1;`,
           { userId, path: identity.raw.path },
         );
         const row = (byPath[0] ?? [])[0];
-        if (row) {
-          return {
-            id: extractId(row.id),
-            userId: row.user_id,
-            projectKey: row.project_key ?? undefined,
-            path: row.path ?? undefined,
-            currentFocus: row.current_focus ?? undefined,
-            activeTicketIds: row.active_ticket_ids ?? [],
-            latestProgress: row.latest_progress ?? undefined,
-            blockers: row.blockers ?? [],
-            nextSteps: row.next_steps ?? [],
-            directives: normalizeContinuityDirectives(row.directives),
-            updatedAt: String(row.updated_at),
-            sourceSessionId: row.source_session_id ?? undefined,
-            supportingMemoryIds: row.supporting_memory_ids ?? [],
-            confidence: Number(row.confidence ?? 0.7),
-            version: Number(row.version ?? 1),
-            previousProjectStateId: row.previous_project_state_id ? extractId(row.previous_project_state_id) : undefined,
-          };
-        }
+        if (row) return mapProjectStateRow(row);
       }
 
       return null;

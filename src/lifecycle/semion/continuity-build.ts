@@ -506,7 +506,12 @@ async function buildOneProject(
     sourceEvidenceRefs: bounded.map((s) => ({ kind: "semiote", id: s.id, at: s.createdAt })),
     confidence: synthesized ? 0.7 : (priorState?.confidence ?? 0.5),
     sourceSessionIds,
-    supportingSemioteIds,
+    // Both paths can carry older status forward after the warmer has moved on.
+    // Keep the dependencies of that text until Forget resets the copy.
+    supportingSemioteIds: [...new Set([
+      ...(priorState?.supportingSemioteIds ?? []), ...supportingSemioteIds,
+      warmedProjectState?.focusMemoryId, warmedProjectState?.progressMemoryId,
+    ].filter((id): id is string => !!id))],
     expectedVersion,
   };
 

@@ -9,6 +9,7 @@
 import type { MemoryCategory, ProjectStateRecord } from "../../domain/memory/types.js";
 
 export type WarmingFact = {
+  memoryId?: string;
   text: string;
   category: MemoryCategory | string;
   confidence: number;
@@ -116,12 +117,18 @@ export function buildWarmedProjectState(args: WarmProjectStateArgs): Omit<Projec
 
   let currentFocus = existing?.currentFocus;
   let latestProgress = existing?.latestProgress;
+  let focusMemoryId = existing?.focusMemoryId;
+  let focusSessionId = existing?.focusSessionId;
+  let progressMemoryId = existing?.progressMemoryId;
+  let progressSessionId = existing?.progressSessionId;
   let changed = false;
   const appliedFacts: WarmingFact[] = [];
 
   if (bestFocus && (!currentFocus || newerThanExisting(bestFocus.timestamp, existing?.updatedAt))) {
     if (currentFocus !== bestFocus.text) {
       currentFocus = bestFocus.text;
+      focusMemoryId = bestFocus.memoryId;
+      focusSessionId = args.sessionId;
       changed = true;
     }
     appliedFacts.push(bestFocus);
@@ -130,6 +137,8 @@ export function buildWarmedProjectState(args: WarmProjectStateArgs): Omit<Projec
   if (bestProgress && (!latestProgress || newerThanExisting(bestProgress.timestamp, existing?.updatedAt))) {
     if (latestProgress !== bestProgress.text) {
       latestProgress = bestProgress.text;
+      progressMemoryId = bestProgress.memoryId;
+      progressSessionId = args.sessionId;
       changed = true;
     }
     appliedFacts.push(bestProgress);
@@ -155,6 +164,10 @@ export function buildWarmedProjectState(args: WarmProjectStateArgs): Omit<Projec
     directives: existing?.directives,
     updatedAt,
     sourceSessionId: args.sessionId ?? existing?.sourceSessionId,
+    focusMemoryId,
+    focusSessionId,
+    progressMemoryId,
+    progressSessionId,
     supportingMemoryIds: existing?.supportingMemoryIds ?? [],
     confidence: Math.max(existing?.confidence ?? 0, ...appliedFacts.map((f) => f.confidence), 0),
     version: existing?.version ?? 1,
