@@ -138,5 +138,13 @@
   "src/__tests__/turn-by-turn-replay-harness.test.ts > replay service home > refuses the real home and removes every throwaway home it creates": {
     "regression": "The release harness starts a replay service in the owner's home, inside it, or in the temporary root, so the service opens the owner's embedded store; or a throwaway home with its embedded store is left behind after a scenario succeeds or fails.",
     "gap": "The environment case only checks which variables a service inherits. Nothing else checks the home a service is given or that the harness deletes it, and the live harness run is opt-in."
+  },
+  "src/__tests__/recall-output-rendering.test.ts > formatRecallInjection depth-aware rendering (MIM-69) > a stored kept-both link dates both selected lines and notes the difference without naming one current": {
+    "regression": "Recall returns both facts of a stored kept-both pair with no date or note, so a reader cannot tell they disagree; or the note names one value current, reorders or rescores the selection, marks a pair whose other end is not in the list, survives the token ceiling, or a line that also carries a change notice gets two date brackets.",
+    "gap": "The change-notice case pairs facts only by a correction marker and shared slot tags. A kept-both pair from bare saves has neither, so only an explicit link input can expose these failures."
+  },
+  "src/__tests__/kept-both-link.test.ts > drops the difference note once a named replace retires one fact of the linked pair": {
+    "regression": "After a named replace retires one fact of a linked pair, recall of the surviving fact still carries the difference note or a date bracket, or the replace fails to resolve the pair onto the fact already holding the new value.",
+    "gap": "The existing link case removes the edge by a database delete and exercises Forget, never a named replace through the store route, so nothing drives the retirement path that a caller uses to resolve the difference."
   }
 }

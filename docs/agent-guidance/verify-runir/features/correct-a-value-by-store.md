@@ -2,15 +2,19 @@
 
 An agent saves a value with the explicit save tool, then saves a corrected value later.
 The correction is stored as its own fact beside the old one, and the response says so
-and names the old fact. **Known gap: recall returns both values with nothing marking
-which is newer.** A caller who knows the old value no longer holds retires it by naming
-it in `replaces`. See [Gotchas](#gotchas).
+and names the old fact. The two facts are linked, and when recall returns both, each line
+carries its recorded date and a note that another memory in the list records a different
+value. Neither is called current. A caller who knows the old value no longer holds
+retires it by naming it in `replaces`, and the note goes. See [Gotchas](#gotchas).
 
 ## Sub-features
 
 - `store-correct-store` stores the correction as a new fact and says both were kept,
   why, and which fact it matched.
 - `store-correct-recall` returns the new value. The old value is returned too.
+- `store-correct-note` dates both lines of the linked pair and notes the difference,
+  without saying which holds. A save that only adds detail is not linked and stays
+  unmarked.
 - `store-correct-skip` skips a repeated save, says why and names the fact it matched.
 - `store-replace` retires the one fact a save names in `replaces`, links the two in
   lineage and says so. Recall then returns only the new value.
@@ -40,7 +44,8 @@ sends.
   the first save's `id` in `matchedId`.
 - **Ask.** Wait two seconds.
   `scripts/verify-runir.mjs call "$RUN" version-question POST /hooks/recall $IN/client-version-question.json`.
-  Expect a line with client 4.1. A line with 3.2 is also returned (the known gap).
+  Expect a line with client 4.1 and a line with 3.2, each starting
+  `[Recorded <date>. Another memory in this list records a different value.]`.
 - **List what is stored.**
   `scripts/verify-runir.mjs call "$RUN" list POST /memory/list $IN/store-list.json`.
   Expect two facts, 4.1 and 3.2. This is the second route for the correcting save.
@@ -71,22 +76,35 @@ printf '{"text":"Northwind runs client 4.1.","userId":"verify-owner","client":"c
 - **Save 3.2 again.** Expect a new fact, not a `skip` against the retired one.
 
 **Kept both, then resolved.** A fresh instance. Save the value and the correction as in
-the first journey and ask: both lines come back, unmarked (the known gap). Then send the
+the first journey and ask: both lines come back with the date and the note. Then send the
 replace body above, naming the 3.2 fact. Expect outcome `supersede`, `replacedId` naming
 3.2, and in `id` the 4.1 fact that was already stored. Recall and list then show 4.1
-once, and lineage links the two.
+once, with no date and no note, and lineage links the two.
+
+**Control: a save that only adds detail.** A fresh instance. Save the value, then type in
+a save that keeps 3.2 and adds a port:
+
+```bash
+printf '{"text":"Northwind runs client 3.2 on port 5500.","userId":"verify-owner","client":"claudecode","scope":"user"}' |
+  scripts/verify-runir.mjs call "$RUN" store-detail POST /memory/store -
+```
+
+Expect `create` with a `kept both` reason and the first fact in `matchedId`. The
+matched fact holds no value the save lacks, so no link is stored. Ask: both lines come
+back with no date and no note.
 
 The control is [Correct a recorded value](correct-a-value.md). It sends the same two
 sentences through `POST /hooks/capture`, where the old value is retired, and passes.
 
 ## Gotchas
 
-- **Known gap: recall cannot tell which value is newer.** It returns both "Northwind
-  runs client 3.2." and "Northwind runs client 4.1.", the old one first by a margin of
-  0.001, and lineage does not link them. An agent reading that context cannot tell which
-  is current. See the [final run](../transcripts/correct-a-value-by-store.md). Before
-  this change the save was dropped and reported as a success: see the
-  [baseline run](../transcripts/correct-a-value-by-store-baseline.md).
+- **Recall marks the pair but does not say which value holds.** It returns both
+  "Northwind runs client 3.2." and "Northwind runs client 4.1.", each with its recorded
+  date and the difference note. Two saves on the same day show the same date. See the
+  [note run](../transcripts/correct-a-value-by-store-note.md) and its
+  [baseline](../transcripts/correct-a-value-by-store-note-baseline.md). The earlier
+  [final run](../transcripts/correct-a-value-by-store.md) and
+  [baseline run](../transcripts/correct-a-value-by-store-baseline.md) cover keeping both.
 - The route takes bare text. It cannot carry the tags or the subject, predicate and value
   that let the capture route recognize a correction, and clients may not supply them.
   Similar wording alone never retires a fact, so the service keeps both. A save that
@@ -94,10 +112,12 @@ sentences through `POST /hooks/capture`, where the old value is retired, and pas
   or folded into it. Only a caller naming the old fact in `replaces` retires it. See the
   [named-replace run](../transcripts/correct-a-value-by-store-replace.md) and its
   [baseline](../transcripts/correct-a-value-by-store-replace-baseline.md).
-- **A kept-both pair is still shown unmarked at recall.** The two facts are not linked.
-  Until a caller names the old one, recall shows both values with no date and no note,
-  even when only one of the two is retrieved. Linking the pair and marking it at recall
-  as an unresolved difference is separate follow-up work.
+- **The note needs the stored link and both facts in the list.** When recall returns
+  only one of the pair, that line is unmarked. A pair saved before links were stored, or
+  a save whose match failed link validation, has no link and gets no note. Recall never
+  guesses a pair from wording or tags. Forgetting either fact deletes the link, and
+  restoring it does not bring the link back. If the dates and notes would break the
+  request's token ceiling, recall returns the lines unmarked.
 - A refused replace is a non-2xx response, so `call` exits 1. The reason is in the body.
 - `replaces` names one fact. A fact written by a protected producer cannot be replaced
   this way: the save answers 409 with a reason and writes no fact. Covered by the route
