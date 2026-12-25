@@ -412,6 +412,7 @@ export function resolveDecision(
   f2RequireValueChange = false,
   mergeKeepBothOnFusion = false,
 ): ArbitrationDecision {
+  const markerPresent = hasCorrectionMarker(incomingTags);
   const normalizedText = normalizeText(text);
 
   // Rúnir-pn1l.13.4 (U5): compute proveReferentIdentity ONCE per candidate and reuse the
@@ -503,6 +504,7 @@ export function resolveDecision(
     ) {
       return {
         outcome: "create",
+        matchedMemoryId: markerPresent ? corrected.candidate.id : undefined,
         reason: `kept both (F2 value-change guard: unproven referent and no text value change; signal ${corrected.signal}, cosine ${corrected.candidate.similarity.toFixed(3)})`,
         band: "correction-supersede",
         shadowCandidateSnapshot: snapshotCandidate(corrected.candidate),
@@ -615,6 +617,7 @@ export function resolveDecision(
       if (durKeepBoth) {
         return {
           outcome: "create",
+          matchedMemoryId: markerPresent ? corrected.candidate.id : undefined,
           reason: `kept both (durability guard: ${durKeepBoth}; signal ${corrected.signal}, cosine ${corrected.candidate.similarity.toFixed(3)})`,
           band: "correction-supersede",
         };
@@ -627,6 +630,7 @@ export function resolveDecision(
         if (tempKeepBoth) {
           return {
             outcome: "create",
+            matchedMemoryId: markerPresent ? corrected.candidate.id : undefined,
             reason: `kept both (temporal-ordering guard: ${tempKeepBoth}; signal ${corrected.signal}, cosine ${corrected.candidate.similarity.toFixed(3)})`,
             band: "correction-supersede",
           };
@@ -660,7 +664,6 @@ export function resolveDecision(
   // fall-through decision for the shadow v2 `would_nomination_blocked` column, without
   // stamping every individual return site.
   const resolveRemainingBands = (): ArbitrationDecision => {
-  const markerPresent = hasCorrectionMarker(incomingTags);
   // Rúnir-pn1l.13.4 (Codex P2): a recent-band anchor-conflict veto only `continue`s;
   // when no other candidate matches, the write falls to the generic `create` below
   // with null shadow referent fields, so the ledger cannot prove the hard veto fired.
@@ -711,6 +714,7 @@ export function resolveDecision(
       if (additiveSkipGuard && isAdditiveContent(candidate.text, text)) {
         return {
           outcome: "create",
+          matchedMemoryId: markerPresent ? candidate.memoryId : undefined,
           reason: `additive incoming kept (recent in-memory near-dup; cosine ${similarity.toFixed(3)})`,
           band: "recent-near-dup-skip",
         };
@@ -759,6 +763,7 @@ export function resolveDecision(
       if (additiveSkipGuard && isAdditiveContent(candidate.l2, text)) {
         return {
           outcome: "create",
+          matchedMemoryId: markerPresent ? candidate.id : undefined,
           reason: `additive incoming kept (store near-dup; cosine ${candidate.similarity.toFixed(3)})`,
           band: "store-near-dup-skip",
         };
@@ -772,6 +777,7 @@ export function resolveDecision(
     }
   }
 
+  let correctionMatch: string | undefined;
   // 5. Merge band.
   for (const candidate of similarCandidates) {
     if (
@@ -837,6 +843,7 @@ export function resolveDecision(
     if (mergeKeepBothOnFusion && !normalizedText.includes(candidateNorm)) {
       return {
         outcome: "create",
+        matchedMemoryId: markerPresent ? candidate.id : undefined,
         reason: `kept both (merge fusion guard: neither text contains the other; cosine ${candidate.similarity.toFixed(3)})`,
         band: "merge-band",
         shadowCandidateSnapshot: snapshotCandidate(candidate),
@@ -865,6 +872,7 @@ export function resolveDecision(
       if (durKeepBoth) {
         return {
           outcome: "create",
+          matchedMemoryId: markerPresent ? candidate.id : undefined,
           reason: `kept both (merge-band durability guard: ${durKeepBoth}; cosine ${candidate.similarity.toFixed(3)})`,
           band: "merge-band",
         };
@@ -890,6 +898,8 @@ export function resolveDecision(
     // Prefer coexistence — fall through to create. (Codex: a wrong supersede or
     // a compound append is worse than a temporary duplicate.)
     if (markerPresent) {
+      // Preserve the candidate this guard kept, without granting retirement.
+      correctionMatch = candidate.id;
       break;
     }
 
@@ -966,6 +976,7 @@ export function resolveDecision(
 
   return {
     outcome: "create",
+    matchedMemoryId: correctionMatch,
     reason: markerPresent
       ? "tagged correction with no compatible supersede target — created to avoid compound merge"
       : "no recent duplicate or merge candidate found",
@@ -2130,13 +2141,22 @@ export async function arbitrateWrite(
     writeSource: (input.metadata?.writeSource as WriteSource | undefined) ?? input.source,
     arbitrationOutcome: "create",
   });
-  // Only the value-preservation guard names a match on create. Prefer the
-  // stored text, since a recent skip can cache a paraphrase under the same id.
-  const matchId = input.source === "memory_store" ? decision.matchedMemoryId : undefined;
-  const matchText = matchId && (similarCandidates.find(c => c.id === matchId)?.l2
-    ?? recentCandidates.find(c => c.memoryId === matchId)?.text);
-  const keptBoth = matchId && matchText && incomingAddsValue(matchText, input.text)
-    && incomingAddsValue(input.text, matchText) ? { id: matchId, text: matchText } : undefined;
+  // A capture can match across user sessions. Require a correction marker and
+  // a compatible slot, never similarity alone. No candidate search on recall.
+  const match = matchedMemoryId ? similarCandidates.find(c => c.id === matchedMemoryId) : undefined;
+  let keptBoth;
+  if (input.source === "agent_end" && match && hasCorrectionMarker(incomingTags)
+      && !conflictingSubjects(match.tags, incomingTags)
+      && (decision.band === "correction-supersede" || sharesSlotTags(match.tags, incomingTags))) {
+    keptBoth = { id: match.id, text: match.l2, sessionId: match.sessionId };
+  } else if (input.source === "memory_store" && decision.matchedMemoryId) {
+    // A recent skip can cache a paraphrase under the same id.
+    const id = decision.matchedMemoryId;
+    const text = match?.l2 ?? recentCandidates.find(c => c.memoryId === id)?.text;
+    if (text && incomingAddsValue(text, input.text) && incomingAddsValue(input.text, text)) {
+      keptBoth = { id, text, sessionId: input.sessionId };
+    }
+  }
   await upsertMemory(
     input.db,
     id,

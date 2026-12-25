@@ -65,8 +65,8 @@ try {
       ...await time(async () => (await listSemioteRelationsForIds(db, "reader", linked)).filter((r) => r.kind === "kept_both").length),
     },
     after: {
-      query: "listKeptBothLinksFrom: SELECT VALUE ->semiote_relations[WHERE kind = 'kept_both' AND user_id = $userId].{ in, out } FROM [...]",
-      scansUserRelations: scanned.test(await plan(`SELECT VALUE ->semiote_relations[WHERE kind = 'kept_both' AND user_id = $userId].{ in, out } FROM ${refs}`)),
+      query: "listKeptBothLinksFrom: SELECT VALUE <->semiote_relations[WHERE kind = 'kept_both' AND user_id = $userId].{ in, out } FROM [...]",
+      scansUserRelations: scanned.test(await plan(`SELECT VALUE <->semiote_relations[WHERE kind = 'kept_both' AND user_id = $userId].{ in, out } FROM ${refs}`)),
       ...await time(async () => listKeptBothLinksFrom(db, "reader", linked)),
     },
   }, null, 2));

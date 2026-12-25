@@ -6,6 +6,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { listSemioteRelationsForIds } from "../storage/surreal/phase2-store.js";
 import { SurrealClient } from "../storage/surreal/surreal-client.js";
 
 let home: string;
@@ -69,11 +70,10 @@ afterAll(async () => {
   }
 });
 
-it("puts the change notice on the replaced fact's lineage, not on a same-slot sibling", async () => {
+async function createPost() {
   const { createApp } = await import("../app/server.js");
   const app = createApp();
-  const context = { userId: "notice-reader", projectId: "lark", client: "claudecode", path: "/workspace/lark" };
-  async function post(path: string, body: object) {
+  return async function post(path: string, body: object) {
     const response = await app.request(path, {
       method: "POST", headers: { Authorization: "Bearer " + owner, "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -81,7 +81,12 @@ it("puts the change notice on the replaced fact's lineage, not on a same-slot si
     const result = await response.json();
     expect(response.status, JSON.stringify(result)).toBe(200);
     return result;
-  }
+  };
+}
+
+it("puts the change notice on the replaced fact's lineage, not on a same-slot sibling", async () => {
+  const post = await createPost();
+  const context = { userId: "notice-reader", projectId: "lark", client: "claudecode", path: "/workspace/lark" };
   // Tags as the real extractor gave them in the Q7 capture run.
   const lark = ["speaker:user", "owner:project", "subject:lark"];
   const fact = (l2: string, tags: string[]) => ({
@@ -115,4 +120,50 @@ it("puts the change notice on the replaced fact's lineage, not on a same-slot si
   const productionLine = text.split("\n").find((line) => line.includes("Heron-R5TB8LQ2NWZ4JX7C"));
   expect(productionLine).not.toContain("may bear on this");
   expect(text).not.toContain("may bear on this");
+});
+
+it("links a kept correction once and falls back to slot notices only without the link", async () => {
+  const post = await createPost();
+  const userId = "kept-reader";
+  const context = { userId, projectId: "lark", client: "claudecode", path: "/workspace/lark" };
+  const capture = (sessionId: string, l2: string, ...tags: string[]) => post("/hooks/capture", {
+    ...context, sessionId, messages: [{ role: "user", content: l2 }],
+    captureFixtureFacts: [{
+      l2, l0: l2, confidence: 0.95, source_turn_index: 0, category: "entities", tier: "durable",
+      tags: ["speaker:user", "owner:project", "subject:lark", ...tags],
+    }],
+  });
+  const recall = async (sessionId: string): Promise<string> => (await post("/hooks/recall", {
+    ...context, sessionId, prompt: "What are the Lark bookings?",
+  })).prependContext;
+
+  // Same statement key but no proven identity. Arbitration keeps both staging values.
+  const production = "The Lark production booking uses Heron on the granite lane.";
+  const staging = (value: string) => `The Lark staging booking uses ${value}. This is for the weekly rehearsal before every release to check migration scripts and smoke tests.`;
+  const correct = () => capture("fix", staging("Tern on violet"), "staging", "update");
+  const prod = await capture("deploy", production, "production");
+  const prior = await capture("rehearse", staging("Plover on amber"), "staging");
+  const fix = await correct();
+  for (const result of [prod, prior, fix]) expect(result.units).toMatchObject([{ outcome: "create" }]);
+  const ids = [prod.units[0].id, prior.units[0].id, fix.units[0].id];
+  const links = async () => (await listSemioteRelationsForIds(db, userId, ids)).filter(r => r.kind === "kept_both");
+  const edge = [{ in: ids[2], out: ids[1] }];
+  expect.soft(await links()).toMatchObject(edge);
+  const replay = await correct();
+  expect(replay.outcomes.create).toBe(0);
+  expect.soft(await links()).toMatchObject(edge);
+
+  const linked = (await recall("linked")).split("\n");
+  const difference = "Another memory in this list records a different value.";
+  const change = "A later memory in this list records a change that may bear on this.";
+  expect.soft(linked).toContain(`- ${production}`);
+  expect.soft(linked).toContain(`- [Recorded ${prior.units[0].timestamp.slice(0, 10)}. ${change} ${difference}] ${staging("Plover on amber")}`);
+  expect(linked).toContain(`- [Recorded ${fix.units[0].timestamp.slice(0, 10)}. ${difference}] ${staging("Tern on violet")}`);
+
+  // Simulate pre-link storage with the very same facts, tags and timestamps.
+  await db.query("DELETE semiote_relations WHERE user_id = $userId AND kind = 'kept_both';", { userId });
+  const legacy = await recall("legacy");
+  expect(legacy).toMatch(/may bear on this.*Heron/);
+  expect(legacy).toMatch(/may bear on this.*Plover/);
+  expect(await links()).toEqual([]);
 });

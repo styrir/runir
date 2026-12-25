@@ -1100,18 +1100,21 @@ export async function listSemioteRelationsForIds(
 }
 
 /**
- * Kept-both links that start at the given facts, as [in, out] ids. Walks each
- * fact's outgoing edges from its record, so the cost follows the facts asked
+ * Kept-both links touching the given facts, as [in, out] ids. Walks each
+ * fact's incident edges from its record, so the cost follows the facts asked
  * about, not how many relations the user has.
  */
 export async function listKeptBothLinksFrom(db: SurrealClient, userId: string, ids: string[]): Promise<Array<[string, string]>> {
   if (ids.length === 0) return [];
   const refs = ids.map((id) => `type::record('semiote', '${id.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}')`);
   const results = await db.query<any>(
-    `SELECT VALUE ->semiote_relations[WHERE kind = 'kept_both' AND user_id = $userId].{ in, out } FROM [${refs.join(", ")}];`,
+    `RETURN array::distinct(array::flatten((
+       SELECT VALUE <->semiote_relations[WHERE kind = 'kept_both' AND user_id = $userId].{ in, out }
+       FROM [${refs.join(", ")}]
+     )));`,
     { userId },
   );
-  return (results[0] ?? []).flat().map((row: any) => [extractId(row.in), extractId(row.out)] as [string, string]);
+  return (results[0] ?? []).map((row: any) => [extractId(row.in), extractId(row.out)] as [string, string]);
 }
 
 export async function patchSemioteUsefulness(

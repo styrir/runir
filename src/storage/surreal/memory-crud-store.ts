@@ -334,7 +334,7 @@ export async function upsertMemory(
   lifecycle: MemoryLifecycleState = DEFAULT_ACTIVE_LIFECYCLE,
   // Rúnir-ekos B4: defaults to the current-era table, never the legacy one.
   tableName: MemoryRecordTable = PRIMARY_MEMORY_TABLE,
-  keptBoth?: { id: string; text: string },
+  keptBoth?: { id: string; text: string; sessionId?: string },
 ): Promise<string> {
   const link = tableName === PRIMARY_MEMORY_TABLE && keptBoth;
   const { statement, vars } = composeMemoryRecord(
@@ -356,14 +356,14 @@ export async function upsertMemory(
       LET $prior = type::record('${tableName}', $matchedId);
       IF (SELECT VALUE id FROM $prior WHERE user_id = $userId AND payload.userId = $userId
           AND processing_lineage = NONE AND payload.l2 = $matchedText
-          AND (scope ?? 'user') = $scope AND session_id = $sessionId
+          AND (scope ?? 'user') = $scope AND session_id = $matchedSessionId
           AND ($path = NONE OR path = NONE OR path = $path)
           ${ACTIVE_MEMORY_FILTER}) != [] {
         LET $saved = type::record('${tableName}', $recordId);
         RELATE $saved->semiote_relations->$prior SET kind = 'kept_both',
           user_id = $userId, scope = $scope, session_id = $sessionId, path = $path,
           created_at = <datetime>$now, updated_at = <datetime>$now;
-      };`, { ...vars, matchedId: link.id, matchedText: link.text });
+      };`, { ...vars, matchedId: link.id, matchedText: link.text, matchedSessionId: scope === "user" ? link.sessionId : sessionId });
     return id;
   }
   const result = await db.query(statement, vars);

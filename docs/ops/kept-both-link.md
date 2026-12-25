@@ -25,7 +25,7 @@ Source-session erasure already deletes incident relations.
 Forget filters both endpoints and may scan a user's relations. Recall
 reads the edges differently; see [the recall note](kept-both-recall-note.md).
 
-Capture can reuse the edge for its own kept-both decision to target a notice
-without guessing from shared tags. A changed constraint check can start at the
+Capture also uses this edge for a [kept correction](change-notice-pairing.md)
+so its change notice can follow the match across sessions. A changed constraint check can start at the
 older fact and follow the edge back to the newer one even when retrieval
 missed it.

@@ -8,17 +8,40 @@ correction marker to every older fact sharing two slot tags. In the Q7 real-capt
 `owner:project` and `subject:lark` with the unchanged production row, so production got
 "A later memory in this list records a change that may bear on this."
 
-New rule, recall only:
+## How recall chooses the older fact
 
-- A correction that capture applied (a supersede) carries the lineage root of the fact it
-  replaced. It bears only on facts of that lineage: an older fact whose id is the root or
-  which has the same root. A sibling in the same slot gets no notice.
-- A correction that capture did not apply (both kept, no lineage root) keeps the slot rule:
-  two shared slot tags and no conflicting subjects.
+For a newer fact with a correction marker, `markRecordedChanges` checks these in order.
 
-No text comparison, no tag word lists, and no change to the slot helpers in
-`src/storage/writes/write-signals.ts` that capture arbitration uses. Nothing is stored,
-retired or reordered; the token-ceiling fallback is unchanged.
+1. An applied correction carries the lineage root of the fact it replaced. Only the
+   root or a fact in that lineage can get the change notice.
+2. A correction kept beside its match points to that fact with a
+   [kept_both link](kept-both-link.md). Only the target of that outgoing link can
+   get the notice. If either fact has a link elsewhere, sharing a slot is insufficient.
+   An absent partner gets no line and contributes no text.
+3. When neither fact has a link, two shared slot tags and no conflicting subjects
+   still qualify. This preserves notices for unlinked pairs captured before links
+   existed. There is no backfill. These pairs can still mark a same-slot sibling.
+   A failed link read disables this fallback.
+
+## What capture stores
+
+When arbitration keeps a tagged correction, it passes the matched id through the
+create path. The correction must have a compatible correction target or share a
+slot with the merge or near-duplicate candidate. Conflicting subjects veto a link.
+Similarity alone cannot create a link or retire a fact. The slot helpers and
+arbitration outcomes are unchanged.
+
+`upsertMemory` creates the fact and relates it to the match in one transaction.
+For user-scoped captures, the two sessions can differ. The transaction checks
+the prior session against the candidate's session, along with user, scope, path,
+active status, absence of protected lineage and the exact stored text. If that
+check fails, the new fact stands alone. Explicit saves keep their session check.
+
+Recall walks both directions of the selected facts' edges in the same batched
+read. It keeps endpoint ids to exclude false slot matches even if only one end
+was selected. Both ends must be selected to show a pair. The existing
+[difference note](kept-both-recall-note.md) shares a bracket with the change
+notice. If the marks exceed the token ceiling, recall returns the plain lines.
 
 ## Evidence
 
@@ -45,36 +68,22 @@ an owned in-memory SurrealDB with fixture facts and word-count test embeddings:
   this.] User recorded the Lark production booking as Heron-...`. With the change no line
   carries the notice.
 
-This test replaces the replay release check as acceptance condition 3: the replay harness
-cannot run against the embedded-only service (below), and this test checks the same risk,
-that recall output moves only where the stored lineage says it should. Repairing the
-harness is filed as a separate contract.
+### Kept correction and replay
 
-## Limit
+The second case in the same route suite captures production, staging and a
+staging correction in three sessions. On both `3b788eb8` and `0dbdb306` all
+three writes created facts, there was no link and both older lines carried the
+change notice. With the new rule the correction points to staging once, including
+after replay. The case checks these whole lines from `prependContext` (order
+independent).
 
-A correction that capture did not apply (both facts kept, no lineage root) still uses the
-slot rule, so it still marks a same-slot sibling. Tags do not say which bare tag names a
-scope (staging, production) and which names a value, and separating them would need word
-lists or text matching, both ruled out.
-
-## Turn-by-turn replay release check: no result
-
-Run as `scripts/source-layer/README.md` describes:
-`npx tsx scripts/turn-by-turn-replay-harness.ts --source-recall=all` with `SURREAL_URL`
-pointing at a throwaway in-memory SurrealDB 3.1.4 on `127.0.0.1:18731`, model and
-embedding keys unset (the harness uses fake embeddings and fixture facts). It stopped
-before any scenario:
-
-```
-turn-by-turn-replay-harness failed: Failed to start isolated replay service: Error: Timed out waiting for http://127.0.0.1:7794/health
-runir-service: startup failed: Error: storage_conflict: external storage is unsupported. Keep the original service version, home and settings. Setup does not migrate data.
-    at planServiceStorage (src/storage/service-storage.ts:257:13)
+```text
+- [Recorded 2026-12-25. Another memory in this list records a different value.] The Lark staging booking uses Tern on violet. This is for the weekly rehearsal before every release to check migration scripts and smoke tests.
+- [Recorded 2026-12-25. A later memory in this list records a change that may bear on this. Another memory in this list records a different value.] The Lark staging booking uses Plover on amber. This is for the weekly rehearsal before every release to check migration scripts and smoke tests.
+- The Lark production booking uses Heron on the granite lane.
 ```
 
-The service now opens only embedded storage, bound to `.runir-storage` under the home
-directory, and refuses the external database the harness gives each isolated service.
-Making the harness run would mean pointing each service at a throwaway home, a harness
-change outside this contract. It was not attempted, and nothing was written under the home
-directory. No report was written and no off-versus-on comparison exists. The harness has no
-check that reads the change notice, so a run would show only that other recall output did
-not move.
+Removing just the link from the throwaway store makes the same three rows behave
+like pre-link records. Both older rows get the change notice again and recall
+creates no link. The [paused-work journey](../agent-guidance/verify-runir/transcripts/resume-paused-work-kept-correction.md)
+also covers an unlinked pair and a control with no upgrade.

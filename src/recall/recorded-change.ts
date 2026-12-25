@@ -8,16 +8,15 @@ import { formatRecallInjectionFromRendered, resolveBudgetTokens } from "./select
 const recordedAt = (hit: SearchHit): number => Date.parse(hit.createdAt ?? "");
 const day = (hit: SearchHit): string => new Date(recordedAt(hit)).toISOString().slice(0, 10);
 
-/**
- * Whether a newer correction bears on an older fact. A correction that capture
- * already applied carries the lineage root of the fact it replaced, so it bears
- * only on facts of that lineage, never on a sibling in the same slot. A
- * correction capture did not apply (kept both) has only the slot to go on:
- * shared slot tags and no conflicting subjects.
- */
-function bearsOn(early: SearchHit, late: SearchHit): boolean {
+type KeptLinks = ReadonlyArray<readonly [string, string]>;
+
+function bearsOn(early: SearchHit, late: SearchHit, links: KeptLinks | null): boolean {
   const root = late.lineageRootId;
   if (root && root !== late.id) return early.id === root || early.lineageRootId === root;
+  // Never guess a sibling when a partner was omitted or the read failed.
+  if (!links) return false;
+  if (links.some(([from, to]) => from === late.id && to === early.id)) return true;
+  if (links.some(([a, b]) => a === late.id || b === late.id || a === early.id || b === early.id)) return false;
   return !conflictingSubjects(early.tags, late.tags) && sharesSlotTags(early.tags, late.tags);
 }
 
@@ -35,7 +34,7 @@ export function markRecordedChanges(
   selected: SearchHit[],
   renderedText: string[],
   budgetTokens?: unknown,
-  keptBothPairs: ReadonlyArray<readonly [string, string]> = [],
+  keptBothPairs: KeptLinks | null = [],
 ): string[] {
   const dated = (i: number) => i >= 0 && !!renderedText[i]?.trim() && Number.isFinite(recordedAt(selected[i]));
   const older = new Set<number>();
@@ -45,12 +44,12 @@ export function markRecordedChanges(
     if (!renderedText[n]?.trim() || !hasCorrectionMarker(late.tags)) return;
     selected.forEach((early, o) => {
       if (!renderedText[o]?.trim() || !(recordedAt(early) < recordedAt(late))) return;
-      if (!bearsOn(early, late)) return;
+      if (!bearsOn(early, late, keptBothPairs)) return;
       older.add(o);
       newer.add(n);
     });
   });
-  for (const [a, b] of keptBothPairs) {
+  for (const [a, b] of keptBothPairs ?? []) {
     const i = selected.findIndex((hit) => hit.id === a);
     const j = selected.findIndex((hit) => hit.id === b);
     if (i === j || !dated(i) || !dated(j)) continue;
@@ -72,21 +71,15 @@ export function markRecordedChanges(
   return overBudget ? renderedText : marked;
 }
 
-/**
- * Reads the stored kept-both links among the selected facts in one batched,
- * user-scoped query that walks the selected facts' outgoing edges. A link runs
- * from the newer fact, so when both ends are selected it starts at one of them.
- * A pair counts only when both ends are selected, which means recall already
- * authorized both and found both active. A failed read yields no pairs, so
- * recall goes on unmarked.
- */
-export async function readKeptBothPairs(db: SurrealClient, userId: string, selected: SearchHit[]): Promise<Array<[string, string]>> {
+// Keep off-list endpoints for the slot veto only. Rendering still requires
+// two selected, authorized facts. Null distinguishes a failed read from no links.
+export async function readKeptBothPairs(db: SurrealClient, userId: string, selected: SearchHit[]): Promise<KeptLinks | null> {
   const ids = new Set(selected.map((hit) => hit.id));
   if (ids.size < 2) return [];
   try {
-    return (await listKeptBothLinksFrom(db, userId, [...ids])).filter(([newer, matched]) => ids.has(newer) && ids.has(matched));
+    return await listKeptBothLinksFrom(db, userId, [...ids]);
   } catch (err) {
     console.warn("runir-service: kept-both link read failed:", err);
-    return [];
+    return null;
   }
 }

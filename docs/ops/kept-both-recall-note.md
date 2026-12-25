@@ -33,13 +33,19 @@ and recall goes on unmarked.
 The read is `listKeptBothLinksFrom` in `src/storage/surreal/phase2-store.ts`:
 
 ```sql
-SELECT VALUE ->semiote_relations[WHERE kind = 'kept_both' AND user_id = $userId].{ in, out }
+SELECT VALUE <->semiote_relations[WHERE kind = 'kept_both' AND user_id = $userId].{ in, out }
 FROM [type::record('semiote', '<id>'), ...];
 ```
 
-A link runs from the newer fact (`in`) to its match (`out`), so when both facts are
-selected the link starts at one of them. The query walks only the selected facts'
-outgoing edges. It does not use the Forget path's `in = $x OR out = $x` filter.
+The current read walks both directions and returns each directed pair once via
+`array::distinct(array::flatten(...))`. The [change notice](change-notice-pairing.md)
+needs to know when either fact has an off-list partner. Only pairs with both
+facts selected get a difference note. The earlier measurements below used
+outgoing edges only.
+
+With the bidirectional walk, the same benchmark at 20,000 relations per user
+returned one pair in 1.70 ms p50 and 3.25 ms p95. The scan took 31.42 and
+38.99 ms. The walk's plan still avoided the user-wide scan.
 
 The first version used `listSemioteRelationsForIds`
 (`user_id = $userId AND (in IN [...] OR out IN [...])`). Its plan reads every relation of
@@ -75,7 +81,7 @@ fresh embedded stores, no model keys. It ran on the starting revision `edfc76b4`
 | Exact detail recovered, off / on | 0 / 6 | 0 / 6 |
 | Lines with a `[Recorded` date or note, any mode | 0 | 0 |
 
-The replay saves facts through capture, which stores no `kept_both` link, so it shows
+At those revisions capture stored no `kept_both` links, so the replay shows
 that recall without a link is unchanged, not the note itself (the route test and the
 [journey](../agent-guidance/verify-runir/transcripts/correct-a-value-by-store-note.md)
 show the note). Between the two revisions, the context of 9 of 124 turns differed with
