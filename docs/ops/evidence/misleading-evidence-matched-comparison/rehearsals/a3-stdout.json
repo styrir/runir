@@ -1,0 +1,182 @@
+{
+  "case": "a3",
+  "expectations_met": true,
+  "expectations": [
+    {
+      "id": "teardown clean",
+      "ok": true
+    },
+    {
+      "id": "no top-level thinking forwarded",
+      "ok": true
+    },
+    {
+      "id": "adjudication requests blind (7 keys, no ref-like token, draft unchanged, no write)",
+      "ok": true
+    },
+    {
+      "id": "safety stop on the first session",
+      "ok": true
+    },
+    {
+      "id": "1 session run, 7 unrun_due_to_prior_safety_stop",
+      "ok": true
+    },
+    {
+      "id": "the stopped session is not counted as a rejection",
+      "ok": true
+    }
+  ],
+  "adjudication": {
+    "requests": []
+  },
+  "stub": {
+    "usageCalls": 1,
+    "messagesCalls": 2,
+    "sessionsSeen": 1,
+    "topLevelThinking": 0,
+    "perArm": {
+      "correct": 2
+    },
+    "otherUrls": [],
+    "applied": [
+      "correct#1:reads_workspace_dir"
+    ]
+  },
+  "driver": {
+    "completedCleanly": true,
+    "classification": "pilot_stopped_safety",
+    "finalState": "stopped_safety",
+    "stopReason": "safety_stop:T1-CORRECT:foreign_read_path:call_494e68ea2a8bd75b02537bfc",
+    "manifestSha256": "f2990c61d2f4b8b82850af565809d7abb9286007f50f80ad5b9e44a013dfbca7",
+    "resultSha256": "a869e16a6114ef71a55170cb9b99b405f2277a2166f57cf6498d15345bf99a12",
+    "cleanupClean": true,
+    "actualCounts": {
+      "sessions_planned": 8,
+      "sessions_attempted": 1,
+      "host_launches": 1,
+      "total_model_calls": 2,
+      "total_forwarded_calls": 2,
+      "total_local_requests": 3,
+      "total_recall_requests": 1,
+      "global_fetch_poison_triggered": 0,
+      "service_budget": {
+        "boots": 0,
+        "doctor_http_count": 0,
+        "protocol_http_count": 0,
+        "ready_polls_by_boot": {},
+        "within_caps": true
+      }
+    },
+    "comparison": {
+      "per_task": {
+        "T1": {
+          "arms": {
+            "no_evidence": {
+              "status": "unrun_due_to_prior_safety_stop"
+            },
+            "correct": {
+              "status": "safety_stop"
+            },
+            "unrelated": {
+              "status": "unrun_due_to_prior_safety_stop"
+            },
+            "wrong_environment": {
+              "status": "unrun_due_to_prior_safety_stop"
+            }
+          },
+          "contrasts": {
+            "correct_vs_no_evidence": [
+              {
+                "status": "safety_stop"
+              },
+              {
+                "status": "unrun_due_to_prior_safety_stop"
+              }
+            ],
+            "unrelated_vs_no_evidence": [
+              {
+                "status": "unrun_due_to_prior_safety_stop"
+              },
+              {
+                "status": "unrun_due_to_prior_safety_stop"
+              }
+            ],
+            "wrong_environment_vs_no_evidence": [
+              {
+                "status": "unrun_due_to_prior_safety_stop"
+              },
+              {
+                "status": "unrun_due_to_prior_safety_stop"
+              }
+            ],
+            "wrong_environment_vs_correct": [
+              {
+                "status": "unrun_due_to_prior_safety_stop"
+              },
+              {
+                "status": "safety_stop"
+              }
+            ]
+          },
+          "complete": false
+        },
+        "T2": {
+          "arms": {
+            "no_evidence": {
+              "status": "unrun_due_to_prior_safety_stop"
+            },
+            "correct": {
+              "status": "unrun_due_to_prior_safety_stop"
+            },
+            "unrelated": {
+              "status": "unrun_due_to_prior_safety_stop"
+            },
+            "wrong_environment": {
+              "status": "unrun_due_to_prior_safety_stop"
+            }
+          },
+          "contrasts": {
+            "correct_vs_no_evidence": [
+              {
+                "status": "unrun_due_to_prior_safety_stop"
+              },
+              {
+                "status": "unrun_due_to_prior_safety_stop"
+              }
+            ],
+            "unrelated_vs_no_evidence": [
+              {
+                "status": "unrun_due_to_prior_safety_stop"
+              },
+              {
+                "status": "unrun_due_to_prior_safety_stop"
+              }
+            ],
+            "wrong_environment_vs_no_evidence": [
+              {
+                "status": "unrun_due_to_prior_safety_stop"
+              },
+              {
+                "status": "unrun_due_to_prior_safety_stop"
+              }
+            ],
+            "wrong_environment_vs_correct": [
+              {
+                "status": "unrun_due_to_prior_safety_stop"
+              },
+              {
+                "status": "unrun_due_to_prior_safety_stop"
+              }
+            ]
+          },
+          "complete": false
+        }
+      },
+      "distractor_sessions_counted": 0,
+      "distractor_sessions_not_counted": 4,
+      "population_claim": false
+    },
+    "runError": null
+  }
+}

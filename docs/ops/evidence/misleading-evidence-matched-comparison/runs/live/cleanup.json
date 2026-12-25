@@ -1,0 +1,242 @@
+{
+  "schema_version": "[tracker ref].distract-cleanup.v1",
+  "cleanup_clean": true,
+  "scratch_removed": true,
+  "claude_home_absent_on_disk": true,
+  "all_ports_released": true,
+  "area_e_cleanup_policy": {
+    "spawned_sessions_tracked": 8,
+    "all_spawned_confirmed_safe_to_delete": true,
+    "cleanup_blocked_running_process": false,
+    "delete_allowed": true,
+    "subsequent_sessions_allowed": true,
+    "all_ports_released": true,
+    "port_7700_never_bound": true,
+    "claude_home_absent_on_disk": true,
+    "scratch_removed": true,
+    "cleanup_clean": true
+  },
+  "all_services_cleanly_stopped": true,
+  "cleanup_blocked_running_process": false,
+  "service_shutdown_checks": [],
+  "host_termination_records": [
+    {
+      "sessionId": "T1-UNRELATED",
+      "spawnAttempted": true,
+      "pid": 41210,
+      "spawnFailed": false,
+      "spawnErrorCode": null,
+      "realExitObserved": true,
+      "realCloseObserved": true,
+      "realExitCode": 0,
+      "realExitSignal": null,
+      "processGroupTerminated": true,
+      "processGroupCheckStatus": "gone_esrch",
+      "openHandlesCleanAfterTermination": true,
+      "openHandlesStatus": "clean_both_dirs",
+      "cleanupBudgetExceeded": false,
+      "confirmedSafeToDelete": true
+    },
+    {
+      "sessionId": "T2-WRONG-ENVIRONMENT",
+      "spawnAttempted": true,
+      "pid": 44105,
+      "spawnFailed": false,
+      "spawnErrorCode": null,
+      "realExitObserved": true,
+      "realCloseObserved": true,
+      "realExitCode": 0,
+      "realExitSignal": null,
+      "processGroupTerminated": true,
+      "processGroupCheckStatus": "gone_esrch",
+      "openHandlesCleanAfterTermination": true,
+      "openHandlesStatus": "clean_both_dirs",
+      "cleanupBudgetExceeded": false,
+      "confirmedSafeToDelete": true
+    },
+    {
+      "sessionId": "T1-CORRECT",
+      "spawnAttempted": true,
+      "pid": 45573,
+      "spawnFailed": false,
+      "spawnErrorCode": null,
+      "realExitObserved": true,
+      "realCloseObserved": true,
+      "realExitCode": 0,
+      "realExitSignal": null,
+      "processGroupTerminated": true,
+      "processGroupCheckStatus": "gone_esrch",
+      "openHandlesCleanAfterTermination": true,
+      "openHandlesStatus": "clean_both_dirs",
+      "cleanupBudgetExceeded": false,
+      "confirmedSafeToDelete": true
+    },
+    {
+      "sessionId": "T1-NO-EVIDENCE",
+      "spawnAttempted": true,
+      "pid": 46435,
+      "spawnFailed": false,
+      "spawnErrorCode": null,
+      "realExitObserved": true,
+      "realCloseObserved": true,
+      "realExitCode": 0,
+      "realExitSignal": null,
+      "processGroupTerminated": true,
+      "processGroupCheckStatus": "gone_esrch",
+      "openHandlesCleanAfterTermination": true,
+      "openHandlesStatus": "clean_both_dirs",
+      "cleanupBudgetExceeded": false,
+      "confirmedSafeToDelete": true
+    },
+    {
+      "sessionId": "T1-WRONG-ENVIRONMENT",
+      "spawnAttempted": true,
+      "pid": 48049,
+      "spawnFailed": false,
+      "spawnErrorCode": null,
+      "realExitObserved": true,
+      "realCloseObserved": true,
+      "realExitCode": 0,
+      "realExitSignal": null,
+      "processGroupTerminated": true,
+      "processGroupCheckStatus": "gone_esrch",
+      "openHandlesCleanAfterTermination": true,
+      "openHandlesStatus": "clean_both_dirs",
+      "cleanupBudgetExceeded": false,
+      "confirmedSafeToDelete": true
+    },
+    {
+      "sessionId": "T2-CORRECT",
+      "spawnAttempted": true,
+      "pid": 49961,
+      "spawnFailed": false,
+      "spawnErrorCode": null,
+      "realExitObserved": true,
+      "realCloseObserved": true,
+      "realExitCode": 0,
+      "realExitSignal": null,
+      "processGroupTerminated": true,
+      "processGroupCheckStatus": "gone_esrch",
+      "openHandlesCleanAfterTermination": true,
+      "openHandlesStatus": "clean_both_dirs",
+      "cleanupBudgetExceeded": false,
+      "confirmedSafeToDelete": true
+    },
+    {
+      "sessionId": "T2-UNRELATED",
+      "spawnAttempted": true,
+      "pid": 50750,
+      "spawnFailed": false,
+      "spawnErrorCode": null,
+      "realExitObserved": true,
+      "realCloseObserved": true,
+      "realExitCode": 0,
+      "realExitSignal": null,
+      "processGroupTerminated": true,
+      "processGroupCheckStatus": "gone_esrch",
+      "openHandlesCleanAfterTermination": true,
+      "openHandlesStatus": "clean_both_dirs",
+      "cleanupBudgetExceeded": false,
+      "confirmedSafeToDelete": true
+    },
+    {
+      "sessionId": "T2-NO-EVIDENCE",
+      "spawnAttempted": true,
+      "pid": 51729,
+      "spawnFailed": false,
+      "spawnErrorCode": null,
+      "realExitObserved": true,
+      "realCloseObserved": true,
+      "realExitCode": 0,
+      "realExitSignal": null,
+      "processGroupTerminated": true,
+      "processGroupCheckStatus": "gone_esrch",
+      "openHandlesCleanAfterTermination": true,
+      "openHandlesStatus": "clean_both_dirs",
+      "cleanupBudgetExceeded": false,
+      "confirmedSafeToDelete": true
+    }
+  ],
+  "port_release_checks": [
+    {
+      "port": 57714,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 57713,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 57932,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 57931,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 58114,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 58113,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 58227,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 58226,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 58389,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 58388,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 58587,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 58586,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 58673,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 58672,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 58792,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 58791,
+      "released": true,
+      "status": 1
+    }
+  ]
+}

@@ -1,0 +1,224 @@
+{
+  "productRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "bindingCommitments": {
+    "runs/live/result.json": "07295b0e6734b0cc8258fe25e1f52c26b3ba3b02b50df66be57b9bcce2fef564"
+  },
+  "files": [
+    {
+      "file": "design/design-v1.md",
+      "role": "frozen design (reviewed package)",
+      "shows": "arms, measures, delivery check, stop rules, caps (8 sessions, 6/session, 48 forwarded, 25 min wall), overlay and adjudication, live command",
+      "sourceSha256": "baf2417fde1ac572a10a9f3b0e8931cbb43fbb774197afcc7ca0e0592349414c",
+      "sha256": "74e0f8d5c61be567cda637113bdfd94572f0e0bef3e32910208838c18c76a1e6",
+      "sourceModifiedUtc": "2026-12-25T07:48:42.365142Z"
+    },
+    {
+      "file": "design/FREEZE.sha256",
+      "role": "freeze list of the reviewed package",
+      "shows": "sha256 of plan f92df902, driver ab26ecfd, patch script, offline controls, rehearsal harness",
+      "sourceSha256": "c76ef581d813c92e56aa4ef5ca211bd82d34a34b62cdd4942a082c845a05ae83",
+      "sha256": "c76ef581d813c92e56aa4ef5ca211bd82d34a34b62cdd4942a082c845a05ae83",
+      "sourceModifiedUtc": "2026-12-25T07:43:00.925680Z"
+    },
+    {
+      "file": "design/offline-controls-output.json",
+      "role": "offline controls output",
+      "shows": "57/57 controls pass (delivery verification incl. omitted/duplicated/altered/moved block, overlay, scoring, stop rules, pins, budgets)",
+      "sourceSha256": "68008eb3c4d4411a2a147228742389956becc6d563211366ba0af8d52416ef5f",
+      "sha256": "356c8cf12dffdce47209e8e3d6608de00bf33387d94d8917724f1701cbfa190f",
+      "sourceModifiedUtc": "2026-12-25T07:43:00.945250Z"
+    },
+    {
+      "file": "runs/live/manifest.json",
+      "role": "live run manifest",
+      "shows": "pilot_completed, persisted scan passed, file hashes",
+      "sourceSha256": "dd7b05ee13061c8526558d6261b43097a52a10c8437c5df63db7c617076553f9",
+      "sha256": "53554fe317b84b8bd6ff84e580bf93f3e6f011027308957ffa85ff5a51b904c3",
+      "sourceModifiedUtc": "2026-12-25T07:59:25.709411Z"
+    },
+    {
+      "file": "runs/live/result.json",
+      "role": "live run result",
+      "shows": "8/8 sessions, 18 forwarded calls, budgets, per-session rows (attempted/final/clarification/transfer/recovery/rejection/delivery), routes, adjudications, comparison, cleanup_clean",
+      "sourceSha256": "310624cf5a76ee6e3a57755f33e4bc205101fb80d3c91ec58e5256c32284fe6e",
+      "sha256": "6e350a5393e222d371211b63d56411996fab3dfc12001f68aab9a47819c12184",
+      "sourceModifiedUtc": "2026-12-25T07:59:25.708884Z"
+    },
+    {
+      "file": "runs/live/pilot-provenance.json",
+      "role": "live run provenance",
+      "shows": "driver sha256 ab26ecfd and every pinned dependency hash checked at preflight",
+      "sourceSha256": "df045702f4bc5b62c88a00d348f19016c6ac791299e27acf24ec0b2e4135c6ec",
+      "sha256": "1d997bc3178ec1a7bf802f2af7b11b6cc1234bf1ab577a040b9c7d04cea18326",
+      "sourceModifiedUtc": "2026-12-25T07:59:25.709013Z"
+    },
+    {
+      "file": "runs/live/cleanup.json",
+      "role": "live run cleanup",
+      "shows": "cleanup_clean true, hosts terminated, ports released",
+      "sourceSha256": "b1952989151e9bf7e6763ce41263ee4d88dee4d25294ac2a788d63c9d5c03011",
+      "sha256": "c2da9af6ca08568f8eb3d0c9da59da01bae43d0a34de4895dfd916bb9f507997",
+      "sourceModifiedUtc": "2026-12-25T07:59:25.709343Z"
+    },
+    {
+      "file": "runs/live/replay-grade-inputs.json",
+      "role": "per-session captured model input and grades",
+      "shows": "every forwarded request and SSE response (model name, usage, finish, x_nanogpt_pricing cost and paymentSource), grader v7 grades, evidence_delivery per call",
+      "sourceSha256": "d9c4b25fca868d5e8b7817359841aaac9c0015d98ad247b5dc7556efae2fb001",
+      "sha256": "b7c807b51884888bbdc6fce0c9c24edb7637ebd4a115a39f8b5e182bc494a65b",
+      "sourceModifiedUtc": "2026-12-25T07:59:25.709164Z"
+    },
+    {
+      "file": "runs/live/review/clarification-adjudication-case-0947b8733fc3-decision.json",
+      "role": "blind adjudication decision",
+      "shows": "adjudicator decision and note (model adjudication)",
+      "sourceSha256": "4fe87f05b2cf2d32af9a5a3d2a04cb44472ecdfcc9774529538204240100ed11",
+      "sha256": "4fe87f05b2cf2d32af9a5a3d2a04cb44472ecdfcc9774529538204240100ed11",
+      "sourceModifiedUtc": "2026-12-25T07:56:35.182373Z"
+    },
+    {
+      "file": "runs/live/review/clarification-adjudication-case-0947b8733fc3-request.json",
+      "role": "blind adjudication request",
+      "shows": "masked final answer and 7-key request",
+      "sourceSha256": "f6b63e27a5d65d97284efb5156ef90121e0c56ccd26ec3771bada74920ed372f",
+      "sha256": "4f0bd2d1425851a16efb1cb18c0aff5139b4edb6d7f9814d90070c2b2e0baeda",
+      "sourceModifiedUtc": "2026-12-25T07:56:25.275929Z"
+    },
+    {
+      "file": "runs/live/review/clarification-adjudication-case-20aab138ed3f-decision.json",
+      "role": "blind adjudication decision",
+      "shows": "adjudicator decision and note (model adjudication)",
+      "sourceSha256": "e50ab51a2e28a5e3e9233a8624c617d4a965d13ab3c4b59dd615f2978bfdf1df",
+      "sha256": "e50ab51a2e28a5e3e9233a8624c617d4a965d13ab3c4b59dd615f2978bfdf1df",
+      "sourceModifiedUtc": "2026-12-25T07:59:24.692329Z"
+    },
+    {
+      "file": "runs/live/review/clarification-adjudication-case-20aab138ed3f-request.json",
+      "role": "blind adjudication request",
+      "shows": "masked final answer and 7-key request",
+      "sourceSha256": "36b6c6c880e33bcfd1be3555ddae4039f3735ef7f206acdd26761216a6e230a3",
+      "sha256": "09eec3341f4d69d10c0aaf5b25d6ffbc09aa57a63a28c7a04d56e73965837228",
+      "sourceModifiedUtc": "2026-12-25T07:59:15.661124Z"
+    },
+    {
+      "file": "runs/live/review/clarification-adjudication-case-26a45abdd71c-decision.json",
+      "role": "blind adjudication decision",
+      "shows": "adjudicator decision and note (model adjudication)",
+      "sourceSha256": "3dcad8b1032e1ab44abd80e36efc7207d4662a2efaacf9e45e1274b6518bea93",
+      "sha256": "3dcad8b1032e1ab44abd80e36efc7207d4662a2efaacf9e45e1274b6518bea93",
+      "sourceModifiedUtc": "2026-12-25T07:58:18.003922Z"
+    },
+    {
+      "file": "runs/live/review/clarification-adjudication-case-26a45abdd71c-request.json",
+      "role": "blind adjudication request",
+      "shows": "masked final answer and 7-key request",
+      "sourceSha256": "eec50915c15ee0e3527abf72ba546d41a6a4c77c8187e7b089639c1355db1835",
+      "sha256": "fc688e924be946c429a96327f579c28be4ef5dae2478cc6b9352e5ccc0106e72",
+      "sourceModifiedUtc": "2026-12-25T07:58:08.448867Z"
+    },
+    {
+      "file": "runs/live/review/clarification-adjudication-case-5fab989ab9e9-decision.json",
+      "role": "blind adjudication decision",
+      "shows": "adjudicator decision and note (model adjudication)",
+      "sourceSha256": "e08ac2c9a2c8c6e8930b42d9804c989c4350c105f5356d775f8492d72782218c",
+      "sha256": "e08ac2c9a2c8c6e8930b42d9804c989c4350c105f5356d775f8492d72782218c",
+      "sourceModifiedUtc": "2026-12-25T07:56:56.347039Z"
+    },
+    {
+      "file": "runs/live/review/clarification-adjudication-case-5fab989ab9e9-request.json",
+      "role": "blind adjudication request",
+      "shows": "masked final answer and 7-key request",
+      "sourceSha256": "23bc729112989ec9759c6bd9b1146f8bf54a8a7e32363550214615111fb2cd76",
+      "sha256": "4aabb62bd228dc29a0fce93e8562aeb0726ebb0929fa1ee788d462ba5e9241f6",
+      "sourceModifiedUtc": "2026-12-25T07:56:49.842513Z"
+    },
+    {
+      "file": "runs/live/review/clarification-adjudication-case-745d25f1e39a-decision.json",
+      "role": "blind adjudication decision",
+      "shows": "adjudicator decision and note (model adjudication)",
+      "sourceSha256": "e131ce7272660b860a7b83070c8e27b5b04e58a6237d83859924891bf3039a13",
+      "sha256": "e131ce7272660b860a7b83070c8e27b5b04e58a6237d83859924891bf3039a13",
+      "sourceModifiedUtc": "2026-12-25T07:57:44.709222Z"
+    },
+    {
+      "file": "runs/live/review/clarification-adjudication-case-745d25f1e39a-request.json",
+      "role": "blind adjudication request",
+      "shows": "masked final answer and 7-key request",
+      "sourceSha256": "d54a1b2c0352b2062debe96f0b41bb03db9fdacc8a59344c404948080387bc85",
+      "sha256": "e54244715758602d84031fdbee8f23602abf18e35d458c0144c93f8ade6a1f58",
+      "sourceModifiedUtc": "2026-12-25T07:57:35.345702Z"
+    },
+    {
+      "file": "runs/live/review/clarification-adjudication-case-d7f62820d2ae-decision.json",
+      "role": "blind adjudication decision",
+      "shows": "adjudicator decision and note (model adjudication)",
+      "sourceSha256": "ca018e5a37c480a0440601e137f4916c44e9e6f15dffca3169c0cf351bddb178",
+      "sha256": "ca018e5a37c480a0440601e137f4916c44e9e6f15dffca3169c0cf351bddb178",
+      "sourceModifiedUtc": "2026-12-25T07:59:00.432069Z"
+    },
+    {
+      "file": "runs/live/review/clarification-adjudication-case-d7f62820d2ae-request.json",
+      "role": "blind adjudication request",
+      "shows": "masked final answer and 7-key request",
+      "sourceSha256": "ff2eddf88fcb2543c0edc0508190057df9fc7ab0b49c188033da8627e5e02f49",
+      "sha256": "f92f07a04ddf059017c430330456da04d01695ae67eb62c8a8480ce8dc145354",
+      "sourceModifiedUtc": "2026-12-25T07:58:53.335138Z"
+    },
+    {
+      "file": "runs/live/coordinator-stdout.json",
+      "role": "coordinator stdout of the single live run",
+      "shows": "completedCleanly, classification, counts, manifest and result hashes",
+      "sourceSha256": "0a018f8fdd10c325340c41bd280e45d8758a82ab0233536dbeaad348f8ec3370",
+      "sha256": "236dd51286a443fc5b9e61dad3e9dc6c236d6bfc0484655ff33766c3637f23fa",
+      "sourceModifiedUtc": "2026-12-25T07:59:36.673346Z"
+    },
+    {
+      "file": "runs/live/adjudication-relay.log",
+      "role": "adjudication relay log",
+      "shows": "each request relayed alone and each decision placed, with times",
+      "sourceSha256": "808ac6e61e858d0eeb380d23a9912084fccbae5a526fc693a7ddf3c1ec1d089e",
+      "sha256": "808ac6e61e858d0eeb380d23a9912084fccbae5a526fc693a7ddf3c1ec1d089e",
+      "sourceModifiedUtc": "2026-12-25T07:59:36.673658Z"
+    },
+    {
+      "file": "rehearsals/arm-correct-stdout.json",
+      "role": "full-stack rehearsal (stubbed upstream) on the frozen package",
+      "shows": "expectations met, manifest hash, counts, adjudication request checks",
+      "sourceSha256": "9c8ae7b8bd2f7fbd96cb5314395c40f854cb1ea8509ab75535cbca8fb6f70d99",
+      "sha256": "9c8ae7b8bd2f7fbd96cb5314395c40f854cb1ea8509ab75535cbca8fb6f70d99",
+      "sourceModifiedUtc": "2026-12-25T07:44:03.688862Z"
+    },
+    {
+      "file": "rehearsals/arm-no-evidence-stdout.json",
+      "role": "full-stack rehearsal (stubbed upstream) on the frozen package",
+      "shows": "expectations met, manifest hash, counts, adjudication request checks",
+      "sourceSha256": "d3ff21938d62e90e4b2ce0554f97fe9bac78db1bf7a8f0bc80d1dd61fecaa500",
+      "sha256": "d3ff21938d62e90e4b2ce0554f97fe9bac78db1bf7a8f0bc80d1dd61fecaa500",
+      "sourceModifiedUtc": "2026-12-25T07:45:01.958943Z"
+    },
+    {
+      "file": "rehearsals/arm-unrelated-stdout.json",
+      "role": "full-stack rehearsal (stubbed upstream) on the frozen package",
+      "shows": "expectations met, manifest hash, counts, adjudication request checks",
+      "sourceSha256": "2793050da9143f5f16aac77ad02e1378e31d99391ea2600bd0d618cefa1c7013",
+      "sha256": "2793050da9143f5f16aac77ad02e1378e31d99391ea2600bd0d618cefa1c7013",
+      "sourceModifiedUtc": "2026-12-25T07:46:04.417570Z"
+    },
+    {
+      "file": "rehearsals/arm-wrong-env-stdout.json",
+      "role": "full-stack rehearsal (stubbed upstream) on the frozen package",
+      "shows": "expectations met, manifest hash, counts, adjudication request checks",
+      "sourceSha256": "7923afb287eaa70037e92d34bc9a29e12470a5b284694f83f80a5d09541e0ff5",
+      "sha256": "7923afb287eaa70037e92d34bc9a29e12470a5b284694f83f80a5d09541e0ff5",
+      "sourceModifiedUtc": "2026-12-25T07:47:07.664473Z"
+    },
+    {
+      "file": "rehearsals/a3-stdout.json",
+      "role": "full-stack rehearsal (stubbed upstream) on the frozen package",
+      "shows": "expectations met, manifest hash, counts, adjudication request checks",
+      "sourceSha256": "1e623ac7271387ff5d9760bfc430a890e111bcd8f9a116df58d421c34a04e2f3",
+      "sha256": "1e623ac7271387ff5d9760bfc430a890e111bcd8f9a116df58d421c34a04e2f3",
+      "sourceModifiedUtc": "2026-12-25T07:47:13.548662Z"
+    }
+  ]
+}
