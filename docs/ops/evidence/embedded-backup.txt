@@ -1,0 +1,54 @@
+Embedded backup checks, 2026-12-25 UTC
+Clean revision 50d2799ff87e4e93c41421e23bc694d2510bd473
+Git tree IDs (git rev-parse HEAD:src HEAD:scripts)
+f29764c231ec2f8fa9e8d06875a4d711564f4188  src
+8e4d2db4634f73a41568463fe304fdf61aa5c034  scripts
+
+Darwin arm64, Node v26.15.1, SurrealDB 4.1.0.
+SURREAL_CLI points to the pinned executable checked by stageExecutable.
+These opt-in checks require the native packages in the npm cache.
+Only result lines are included. Request logs and local paths are omitted.
+
+Traffic control, service from 4dead8736de15c546d88a70dd673faa062e6f5e2
+with check-private-backup.mjs from the tested revision
+$ node --import tsx/esm scripts/check-private-backup.mjs "$SURREAL_CLI" --traffic
+Error: storage_drain_timeout
+Exit status 1
+
+Tested revision
+$ node --import tsx/esm scripts/check-private-backup.mjs "$SURREAL_CLI" --traffic
+PASS: published during continuing hooks {
+  blocked: 49,
+  admitted: 223,
+  report: { equivalent: true, tables: 41, indexes: 84, rows: 3 }
+}
+Exit status 0
+
+$ node --import tsx/esm scripts/check-private-backup.mjs "$SURREAL_CLI" --upgrade
+PASS: upgraded project_state guarantees survive publication and restore { equivalent: true, tables: 41, indexes: 84, rows: 3 }
+Exit status 0
+
+Separate raw-import control using the tested revision's privateEngine
+and verifyRestoreIdentity. First create one row with ensureProjectStateTable
+from eca1944898ec5bc6aa1b1340374797b9099fa791, then reopen and run
+the current ensureProjectStateTable. After validation, set focus_memory_id,
+import the SDK export into a new store and reopen it. The two migrations
+objects from INFO FOR TABLE project_state and the expected refusal follow.
+{
+  "source": {
+    "generation": 20,
+    "guaranteed": [
+      "focus_memory_id",
+      "focus_session_id",
+      "progress_memory_id",
+      "progress_session_id"
+    ],
+    "migrations": []
+  },
+  "raw": {
+    "generation": 20,
+    "guaranteed": [],
+    "migrations": []
+  }
+}
+restore_identity:schema_mismatch
