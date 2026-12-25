@@ -451,12 +451,18 @@ export function mapRow(row: any): ExportedMemory | null {
   };
 }
 
+/** Archived rows, minus the ones Forget retired: a forgotten memory or a fact
+ *  whose source was forgotten is neither exported nor counted as tenant-owned
+ *  when deciding whether a synthesis note may be exported. */
+const ARCHIVED_NOT_FORGOTTEN =
+  "active = false AND (inactive_reason = NONE OR inactive_reason NOT IN ['forgotten', 'source_revoked'])";
+
 /** Raw semiote rows for one tenant. `created_at` is the real top-level sort
  *  key (the legacy `ORDER BY createdAt` resolved to NONE on every live row). */
 async function fetchSemioteRows(
   db: SurrealClient,
   userId: string,
-  activeClause: "(active = NONE OR active = true)" | "active = false",
+  activeClause: "(active = NONE OR active = true)" | typeof ARCHIVED_NOT_FORGOTTEN,
 ): Promise<any[]> {
   const results = await db.query<any>(
     `SELECT * FROM semiote WHERE user_id = $userId AND ${activeClause} ORDER BY created_at DESC`,
@@ -1334,7 +1340,7 @@ export async function runVaultExport(
   // can be tenant-validated against the owned memory-id set ---
   let stageStart = Date.now();
   const activeRows = await fetchSemioteRows(db, userId, "(active = NONE OR active = true)");
-  const archivedRows = await fetchSemioteRows(db, userId, "active = false");
+  const archivedRows = await fetchSemioteRows(db, userId, ARCHIVED_NOT_FORGOTTEN);
   const cursor = computeCursor([...activeRows, ...archivedRows]);
   const activeMemories = mapRows(activeRows);
   const archivedMemories = mapRows(archivedRows);

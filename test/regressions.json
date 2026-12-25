@@ -11,6 +11,14 @@
     "regression": "After capture superseded a staging booking, recall put the change notice on the unchanged production booking that shares its slot tags.",
     "gap": "The rendering tests set the lineage root by hand. None captures the correction through the service and checks that recall reads the stored lineage."
   },
+  "src/__tests__/synthesis-forget.test.ts > keeps a forgotten session out of every synthesis note and its export": {
+    "regression": "Text from a forgotten session reaches a synthesis note, which the model is shown again on the next run and which keeps the text after Forget, while notes from other sources must survive the replayed erasure.",
+    "gap": "The synthesis and vault suites seed notes directly and never run capture, the admin synthesis route and Forget on one store, so nothing shows that a forgotten session's text cannot reach a stored note."
+  },
+  "src/__tests__/synthesis-forget.test.ts > keeps a forgotten memory out of every synthesis note and its export": {
+    "regression": "After a memory is forgotten by ID the vault export still writes it, full text included, as an archived note marked inactiveReason forgotten.",
+    "gap": "Soft inactivation by memory ID keeps the row, unlike session erasure, and the vault suites export archived rows without ever passing one through Forget."
+  },
   "test/mcp-harness.test.mjs > capture requires a successful response and progress in the same session": {
     "regression": "The host runner reported a completed capture after a failed or skipped HTTP response or a cursor from a different session.",
     "gap": "The plugin tests check cursor writes. They cannot detect the supervisor accepting missing, unrelated or stale progress after a detached worker exits."

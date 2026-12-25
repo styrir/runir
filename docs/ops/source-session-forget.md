@@ -67,7 +67,12 @@ facts, and Rúnir-controlled source spool bytes (`turns.jsonl`).
    rows. The transaction also clears each matching [project status field](project-state-forget.md)
    and resets affected continuity snapshots to the surviving fields. Forget by
    memory ID or query applies the same rule to the selected fact and its
-   suppressed dependents. Existing exports change on the next export.
+   suppressed dependents. Existing exports change on the next export. The
+   vault export skips archived facts that Forget retired (`forgotten` or
+   `source_revoked`), and it no longer counts them as the tenant's own when it
+   decides whether a synthesis note may be exported. Synthesis notes are built
+   only from the legacy `memories` table, so a captured fact's text never
+   reaches one.
 4. **Immediate live reader eviction:** `POST /memory/forget` evicts all
    forgotten/suppressed IDs via `runtime.overlayRegistry.evictMemoryIds(...)`
    (without creating empty tenant buckets) and clears `bm25StatsCache`,
