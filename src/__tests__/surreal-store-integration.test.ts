@@ -79,10 +79,15 @@ describe("surreal-store integration (MIM-60)", () => {
     await deleteMemoryById(db, "mem-123", "user1", "soft-inactivate");
 
     expect(db.query).toHaveBeenCalled();
-    const [sql] = db.query.mock.calls[0]!;
+    const [sql, vars] = db.query.mock.calls[0]!;
     expect(sql).toContain("active = false");
     expect(sql).toContain("payload.active = false");
-    expect(sql).not.toContain("DELETE");
+    // Soft Forget may delete only incident links, never the memory row.
+    expect(vars).toMatchObject({ id: "mem-123", userId: "user1" });
+    expect(sql).toContain("LET $forgotten = type::record('semiote', $id);");
+    expect(sql.replace(/\s+/g, " ").match(/\bDELETE\b[^;]*/gi)).toEqual([
+      "DELETE semiote_relations WHERE user_id = $userId AND kind = 'kept_both' AND (in = $forgotten OR out = $forgotten)",
+    ]);
   });
 
   it("deleteMemoryById hard-delete uses DELETE statement", async () => {

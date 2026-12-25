@@ -22,6 +22,9 @@ incident links in the same transaction, including soft inactivation.
 Restoring a forgotten fact leaves those links deleted.
 Source-session erasure already deletes incident relations.
 
+Forget filters both endpoints and may scan a user's relations. For recall,
+batch the candidate ids in one read and measure the query on large stores.
+
 Recall does not consume these edges yet. Later, recall can mark a pair
 when both facts appear. Capture can reuse the edge for its own kept-both
 decision to target a notice without guessing from shared tags. A changed
