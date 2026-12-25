@@ -1,0 +1,2 @@
+# Evidence files are verbatim copies bound by hash; whitespace checks do not apply to them.
+docs/ops/evidence/** -whitespace
