@@ -1,0 +1,8 @@
+{
+  "userId": "verify-owner",
+  "client": "claudecode",
+  "path": "/workspace/orders-api",
+  "sessionId": "session-3",
+  "prompt": "Why did the Orders API v2 migration stop, and what has changed since?",
+  "tags": ["blocker"]
+}

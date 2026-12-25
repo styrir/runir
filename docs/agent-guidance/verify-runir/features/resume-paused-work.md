@@ -42,8 +42,10 @@ Read `prependContext` in the response. Expect all three:
    entry whose `factId` is the session 2 unit and whose text is the user's own message.
 3. `resume-currency`: a reader can tell that "Northwind still runs client 3.2" was recorded
    earlier and that something has changed since. The pause line starts with
-   `[Recorded <date>. A later memory in this list records a change that may bear on this.]`,
-   the upgrade line starts with `[Recorded <date>.]` and nothing labels either as current.
+   `[Recorded <date>. A later memory in this list records a change that may bear on this.`,
+   the upgrade line starts with `[Recorded <date>.` and nothing labels either as current.
+   Because capture links the pair, both brackets end with
+   `Another memory in this list records a different value.]`.
    Order, scores and `selected[].content` are the same as without the prefixes.
    The notice pairs a newer correction with an older fact in its slot only while capture
    kept both. A correction that capture applied (a supersede, so it carries the replaced
@@ -60,25 +62,45 @@ alone does not show that.
   The first returns the upgrade. The second shows whether the pause is still active and
   linked to anything.
 
+**Variant: the pause recalled alone**
+
+The relevance floor judges only the top hit, so rewording the question does not drop the
+upgrade from this two-fact store. A filter does. `session-3-question-pause-only.json` asks
+the same question with `"tags": ["blocker"]`, which only the pause carries.
+
+- After session 2, call
+  `scripts/verify-runir.mjs call "$RUN" question-pause-only POST /hooks/recall $IN/session-3-question-pause-only.json`.
+  Expect `"count": 1` and the pause line, reason intact, as
+  `[Recorded <date>. Another memory records a change that may bear on this.] The Orders API v2 migration is paused because ...`.
+  The upgrade contributes no text.
+- This note needs the link capture stores when it keeps the upgrade beside the pause
+  (see [change-notice pairing](../../../ops/change-notice-pairing.md)). The pair sits below the
+  merge band, so capture links it only because the pause is the one recent fact in the
+  upgrade's slot.
+- `pause-lineage` still shows the pause active. Nothing says the pause is wrong or that the
+  migration is safe to resume.
+
 **Control**
 
 - Send `session-1-paused.json` and then `session-3-question.json` to `$CONTROL`. Skip
   session 2. Expect `"count": 1`, the pause and its source, and no mention of 4.1 or an
   upgrade. The pause line has no bracketed prefix. No change was recorded, so presenting
   the constraint plainly is correct.
+- `session-3-question-pause-only.json` returns the same plain line.
 
 **Proof.** Keep both run directories. Compare the two `question` files. They must differ in
 `count`, `selected`, `sourceExcerpts` and the pause line of `prependContext`.
 
 ## Gotchas
 
-- The slot rule in this unlinked example applies only when recall selects both
-  facts, the later one carries a correction tag (`update`, `supersedes_prior`,
-  `invalidation` or `no_longer_true`) and the two share two slot tags without naming
-  different subjects. If the upgrade is not retrieved, or the extractor leaves out the tag,
-  the pause line reads as it does in the control. `GET /memory/lineage/<id>` still shows
-  the pause as active with no link. A stored [kept correction](../../../ops/kept-both-recall-note.md)
-  can mark the pause alone while both facts remain active and readable.
+- Capture links the upgrade to the pause only when the upgrade carries a correction tag
+  (`update`, `supersedes_prior`, `invalidation` or `no_longer_true`), the two share two
+  slot tags without naming different subjects, both fall in the 72-hour comparison window
+  and the pause is the only such fact. With a second fact in the slot, or without the tag,
+  there is no link and the pause recalled alone reads as it does in the control.
+  `GET /memory/lineage/<id>` shows lineage, not links: the pause is active either way.
+  A [kept correction](../../../ops/kept-both-recall-note.md) marks the pause alone only
+  while both facts remain active and readable.
 - Both sessions run the same day here, so both dates are equal and only the note tells
   the lines apart.
 - A request with `budgetTokens` gets the plain lines when the prefixes would not fit.
