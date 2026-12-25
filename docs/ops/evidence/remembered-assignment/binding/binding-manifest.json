@@ -1,0 +1,34 @@
+{
+  "files": [
+    {
+      "file": "sandbox-qualification/manifest.json",
+      "sha256": "155d70a6497a5bbdb5162e8c86976d7eab2ab58f1aebf931ceecc9e3167b17a3",
+      "source": "workspace sandbox qualification manifest.json",
+      "sourceSha256": "e163b23f958974ea067ec3d8b81d97664169f804c41343068e40a37203805e20"
+    },
+    {
+      "file": "sandbox-qualification/result.json",
+      "sha256": "6708700d51f0b4bfd190110ccb78b91dfa7e65fc7576383d00b197567cdc753b",
+      "source": "workspace sandbox qualification result.json",
+      "sourceSha256": "6708700d51f0b4bfd190110ccb78b91dfa7e65fc7576383d00b197567cdc753b"
+    },
+    {
+      "file": "sandbox-qualification/cleanup.json",
+      "sha256": "db182a92a140804088ad9137769f9b48361fa97f27fac3169f8fd45d631fb0b1",
+      "source": "workspace sandbox qualification cleanup.json",
+      "sourceSha256": "76bb486528c03069352a297b4783d0697d0dcddb8df53a53b1117d617d771009"
+    },
+    {
+      "file": "sandbox-qualification/qual-stdout.redacted.log",
+      "sha256": "2113e965b59dd134fdf128bb1dd09cdedb0987c642991dbaf4f722f566b509e9",
+      "source": "workspace sandbox qualification qual-stdout.redacted.log",
+      "sourceSha256": "2113e965b59dd134fdf128bb1dd09cdedb0987c642991dbaf4f722f566b509e9"
+    },
+    {
+      "file": "answer-key-denial-code-excerpts.md",
+      "sha256": "787bd12538089de48304a53cda8b105cc31ad826ded0880452f26b0907812843",
+      "source": "verbatim excerpts (see file)",
+      "sourceSha256": null
+    }
+  ]
+}

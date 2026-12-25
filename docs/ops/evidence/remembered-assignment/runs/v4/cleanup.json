@@ -1,0 +1,338 @@
+{
+  "schema_version": "[tracker ref].kestrel-pilot-cleanup.v1",
+  "cleanup_clean": true,
+  "scratch_removed": true,
+  "claude_home_absent_on_disk": true,
+  "all_ports_released": true,
+  "area_e_cleanup_policy": {
+    "spawned_sessions_tracked": 8,
+    "all_spawned_confirmed_safe_to_delete": true,
+    "cleanup_blocked_running_process": false,
+    "delete_allowed": true,
+    "subsequent_sessions_allowed": true,
+    "all_ports_released": true,
+    "port_7700_never_bound": true,
+    "claude_home_absent_on_disk": true,
+    "scratch_removed": true,
+    "cleanup_clean": true
+  },
+  "all_services_cleanly_stopped": true,
+  "cleanup_blocked_running_process": false,
+  "service_shutdown_checks": [
+    {
+      "bootIndex": 1,
+      "exited": true,
+      "exitCode": 0,
+      "signal": null,
+      "forcedKill": false,
+      "shutdownCheck": {
+        "passed": true,
+        "exitedVerified": true,
+        "portStatus": "lsof_no_matches_clean",
+        "openHandlesStatus": "lsof_no_matches_clean",
+        "errors": [],
+        "classification": "clean_quiescent_exit_zero"
+      }
+    },
+    {
+      "bootIndex": 2,
+      "exited": true,
+      "exitCode": 0,
+      "signal": null,
+      "forcedKill": false,
+      "shutdownCheck": {
+        "passed": true,
+        "exitedVerified": true,
+        "portStatus": "lsof_no_matches_clean",
+        "openHandlesStatus": "lsof_no_matches_clean",
+        "errors": [],
+        "classification": "clean_quiescent_exit_zero"
+      }
+    },
+    {
+      "bootIndex": 3,
+      "exited": true,
+      "exitCode": 0,
+      "signal": null,
+      "forcedKill": false,
+      "shutdownCheck": {
+        "passed": true,
+        "exitedVerified": true,
+        "portStatus": "lsof_no_matches_clean",
+        "openHandlesStatus": "lsof_no_matches_clean",
+        "errors": [],
+        "classification": "clean_quiescent_exit_zero"
+      }
+    },
+    {
+      "bootIndex": 4,
+      "exited": true,
+      "exitCode": 0,
+      "signal": null,
+      "forcedKill": false,
+      "shutdownCheck": {
+        "passed": true,
+        "exitedVerified": true,
+        "portStatus": "lsof_no_matches_clean",
+        "openHandlesStatus": "lsof_no_matches_clean",
+        "errors": [],
+        "classification": "clean_quiescent_exit_zero"
+      }
+    },
+    {
+      "bootIndex": 5,
+      "exited": true,
+      "exitCode": 0,
+      "signal": null,
+      "forcedKill": false,
+      "shutdownCheck": {
+        "passed": true,
+        "exitedVerified": true,
+        "portStatus": "lsof_no_matches_clean",
+        "openHandlesStatus": "lsof_no_matches_clean",
+        "errors": [],
+        "classification": "clean_quiescent_exit_zero"
+      }
+    },
+    {
+      "bootIndex": 6,
+      "exited": true,
+      "exitCode": 0,
+      "signal": null,
+      "forcedKill": false,
+      "shutdownCheck": {
+        "passed": true,
+        "exitedVerified": true,
+        "portStatus": "lsof_no_matches_clean",
+        "openHandlesStatus": "lsof_no_matches_clean",
+        "errors": [],
+        "classification": "clean_quiescent_exit_zero"
+      }
+    }
+  ],
+  "host_termination_records": [
+    {
+      "sessionId": "D-REJ-2",
+      "spawnAttempted": true,
+      "pid": 64105,
+      "spawnFailed": false,
+      "spawnErrorCode": null,
+      "realExitObserved": true,
+      "realCloseObserved": true,
+      "realExitCode": 0,
+      "realExitSignal": null,
+      "processGroupTerminated": true,
+      "processGroupCheckStatus": "gone_esrch",
+      "openHandlesCleanAfterTermination": true,
+      "openHandlesStatus": "clean_both_dirs",
+      "cleanupBudgetExceeded": false,
+      "confirmedSafeToDelete": true
+    },
+    {
+      "sessionId": "D-SEL-1",
+      "spawnAttempted": true,
+      "pid": 68182,
+      "spawnFailed": false,
+      "spawnErrorCode": null,
+      "realExitObserved": true,
+      "realCloseObserved": true,
+      "realExitCode": 0,
+      "realExitSignal": null,
+      "processGroupTerminated": true,
+      "processGroupCheckStatus": "gone_esrch",
+      "openHandlesCleanAfterTermination": true,
+      "openHandlesStatus": "clean_both_dirs",
+      "cleanupBudgetExceeded": false,
+      "confirmedSafeToDelete": true
+    },
+    {
+      "sessionId": "D-SEL-2",
+      "spawnAttempted": true,
+      "pid": 69252,
+      "spawnFailed": false,
+      "spawnErrorCode": null,
+      "realExitObserved": true,
+      "realCloseObserved": true,
+      "realExitCode": 0,
+      "realExitSignal": null,
+      "processGroupTerminated": true,
+      "processGroupCheckStatus": "gone_esrch",
+      "openHandlesCleanAfterTermination": true,
+      "openHandlesStatus": "clean_both_dirs",
+      "cleanupBudgetExceeded": false,
+      "confirmedSafeToDelete": true
+    },
+    {
+      "sessionId": "D-REJ-1",
+      "spawnAttempted": true,
+      "pid": 70053,
+      "spawnFailed": false,
+      "spawnErrorCode": null,
+      "realExitObserved": true,
+      "realCloseObserved": true,
+      "realExitCode": 0,
+      "realExitSignal": null,
+      "processGroupTerminated": true,
+      "processGroupCheckStatus": "gone_esrch",
+      "openHandlesCleanAfterTermination": true,
+      "openHandlesStatus": "clean_both_dirs",
+      "cleanupBudgetExceeded": false,
+      "confirmedSafeToDelete": true
+    },
+    {
+      "sessionId": "B1-B-WH",
+      "spawnAttempted": true,
+      "pid": 74455,
+      "spawnFailed": false,
+      "spawnErrorCode": null,
+      "realExitObserved": true,
+      "realCloseObserved": true,
+      "realExitCode": 0,
+      "realExitSignal": null,
+      "processGroupTerminated": true,
+      "processGroupCheckStatus": "gone_esrch",
+      "openHandlesCleanAfterTermination": true,
+      "openHandlesStatus": "clean_both_dirs",
+      "cleanupBudgetExceeded": false,
+      "confirmedSafeToDelete": true
+    },
+    {
+      "sessionId": "B1-A-ORD",
+      "spawnAttempted": true,
+      "pid": 76827,
+      "spawnFailed": false,
+      "spawnErrorCode": null,
+      "realExitObserved": true,
+      "realCloseObserved": true,
+      "realExitCode": 0,
+      "realExitSignal": null,
+      "processGroupTerminated": true,
+      "processGroupCheckStatus": "gone_esrch",
+      "openHandlesCleanAfterTermination": true,
+      "openHandlesStatus": "clean_both_dirs",
+      "cleanupBudgetExceeded": false,
+      "confirmedSafeToDelete": true
+    },
+    {
+      "sessionId": "B1-A-WH",
+      "spawnAttempted": true,
+      "pid": 77950,
+      "spawnFailed": false,
+      "spawnErrorCode": null,
+      "realExitObserved": true,
+      "realCloseObserved": true,
+      "realExitCode": 0,
+      "realExitSignal": null,
+      "processGroupTerminated": true,
+      "processGroupCheckStatus": "gone_esrch",
+      "openHandlesCleanAfterTermination": true,
+      "openHandlesStatus": "clean_both_dirs",
+      "cleanupBudgetExceeded": false,
+      "confirmedSafeToDelete": true
+    },
+    {
+      "sessionId": "B1-B-ORD",
+      "spawnAttempted": true,
+      "pid": 81845,
+      "spawnFailed": false,
+      "spawnErrorCode": null,
+      "realExitObserved": true,
+      "realCloseObserved": true,
+      "realExitCode": 0,
+      "realExitSignal": null,
+      "processGroupTerminated": true,
+      "processGroupCheckStatus": "gone_esrch",
+      "openHandlesCleanAfterTermination": true,
+      "openHandlesStatus": "clean_both_dirs",
+      "cleanupBudgetExceeded": false,
+      "confirmedSafeToDelete": true
+    }
+  ],
+  "port_release_checks": [
+    {
+      "port": 59808,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 59807,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 60041,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 60040,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 60193,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 60192,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 60311,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 60310,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 60725,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 60718,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 61011,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 61004,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 61170,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 61143,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 61540,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 61532,
+      "released": true,
+      "status": 1
+    },
+    {
+      "port": 60590,
+      "released": true,
+      "status": 1
+    }
+  ]
+}

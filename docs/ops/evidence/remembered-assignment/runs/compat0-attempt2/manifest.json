@@ -1,0 +1,51 @@
+{
+  "schema_version": "[tracker ref].compat0-manifest.v5",
+  "frozen_at_utc": "2026-12-25T02:02:55.993Z",
+  "passed": true,
+  "classification": "compat_attribution_pass",
+  "persisted_scan_passed": true,
+  "execution_mode": "live_default_runtime",
+  "live_eligible": true,
+  "pinned_modules": {
+    "runner_sha256": "85bb98ecd2ae7019d2fff5e5514008b7c5515aa06ca4702a47f05cd012f7f459",
+    "bridge_sha256": "5c63882aac60b7d4a26816a8eebdfd8bb0bf948bebd2a297a6db7a2cf6700cc4",
+    "compat_sha256": "6fc39467036d617d57ef3cce9415e37c511f5b18e614463f9aae9eec1f3002db"
+  },
+  "files": [
+    {
+      "path": "calls-redacted.json",
+      "bytes": 40805,
+      "sha256": "433e9ccb06e4153a2379fe54cf71cdc2bb694438494f3474238b63c7bc23d045"
+    },
+    {
+      "path": "cleanup.json",
+      "bytes": 349,
+      "sha256": "f27cfd92cd0010482eb7235dc6853ce673c0fb49d902915e54975e0345fa4e9e"
+    },
+    {
+      "path": "grade-inputs-redacted.json",
+      "bytes": 583,
+      "sha256": "ce31867ebf83fcefcdc813eafd6844f9908426004594fdf78be7d273042df0e1"
+    },
+    {
+      "path": "proxy-events.json",
+      "bytes": 2803,
+      "sha256": "46423f629c4b5a777a572916130cfaffaaec2eccba51e3092b06b0ef3895122c"
+    },
+    {
+      "path": "result.json",
+      "bytes": 1765,
+      "sha256": "e6237aaa8543b9519214fcc15a3692ac92248c12fde4b711d8f1d295e0a920a3"
+    },
+    {
+      "path": "stderr.redacted.log",
+      "bytes": 100,
+      "sha256": "b017b012ab473cd81a7f362adf1f0be3389454d0c1e07f38b58aa9ecf974e4b7"
+    },
+    {
+      "path": "stream-json.redacted.log",
+      "bytes": 8786,
+      "sha256": "7c4f7517499c3c71203b61b26873af9557b18c16c1f80b37cb358cda12571c9e"
+    }
+  ]
+}

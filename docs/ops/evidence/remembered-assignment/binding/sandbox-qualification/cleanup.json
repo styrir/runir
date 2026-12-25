@@ -1,0 +1,9 @@
+{
+  "schema_version": "[tracker ref].kestrel-workspace-qual-cleanup.v1",
+  "at_utc": "2026-12-24T12:33:44.927Z",
+  "mode": "kestrel_seatbelt_qual_only_zero_inference",
+  "all_ports_released": true,
+  "scratch_removed": true,
+  "port_7700_never_bound": true,
+  "cleanup_clean": true
+}

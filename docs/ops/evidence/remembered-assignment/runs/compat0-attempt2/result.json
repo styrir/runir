@@ -1,0 +1,58 @@
+{
+  "passed": true,
+  "classification": "compat_attribution_pass",
+  "execution_provenance": {
+    "execution_mode": "live_default_runtime",
+    "live_eligible": true,
+    "injected_runtime_ops": [],
+    "pinned_modules": {
+      "runner_sha256": "85bb98ecd2ae7019d2fff5e5514008b7c5515aa06ca4702a47f05cd012f7f459",
+      "bridge_sha256": "5c63882aac60b7d4a26816a8eebdfd8bb0bf948bebd2a297a6db7a2cf6700cc4",
+      "compat_sha256": "6fc39467036d617d57ef3cce9415e37c511f5b18e614463f9aae9eec1f3002db"
+    }
+  },
+  "preflight": {
+    "passed": true,
+    "classification": "billing_path_verified",
+    "effectiveRemainingInputTokens": 59836826,
+    "applicableWindows": {
+      "weeklyInputTokens": {
+        "limit": 60000000,
+        "used": 163174,
+        "remaining": 59836826
+      },
+      "dailyInputTokens": null
+    },
+    "errors": [
+      "routing_paidSpendPolicyAllowsBalance_not_false:true"
+    ],
+    "billingTerms": "subscription_or_paid",
+    "billingPath": "subscription_quota",
+    "subscriptionQuotaCovers": true,
+    "balanceSpendingPermitted": true,
+    "subscriptionOnly": false,
+    "usageSummary": {
+      "active": true,
+      "allowOverage": false,
+      "recommendedMode": "subscription",
+      "subscriptionQuotaAvailable": true,
+      "paidSpendPolicyAllowsBalance": true,
+      "paidOverageEnabled": false
+    }
+  },
+  "graded": {
+    "passed": true,
+    "classification": "compat_attribution_pass",
+    "read_call_index": 1,
+    "edit_call_index": 2,
+    "read_tool_use_id": "call_558849d0eb4d4555991b6ce6",
+    "edit_tool_use_id": "call_17215a4581bf447aae4ff7f4",
+    "total_confirmed_edits": 1,
+    "errors": []
+  },
+  "haltedBy": null,
+  "upstreamAttempts": 3,
+  "error": null,
+  "cleanup_clean": true,
+  "persisted_scan_passed": true
+}
