@@ -122,5 +122,9 @@
   "src/__tests__/relevance-gate.test.ts > relevanceGateDrops (Rúnir-2i8k) > keeps every other unscored turn: a related prompt, a deliberate search, a continuity request, the floor off": {
     "regression": "The unscored-turn rule also silences a related prompt, a deliberate search, a continuity or opener request, or recall with the floor turned off.",
     "gap": "No existing case keeps an unscored turn that carries a prompt and selected hits; the RRF-fallback case passes no context at all."
+  },
+  "src/__tests__/turn-by-turn-replay-harness.test.ts > replay service home > refuses the real home and removes every throwaway home it creates": {
+    "regression": "The release harness starts a replay service in the owner's home, inside it, or in the temporary root, so the service opens the owner's embedded store; or a throwaway home with its embedded store is left behind after a scenario succeeds or fails.",
+    "gap": "The environment case only checks which variables a service inherits. Nothing else checks the home a service is given or that the harness deletes it, and the live harness run is opt-in."
   }
 }

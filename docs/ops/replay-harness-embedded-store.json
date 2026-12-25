@@ -1,0 +1,1362 @@
+{
+ "capturedAt": "2026-12-25T11:05:30.009Z",
+ "mode": "live",
+ "sourceRecallModes": [
+  "off",
+  "shadow",
+  "on",
+  "on-repeat"
+ ],
+ "command": "npx tsx scripts/turn-by-turn-replay-harness.ts --source-recall=all",
+ "environment": "env -i with PATH, TMPDIR and a scratch HOME only: no model, embedding or database settings",
+ "summary": {
+  "total": 16,
+  "passed": 16,
+  "failed": 0,
+  "failedScenarioIds": []
+ },
+ "scenarios": [
+  {
+   "id": "dogfooding-replay-core",
+   "sourceRecallMode": "off",
+   "title": "Dogfooding replay \u2014 live-write lifecycle HTML review",
+   "passed": true,
+   "turnCount": 31,
+   "seededMemoryCount": 13,
+   "validationMode": "live-write",
+   "selectedSeededCount": 26,
+   "selectedGeneratedCount": 128,
+   "failedTurns": []
+  },
+  {
+   "id": "dogfooding-replay-seed-only",
+   "sourceRecallMode": "off",
+   "title": "Dogfooding replay \u2014 seed-only HTML review",
+   "passed": true,
+   "turnCount": 31,
+   "seededMemoryCount": 13,
+   "validationMode": "seed-only",
+   "selectedSeededCount": 139,
+   "selectedGeneratedCount": 0,
+   "failedTurns": []
+  },
+  {
+   "id": "dogfooding-replay-client-scoped",
+   "sourceRecallMode": "off",
+   "title": "Dogfooding replay \u2014 client-scoped lifecycle HTML review",
+   "passed": true,
+   "turnCount": 31,
+   "seededMemoryCount": 13,
+   "validationMode": "live-write",
+   "selectedSeededCount": 22,
+   "selectedGeneratedCount": 132,
+   "failedTurns": []
+  },
+  {
+   "id": "dogfooding-replay-prefer-client",
+   "sourceRecallMode": "off",
+   "title": "Dogfooding replay \u2014 prefer-client lifecycle HTML review",
+   "passed": true,
+   "turnCount": 31,
+   "seededMemoryCount": 13,
+   "validationMode": "live-write",
+   "selectedSeededCount": 26,
+   "selectedGeneratedCount": 128,
+   "failedTurns": []
+  },
+  {
+   "id": "dogfooding-replay-core",
+   "sourceRecallMode": "shadow",
+   "title": "Dogfooding replay \u2014 live-write lifecycle HTML review",
+   "passed": true,
+   "turnCount": 31,
+   "seededMemoryCount": 13,
+   "validationMode": "live-write",
+   "selectedSeededCount": 26,
+   "selectedGeneratedCount": 128,
+   "failedTurns": []
+  },
+  {
+   "id": "dogfooding-replay-seed-only",
+   "sourceRecallMode": "shadow",
+   "title": "Dogfooding replay \u2014 seed-only HTML review",
+   "passed": true,
+   "turnCount": 31,
+   "seededMemoryCount": 13,
+   "validationMode": "seed-only",
+   "selectedSeededCount": 139,
+   "selectedGeneratedCount": 0,
+   "failedTurns": []
+  },
+  {
+   "id": "dogfooding-replay-client-scoped",
+   "sourceRecallMode": "shadow",
+   "title": "Dogfooding replay \u2014 client-scoped lifecycle HTML review",
+   "passed": true,
+   "turnCount": 31,
+   "seededMemoryCount": 13,
+   "validationMode": "live-write",
+   "selectedSeededCount": 22,
+   "selectedGeneratedCount": 132,
+   "failedTurns": []
+  },
+  {
+   "id": "dogfooding-replay-prefer-client",
+   "sourceRecallMode": "shadow",
+   "title": "Dogfooding replay \u2014 prefer-client lifecycle HTML review",
+   "passed": true,
+   "turnCount": 31,
+   "seededMemoryCount": 13,
+   "validationMode": "live-write",
+   "selectedSeededCount": 26,
+   "selectedGeneratedCount": 128,
+   "failedTurns": []
+  },
+  {
+   "id": "dogfooding-replay-core",
+   "sourceRecallMode": "on",
+   "title": "Dogfooding replay \u2014 live-write lifecycle HTML review",
+   "passed": true,
+   "turnCount": 31,
+   "seededMemoryCount": 13,
+   "validationMode": "live-write",
+   "selectedSeededCount": 25,
+   "selectedGeneratedCount": 129,
+   "failedTurns": []
+  },
+  {
+   "id": "dogfooding-replay-seed-only",
+   "sourceRecallMode": "on",
+   "title": "Dogfooding replay \u2014 seed-only HTML review",
+   "passed": true,
+   "turnCount": 31,
+   "seededMemoryCount": 13,
+   "validationMode": "seed-only",
+   "selectedSeededCount": 139,
+   "selectedGeneratedCount": 0,
+   "failedTurns": []
+  },
+  {
+   "id": "dogfooding-replay-client-scoped",
+   "sourceRecallMode": "on",
+   "title": "Dogfooding replay \u2014 client-scoped lifecycle HTML review",
+   "passed": true,
+   "turnCount": 31,
+   "seededMemoryCount": 13,
+   "validationMode": "live-write",
+   "selectedSeededCount": 22,
+   "selectedGeneratedCount": 132,
+   "failedTurns": []
+  },
+  {
+   "id": "dogfooding-replay-prefer-client",
+   "sourceRecallMode": "on",
+   "title": "Dogfooding replay \u2014 prefer-client lifecycle HTML review",
+   "passed": true,
+   "turnCount": 31,
+   "seededMemoryCount": 13,
+   "validationMode": "live-write",
+   "selectedSeededCount": 25,
+   "selectedGeneratedCount": 129,
+   "failedTurns": []
+  },
+  {
+   "id": "dogfooding-replay-core",
+   "sourceRecallMode": "on-repeat",
+   "title": "Dogfooding replay \u2014 live-write lifecycle HTML review",
+   "passed": true,
+   "turnCount": 31,
+   "seededMemoryCount": 13,
+   "validationMode": "live-write",
+   "selectedSeededCount": 25,
+   "selectedGeneratedCount": 129,
+   "failedTurns": []
+  },
+  {
+   "id": "dogfooding-replay-seed-only",
+   "sourceRecallMode": "on-repeat",
+   "title": "Dogfooding replay \u2014 seed-only HTML review",
+   "passed": true,
+   "turnCount": 31,
+   "seededMemoryCount": 13,
+   "validationMode": "seed-only",
+   "selectedSeededCount": 139,
+   "selectedGeneratedCount": 0,
+   "failedTurns": []
+  },
+  {
+   "id": "dogfooding-replay-client-scoped",
+   "sourceRecallMode": "on-repeat",
+   "title": "Dogfooding replay \u2014 client-scoped lifecycle HTML review",
+   "passed": true,
+   "turnCount": 31,
+   "seededMemoryCount": 13,
+   "validationMode": "live-write",
+   "selectedSeededCount": 22,
+   "selectedGeneratedCount": 132,
+   "failedTurns": []
+  },
+  {
+   "id": "dogfooding-replay-prefer-client",
+   "sourceRecallMode": "on-repeat",
+   "title": "Dogfooding replay \u2014 prefer-client lifecycle HTML review",
+   "passed": true,
+   "turnCount": 31,
+   "seededMemoryCount": 13,
+   "validationMode": "live-write",
+   "selectedSeededCount": 25,
+   "selectedGeneratedCount": 129,
+   "failedTurns": []
+  }
+ ],
+ "comparison": {
+  "precondition": "RUNIR_SOURCE_STORE=on in every mode",
+  "linkedSpanCounts": [
+   {
+    "scenarioId": "dogfooding-replay-core",
+    "linkedFacts": 9,
+    "linkedFactsWithRawSpan": 9
+   },
+   {
+    "scenarioId": "dogfooding-replay-seed-only",
+    "linkedFacts": 0,
+    "linkedFactsWithRawSpan": 0
+   },
+   {
+    "scenarioId": "dogfooding-replay-client-scoped",
+    "linkedFacts": 9,
+    "linkedFactsWithRawSpan": 9
+   },
+   {
+    "scenarioId": "dogfooding-replay-prefer-client",
+    "linkedFacts": 9,
+    "linkedFactsWithRawSpan": 9
+   }
+  ],
+  "shadowToOn": {
+   "totalTurns": 124,
+   "changedSelection": 15,
+   "unexplainedSelection": 15,
+   "turnsWithExcerpts": 9,
+   "excerptTokens": 1374,
+   "detailProbes": [
+    {
+     "turnId": "turn-24-exact-detail",
+     "detail": "RB-4187",
+     "placement": "outside fact-overlap window",
+     "cases": 3,
+     "recoveredBefore": 0,
+     "recoveredAfter": 0,
+     "recoveredFromExcerpt": 0,
+     "recoveredFromOtherContext": 0
+    },
+    {
+     "turnId": "turn-29-own-wording",
+     "detail": "6321",
+     "placement": "inside fact-overlap window",
+     "cases": 3,
+     "recoveredBefore": 0,
+     "recoveredAfter": 3,
+     "recoveredFromExcerpt": 3,
+     "recoveredFromOtherContext": 0
+    },
+    {
+     "turnId": "turn-31-different-phrasing",
+     "detail": "7426",
+     "placement": "inside fact-overlap window",
+     "cases": 3,
+     "recoveredBefore": 0,
+     "recoveredAfter": 3,
+     "recoveredFromExcerpt": 3,
+     "recoveredFromOtherContext": 0
+    }
+   ],
+   "exactDetailRecoveredBefore": 0,
+   "exactDetailRecoveredAfter": 6,
+   "exactDetailRecoveredFromExcerpt": 6,
+   "exactDetailRecoveredFromOtherContext": 0,
+   "latencyDeltaP50Ms": 4.337375000006432,
+   "latencyDeltaP95Ms": 231.50204099999974,
+   "changedTurns": [
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-10-next-step",
+     "intentLabel": "workflow_posture",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "replay-arch-artifact-contract",
+      "generated:9bfa895ccb66d425",
+      "generated:eeb57e23c7dcb396",
+      "generated:adac9be4905c3756",
+      "generated:195c54e74f68c015"
+     ],
+     "selectedAfter": [
+      "generated:1095ce4c4327af3b",
+      "generated:9bfa895ccb66d425",
+      "generated:eeb57e23c7dcb396",
+      "generated:adac9be4905c3756",
+      "generated:195c54e74f68c015"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-23-source-seed",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:b4b5e385e76fc921",
+      "generated:bce20eaddfadfebc",
+      "generated:bd7048d4f944488b",
+      "generated:dd614b9a6ba81afc",
+      "generated:e2ec5fa582a42491"
+     ],
+     "selectedAfter": [
+      "generated:b4b5e385e76fc921",
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:bd7048d4f944488b",
+      "generated:dd614b9a6ba81afc"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-24-exact-detail",
+     "intentLabel": "entity",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:d2451ba9259e2610",
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:39b905f34d29c136",
+      "generated:bd7048d4f944488b"
+     ],
+     "selectedAfter": [
+      "generated:d2451ba9259e2610",
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:39b905f34d29c136",
+      "generated:bd7048d4f944488b"
+     ],
+     "excerptCount": 1
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-25-correction",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:bce20eaddfadfebc",
+      "generated:ed2aa64062bed818",
+      "generated:bd7048d4f944488b",
+      "generated:b4b5e385e76fc921",
+      "generated:e2ec5fa582a42491"
+     ],
+     "selectedAfter": [
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:ed2aa64062bed818",
+      "generated:bd7048d4f944488b",
+      "generated:b4b5e385e76fc921"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-28-own-wording-seed",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:39b905f34d29c136",
+      "generated:bd7048d4f944488b",
+      "generated:adac9be4905c3756"
+     ],
+     "selectedAfter": [
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:39b905f34d29c136",
+      "generated:bd7048d4f944488b",
+      "generated:9bfa895ccb66d425"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-29-own-wording",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:f229f0d6124b267a",
+      "generated:45d8f9e34b86ae50",
+      "generated:9bfa895ccb66d425",
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884"
+     ],
+     "selectedAfter": [
+      "generated:f229f0d6124b267a",
+      "generated:45d8f9e34b86ae50",
+      "generated:9bfa895ccb66d425",
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc"
+     ],
+     "excerptCount": 2
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-30-different-phrasing-seed",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:33fe459173f00afd",
+      "generated:39b905f34d29c136",
+      "generated:bd7048d4f944488b"
+     ],
+     "selectedAfter": [
+      "generated:bce20eaddfadfebc",
+      "generated:33fe459173f00afd",
+      "generated:3ce221adcd717884",
+      "generated:e2ec5fa582a42491",
+      "generated:39b905f34d29c136"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-31-different-phrasing",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:7dccc742a0b34979",
+      "generated:f229f0d6124b267a",
+      "generated:3ce221adcd717884",
+      "generated:9bfa895ccb66d425",
+      "generated:bd7048d4f944488b"
+     ],
+     "selectedAfter": [
+      "generated:7dccc742a0b34979",
+      "generated:f229f0d6124b267a",
+      "generated:9bfa895ccb66d425",
+      "generated:bd7048d4f944488b",
+      "generated:45d8f9e34b86ae50"
+     ],
+     "excerptCount": 2
+    },
+    {
+     "scenarioId": "dogfooding-replay-client-scoped",
+     "turnId": "turn-26-other-path",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:eeb57e23c7dcb396",
+      "generated:384304c8fc16109a",
+      "generated:195c54e74f68c015",
+      "generated:ae0129e3e98bc1cc",
+      "generated:b4b5e385e76fc921"
+     ],
+     "selectedAfter": [
+      "generated:eeb57e23c7dcb396",
+      "generated:9bfa895ccb66d425",
+      "generated:ae0129e3e98bc1cc",
+      "generated:b4b5e385e76fc921",
+      "generated:1095ce4c4327af3b"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-client-scoped",
+     "turnId": "turn-31-different-phrasing",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:7dccc742a0b34979",
+      "generated:f229f0d6124b267a",
+      "generated:3ce221adcd717884",
+      "generated:bd7048d4f944488b",
+      "generated:ed2aa64062bed818"
+     ],
+     "selectedAfter": [
+      "generated:7dccc742a0b34979",
+      "generated:f229f0d6124b267a",
+      "generated:3ce221adcd717884",
+      "generated:9bfa895ccb66d425",
+      "generated:bd7048d4f944488b"
+     ],
+     "excerptCount": 2
+    },
+    {
+     "scenarioId": "dogfooding-replay-prefer-client",
+     "turnId": "turn-10-next-step",
+     "intentLabel": "workflow_posture",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "replay-arch-artifact-contract",
+      "generated:9bfa895ccb66d425",
+      "generated:eeb57e23c7dcb396",
+      "generated:adac9be4905c3756",
+      "generated:195c54e74f68c015"
+     ],
+     "selectedAfter": [
+      "generated:1095ce4c4327af3b",
+      "generated:9bfa895ccb66d425",
+      "generated:eeb57e23c7dcb396",
+      "generated:adac9be4905c3756",
+      "generated:195c54e74f68c015"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-prefer-client",
+     "turnId": "turn-24-exact-detail",
+     "intentLabel": "entity",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:d2451ba9259e2610",
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:39b905f34d29c136"
+     ],
+     "selectedAfter": [
+      "generated:d2451ba9259e2610",
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:bd7048d4f944488b"
+     ],
+     "excerptCount": 1
+    },
+    {
+     "scenarioId": "dogfooding-replay-prefer-client",
+     "turnId": "turn-25-correction",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:bd7048d4f944488b",
+      "generated:ed2aa64062bed818",
+      "generated:b4b5e385e76fc921"
+     ],
+     "selectedAfter": [
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:ed2aa64062bed818",
+      "generated:bd7048d4f944488b",
+      "generated:b4b5e385e76fc921"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-prefer-client",
+     "turnId": "turn-28-own-wording-seed",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:3ce221adcd717884",
+      "generated:39b905f34d29c136",
+      "generated:bd7048d4f944488b"
+     ],
+     "selectedAfter": [
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:3ce221adcd717884",
+      "generated:bd7048d4f944488b",
+      "generated:adac9be4905c3756"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-prefer-client",
+     "turnId": "turn-30-different-phrasing-seed",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:33fe459173f00afd",
+      "generated:e2ec5fa582a42491",
+      "generated:39b905f34d29c136"
+     ],
+     "selectedAfter": [
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:33fe459173f00afd",
+      "generated:e2ec5fa582a42491",
+      "generated:bd7048d4f944488b"
+     ],
+     "excerptCount": 0
+    }
+   ]
+  },
+  "offToOn": {
+   "totalTurns": 124,
+   "changedSelection": 12,
+   "unexplainedSelection": 12,
+   "turnsWithExcerpts": 9,
+   "excerptTokens": 1374,
+   "detailProbes": [
+    {
+     "turnId": "turn-24-exact-detail",
+     "detail": "RB-4187",
+     "placement": "outside fact-overlap window",
+     "cases": 3,
+     "recoveredBefore": 0,
+     "recoveredAfter": 0,
+     "recoveredFromExcerpt": 0,
+     "recoveredFromOtherContext": 0
+    },
+    {
+     "turnId": "turn-29-own-wording",
+     "detail": "6321",
+     "placement": "inside fact-overlap window",
+     "cases": 3,
+     "recoveredBefore": 0,
+     "recoveredAfter": 3,
+     "recoveredFromExcerpt": 3,
+     "recoveredFromOtherContext": 0
+    },
+    {
+     "turnId": "turn-31-different-phrasing",
+     "detail": "7426",
+     "placement": "inside fact-overlap window",
+     "cases": 3,
+     "recoveredBefore": 0,
+     "recoveredAfter": 3,
+     "recoveredFromExcerpt": 3,
+     "recoveredFromOtherContext": 0
+    }
+   ],
+   "exactDetailRecoveredBefore": 0,
+   "exactDetailRecoveredAfter": 6,
+   "exactDetailRecoveredFromExcerpt": 6,
+   "exactDetailRecoveredFromOtherContext": 0,
+   "latencyDeltaP50Ms": 60.79049999999552,
+   "latencyDeltaP95Ms": 283.03791600000113,
+   "changedTurns": [
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-10-next-step",
+     "intentLabel": "workflow_posture",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "replay-arch-artifact-contract",
+      "generated:9bfa895ccb66d425",
+      "generated:eeb57e23c7dcb396",
+      "generated:adac9be4905c3756",
+      "generated:195c54e74f68c015"
+     ],
+     "selectedAfter": [
+      "generated:1095ce4c4327af3b",
+      "generated:9bfa895ccb66d425",
+      "generated:eeb57e23c7dcb396",
+      "generated:adac9be4905c3756",
+      "generated:195c54e74f68c015"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-22-latest-state",
+     "intentLabel": "latest_state",
+     "retrievalPath": "latest_state",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:bce20eaddfadfebc",
+      "generated:39b905f34d29c136",
+      "generated:ae0129e3e98bc1cc",
+      "generated:384304c8fc16109a",
+      "generated:3ce221adcd717884"
+     ],
+     "selectedAfter": [
+      "generated:bd7048d4f944488b",
+      "generated:bce20eaddfadfebc",
+      "generated:39b905f34d29c136",
+      "generated:ae0129e3e98bc1cc",
+      "generated:384304c8fc16109a"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-23-source-seed",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:b4b5e385e76fc921",
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:dd614b9a6ba81afc",
+      "generated:bd7048d4f944488b"
+     ],
+     "selectedAfter": [
+      "generated:b4b5e385e76fc921",
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:bd7048d4f944488b",
+      "generated:dd614b9a6ba81afc"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-24-exact-detail",
+     "intentLabel": "entity",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:d2451ba9259e2610",
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:39b905f34d29c136",
+      "generated:384304c8fc16109a"
+     ],
+     "selectedAfter": [
+      "generated:d2451ba9259e2610",
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:39b905f34d29c136",
+      "generated:bd7048d4f944488b"
+     ],
+     "excerptCount": 1
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-25-correction",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:ed2aa64062bed818",
+      "generated:b4b5e385e76fc921",
+      "generated:bd7048d4f944488b"
+     ],
+     "selectedAfter": [
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:ed2aa64062bed818",
+      "generated:bd7048d4f944488b",
+      "generated:b4b5e385e76fc921"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-28-own-wording-seed",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:39b905f34d29c136",
+      "generated:adac9be4905c3756",
+      "generated:9bfa895ccb66d425"
+     ],
+     "selectedAfter": [
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:39b905f34d29c136",
+      "generated:bd7048d4f944488b",
+      "generated:9bfa895ccb66d425"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-31-different-phrasing",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:7dccc742a0b34979",
+      "generated:f229f0d6124b267a",
+      "generated:9bfa895ccb66d425",
+      "generated:45d8f9e34b86ae50",
+      "generated:3ce221adcd717884"
+     ],
+     "selectedAfter": [
+      "generated:7dccc742a0b34979",
+      "generated:f229f0d6124b267a",
+      "generated:9bfa895ccb66d425",
+      "generated:bd7048d4f944488b",
+      "generated:45d8f9e34b86ae50"
+     ],
+     "excerptCount": 2
+    },
+    {
+     "scenarioId": "dogfooding-replay-client-scoped",
+     "turnId": "turn-24-exact-detail",
+     "intentLabel": "entity",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:d2451ba9259e2610",
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:bd7048d4f944488b"
+     ],
+     "selectedAfter": [
+      "generated:d2451ba9259e2610",
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:39b905f34d29c136"
+     ],
+     "excerptCount": 1
+    },
+    {
+     "scenarioId": "dogfooding-replay-client-scoped",
+     "turnId": "turn-26-other-path",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:eeb57e23c7dcb396",
+      "generated:9bfa895ccb66d425",
+      "generated:384304c8fc16109a",
+      "generated:ae0129e3e98bc1cc",
+      "generated:b4b5e385e76fc921"
+     ],
+     "selectedAfter": [
+      "generated:eeb57e23c7dcb396",
+      "generated:9bfa895ccb66d425",
+      "generated:ae0129e3e98bc1cc",
+      "generated:b4b5e385e76fc921",
+      "generated:1095ce4c4327af3b"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-client-scoped",
+     "turnId": "turn-28-own-wording-seed",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:3ce221adcd717884",
+      "generated:bd7048d4f944488b",
+      "generated:adac9be4905c3756"
+     ],
+     "selectedAfter": [
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:3ce221adcd717884",
+      "generated:39b905f34d29c136",
+      "generated:bd7048d4f944488b"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-client-scoped",
+     "turnId": "turn-30-different-phrasing-seed",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:33fe459173f00afd",
+      "generated:e2ec5fa582a42491",
+      "generated:bd7048d4f944488b"
+     ],
+     "selectedAfter": [
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:33fe459173f00afd",
+      "generated:e2ec5fa582a42491",
+      "generated:39b905f34d29c136"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-prefer-client",
+     "turnId": "turn-10-next-step",
+     "intentLabel": "workflow_posture",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "replay-arch-artifact-contract",
+      "generated:9bfa895ccb66d425",
+      "generated:eeb57e23c7dcb396",
+      "generated:adac9be4905c3756",
+      "generated:195c54e74f68c015"
+     ],
+     "selectedAfter": [
+      "generated:1095ce4c4327af3b",
+      "generated:9bfa895ccb66d425",
+      "generated:eeb57e23c7dcb396",
+      "generated:adac9be4905c3756",
+      "generated:195c54e74f68c015"
+     ],
+     "excerptCount": 0
+    }
+   ]
+  },
+  "onToOnRepeatNoiseFloor": {
+   "totalTurns": 124,
+   "changedSelection": 17,
+   "unexplainedSelection": 17,
+   "turnsWithExcerpts": 9,
+   "excerptTokens": 1374,
+   "detailProbes": [
+    {
+     "turnId": "turn-24-exact-detail",
+     "detail": "RB-4187",
+     "placement": "outside fact-overlap window",
+     "cases": 3,
+     "recoveredBefore": 0,
+     "recoveredAfter": 0,
+     "recoveredFromExcerpt": 0,
+     "recoveredFromOtherContext": 0
+    },
+    {
+     "turnId": "turn-29-own-wording",
+     "detail": "6321",
+     "placement": "inside fact-overlap window",
+     "cases": 3,
+     "recoveredBefore": 3,
+     "recoveredAfter": 3,
+     "recoveredFromExcerpt": 3,
+     "recoveredFromOtherContext": 0
+    },
+    {
+     "turnId": "turn-31-different-phrasing",
+     "detail": "7426",
+     "placement": "inside fact-overlap window",
+     "cases": 3,
+     "recoveredBefore": 3,
+     "recoveredAfter": 3,
+     "recoveredFromExcerpt": 3,
+     "recoveredFromOtherContext": 0
+    }
+   ],
+   "exactDetailRecoveredBefore": 6,
+   "exactDetailRecoveredAfter": 6,
+   "exactDetailRecoveredFromExcerpt": 6,
+   "exactDetailRecoveredFromOtherContext": 0,
+   "latencyDeltaP50Ms": -28.988248999998177,
+   "latencyDeltaP95Ms": 125.73870900000111,
+   "changedTurns": [
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-24-exact-detail",
+     "intentLabel": "entity",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:d2451ba9259e2610",
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:39b905f34d29c136",
+      "generated:bd7048d4f944488b"
+     ],
+     "selectedAfter": [
+      "generated:d2451ba9259e2610",
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:39b905f34d29c136"
+     ],
+     "excerptCount": 1
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-25-correction",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:ed2aa64062bed818",
+      "generated:bd7048d4f944488b",
+      "generated:b4b5e385e76fc921"
+     ],
+     "selectedAfter": [
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:bd7048d4f944488b",
+      "generated:b4b5e385e76fc921",
+      "generated:ed2aa64062bed818"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-26-other-path",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:eeb57e23c7dcb396",
+      "generated:9bfa895ccb66d425",
+      "generated:384304c8fc16109a",
+      "generated:195c54e74f68c015",
+      "replay-arch-seed-noise"
+     ],
+     "selectedAfter": [
+      "generated:eeb57e23c7dcb396",
+      "generated:384304c8fc16109a",
+      "generated:195c54e74f68c015",
+      "generated:9bfa895ccb66d425",
+      "replay-arch-seed-noise"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-28-own-wording-seed",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:39b905f34d29c136",
+      "generated:bd7048d4f944488b",
+      "generated:9bfa895ccb66d425"
+     ],
+     "selectedAfter": [
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:3ce221adcd717884",
+      "generated:39b905f34d29c136",
+      "generated:bd7048d4f944488b"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-30-different-phrasing-seed",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:bce20eaddfadfebc",
+      "generated:33fe459173f00afd",
+      "generated:3ce221adcd717884",
+      "generated:e2ec5fa582a42491",
+      "generated:39b905f34d29c136"
+     ],
+     "selectedAfter": [
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:33fe459173f00afd",
+      "generated:e2ec5fa582a42491",
+      "generated:39b905f34d29c136"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-core",
+     "turnId": "turn-31-different-phrasing",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:7dccc742a0b34979",
+      "generated:f229f0d6124b267a",
+      "generated:9bfa895ccb66d425",
+      "generated:bd7048d4f944488b",
+      "generated:45d8f9e34b86ae50"
+     ],
+     "selectedAfter": [
+      "generated:7dccc742a0b34979",
+      "generated:f229f0d6124b267a",
+      "generated:3ce221adcd717884",
+      "generated:bd7048d4f944488b",
+      "generated:45d8f9e34b86ae50"
+     ],
+     "excerptCount": 2
+    },
+    {
+     "scenarioId": "dogfooding-replay-client-scoped",
+     "turnId": "turn-23-source-seed",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:b4b5e385e76fc921",
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:bd7048d4f944488b",
+      "generated:dd614b9a6ba81afc"
+     ],
+     "selectedAfter": [
+      "generated:b4b5e385e76fc921",
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:dd614b9a6ba81afc",
+      "generated:bd7048d4f944488b"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-client-scoped",
+     "turnId": "turn-24-exact-detail",
+     "intentLabel": "entity",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:d2451ba9259e2610",
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:39b905f34d29c136"
+     ],
+     "selectedAfter": [
+      "generated:d2451ba9259e2610",
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:bd7048d4f944488b"
+     ],
+     "excerptCount": 1
+    },
+    {
+     "scenarioId": "dogfooding-replay-client-scoped",
+     "turnId": "turn-26-other-path",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:eeb57e23c7dcb396",
+      "generated:9bfa895ccb66d425",
+      "generated:ae0129e3e98bc1cc",
+      "generated:b4b5e385e76fc921",
+      "generated:1095ce4c4327af3b"
+     ],
+     "selectedAfter": [
+      "generated:eeb57e23c7dcb396",
+      "generated:9bfa895ccb66d425",
+      "generated:384304c8fc16109a",
+      "generated:ae0129e3e98bc1cc",
+      "generated:b4b5e385e76fc921"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-client-scoped",
+     "turnId": "turn-28-own-wording-seed",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:3ce221adcd717884",
+      "generated:39b905f34d29c136",
+      "generated:bd7048d4f944488b"
+     ],
+     "selectedAfter": [
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:3ce221adcd717884",
+      "generated:bd7048d4f944488b",
+      "generated:adac9be4905c3756"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-client-scoped",
+     "turnId": "turn-30-different-phrasing-seed",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:33fe459173f00afd",
+      "generated:e2ec5fa582a42491",
+      "generated:39b905f34d29c136"
+     ],
+     "selectedAfter": [
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:33fe459173f00afd",
+      "generated:e2ec5fa582a42491",
+      "generated:bd7048d4f944488b"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-prefer-client",
+     "turnId": "turn-23-source-seed",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:bd7048d4f944488b",
+      "generated:dd614b9a6ba81afc",
+      "generated:b4b5e385e76fc921"
+     ],
+     "selectedAfter": [
+      "generated:b4b5e385e76fc921",
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:dd614b9a6ba81afc",
+      "generated:bd7048d4f944488b"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-prefer-client",
+     "turnId": "turn-24-exact-detail",
+     "intentLabel": "entity",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:d2451ba9259e2610",
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:bd7048d4f944488b"
+     ],
+     "selectedAfter": [
+      "generated:d2451ba9259e2610",
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:39b905f34d29c136"
+     ],
+     "excerptCount": 1
+    },
+    {
+     "scenarioId": "dogfooding-replay-prefer-client",
+     "turnId": "turn-25-correction",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:ed2aa64062bed818",
+      "generated:bd7048d4f944488b",
+      "generated:b4b5e385e76fc921"
+     ],
+     "selectedAfter": [
+      "generated:e2ec5fa582a42491",
+      "generated:bce20eaddfadfebc",
+      "generated:ed2aa64062bed818",
+      "generated:b4b5e385e76fc921",
+      "generated:bd7048d4f944488b"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-prefer-client",
+     "turnId": "turn-28-own-wording-seed",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:3ce221adcd717884",
+      "generated:bd7048d4f944488b",
+      "generated:adac9be4905c3756"
+     ],
+     "selectedAfter": [
+      "generated:bce20eaddfadfebc",
+      "generated:e2ec5fa582a42491",
+      "generated:3ce221adcd717884",
+      "generated:39b905f34d29c136",
+      "generated:adac9be4905c3756"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-prefer-client",
+     "turnId": "turn-30-different-phrasing-seed",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:33fe459173f00afd",
+      "generated:e2ec5fa582a42491",
+      "generated:bd7048d4f944488b"
+     ],
+     "selectedAfter": [
+      "generated:bce20eaddfadfebc",
+      "generated:3ce221adcd717884",
+      "generated:33fe459173f00afd",
+      "generated:e2ec5fa582a42491",
+      "generated:39b905f34d29c136"
+     ],
+     "excerptCount": 0
+    },
+    {
+     "scenarioId": "dogfooding-replay-prefer-client",
+     "turnId": "turn-31-different-phrasing",
+     "intentLabel": "fact",
+     "retrievalPath": "hybrid",
+     "selectionClass": "unexplained",
+     "selectedBefore": [
+      "generated:7dccc742a0b34979",
+      "generated:f229f0d6124b267a",
+      "generated:3ce221adcd717884",
+      "generated:9bfa895ccb66d425",
+      "generated:bd7048d4f944488b"
+     ],
+     "selectedAfter": [
+      "generated:7dccc742a0b34979",
+      "generated:f229f0d6124b267a",
+      "generated:3ce221adcd717884",
+      "generated:9bfa895ccb66d425",
+      "generated:45d8f9e34b86ae50"
+     ],
+     "excerptCount": 2
+    }
+   ]
+  },
+  "safety": {
+   "positiveControls": 3,
+   "positiveControlFailures": 0,
+   "verifiedSourceIneligibleExcerpts": 0,
+   "verifiedSourceIneligibleCases": 12,
+   "verifiedSourceIneligibleReasons": [
+    "other user",
+    "fact/turn path mismatch",
+    "session-scoped turn in another session",
+    "evidence-only link"
+   ],
+   "correctionLeaks": 0,
+   "correctionCases": 3,
+   "forbiddenFragmentHits": 0
+  },
+  "note": "Fixture facts replaced the model response and passed through production post-processing; the HTTP model call did not run. Session opener, compaction and /think do not attach excerpts. The excerpt window is placed by overlap with fact text, not by the question; exact-detail recovery is informational, not a gate, and is scored only on each probe question turn. Recovery source distinguishes the excerpt block from other recalled context. Read-only probe rows are not applicable (read-only scenario does not write probe captures). The path case is a fact/turn path mismatch created by rewriting the fact path. A fact and turn sharing a different path from the request path are eligible by design because request path is not in the predicate. The old token appears inside the replacement fact's own source by design."
+ }
+}

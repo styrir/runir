@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_ARBITRATION_CONFIG } from "../domain/memory/lifecycle.js";
@@ -12,6 +13,7 @@ import {
   compareReplayModes,
   computeSnapshotDelta,
   runTurnByTurnReplayHarness,
+  withReplayHome,
 } from "../../scripts/turn-by-turn-replay-harness.js";
 
 describe("buildDefaultReplayPlan", () => {
@@ -114,23 +116,22 @@ describe("buildIsolatedServiceEnv", () => {
     process.env.RUNIR_API_KEY = "developer-local-key";
     process.env.RUNIR_REQUIRE_API_KEY = "1";
 
+    process.env.SURREAL_URL = "http://127.0.0.1:8000";
+
     try {
       const plan = buildDefaultReplayPlan("2026-04-17T05:30:38.012Z");
-      const env = buildIsolatedServiceEnv({
-        plan,
-        scenario: plan.scenarios[0]!,
-        port: 7794,
-        namespace: "test_ns",
-        database: "test_db",
-        home: "/isolated/replay-home",
+      const env = await withReplayHome(async (home) => {
+        const built = buildIsolatedServiceEnv({ plan, scenario: plan.scenarios[0]!, port: 7794, home });
+        expect(built.HOME).toBe(home);
+        return built;
       });
 
-      expect(env.HOME).toBe("/isolated/replay-home");
-      expect(env.RUNIR_API_KEY).toBeUndefined();
+      expect(env.RUNIR_API_KEY).toMatch(/^[0-9a-f]{48}$/);
       expect(env.RUNIR_REQUIRE_API_KEY).toBeUndefined();
       expect(env.RUNIR_TEST_MODE).toBe("1");
-      expect(env.SURREAL_NS).toBe("test_ns");
-      expect(env.SURREAL_DB).toBe("test_db");
+      // Each service binds a fresh embedded store in its own home, never an external database.
+      expect(env.RUNIR_CONFIRM_FRESH).toBe("1");
+      expect(Object.keys(env).filter((key) => key.startsWith("SURREAL_"))).toEqual([]);
 
       // The replay's test embedder must keep unrelated sentences below the merge
       // threshold. Otherwise a captured fact is folded into an unrelated explicit save,
@@ -162,11 +163,36 @@ describe("buildIsolatedServiceEnv", () => {
         }
       }
     } finally {
+      delete process.env.SURREAL_URL;
       if (originalApiKey === undefined) delete process.env.RUNIR_API_KEY;
       else process.env.RUNIR_API_KEY = originalApiKey;
       if (originalRequireApiKey === undefined) delete process.env.RUNIR_REQUIRE_API_KEY;
       else process.env.RUNIR_REQUIRE_API_KEY = originalRequireApiKey;
     }
+  });
+});
+
+describe("replay service home", () => {
+  it("refuses the real home and removes every throwaway home it creates", async () => {
+    const plan = buildDefaultReplayPlan("2026-04-17T05:30:38.012Z");
+    const scenario = plan.scenarios[0]!;
+    const realHome = os.userInfo().homedir;
+    for (const home of [realHome, path.join(realHome, ".runir-storage"), os.tmpdir()]) {
+      expect(() => buildIsolatedServiceEnv({ plan, scenario, port: 7794, home }), home).toThrow(/throwaway home/);
+    }
+
+    const homes: string[] = [];
+    await expect(withReplayHome(async (home) => {
+      homes.push(home);
+      fs.mkdirSync(path.join(home, ".runir-storage", "kv"), { recursive: true });
+      throw new Error("scenario failed");
+    })).rejects.toThrow("scenario failed");
+    await withReplayHome(async (home) => {
+      homes.push(home);
+      fs.writeFileSync(path.join(home, "artifact.json"), "{}");
+    });
+    expect(homes).toHaveLength(2);
+    for (const home of homes) expect(fs.existsSync(home), home).toBe(false);
   });
 });
 
