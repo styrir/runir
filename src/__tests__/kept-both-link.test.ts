@@ -14,6 +14,7 @@ let home: string;
 let server: ChildProcess;
 let db: SurrealClient;
 const owner = "synthetic-owner";
+const NOTE = "Another memory in this list records a different value.";
 
 beforeAll(async () => {
   home = await mkdtemp(join(tmpdir(), "kept-both-"));
@@ -108,11 +109,12 @@ it("links only reciprocal value differences and preserves both facts and their r
   const linked = await recall("with-link");
   expect(linked.prependContext).toContain("3100");
   expect(linked.prependContext).toContain("4200");
+  expect(linked.prependContext.match(new RegExp(NOTE, "g"))).toHaveLength(2);
   // Remove just the edge to hold both ids, contents and timestamps constant.
   await db.query("DELETE semiote_relations WHERE user_id = $userId AND kind = 'kept_both';", { userId });
   expect(await links()).toEqual([]);
   const unlinked = await recall("without-link");
-  expect(unlinked.prependContext).toBe(linked.prependContext);
+  expect(unlinked.prependContext).toBe(linked.prependContext.replace(/\[Recorded \d{4}-\d{2}-\d{2}\. [^\]]*\] /g, ""));
 
   for (const [memoryId, survivor] of [[first.id, second.id], [second.id, first.id]]) {
     await upsertSemioteRelation(db, edge);
@@ -128,4 +130,35 @@ it("links only reciprocal value differences and preserves both facts and their r
   const detail = await store("Northwind uses build 3100 on port 5500." + tail, "detail");
   expect(detail).toMatchObject({ outcome: "create", matchedId: base.id });
   expect(await listSemioteRelationsForIds(db, "detail", [base.id, detail.id])).toEqual([]);
+});
+
+it("drops the difference note once a named replace retires one fact of the linked pair", async () => {
+  const { createApp } = await import("../app/server.js");
+  const app = createApp();
+  const userId = "synthetic-resolver";
+  async function post(path: string, body: object) {
+    const response = await app.request(path, {
+      method: "POST", headers: { Authorization: "Bearer " + owner, "Content-Type": "application/json" },
+      body: JSON.stringify({ userId, ...body }),
+    }, { incoming: { socket: { remoteAddress: "127.0.0.1" } } });
+    const result = await response.json();
+    expect(response.status, JSON.stringify(result)).toBe(200);
+    return result;
+  }
+  const recall = (sessionId: string) => post("/hooks/recall", { sessionId, prompt: "Which Larkspur build runs for the nightly soak?" });
+  const tail = " The platform team uses this build for the nightly soak before promoting the gateway.";
+  const first = await post("/memory/store", { sessionId: "writer", text: "Larkspur uses build 710." + tail });
+  const second = await post("/memory/store", { sessionId: "writer", text: "Larkspur uses build 880." + tail });
+  expect(second).toMatchObject({ outcome: "create", matchedId: first.id });
+
+  const before = await recall("pair");
+  expect(before.prependContext.match(new RegExp(NOTE, "g"))).toHaveLength(2);
+  // Naming the old fact resolves the pair: the fact already holding 880 becomes the replacement.
+  const replaced = await post("/memory/store", { sessionId: "writer", text: "Larkspur uses build 880." + tail, replaces: first.id });
+  expect(replaced).toMatchObject({ outcome: "supersede", id: second.id, replacedId: first.id });
+  const after = await recall("resolved");
+  expect(after.prependContext).toContain("880");
+  expect(after.prependContext).not.toContain("710");
+  expect(after.prependContext).not.toContain(NOTE);
+  expect(after.prependContext).not.toContain("[Recorded");
 });
