@@ -1,0 +1,33 @@
+{
+  "id": "pre-RB7",
+  "method": "GET",
+  "path": "/admin/export?userId=turnret-owner-syn",
+  "status": 200,
+  "requestBody": null,
+  "response": {
+    "ok": true,
+    "exportedAt": "2026-12-25T03:31:15.202Z",
+    "userId": "turnret-owner-syn",
+    "memoriesExported": 2,
+    "entitiesExported": 0,
+    "continuityStatesExported": 1,
+    "noemasExported": 0,
+    "foldersWritten": 1,
+    "vaultPath": "<SCRATCH_ROOT>/svc-home/vault",
+    "runDurationMs": 14,
+    "validationWarnings": [],
+    "validationWarningsCount": 0,
+    "synthesisNotesExported": 0,
+    "sourceCounts": {
+      "semiote_active": 2,
+      "semiote_archived": 0,
+      "entities": 0,
+      "synthesis_notes": 0,
+      "noema": 0,
+      "project_state": 1
+    },
+    "cursor": "2026-12-25T03:31:14.771175Z",
+    "legacySnapshotWritten": false,
+    "staleFilesRemoved": 0
+  }
+}

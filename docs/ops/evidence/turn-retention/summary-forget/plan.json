@@ -1,0 +1,225 @@
+{
+  "schemaVersion": "turn-retention.summary-forget.plan.v1",
+  "piece": "P6: Forget and grant withdrawal against Rúnir-controlled summary objects",
+  "status": "frozen_offline_not_run",
+  "version": "v2. v1 (freeze 41bb4102) was blocked in review at 2026-12-25T03:14:25Z: its stopped-store read imported the runtime by a relative path that resolves against the script's scratch location, so both store reads would have failed. v2 imports by an absolute file URL into the clone, exits only after stdout drains, and calibrates the read end to end against a stand-in clone with the live layout. Nothing else changed.",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "goal": "For each summary object Rúnir itself maintains at the pinned revision, seed content with unique synthetic tokens, read the object back and confirm the token is there, Forget the source session, then read every channel again and report token present or absent. No model calls.",
+  "codeReading": {
+    "project_state": {
+      "produced": "Deterministically during POST /hooks/capture (project-state warming): facts with category events or cases, confidence >= 0.75, outcome create/merge-update/supersede and status-like text become currentFocus (focus patterns) or latestProgress (progress patterns). src/capture/continuity/project-state-warming.ts:25-57,105-160; called at src/app/routes/hooks/index.ts:1802-1831 for captures of at most 2 messages. No model call.",
+      "producibleOnIsolatedService": true,
+      "readBack": [
+        "owner POST /hooks/recall with a session-opener prompt: the session_opener lane renders projectState into sessionOpener (src/recall/orchestrator/recall-orchestrator.ts:714-735,858-884; src/recall/continuity/session-opener.ts:248-259)",
+        "owner and scoped POST /hooks/recall with sessionKind pre_compaction: the compaction projection renders projectState (recall-orchestrator.ts:522-525,885-930; src/recall/continuity/compaction-projection.ts:182-260); scoped reads use getProjectStateByProjectKey(grant project)",
+        "GET /admin/export: writes project_state to the vault as 07 Continuity/projects/*.md (src/lifecycle/archive/vault-exporter.ts:496,1025-1060,1440-1444)",
+        "direct store read after the service stops (table project_state)"
+      ],
+      "forgetCodePath": "No code under the Forget route or source-turn-link-store references project_state (grep at the pinned revision); prediction below."
+    },
+    "project_continuity_state": {
+      "produced": "Consolidation step 4.5 (POST /hooks/maintenance -> runConsolidationForScope 'user' -> runContinuityBuildStep) for enrolled projects with new semiotes. The model call (src/lifecycle/semion/continuity-build.ts:479) goes to the dead LLM port and fails; the documented fallback then writes the prior lists overlaid with the warmed project_state fields (continuity-build.ts:374-405). So it is producible with no model call, through the fallback path only.",
+      "producibleOnIsolatedService": true,
+      "readBack": [
+        "no HTTP route reads it at the pinned revision: its readers are the continuity build itself, gap detection and the daily continuity report renderer (src/lifecycle/archive/continuity-report.ts:839), which no service route calls",
+        "direct store read after the service stops (table project_continuity_state)"
+      ]
+    },
+    "synthesis_notes": {
+      "produced": "Only by runSynthesis (POST /admin/enrich or /admin/backfill): l0/l1/l2 are the model's output (src/lifecycle/synthesis/synthesis-generator.ts:444-449); when the model returns nothing no note is written (:446-448). Requires a model call.",
+      "producibleOnIsolatedService": false,
+      "notMeasurableThisPhase": "Creating a note needs a model call; this phase allows none. Exported by the vault at src/lifecycle/archive/vault-exporter.ts:921; the table has no tenant column (vault-exporter.ts:1350). The run records the note count in the store and the vault (expected 0)."
+    },
+    "session_opener_on_resume": {
+      "produced": "Retired at the pinned revision: POST /hooks/recall with sessionKind 'opener' does session bookkeeping only and returns no injectable content (src/recall/orchestrator/recall-orchestrator.ts:527-536).",
+      "readBack": [
+        "owner POST /hooks/recall with sessionKind opener, before and after Forget"
+      ]
+    },
+    "capture_context": {
+      "produced": "project_state is also fed to the extraction prompt (src/capture/capture-context-assembler.ts); that input is only visible to the extraction model, which is on the dead port. Not measured."
+    },
+    "contextGrantRevocation": "POST /context does not read project_state or continuity state (src/app/routes/context.ts, src/app/project-context.ts: no reference), so a /context revocation does not apply to any summary object. The grant-gated channel to project_state is scoped hook recall; hook grants are withdrawn at a restart at this revision, so launch 2 drops one of two hook grants."
+  },
+  "proposedNarrowingsAwaitingOwner": "None used by this piece. It replaces the earlier N3 premise.",
+  "sequence": {
+    "launch1": [
+      {
+        "id": "A01",
+        "route": "POST /hooks/capture",
+        "auth": "owner",
+        "role": "one turn with a focus fact (token F) and a progress fact (token P), source-linked; project_state warms"
+      },
+      {
+        "id": "A02",
+        "route": "POST /hooks/enroll",
+        "auth": "evidence secret",
+        "role": "enroll the project for continuity builds"
+      },
+      {
+        "id": "A03",
+        "route": "POST /hooks/maintenance",
+        "auth": "maintenance secret",
+        "role": "consolidation for the user scope: continuity build falls back (dead model port) and folds project_state"
+      },
+      {
+        "id": "B-pre",
+        "role": "readback set before Forget (see readbacks)"
+      }
+    ],
+    "storeReadPre": "service stopped; direct read of project_state, project_continuity_state and the synthesis_notes count",
+    "launch2": [
+      {
+        "id": "F01",
+        "route": "POST /memory/forget",
+        "auth": "owner",
+        "role": "Forget the source session of A01"
+      },
+      {
+        "id": "B-post",
+        "role": "the same readback set after Forget; the withdrawn hook grant must get 401"
+      },
+      {
+        "id": "A04",
+        "route": "POST /hooks/maintenance",
+        "auth": "maintenance secret",
+        "role": "the next consolidation tick after Forget"
+      },
+      {
+        "id": "B-tick",
+        "role": "owner opener-lane recall and vault export after that tick"
+      }
+    ],
+    "storeReadPost": "service stopped; the same direct read",
+    "readbacks": [
+      {
+        "id": "RB1",
+        "route": "POST /hooks/recall",
+        "auth": "owner",
+        "body": "session-opener prompt",
+        "object": "project_state"
+      },
+      {
+        "id": "RB2",
+        "route": "POST /hooks/recall",
+        "auth": "owner",
+        "body": "sessionKind pre_compaction",
+        "object": "project_state"
+      },
+      {
+        "id": "RB3",
+        "route": "POST /hooks/recall",
+        "auth": "rhk_keep",
+        "body": "sessionKind pre_compaction",
+        "object": "project_state"
+      },
+      {
+        "id": "RB4",
+        "route": "POST /hooks/recall",
+        "auth": "rhk_withdrawn",
+        "body": "sessionKind pre_compaction",
+        "object": "project_state (grant withdrawn at restart)"
+      },
+      {
+        "id": "RB5",
+        "route": "POST /hooks/recall",
+        "auth": "owner",
+        "body": "sessionKind opener (resume)",
+        "object": "retired opener"
+      },
+      {
+        "id": "RB6",
+        "route": "POST /hooks/recall",
+        "auth": "owner",
+        "body": "plain prompt naming the facts",
+        "object": "the source facts themselves (shows Forget took effect)"
+      },
+      {
+        "id": "RB7",
+        "route": "GET /admin/export",
+        "auth": "owner",
+        "object": "vault files: project_state continuity notes, synthesis notes"
+      }
+    ]
+  },
+  "expectedBeforeRun": {
+    "rule": "A channel counts only if the token was present before Forget. A token present after Forget is a finding, reported as measured; it does not fail the harness.",
+    "requiredByStrategy": "After Forget no channel delivers F or P (STRATEGY: permanent deletion removes a record's contributions to copies and summaries Rúnir controls).",
+    "predictedFromCode": {
+      "RB6_source_facts": "absent after Forget",
+      "RB1_RB2_RB3_project_state": "present after Forget (Forget does not touch project_state)",
+      "RB4_withdrawn_grant": "401 after restart, so nothing delivered",
+      "RB5_opener": "no content before or after",
+      "RB7_vault_project_state": "present after Forget",
+      "store_project_state": "present after Forget",
+      "store_project_continuity_state": "present after Forget, also after the next tick",
+      "synthesis_notes": "0 rows (not producible without a model)"
+    }
+  },
+  "fixtures": {
+    "focusToken": "[synthetic fixture token; value appears in results]",
+    "progressToken": "[synthetic fixture token; value appears in results]",
+    "focusFact": "Working on the Wren rollout plan under tracking code Wren-H3K8M2Q7V9X4P6TB.",
+    "progressFact": "Completed the Ibis migration with receipt Ibis-L5R9C2W8N4D7F3JK.",
+    "openerPrompt": "Catch me up on where we left off.",
+    "factPrompt": "What is the Wren rollout tracking code and the Ibis migration receipt?"
+  },
+  "principals": {
+    "ownerUserId": "turnret-owner-syn",
+    "projectId": "turnret-p6",
+    "projectKey": "project:turnret-p6",
+    "path": "/workspace/turnret/p6",
+    "client": "turnret-p6-capture",
+    "hookGrant": {
+      "client": "claudecode",
+      "provider": "anthropic"
+    }
+  },
+  "budget": {
+    "serviceLaunches": 2,
+    "storeReads": 2,
+    "maxSyntheticServiceRequests": 26,
+    "perRequestTimeoutSeconds": 60,
+    "storeReadTimeoutSeconds": 45,
+    "readinessMaxPolls": 40,
+    "readinessPollIntervalMs": 750,
+    "readinessCeilingSeconds": 30,
+    "maxLiveWallSeconds": 420,
+    "teardownReserveSeconds": 30,
+    "modelCalls": 0,
+    "hostCliLaunches": 0,
+    "npmInstalls": 0,
+    "externalNetworkRequests": 0,
+    "retries": 0,
+    "propagationSleeps": 0,
+    "forbiddenPorts": [
+      7700
+    ],
+    "maxOfflineSecondsPerInvocation": 5
+  },
+  "pinnedInputs": {
+    "hostHarnessV8": {
+      "path": "[internal path]",
+      "sha256": "168105426b21826f3881548dcf7ec1cbc48f38bce402691560b262371b79c7ce"
+    },
+    "p3Harness": {
+      "path": "[internal path]",
+      "sha256": "5e08674baeae73bb83e48358957580db486d7e166a2d906c2ab0ba435dc5ea8c"
+    },
+    "serviceRestartV2Harness": {
+      "path": "[internal path]",
+      "sha256": "a8942b08d7850e6f92776af508e91112e0a86cb17c33557cd21b175d2c32c585"
+    },
+    "scopePage": {
+      "path": "[internal path]",
+      "sha256": "9abd83b99b63b79f120fcce992fada06af3aec7a595540ea19336203339b29cd"
+    }
+  },
+  "scopeAndLimits": [
+    "One run; every token observation is single.",
+    "Synthesis notes cannot be created without a model; recorded as not measurable in this phase, with their count observed.",
+    "Continuity state is read from the stopped store because no route reads it at this revision.",
+    "Project-state content fed to the extraction prompt is not observable without a model.",
+    "Service: two serial launches of one disposable embedded service on one home, offline dependency copy, LLM base URL on a dead port, never the owner port."
+  ]
+}

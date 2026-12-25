@@ -35,6 +35,26 @@
       "notes": [
         "Truncation is not enforced in code: any arm whose finish_reason is not 'stop' must be reported as truncated and unscored. All three arms returned 'stop'."
       ]
+    },
+    {
+      "piece": "summary-forget (first version)",
+      "verdict": "BLOCK",
+      "at": "2026-12-25T03:14:25Z",
+      "reviewer": "independent reviewer thread (correction-lag)",
+      "boundFreezeManifestSha256": "41bb4102533a16544e755c11c16e5455e2732129c7075dab6a921a10d6d7cae7",
+      "notes": [
+        "The stopped-store read imported the runtime by a relative path that resolves against the script's scratch location, so both store reads would have failed. Not run."
+      ]
+    },
+    {
+      "piece": "summary-forget",
+      "verdict": "PASS",
+      "at": "2026-12-25T03:23:05Z",
+      "reviewer": "independent reviewer thread (correction-lag)",
+      "boundFreezeManifestSha256": "a1d660a83b0b2e7c432c4e611bb49048048f14d500ddd75543ac8b81b15079dc",
+      "notes": [
+        "Delta review of the second version: hashes, freeze checks and pins verified; diff as stated."
+      ]
     }
   ]
 }

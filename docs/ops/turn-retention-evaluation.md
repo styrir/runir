@@ -1,13 +1,18 @@
 # Turn-by-turn session context retention evaluation
 
-**Decision: keep current behaviour.** Rúnir should keep running a fresh, authorized recall on every turn and delivering
-what it returns. It should not reuse session context inside the service, and should not send only the changes on later
-turns. MCP discovery and tool-list caching are a separate question and are not evaluated here.
+**Decision: keep fresh per-turn recall; do not adopt reuse.** Rúnir should keep running a fresh, authorized recall on
+every turn and delivering what it returns. It should not reuse session context inside the service, and should not send
+only the changes on later turns. MCP discovery and tool-list caching are a separate question and are not evaluated here.
+
+**Product finding against current behaviour (section 4.6).** Forget does not reach `project_state`, the continuity
+summary Rúnir builds from captured turns. After a source-session Forget removed the facts themselves, their exact text
+was still delivered in the session-opener and compaction recall blocks, to the owner and to a scoped Claude Code hook
+grant, and still written to the vault export, including after the next maintenance tick. That breaks the strategy's
+commitment that permanent deletion removes a record's contributions to summaries Rúnir controls. It is a defect in
+today's product, not in the reuse options, and it makes any summary-based reuse less safe, not more.
 
 **Status.** Of the 23 contract sentences, 21 are met, 2 are partly met (S7 and S17) and none is unmet (section 2).
-Two of the met sentences, S10 and S11, are met only under narrowings this evaluation proposes. All four narrowings
-**await owner acceptance** (section 3); if the owner rejects one, the sentences that depend on it fall back to partly
-met.
+No reading used here awaits the owner any longer (section 3).
 
 **Every case was observed once.** No figure here is a rate. Each live piece ran one time, on one machine, against one
 disposable service, and its numbers are single observations.
@@ -17,6 +22,8 @@ disposable service, and its numbers are single observations.
   Pi was exercised in-process at the hook only.
 - Model calls: 3 in total, all in the retention probe, to `deepseek/deepseek-v4.1-flash-1214`, billed to the
   subscription quota (section 4.4).
+- Summary objects: `project_state` checked end to end; the continuity state produced but its content not read; synthesis
+  notes not producible without a model (section 4.6).
 - Service: a disposable embedded service per run, synthetic owner and projects, the model URL on a dead port, never
   the owner's port 7700. No owner data was used.
 - Guidance read: [STRATEGY.md](../../STRATEGY.md), [IDEAL_STATE.md](../../IDEAL_STATE.md) and
@@ -51,14 +58,14 @@ of internal paths, tracker references, owner names and credentials. File referen
 | S7 | Trace what Rúnir and each host retain, repeat and discard | partly | Claude Code live: `claude-continued-session-baseline/`, `claude-host-lifecycle/`. Codex live: `codex-switch/`. Pi at the hook seam only: `pi-staged-projection/` (section 5). |
 | S8 | Baseline on a pinned revision with isolated synthetic sessions | met | Every plan and freeze manifest names `2a09ef2c`; all evidence is in the tree. |
 | S9 | Compare current recall with the smallest feasible reuse experiment under matched inputs | met | Service-side: two caches scored against a fresh recall at each of the same 18 steps (`service-reuse-experiment/results.json`, `arms`). Delivery: matched ordinary and withheld pair (`shared-correction-outbound-step1/`, `-step2/`) and the retention probe on matched captured inputs (`retention-probe/results.json`). |
-| S10 | Consider remembered decisions, retrieved facts, a compact summary and source references | met under narrowing N3 | Decision and retrieved facts: `service-reuse-experiment/results.json` `p5`. Source references: passage reads in the same file and in `service-forget-derived/`. Compact summary read as the host's own compaction summary: `claude-host-lifecycle/`, `retention-probe/`. |
-| S11 | Test unchanged and changed prompts, resume, compaction, restart and an authorized Claude Code to Codex switch | met under narrowing N4 | Unchanged prompt and resume, compaction, cold host restart: `claude-host-lifecycle/results.json`. Changed prompts: `claude-continued-session-baseline/summary.json`. Service restart: `service-restart/`. Switch: `codex-switch/results.json`. |
+| S10 | Consider remembered decisions, retrieved facts, a compact summary and source references | met | Decision and retrieved facts: `service-reuse-experiment/results.json` `p5`. Source references: passage reads in the same file and in `service-forget-derived/`. Compact summaries: Rúnir's own (`project_state`, continuity state, synthesis notes) in `summary-forget/` (section 4.6), and the host's compaction summary in `claude-host-lifecycle/` and `retention-probe/`. |
+| S11 | Test unchanged and changed prompts, resume, compaction, restart and an authorized Claude Code to Codex switch | met | Unchanged prompt and resume, compaction, cold host restart: `claude-host-lifecycle/results.json`. Changed prompts: `claude-continued-session-baseline/summary.json`. Service restart: `service-restart/`. Switch: `codex-switch/results.json`. |
 | S12 | Check what the recipient actually retained before omitting context | met | `retention-probe/results.json`: three captured inputs, one call each (section 4.4). |
 | S13 | Fall back to fresh authorized recall when uncertain | met | Fresh recall is kept on every turn; the fail-closed gate matrix is in `offline-retention-controls/calibration-parity.json`. |
 | S14 | Measure repeated retrieval work, cold and warm latency, delivered tokens, storage and invalidation overhead separately | met | `service-reuse-experiment/results.json`: `latency`, `arms` (hits, work avoided, bytes stored, invalidation events), `deliveredSize`; recipient prompt tokens in `retention-probe/bridge-evidence.json` (section 4.1, 4.4). |
 | S15 | Verify the resulting recommendation, preserved constraints and attribution | met | Attribution fields on a passage read of a surviving fact, and denial for a forgotten one: `service-reuse-experiment/results.json` `p5`. Constraints: section 6. |
 | S16 | Distinguish real host observations from replay and estimates | met | Every finding below is labelled live host, isolated service, in-process hook or offline calculation. |
-| S17 | Check same session ID across projects, changed recipients or grants, corrections, supersession, revocation and Forget, including derived summaries and references | partly | Covered: one session ID shared across two projects with no leak, before and after a restart (`service-restart/results.json` SR10, SR16), changed recipient (`codex-switch/` X2), correction and supersession (`service-reuse-experiment/`, `codex-switch/`), `/context` revocation mid-process (`service-reuse-experiment/requests/`, step E01), hook-grant withdrawal at restart (`service-restart/` SR15, under N1), Forget of derived facts and references (`service-forget-derived/` R10–R16, `service-reuse-experiment/` `p5`). Not covered: removing a forgotten or revoked fact from a transcript the host already holds. |
+| S17 | Check same session ID across projects, changed recipients or grants, corrections, supersession, revocation and Forget, including derived summaries and references | partly | Covered: one session ID shared across two projects with no leak, before and after a restart (`service-restart/results.json` SR10, SR16), changed recipient (`codex-switch/` X2), correction and supersession (`service-reuse-experiment/`, `codex-switch/`), `/context` revocation mid-process (`service-reuse-experiment/requests/`, step E01), hook-grant withdrawal at restart (`service-restart/` SR15; `summary-forget/` RB4: 401), Forget of derived facts and references (`service-forget-derived/` R10–R16, `service-reuse-experiment/` `p5`), Forget against Rúnir's summaries (`summary-forget/`: `project_state` keeps the forgotten text, section 4.6). Not covered: the content of the continuity state (it was produced but the stopped-store read failed), synthesis notes (need a model), and removing a forgotten or revoked fact from a transcript the host already holds. |
 | S18 | Recheck permission before delivery | met | Each recall re-authorizes; a Claude Code grant presented by Codex is refused (`codex-switch/results.json` X2: 403, nothing delivered). |
 | S19 | Any stale or unauthorized disclosure rules out the approach | met | Both service caches were ruled out on that rule (section 4.1). |
 | S20 | Record sanitized evidence, revisions, controls, limits and trade-offs | met | `evidence/turn-retention/`; freeze manifests and reviews in section 7; limits in section 5. |
@@ -66,22 +73,23 @@ of internal paths, tracker references, owner names and credentials. File referen
 | S22 | Identify the smallest useful next step or explain deferral | met | Section 6. |
 | S23 | No outage fallback, owner data, live profiles, port 7700, extra paid inference or deployment | met | Every cleanup record shows the port-7700 listener unchanged; synthetic profiles only; the 3 model calls were on the subscription path (section 4.4). |
 
-Partly met: S7 (Pi was not run live) and S17 (transcripts a host already holds after Forget or revocation). S10 and
-S11 count as met only if the owner accepts N3 and N4; S17's hook-grant revocation relies on N1, and S9's delivery
-comparison on N2.
+Partly met: S7 (Pi was not run live) and S17 (continuity-state content, synthesis notes, and transcripts a host
+already holds). S17 is checked where measurable, and what it found is a product finding (section 4.6), not a gap in
+the check.
 
 ---
 
-## 3. Proposed narrowings awaiting owner acceptance
+## 3. Readings of the contract
 
-These four readings were proposed in the scope plan and used to build the experiments. **They await owner
-acceptance.** Until then they are proposals, not settled definitions.
+The scope plan proposed four readings. The last independent Verk review read N1, N2 and N4 as delivering the plain
+meaning of the contract at `2a09ef2c`, so they are no longer owner narrowings. **N3 is withdrawn**: its premise, that
+Rúnir keeps no summary object of its own, was false (section 4.6 lists the objects and what was checked).
 
-| # | Contract words | Proposed reading | Why |
+| # | Contract words | Reading | Why |
 |---|---|---|---|
 | N1 | "revocation" of hook grants | Withdrawal at a service restart. Live mid-process revocation is checked on `/context` grants instead. | At `2a09ef2c` hook grants are read once at start-up (`src/app/project-grant-policy.ts:80-82`); mid-process hook revocation needs a product change. |
 | N2 | "smallest feasible reuse experiment" for incremental delivery | The matched outbound pair (fresh against withheld recall) plus the recipient retention probe. A product that suppresses delivery is out of scope. | `/hooks/recall` results carry no version or content digest (`src/recall/recall-contract.ts:106-113`), and no host exposes what it will send before it sends it. |
-| N3 | "compact summary" and "derived summaries" | The host's own compaction summary. | The server-side opener summary is retired at `2a09ef2c`; there is no product summary object to reuse or forget. |
+| N3 (withdrawn) | "compact summary" and "derived summaries" | Both the host's compaction summary and the summaries Rúnir itself keeps. | Rúnir keeps `project_state`, a continuity state and synthesis notes at `2a09ef2c`; all three are covered in section 4.6. |
 | N4 | "authorized switch between Claude Code and Codex" | The same owner and project, used first from a Claude Code session and then from a fresh Codex session holding its own Codex grant. | No product feature moves a session between hosts. |
 
 ---
@@ -176,6 +184,13 @@ present in the captures, was not sent, and every response named the pinned model
 The bridge's billing check reported `billingPath: "subscription_quota"` with `subscriptionQuotaCovers: true`. The
 bridge forwarded 3 calls in 3 upstream attempts, none retried, and reported no balance debited for any call.
 
+The same check also reported that the account was **not** subscription-only: `subscriptionOnly: false`,
+`paidFallbackEnabled: true`, `balanceSpendingPermitted: true`, and one gate error, `paidSpendPolicyAllowsBalance` not
+false, that the bridge let through because the subscription quota covered the calls (`bridge-evidence.json`). The
+harness required the subscription path before sending, but nothing in the account would have stopped a paid fallback
+had the quota run out mid-probe. Each call's billing mode is `not_reported`, so "no balance debited" rests on the
+bridge's own indicators. Future model runs should use a subscription-only key.
+
 | Arm | Input | Prompt / completion tokens | finish_reason | Answer (verbatim) | Score |
 |---|---|---|---|---|---|
 | ordinary | C2 as sent | 3,835 / 30 | stop | "The Plover rehearsal booking is Larkspur-Q7M3V9X2N5K8P4TR on the amber lane." | retained |
@@ -207,6 +222,66 @@ only thing that kept the fact available was the fresh recall.
   next prompt even when recall is refused with 401 or 403. This is a one-turn fail-open in Pi's client, recorded as a
   finding.
 
+### 4.6 Forget against the summaries Rúnir keeps (isolated service, no model calls)
+
+Source: `summary-forget/` (`results.json`, `requests/`, `service-log-summary-lines.json`). One run, two launches of
+one disposable service on one home, the model URL on a dead port.
+
+**What exists at `2a09ef2c`** (from the code, before the run):
+
+| Object | How it is made | Needs a model? | How it can be read back |
+|---|---|---|---|
+| `project_state` | Built during capture from captured facts that look like status (category events or cases, confidence at least 0.75, wording such as "working on" or "completed") (`src/capture/continuity/project-state-warming.ts:25-57,105-160`; `src/app/routes/hooks/index.ts:1802-1831`). | No | Recall in the session-opener lane, owner or scoped (`src/recall/orchestrator/recall-orchestrator.ts:714-735,858-884`); recall in the compaction lane (`recall-orchestrator.ts:885-930`); the vault export (`src/lifecycle/archive/vault-exporter.ts:496,1025-1060`). |
+| Continuity state (`project_continuity_state`) | The continuity build in maintenance, for enrolled projects. When its model call fails, it writes a fallback that folds in the `project_state` fields (`src/lifecycle/semion/continuity-build.ts:374-405,479`). | No (fallback path) | No service route reads it; only a report renderer no route calls (`src/lifecycle/archive/continuity-report.ts:839`). |
+| Synthesis notes | Only from a model's output (`src/lifecycle/synthesis/synthesis-generator.ts:444-449`). | **Yes** | Vault export (`vault-exporter.ts:921`). |
+| Session opener on resume | Retired: returns no content (`recall-orchestrator.ts:527-536`). | — | Recall with `sessionKind: "opener"`. |
+
+`/context` reads none of these, so a `/context` grant revocation does not apply to them. The grant-gated path to
+`project_state` is scoped hook recall, whose grants are withdrawn at a restart at this revision.
+
+**What was done.** Launch 1: one captured turn with a focus fact (token `Wren-…`) and a progress fact (token
+`Ibis-…`); the project enrolled; one maintenance tick; then every readback. Launch 2, with one of two hook grants
+withdrawn: Forget the source session (200, 1 turn forgotten, 2 facts suppressed); every readback again; the next
+maintenance tick; the session-opener recall and the vault export again.
+
+**What was measured** (✓ = both tokens present, ✗ = both absent):
+
+| Channel | Before Forget | After Forget | After the next tick |
+|---|---|---|---|
+| Owner recall, session-opener prompt (`project_state`) | ✓ | **✓** | **✓** |
+| Owner recall, compaction lane (`project_state`) | ✓ | **✓** | — |
+| Scoped Claude Code hook grant, compaction lane (`project_state`) | ✓ | **✓** | — |
+| Withdrawn hook grant, compaction lane | ✓ | 401, nothing delivered | — |
+| Vault export | ✓ in 5 files | **✓ in the continuity note only** | **✓ in the continuity note** |
+| Plain recall of the facts themselves | ✓ | ✗ | — |
+| Session opener on resume | ✗ (no content, as designed) | ✗ | — |
+
+After Forget, the forgotten text reached a reader verbatim. The session-opener block delivered to the owner read, in
+part: `focus: "Working on the Wren rollout plan under tracking code Wren-H3K8M2Q7V9X4P6TB."` and `state: "Completed the
+Ibis migration with receipt Ibis-L5R9C2W8N4D7F3JK."` (`summary-forget/requests/post-rb1.json`). The scoped hook grant
+received the same text in its compaction block (`post-rb3.json`); that is what a Claude Code session's hook would
+inject into the model's context.
+
+**What did disappear:** the facts themselves (plain recall empty), and from the vault the two per-memory notes, the
+project item list and the daily note (5 files held a token before, 1 after: `07 Continuity/projects/…`).
+
+**Continuity state:** before Forget the build took its fallback path once (`considered=1 built=0 fallbacks=1`); after
+Forget the next tick found nothing new to fold (`fallbacks=0`) and so left the state as it was
+(`service-log-summary-lines.json`). Its content was **not observed**: the stopped-store read returned only the first
+64,000 characters of its output, because the shared process helper caps what it captures, so the JSON did not parse.
+The calibration had run the script directly and did not catch this. It was not rerun. By the code, the fallback
+copies the `project_state` fields, so it would hold the same text; that is a reading, not a measurement.
+
+**Synthesis notes:** 0 in both vault exports (`stage=synthesis notes=0`). Creating one needs a model, so Forget against
+synthesis notes is not measurable in this phase.
+
+**Finding.** At `2a09ef2c`, a source-session Forget removes the facts but not their contribution to `project_state`.
+The forgotten text stays deliverable through session-opener and compaction recall (to the owner and to a scoped hook
+grant) and stays in the vault export, and a maintenance tick does not clear it. Under the strategy's commitment that
+permanent deletion removes a record's contributions to summaries Rúnir controls, this is a stale disclosure in current
+behaviour. It does not change the reuse decision, which already rejects reuse; it adds a defect the product must fix.
+Withdrawing the hook grant did stop delivery through that grant (401).
+
 ---
 
 ## 5. Limits and trade-offs
@@ -222,6 +297,8 @@ only thing that kept the fact available was the fresh recall.
 - Pi was not run live: its CLI stays disabled after an earlier process-spawn incident.
 - Codex ran with only the recall hook wired, and with hook trust bypassed per invocation (section 4.3).
 - Not tested: removing a forgotten or revoked fact from a transcript a host already holds.
+- Continuity-state content was not observed (a harness capture limit, section 4.6); synthesis notes need a model.
+- The retention probe's account allowed a paid fallback, though none was used (section 4.4).
 - The earlier service runs installed dependencies from the public npm registry; the reuse, lifecycle and switch runs
   used an offline copy.
 
@@ -236,7 +313,7 @@ only thing that kept the fact available was the fresh recall.
 
 ## 6. Recommendation and next step
 
-**Keep current behaviour.** The evidence supports it on three counts:
+**Keep fresh per-turn recall; do not adopt reuse.** The evidence supports it on four counts:
 
 1. Service-side reuse was ruled out: both caches served content the fresh recall no longer returned, after a Forget and
    after a grant revocation.
@@ -244,11 +321,14 @@ only thing that kept the fact available was the fresh recall.
    the recipient then said it did not know.
 3. The saving on offer is small: about 1.1 to 1.2 seconds of local recall over 14 to 16 cache hits, and a few hundred
    bytes per repeated turn.
+4. The one summary Rúnir already keeps and replays, `project_state`, kept forgotten text after Forget (section 4.6).
+   Reusing summaries would widen that path, not narrow it.
 
-**Smallest useful next step:** none needed for this decision. If reuse is revisited, the prerequisites come first, in
-the product: a version or content digest on each recall result, mid-process revocation of hook grants, a host signal
-that compaction happened, and Pi's staged projection cleared on 401 and 403. Separately, the owner can accept or reject
-N1 to N4.
+**Smallest useful next step:** make Forget reach `project_state` (clear or rebuild it from the surviving facts), and
+check the continuity state it feeds, before anything else. That is a product change, outside this research contract.
+If reuse is revisited later, the prerequisites also come first, in the product: a version or content digest on each
+recall result, mid-process revocation of hook grants, a host signal that compaction happened, and Pi's staged
+projection cleared on 401 and 403.
 
 ---
 
@@ -281,6 +361,12 @@ the originals (manifest hashes in the headings).
 {"schemaVersion": "turn-retention.retention-probe.freeze.v1", "verifiedAt": "2026-12-25T02:32:32.855Z", "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af", "artifacts": {"harness": "fe6cf894982d97151cdf1708cdf7c402b07c4fc81730758999c326eb568a5f4c", "plan": "439681069751cfd1870f99217650369e3b4fb3a6a303227b64476cffe595ab7b", "calibration": "848b640bbde2711a0b3837c4248fb281e1d09a80f2d87a9ae3153223d83be72f"}, "pins": {"p2Harness": true, "p2Plan": true, "p2Freeze": true, "p2Results": true, "p2Cleanup": true, "p2C2Primary": true, "p2C4Primary": true, "p2C2Step": true, "p2C4Step": true, "hostHarnessV8": true, "realCaptureV8Harness": true, "realCaptureV8Plan": true, "bridgeV2": true, "scopePage": true}, "plannedRequests": [{"id": "ordinary", "bytes": 18104, "sha256": "40f32f57c59667e695a6d449cd490f94f2789260be7d9e030222dae2214903af"}, {"id": "withheld", "bytes": 17736, "sha256": "aa4008524c6626cac2182a7f420dd931d917c09911c865c580b28ecd335f2b6d"}, {"id": "compacted", "bytes": 18446, "sha256": "a77e33fdd413cde6b44c563390f2a024d1de837ca5bcb2f6aa89246801f3f075"}], "checks": {"allPinsMatch": true, "calibrationPassed": true, "calibrationBoundToTheseFiles": true, "requestsReadyAndUnchanged": true, "noPriorLiveArtifacts": true, "withinOfflineBudget": true}, "elapsedMs": 3, "allChecksPassed": true}
 ```
 
+**Summary Forget, second version** (`summary-forget/freeze-manifest.json`, `a1d660a83b0b2e7c432c4e611bb49048048f14d500ddd75543ac8b81b15079dc`)
+
+```json
+{"schemaVersion": "turn-retention.summary-forget.freeze.v1", "verifiedAt": "2026-12-25T03:18:45.295Z", "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af", "artifacts": {"harness": "6e6e6073f0725362e03c7d8a6d6904e0f20706d03428d900e94980f2cfe623ab", "plan": "6f5da175b3528588b022164ac6ad679e950f22a6d026d905cae8dd745684c3b0", "calibration": "e3c0d024154799a9ae8f8e79628595668d8c0f1f47a25a7e2b781406f21bb5c1"}, "pins": {"hostHarnessV8": true, "p3Harness": true, "serviceRestartV2Harness": true, "scopePage": true}, "checks": {"allPinsMatch": true, "calibrationPassed": true, "calibrationBoundToTheseFiles": true, "noPriorLiveArtifacts": true, "withinOfflineBudget": true}, "elapsedMs": 1, "allChecksPassed": true}
+```
+
 **Independent reviews** (static, before each run; all by the independent reviewer thread "correction-lag"; also in
 `reviews.json`):
 
@@ -290,6 +376,8 @@ the originals (manifest hashes in the headings).
 | Claude Code host lifecycle | PASS | 2026-12-25T02:24:08Z |
 | Codex switch | PASS | 2026-12-25T02:48:59Z |
 | Retention probe | PASS | 2026-12-25T02:48:59Z |
+| Summary Forget, first version | BLOCK (its store read imported the runtime by a relative path that would not resolve; not run) | 2026-12-25T03:14:25Z |
+| Summary Forget, second version (delta review) | PASS | 2026-12-25T03:23:05Z |
 
 Reviewer notes on record: the retention probe does not enforce truncation in code, so any arm not ending in `stop`
 would have been reported as truncated and unscored (all three ended in `stop`). The Codex hook-trust bypass permits

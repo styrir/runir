@@ -1,0 +1,190 @@
+{
+  "id": "A01",
+  "method": "POST",
+  "path": "/hooks/capture",
+  "status": 200,
+  "requestBody": {
+    "userId": "turnret-owner-syn",
+    "client": "turnret-p6-capture",
+    "projectId": "turnret-p6",
+    "path": "/workspace/turnret/p6",
+    "captureDebug": true,
+    "messages": [
+      {
+        "role": "user",
+        "content": "Status: Working on the Wren rollout plan under tracking code Wren-H3K8M2Q7V9X4P6TB. Completed the Ibis migration with receipt Ibis-L5R9C2W8N4D7F3JK.",
+        "turnKey": "turnret-p6-turn-0",
+        "turnIndex": 0
+      }
+    ],
+    "captureFixtureFacts": [
+      {
+        "l2": "Working on the Wren rollout plan under tracking code Wren-H3K8M2Q7V9X4P6TB.",
+        "l0": "wren rollout tracking",
+        "confidence": 0.95,
+        "source_turn_index": 0,
+        "category": "events",
+        "tier": "working",
+        "tags": [
+          "speaker:user",
+          "subject:wren"
+        ]
+      },
+      {
+        "l2": "Completed the Ibis migration with receipt Ibis-L5R9C2W8N4D7F3JK.",
+        "l0": "ibis migration receipt",
+        "confidence": 0.95,
+        "source_turn_index": 0,
+        "category": "cases",
+        "tier": "working",
+        "tags": [
+          "speaker:user",
+          "subject:ibis"
+        ]
+      }
+    ]
+  },
+  "response": {
+    "skipped": false,
+    "factsFound": 2,
+    "outcomes": {
+      "create": 2,
+      "skip": 0,
+      "merge-update": 0,
+      "supersede": 0
+    },
+    "units": [
+      {
+        "id": "58c17e6e-6c8f-4aa3-8bcb-e594780b0b71",
+        "content": "Working on the Wren rollout plan under tracking code Wren-H3K8M2Q7V9X4P6TB.",
+        "outcome": "create",
+        "confidence": 0.95,
+        "category": "events",
+        "timestamp": "2026-12-25T03:31:14.634Z"
+      },
+      {
+        "id": "d01aa846-aa79-4f0f-9834-25e37338e573",
+        "content": "Completed the Ibis migration with receipt Ibis-L5R9C2W8N4D7F3JK.",
+        "outcome": "create",
+        "confidence": 0.95,
+        "category": "cases",
+        "timestamp": "2026-12-25T03:31:14.634Z"
+      }
+    ],
+    "rejections": {
+      "suppressed": 0,
+      "rejected_short": 0,
+      "rejected_noise": 0
+    },
+    "_debug": {
+      "timings": {
+        "totalMs": 261,
+        "phases": [
+          {
+            "name": "parse_body",
+            "durationMs": 1
+          },
+          {
+            "name": "resolve_request_context",
+            "durationMs": 0
+          },
+          {
+            "name": "resolve_identity",
+            "durationMs": 0
+          },
+          {
+            "name": "resolve_session_hexis",
+            "durationMs": 23
+          },
+          {
+            "name": "normalize_and_schedule_usefulness",
+            "durationMs": 0
+          },
+          {
+            "name": "build_capture_context",
+            "durationMs": 2
+          },
+          {
+            "name": "score_salience",
+            "durationMs": 29
+          },
+          {
+            "name": "compress_and_gate_api_key",
+            "durationMs": 0
+          },
+          {
+            "name": "extract_memories",
+            "durationMs": 2
+          },
+          {
+            "name": "dedup_fact_embeddings",
+            "durationMs": 33
+          },
+          {
+            "name": "filter_shown_rementions",
+            "durationMs": 0
+          },
+          {
+            "name": "write_arbitration",
+            "durationMs": 160
+          },
+          {
+            "name": "project_state_warming",
+            "durationMs": 2
+          },
+          {
+            "name": "entity_linking",
+            "durationMs": 1
+          },
+          {
+            "name": "build_response_payload",
+            "durationMs": 8
+          }
+        ],
+        "longest": {
+          "name": "write_arbitration",
+          "durationMs": 160
+        },
+        "nested": {
+          "build_capture_context": [
+            {
+              "name": "recent_facts",
+              "durationMs": 1
+            },
+            {
+              "name": "nearby_existing",
+              "durationMs": 1
+            },
+            {
+              "name": "project_state",
+              "durationMs": 1
+            }
+          ]
+        }
+      },
+      "retrievalTraceId": null,
+      "captureContext": {
+        "slotCounts": {
+          "recentFacts": 0,
+          "shownMemoryIds": 0,
+          "nearbyExisting": 0,
+          "relationHints": 0
+        },
+        "stateAnchorState": "omitted",
+        "identityMatchedFootprint": null
+      },
+      "suppressedShownRementionCount": 0,
+      "createdDerivedFromCount": 0,
+      "entityLinks": {
+        "mentions": 0,
+        "links": 0
+      },
+      "runirSession": {
+        "id": "runir_session_a014e7034ac062a208b20235",
+        "projectIdentitySource": "explicit",
+        "status": "active",
+        "closeReason": null
+      }
+    }
+  }
+}

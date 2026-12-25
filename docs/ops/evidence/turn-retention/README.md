@@ -27,5 +27,6 @@ and freeze manifest record the harness hash it ran with.
 | `claude-host-lifecycle/` | Claude Code against a stub model: the `/compact` preflight, then resume, compaction, the first turn after compaction and a cold host restart, with each host request. |
 | `codex-switch/` | Claude Code then Codex for the same owner and project across a correction, and Codex presenting the Claude Code grant; includes the Codex capture preflight. |
 | `retention-probe/` | Three captured host inputs sent once each to the pinned model through the bridge, with the bridge's own billing and call record. |
+| `summary-forget/` | Isolated service, two launches: Forget and hook-grant withdrawal against the summaries Rúnir keeps (`project_state`, continuity state, synthesis notes, the retired opener), with each request and the summary lines of both service logs. |
 | `reviews.json` | Independent review verdicts with timestamps and the freeze manifest each review bound. |
 | `shared-correction-outbound-step1/`, `shared-correction-outbound-step2/` | Results of a shared run from a sibling study: the matched continued pair and the matched fresh-host pair after a named correction. Cited as one shared observation, not independent replication. |

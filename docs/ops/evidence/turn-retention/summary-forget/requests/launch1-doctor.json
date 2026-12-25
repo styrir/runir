@@ -1,0 +1,17 @@
+{
+  "port": 50171,
+  "readinessPolls": 22,
+  "allPassed": true,
+  "classification": "doctor_8_of_8_verified",
+  "checks": {
+    "portNot7700": true,
+    "portOwnedExclusively": true,
+    "dataDirOwnedByPid": true,
+    "revisionExact": true,
+    "cloneClean": true,
+    "ready": true,
+    "authRequired401": true,
+    "authAcceptedNot401": true
+  },
+  "failed": []
+}

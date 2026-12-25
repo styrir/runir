@@ -1138,6 +1138,216 @@
       "sha256": "430717ab91455648a420d6ea0891e4124822f9b710de7e914300f2ef81188cb8"
     },
     {
+      "role": "summary-forget",
+      "file": "summary-forget/plan.json",
+      "describes": "Frozen plan: Isolated service, two launches: Forget and hook-grant withdrawal against Rúnir-controlled summaries (project_state, continuity state, synthesis notes, the retired opener)",
+      "sourceSha256": "6f5da175b3528588b022164ac6ad679e950f22a6d026d905cae8dd745684c3b0",
+      "sha256": "e8a4179cf9a2460ec937167d639f52bd36c33bb840541da10c3e96b9dbafcb9c"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/freeze-manifest.json",
+      "describes": "Freeze manifest bound before the run: Isolated service, two launches: Forget and hook-grant withdrawal against Rúnir-controlled summaries (project_state, continuity state, synthesis notes, the retired opener)",
+      "sourceSha256": "a1d660a83b0b2e7c432c4e611bb49048048f14d500ddd75543ac8b81b15079dc",
+      "sha256": "a1d660a83b0b2e7c432c4e611bb49048048f14d500ddd75543ac8b81b15079dc"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/calibration.json",
+      "describes": "Offline calibration controls: Isolated service, two launches: Forget and hook-grant withdrawal against Rúnir-controlled summaries (project_state, continuity state, synthesis notes, the retired opener)",
+      "sourceSha256": "e3c0d024154799a9ae8f8e79628595668d8c0f1f47a25a7e2b781406f21bb5c1",
+      "sha256": "e3c0d024154799a9ae8f8e79628595668d8c0f1f47a25a7e2b781406f21bb5c1"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/results.json",
+      "describes": "Run results: Isolated service, two launches: Forget and hook-grant withdrawal against Rúnir-controlled summaries (project_state, continuity state, synthesis notes, the retired opener)",
+      "sourceSha256": "df6ce036f0fb88c1c0c4da1822e9ddf0e4838197f9c6a6f70ac5e7db4d913cf2",
+      "sha256": "df6ce036f0fb88c1c0c4da1822e9ddf0e4838197f9c6a6f70ac5e7db4d913cf2"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/cleanup.json",
+      "describes": "Run teardown record: Isolated service, two launches: Forget and hook-grant withdrawal against Rúnir-controlled summaries (project_state, continuity state, synthesis notes, the retired opener)",
+      "sourceSha256": "22a7f032da47902f2dabc76cd43cfdfa61f4214ca2d63111bdc1ee58e02c82d7",
+      "sha256": "22a7f032da47902f2dabc76cd43cfdfa61f4214ca2d63111bdc1ee58e02c82d7"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/a01.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "0ac775a2525714a95e54477e2f24bb5caa00dde471714eaf183c8d70bebbdd79",
+      "sha256": "0ac775a2525714a95e54477e2f24bb5caa00dde471714eaf183c8d70bebbdd79"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/a02.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "7488ef9f76ce5b901d39e288e751190f58b42f9533e609bd45f3f828e0c5bfb3",
+      "sha256": "7488ef9f76ce5b901d39e288e751190f58b42f9533e609bd45f3f828e0c5bfb3"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/a03.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "74039b7f9398b6a8c8c74971e79a34d1b94ad215b67492696c9d59b3b6623015",
+      "sha256": "74039b7f9398b6a8c8c74971e79a34d1b94ad215b67492696c9d59b3b6623015"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/a04.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "7ce2fed876a47f228f3d666451cf6c28173c613c8d3f6ab6f2645a5a3806c3f5",
+      "sha256": "7ce2fed876a47f228f3d666451cf6c28173c613c8d3f6ab6f2645a5a3806c3f5"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/f01.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "789c9ba8f2619c135a72a387017e6e2ce8e75fa32f222b4d1188e26e579ed9c4",
+      "sha256": "789c9ba8f2619c135a72a387017e6e2ce8e75fa32f222b4d1188e26e579ed9c4"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/launch1-doctor.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "f6810dd8b82248bfaeb2b92f38b8aac3b87a35c809e70e62e5729a5dfe64cdbe",
+      "sha256": "f6810dd8b82248bfaeb2b92f38b8aac3b87a35c809e70e62e5729a5dfe64cdbe"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/launch2-doctor.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "f8ed238679ac7fee89a4b8f4e894a80db7c373e7a316f17dbbcada2bc1406ddc",
+      "sha256": "f8ed238679ac7fee89a4b8f4e894a80db7c373e7a316f17dbbcada2bc1406ddc"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/post-rb1.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "536a07f5df71936763f45d7094c1d82392dc330fe29d60f7efc4970cfa132dda",
+      "sha256": "536a07f5df71936763f45d7094c1d82392dc330fe29d60f7efc4970cfa132dda"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/post-rb2.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "08859988995096888ec0bfabf16a433667916cfb65fea5918c2a5246a46258f7",
+      "sha256": "08859988995096888ec0bfabf16a433667916cfb65fea5918c2a5246a46258f7"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/post-rb3.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "bdfb69e6783a8c085e69beef30e1b0ec298e47bf21789133d8f1b42ef0642e74",
+      "sha256": "bdfb69e6783a8c085e69beef30e1b0ec298e47bf21789133d8f1b42ef0642e74"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/post-rb4.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "e11540d7790263911e4b3cb6052702fb1ad8edd333fd447dba2da342e85a0022",
+      "sha256": "e11540d7790263911e4b3cb6052702fb1ad8edd333fd447dba2da342e85a0022"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/post-rb5.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "105c6d2366b9e98ad7296e847038998fb8c9864fe516bc7d7dd84d13b64e5bf6",
+      "sha256": "105c6d2366b9e98ad7296e847038998fb8c9864fe516bc7d7dd84d13b64e5bf6"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/post-rb6.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "9cd0ab41d1c3608a3850a726c8b38aee95c1a6f169829179e763eb8a45bdd7e8",
+      "sha256": "9cd0ab41d1c3608a3850a726c8b38aee95c1a6f169829179e763eb8a45bdd7e8"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/post-rb7.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "b1ddea5cd16e1606b8e7f466d28f361fade8b43e4acc5ae95f82788bb2dee4c3",
+      "sha256": "b1ddea5cd16e1606b8e7f466d28f361fade8b43e4acc5ae95f82788bb2dee4c3"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/pre-rb1.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "459edc255e12ca85154b6b35ff4ab3efc58a3e417ab55bec363b04fd08e897db",
+      "sha256": "459edc255e12ca85154b6b35ff4ab3efc58a3e417ab55bec363b04fd08e897db"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/pre-rb2.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "401091e39ff105839ecdd8b7e538c1c6991010e5b82262376ff78c3f16b37d3e",
+      "sha256": "401091e39ff105839ecdd8b7e538c1c6991010e5b82262376ff78c3f16b37d3e"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/pre-rb3.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "9b656bce900ae02a19e6f9f0ccb5d8420f5f9ae133d6f30736c245495b829084",
+      "sha256": "9b656bce900ae02a19e6f9f0ccb5d8420f5f9ae133d6f30736c245495b829084"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/pre-rb4.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "c70068a4abac87d008e696888b82d2d5e421c0befd0a22689450533f0a93bf60",
+      "sha256": "c70068a4abac87d008e696888b82d2d5e421c0befd0a22689450533f0a93bf60"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/pre-rb5.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "2a1bfff2d63a9cfc734642381290372b3b562c8f2302fa7f41225358d82166b4",
+      "sha256": "2a1bfff2d63a9cfc734642381290372b3b562c8f2302fa7f41225358d82166b4"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/pre-rb6.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "9280e65b0c24a74bdbad08264eb0bce6faf332da34fb004b736c51b4fefa10ed",
+      "sha256": "9280e65b0c24a74bdbad08264eb0bce6faf332da34fb004b736c51b4fefa10ed"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/pre-rb7.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "b02fbb454877df5569fd5deeb8e80b43fa07b97e5c1493e338f875571c797dbd",
+      "sha256": "b02fbb454877df5569fd5deeb8e80b43fa07b97e5c1493e338f875571c797dbd"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/store-read-post.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "940800ccea32ac8e8c7274b3fba3fa3483b98e159c06739f016ca89d04aeb15f",
+      "sha256": "940800ccea32ac8e8c7274b3fba3fa3483b98e159c06739f016ca89d04aeb15f"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/store-read-pre.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "940800ccea32ac8e8c7274b3fba3fa3483b98e159c06739f016ca89d04aeb15f",
+      "sha256": "940800ccea32ac8e8c7274b3fba3fa3483b98e159c06739f016ca89d04aeb15f"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/tick-rb1.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "ffab31a73f73c9526a123ad8081ec82a084b1e05478ee9a043fd5e0d1c1db5fb",
+      "sha256": "ffab31a73f73c9526a123ad8081ec82a084b1e05478ee9a043fd5e0d1c1db5fb"
+    },
+    {
+      "role": "summary-forget",
+      "file": "summary-forget/requests/tick-rb7.json",
+      "describes": "Redacted single request, response or step record",
+      "sourceSha256": "cb8409d549a9309f189a2f0a86324ea2ab7c6618454d72794db19f0fb39d6f33",
+      "sha256": "cb8409d549a9309f189a2f0a86324ea2ab7c6618454d72794db19f0fb39d6f33"
+    },
+    {
       "role": "retention-probe",
       "file": "retention-probe/bridge-evidence.json",
       "describes": "Bridge's own record of the probe: billing check, three forwarded calls, token counts",
@@ -1145,11 +1355,18 @@
       "sha256": "6ca51f7c59d74937ce25bce7626d9aac6cb6be6723b04f15c6e6f5fee56aaa30"
     },
     {
+      "role": "summary-forget",
+      "file": "summary-forget/service-log-summary-lines.json",
+      "describes": "Summary-object lines from both service logs",
+      "sourceSha256": "d10b5fb5d87764f1045cd80258c33da37064e41b318b7ff321f47503f3582e0d+dc9282cb2143b62d4eaae79f732f26c87b8f2f1840d6c4491dc27f2bc0594a3b",
+      "sha256": "f42ee1ba8001d8d127fd6a63e63a28ce512987eefaa494e01045aa2be8efd9fa"
+    },
+    {
       "role": "reviews",
       "file": "reviews.json",
       "describes": "Independent review verdicts with timestamps and the freeze manifest each bound",
       "sourceSha256": null,
-      "sha256": "3242ce51b1c3da8ef0ccec3c0e88a08f1d0a9c3a445f2286f3fc88012328e5d9"
+      "sha256": "4f1e9b6b11875bf7324fedf37e2f3394a94793afb16887c0a005474e762fa267"
     }
   ]
 }
