@@ -19,6 +19,7 @@ Read either end with `listSemioteRelationsForIds(db, userId, ids)` in
 The query is user-scoped. Readers must check visibility and active status
 of both facts before revealing a difference. Forget by id or query removes
 incident links in the same transaction, including soft inactivation.
+Restoring a forgotten fact leaves those links deleted.
 Source-session erasure already deletes incident relations.
 
 Recall does not consume these edges yet. Later, recall can mark a pair
