@@ -158,7 +158,8 @@ At 1,000 and 7,000 items both turns are injected at 0.55, via the mid-band lexic
 
 | Path | 100 · 0 | 1k · 0 | 7k · 0 | 100 · 0.55 | 1k · 0.55 | 7k · 0.55 |
 |---|---:|---:|---:|---:|---:|---:|
-| Host-side client skip | not observable | not observable | not observable | not observable | not observable | not observable |
+| Host-side client skip, computed offline (§3.3.1): Codex and Pi (`D2-03`) | 1 | 1 | 1 | 1 | 1 | 1 |
+| Host-side client skip, computed offline (§3.3.1): Claude Code | 0 | 0 | 0 | 0 | 0 | 0 |
 | Server adaptive skip (`D2-03`, `D2-04`) | 2 | 2 | 2 | 2 | 2 | 2 |
 | Errors | 0 | 0 | 0 | 0 | 0 | 0 |
 | Deterministic continuity return (`D1-06`, `D1-07`) | 2 | 2 | 2 | 2 | 2 | 2 |
@@ -166,7 +167,37 @@ At 1,000 and 7,000 items both turns are injected at 0.55, via the mid-band lexic
 | Gate drop | 0 | 0 | 0 | **2** (`D1-03`, `D1-01`) | **1** (`D1-01`) | **1** (`D1-01`) |
 | Scoped empty, cause unverified (`D6-02`) | 0 | 0 | 0 | 1 | 0 | 0 |
 
-Host-side client skips (a plugin hook deciding not to call the service) cannot be observed, because the runs were HTTP-only. The skips counted here are the service's own adaptive skips.
+The runs were HTTP-only, so host-side client skips (a plugin hook deciding not to call the service) were not observed in them. They are computed offline below. The server adaptive skips above are the service's own; `D2-03` is counted in both rows because, on Codex and Pi, the client would skip it before the service saw it.
+
+#### 3.3.1 Host-side client skips, computed offline
+
+**Computed offline on 2026-12-25**, not observed in the runs. No service, model or network. The script reads each host's shipped client filter verbatim from git at `2a09ef2c` and applies it to the 25 HTTP-eligible prompts of the frozen fixture (`sha256:7d5b338e…`, §11):
+
+- **Codex:** `should_skip_client_recall` in `plugins/runir-codex/hooks/recall_filter.py`, imported as a module.
+- **Pi:** `shouldSkipRecall` and the helpers it calls in `plugins/runir-pi/extensions/runir-memory.ts`, copied verbatim and run with Node's type stripping (the extension does not export them).
+- **Claude Code:** the prompt read and the empty-prompt exit of `plugins/runir-claudecode/hooks/runir-recall.sh`, run verbatim in bash. That hook has no other prompt filter.
+
+These three files are identical at `2a09ef2c` and at the current `main` (`git diff` is empty), so the result holds for both. Duplicate-turn suppression and missing-credential exits are not prompt filters and do not apply to distinct prompts with a configured client. Script and output: [`evidence/store-scale-client-skips.py`](evidence/store-scale-client-skips.py) and [`evidence/store-scale-client-skips.json`](evidence/store-scale-client-skips.json).
+
+**Per turn and host.** Every prompt is sent by every host except one:
+
+| Turn | Prompt | Codex | Pi | Claude Code |
+|---|---|---|---|---|
+| `D2-03` (empty) | "thanks!" | skip (acknowledgement) | skip (acknowledgement) | send |
+| The other 24 eligible turns (`D1-01`, `D1-03`…`D1-08`, `D2-04`, `D2-06`, `D6-01`, `D6-02`, `D6-06`, `R1`…`R8`, `B1`, `CTRL-BATCH-01`, `CTRL-LATEST-01`, `CTRL-LATEST-02`) | full sentences or questions | send | send | send |
+
+**Restated totals over the 13 development turns, counting only turns each host would send.** False injections are counted among the empty-evidence turns the host sends; a required turn skipped by a client would count as a miss (none is).
+
+| Host | | 100 · 0 | 1k · 0 | 7k · 0 | 100 · 0.55 | 1k · 0.55 | 7k · 0.55 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Codex, Pi | False injections / empty turns sent | 7/8 | 7/8 | 7/8 | 5/8 | 7/8 | 7/8 |
+| Codex, Pi | Missed / required turns (all 3 sent) | 1 | 1 | 2 | 2 | 2 | 2 |
+| Claude Code | False injections / empty turns sent | 7/9 | 7/9 | 7/9 | 5/9 | 7/9 | 7/9 |
+| Claude Code | Missed / required turns (all 3 sent) | 1 | 1 | 2 | 2 | 2 | 2 |
+
+The client filters change no false injection and no miss on this set. On Codex and Pi, the one turn they skip (`D2-03`) is one the service already kept quiet; the client skip only moves the reason earlier. The short required follow-up `D2-04` ("Retry Heron?") passes every client filter and is then skipped by the service, so it stays a miss on every host.
+
+**Not HTTP-eligible, so not in the 25** (reason as frozen in the fixture): `CTRL-BATCH-02` and `D1-02` (reranker-free ranking simulation, unscored); `D2-01` and `D2-02` (deliberate lookup seam, no gateway key in this slice); `D2-05` (Pi staged projection, no Pi host); `D2-07` and `B2` (needs revealed by a tool read, which no hook triggers on); `D6-03`, `D6-04` and `D6-05` (synthetic database-timeout, missing-outbound and embedding-error controls).
 
 ### 3.4 Recall latency (development turns, ms)
 
@@ -505,7 +536,7 @@ Also required, and separate from the operator's approval: the coordinator alloca
 
 1. **One headline run per size.** The earlier 100/1,000-item trials agree with the reruns on every outcome (§5), but they are leads, not repeats under the same discipline.
 2. **A small development set:** 9 empty-evidence and 3 required turns in 3 conversations, so there is no meaningful interval estimate.
-3. **HTTP only.** Host-side client skips and delivered recall are unobserved.
+3. **HTTP only.** Delivered recall is unobserved. Host-side client skips were not observed in the runs; they are computed offline from the shipped filters (§3.3.1), which shows what each filter decides, not what a live host sent.
 4. **Zero-day-old rows.** Every row is newer than the fixed query time, so recency decay is not exercised.
 5. **Provisioning differs.** The headline runs install the lockfile-pinned dependencies by offline copy; the earlier trials used `npm ci`.
 6. **Paraphrase is one pair per kind**, and there is no dedicated shared-noun prompt (§4).
@@ -521,7 +552,7 @@ Also required, and separate from the operator's approval: the coordinator alloca
 | Default floor zero and configured 0.55 differ | Met | §2.1 and §3 on frozen runs at three sizes. They differ on false injection at 100 items, and on quiet and miss causes at every size. |
 | Hybrid top-hit gate misses deterministic paths | Met | `D1-06` is injected through deterministic continuity at both floors and every size (§2.1, §3.1). |
 | Compare matched nested 100, 1000 and 7000 item synthetic stores, paraphrase and shared nouns | Met, descriptively | Frozen runs on nested hash-pinned stores (§1, §8) with per-turn outcomes (§2). Paraphrase is compared per pair (§4.1), and shared-noun distractors, nested at every size, per size and floor (§4.2). One pair per paraphrase kind. |
-| Split client skips, errors, continuity, budget and gate | **Partly met** | Server adaptive skips, errors, continuity, budget and gate are split per size and floor (§3.3). Host-side client skips are unobserved (HTTP-only). |
+| Split client skips, errors, continuity, budget and gate | Met | Server adaptive skips, errors, continuity, budget and gate are split per size and floor (§3.3). Host-side client skips are split per turn and host, computed offline on 2026-12-25 from the filters at `2a09ef2c` (§3.3.1): Codex and Pi skip one empty turn, Claude Code none, and no false-injection or miss total changes. Corrected 2026-12-25 from "Partly met". |
 | Report false injections alongside missed required evidence and latency | Met | §3.1, §3.2 and §3.4. Delivered recall is unmeasured. |
 | Preserve deliberate think and scoped access | Met (preserved) | No product change. Scoped access was exercised live in every headline run. Think was qualified offline only. |
 | Use 8/300 only for independent negatives per size, otherwise cluster by conversation | Met as a rule | 8/300 not applied; clustered by conversation (3 development conversations). |

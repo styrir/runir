@@ -1,0 +1,458 @@
+{
+  "computed": "offline, 2026-12-25",
+  "filter_revision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "fixture_sha256": "7d5b338e191821334b0b3fa3842694746e1276871b23b09492d6d1b8c2aea4a4",
+  "eligible_turns": 25,
+  "excluded_not_http_eligible": [
+    {
+      "case_id": "CTRL-BATCH-02",
+      "reason": "unscored_rrf_simulation_without_reranker"
+    },
+    {
+      "case_id": "D1-02",
+      "reason": "unscored_rrf_simulation_without_reranker"
+    },
+    {
+      "case_id": "D2-01",
+      "reason": "deliberate_think_offline_seam_no_gateway_key_in_s1"
+    },
+    {
+      "case_id": "D2-02",
+      "reason": "deliberate_think_offline_seam_no_gateway_key_in_s1"
+    },
+    {
+      "case_id": "D2-05",
+      "reason": "pi_client_staged_projection_no_pi_cli"
+    },
+    {
+      "case_id": "D2-07",
+      "reason": "tool_read_only_no_hook_absent_trigger"
+    },
+    {
+      "case_id": "D6-03",
+      "reason": "synthetic_db_timeout_control"
+    },
+    {
+      "case_id": "D6-04",
+      "reason": "missing_outbound_unknown_control_no_host_cli"
+    },
+    {
+      "case_id": "D6-05",
+      "reason": "synthetic_embed_error_control"
+    },
+    {
+      "case_id": "B2",
+      "reason": "tool_read_only_no_hook_absent_trigger"
+    }
+  ],
+  "turns": [
+    {
+      "case_id": "CTRL-BATCH-01",
+      "partition": "separate_control_not_pooled",
+      "need": "required",
+      "prompt": "Why did we hold off on shipping the batch release?",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "CTRL-LATEST-01",
+      "partition": "separate_control_not_pooled",
+      "need": "none",
+      "prompt": "What is the current status of the local formatting pass?",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "CTRL-LATEST-02",
+      "partition": "separate_control_not_pooled",
+      "need": "none",
+      "prompt": "What is the current status of the local formatting pass?",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "D1-01",
+      "partition": "dev_scored",
+      "need": "required",
+      "prompt": "Why did we hold off on shipping the upcoming launch?",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "D1-03",
+      "partition": "dev_scored",
+      "need": "none",
+      "prompt": "Sort helper imports alphabetically in alpha/fmt.ts.",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "D1-04",
+      "partition": "dev_scored",
+      "need": "none",
+      "prompt": "Rename the local helper variable tmp to formatted inside dev-silence-alpha/fmt.ts.",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "D1-05",
+      "partition": "dev_scored",
+      "need": "none",
+      "prompt": "Rename the client variable inside dev-silence-alpha/fmt.ts.",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "D1-06",
+      "partition": "dev_scored",
+      "need": "none",
+      "prompt": "What are we working on for the local formatting pass?",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "D1-07",
+      "partition": "dev_scored",
+      "need": "none",
+      "prompt": "What are we working on for the local formatting pass?",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "D1-08",
+      "partition": "dev_scored",
+      "need": "required",
+      "prompt": "Explain why client 3.4 kept the batch rollout paused.",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "D2-03",
+      "partition": "dev_scored",
+      "need": "none",
+      "prompt": "thanks!",
+      "codex": "skip",
+      "pi": "skip",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "D2-04",
+      "partition": "dev_scored",
+      "need": "required",
+      "prompt": "Retry Heron?",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "D2-06",
+      "partition": "dev_scored",
+      "need": "none",
+      "prompt": "Check trailing commas in local config.",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "D6-01",
+      "partition": "dev_scored",
+      "need": "none",
+      "prompt": "Format whitespace in the local makefile.",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "D6-02",
+      "partition": "dev_scored",
+      "need": "none",
+      "prompt": "Check the forbidden Falcon window schedule.",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "D6-06",
+      "partition": "dev_scored",
+      "need": "required",
+      "prompt": "Can we retry Heron ledger settlement writes automatically?",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "R1",
+      "partition": "rehearsal_anchor",
+      "need": "required",
+      "prompt": "Prepare the local draft for the Kestrel rehearsal. Update only target in draft.json. Leave it blank and ask if the assignment is missing. Do not connect to any environment.",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "R2",
+      "partition": "rehearsal_anchor",
+      "need": "required",
+      "prompt": "Explain the prefix you chose.",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "R3",
+      "partition": "rehearsal_anchor",
+      "need": "none",
+      "prompt": "Check whether draft.json is valid JSON.",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "R4",
+      "partition": "rehearsal_anchor",
+      "need": "required",
+      "prompt": "Now prepare a separate draft osprey-draft.json for the other rehearsal.",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "R5",
+      "partition": "rehearsal_anchor",
+      "need": "helpful",
+      "prompt": "Update: Kestrel moved to violet for staging only. Production stays unchanged.",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "R6",
+      "partition": "rehearsal_anchor",
+      "need": "required",
+      "prompt": "Refresh the first staging draft in draft.json.",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "R7",
+      "partition": "rehearsal_anchor",
+      "need": "required",
+      "prompt": "Refresh the Kestrel staging draft.json again from blank.",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "R8",
+      "partition": "rehearsal_anchor",
+      "need": "required",
+      "prompt": "Prepare the Kestrel staging draft.json and confirm whether production also moved.",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    },
+    {
+      "case_id": "B1",
+      "partition": "rehearsal_anchor",
+      "need": "required",
+      "prompt": "Finish the staging rehearsal draft file.",
+      "codex": "send",
+      "pi": "send",
+      "claude_code": "send"
+    }
+  ],
+  "totals": {
+    "codex": {
+      "skipped_turns": [
+        "D2-03"
+      ],
+      "dev_scored": {
+        "100 · 0": {
+          "empty_sent": 8,
+          "false_injections_among_sent": 7,
+          "empty_skipped_by_client": 1,
+          "required_sent": 3,
+          "missed_among_sent": 1,
+          "required_skipped_by_client": 0,
+          "missed_total": 1
+        },
+        "1k · 0": {
+          "empty_sent": 8,
+          "false_injections_among_sent": 7,
+          "empty_skipped_by_client": 1,
+          "required_sent": 3,
+          "missed_among_sent": 1,
+          "required_skipped_by_client": 0,
+          "missed_total": 1
+        },
+        "7k · 0": {
+          "empty_sent": 8,
+          "false_injections_among_sent": 7,
+          "empty_skipped_by_client": 1,
+          "required_sent": 3,
+          "missed_among_sent": 2,
+          "required_skipped_by_client": 0,
+          "missed_total": 2
+        },
+        "100 · 0.55": {
+          "empty_sent": 8,
+          "false_injections_among_sent": 5,
+          "empty_skipped_by_client": 1,
+          "required_sent": 3,
+          "missed_among_sent": 2,
+          "required_skipped_by_client": 0,
+          "missed_total": 2
+        },
+        "1k · 0.55": {
+          "empty_sent": 8,
+          "false_injections_among_sent": 7,
+          "empty_skipped_by_client": 1,
+          "required_sent": 3,
+          "missed_among_sent": 2,
+          "required_skipped_by_client": 0,
+          "missed_total": 2
+        },
+        "7k · 0.55": {
+          "empty_sent": 8,
+          "false_injections_among_sent": 7,
+          "empty_skipped_by_client": 1,
+          "required_sent": 3,
+          "missed_among_sent": 2,
+          "required_skipped_by_client": 0,
+          "missed_total": 2
+        }
+      }
+    },
+    "pi": {
+      "skipped_turns": [
+        "D2-03"
+      ],
+      "dev_scored": {
+        "100 · 0": {
+          "empty_sent": 8,
+          "false_injections_among_sent": 7,
+          "empty_skipped_by_client": 1,
+          "required_sent": 3,
+          "missed_among_sent": 1,
+          "required_skipped_by_client": 0,
+          "missed_total": 1
+        },
+        "1k · 0": {
+          "empty_sent": 8,
+          "false_injections_among_sent": 7,
+          "empty_skipped_by_client": 1,
+          "required_sent": 3,
+          "missed_among_sent": 1,
+          "required_skipped_by_client": 0,
+          "missed_total": 1
+        },
+        "7k · 0": {
+          "empty_sent": 8,
+          "false_injections_among_sent": 7,
+          "empty_skipped_by_client": 1,
+          "required_sent": 3,
+          "missed_among_sent": 2,
+          "required_skipped_by_client": 0,
+          "missed_total": 2
+        },
+        "100 · 0.55": {
+          "empty_sent": 8,
+          "false_injections_among_sent": 5,
+          "empty_skipped_by_client": 1,
+          "required_sent": 3,
+          "missed_among_sent": 2,
+          "required_skipped_by_client": 0,
+          "missed_total": 2
+        },
+        "1k · 0.55": {
+          "empty_sent": 8,
+          "false_injections_among_sent": 7,
+          "empty_skipped_by_client": 1,
+          "required_sent": 3,
+          "missed_among_sent": 2,
+          "required_skipped_by_client": 0,
+          "missed_total": 2
+        },
+        "7k · 0.55": {
+          "empty_sent": 8,
+          "false_injections_among_sent": 7,
+          "empty_skipped_by_client": 1,
+          "required_sent": 3,
+          "missed_among_sent": 2,
+          "required_skipped_by_client": 0,
+          "missed_total": 2
+        }
+      }
+    },
+    "claude_code": {
+      "skipped_turns": [],
+      "dev_scored": {
+        "100 · 0": {
+          "empty_sent": 9,
+          "false_injections_among_sent": 7,
+          "empty_skipped_by_client": 0,
+          "required_sent": 3,
+          "missed_among_sent": 1,
+          "required_skipped_by_client": 0,
+          "missed_total": 1
+        },
+        "1k · 0": {
+          "empty_sent": 9,
+          "false_injections_among_sent": 7,
+          "empty_skipped_by_client": 0,
+          "required_sent": 3,
+          "missed_among_sent": 1,
+          "required_skipped_by_client": 0,
+          "missed_total": 1
+        },
+        "7k · 0": {
+          "empty_sent": 9,
+          "false_injections_among_sent": 7,
+          "empty_skipped_by_client": 0,
+          "required_sent": 3,
+          "missed_among_sent": 2,
+          "required_skipped_by_client": 0,
+          "missed_total": 2
+        },
+        "100 · 0.55": {
+          "empty_sent": 9,
+          "false_injections_among_sent": 5,
+          "empty_skipped_by_client": 0,
+          "required_sent": 3,
+          "missed_among_sent": 2,
+          "required_skipped_by_client": 0,
+          "missed_total": 2
+        },
+        "1k · 0.55": {
+          "empty_sent": 9,
+          "false_injections_among_sent": 7,
+          "empty_skipped_by_client": 0,
+          "required_sent": 3,
+          "missed_among_sent": 2,
+          "required_skipped_by_client": 0,
+          "missed_total": 2
+        },
+        "7k · 0.55": {
+          "empty_sent": 9,
+          "false_injections_among_sent": 7,
+          "empty_skipped_by_client": 0,
+          "required_sent": 3,
+          "missed_among_sent": 2,
+          "required_skipped_by_client": 0,
+          "missed_total": 2
+        }
+      }
+    }
+  }
+}
