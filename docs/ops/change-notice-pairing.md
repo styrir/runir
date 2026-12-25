@@ -33,6 +33,30 @@ retired or reordered; the token-ceiling fallback is unchanged.
 - The Northwind pair (kept both, no lineage) still gets its notice; the existing unchanged
   cases and the token-ceiling fallback pass.
 
+`src/__tests__/recorded-change-route.test.ts`, through the real capture and recall routes on
+an owned in-memory SurrealDB with fixture facts and word-count test embeddings:
+
+- Capture stores the production and staging rows, then a staging correction tagged
+  `update`/`supersedes_prior`. Capture supersedes the staging row, so the stored correction
+  carries its lineage root; recall reads that root from the stored record.
+- Recall returns production and the correction and not the replaced staging value.
+- With the `2c489ce9` version of `recorded-change.ts` the production line came back as
+  `- [Recorded 2026-12-25. A later memory in this list records a change that may bear on
+  this.] User recorded the Lark production booking as Heron-...`. With the change no line
+  carries the notice.
+
+This test replaces the replay release check as acceptance condition 3: the replay harness
+cannot run against the embedded-only service (below), and this test checks the same risk,
+that recall output moves only where the stored lineage says it should. Repairing the
+harness is filed as a separate contract.
+
+## Limit
+
+A correction that capture did not apply (both facts kept, no lineage root) still uses the
+slot rule, so it still marks a same-slot sibling. Tags do not say which bare tag names a
+scope (staging, production) and which names a value, and separating them would need word
+lists or text matching, both ruled out.
+
 ## Turn-by-turn replay release check: no result
 
 Run as `scripts/source-layer/README.md` describes:
