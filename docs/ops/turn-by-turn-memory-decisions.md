@@ -4,6 +4,20 @@ This record gives one decision for each of the eight questions in the December 2
 supply, repeat, correct or withhold memory during a conversation. Each decision rests on an approved research record
 merged into this branch. Nothing here is a new measurement.
 
+**Updated 2026-12-25** after two source records were corrected on recheck: the Q4 record gained an offline client-skip
+split (commit `4721c385`), and the Q7 record now marks flagging ambiguity as not measured (commit `d553b621`). The
+decisions are unchanged. Product fixes delivered since these decisions, each with its record:
+
+| Fix | Commit | Record |
+|---|---|---|
+| Forget clears forgotten text from the project summary and the continuity snapshots built from it | `958d84ec` | [`project-state-forget.md`](project-state-forget.md) |
+| The change notice goes only on the fact an applied correction bears on | `419c75f4` | [`change-notice-pairing.md`](change-notice-pairing.md) |
+| The vault export leaves out forgotten memories; synthesis notes are pinned against Forget | `922caf53` | [`source-session-forget.md`](source-session-forget.md) |
+| The turn-by-turn replay harness runs again, each scenario in a throwaway home with an embedded store | `5f8aa027` | [`replay-harness-embedded-store.md`](replay-harness-embedded-store.md) |
+| An explicit save kept beside a similar fact with a different value stores a link between the two | `be7bbdaa` | [`kept-both-link.md`](kept-both-link.md) |
+
+The evidence below is still what was observed at `2a09ef2c`, before these fixes.
+
 - **Product revision for every decision:** `2a09ef2c90e862ea56004ffcc8de5c661a6936af`, unchanged. No research record
   edited the product, deployed it or flipped a flag.
 - **Every observation was made once.** A count such as "4 of 4" is what happened in those sessions. It is not a rate,
@@ -17,8 +31,9 @@ merged into this branch. Nothing here is a new measurement.
 ## Records relied on
 
 All ten records are merged into this branch from their approved commits. Four of them are named after their tracker
-entries, so they are identified here by the commit that adds them; each of those commits adds exactly one file, under
-`docs/ops/`.
+entries, so they are identified here by the commit that adds or changes them; each of those commits touches exactly
+one file, under `docs/ops/`. Two records were corrected on recheck on 2026-12-25; their rows give the current commit
+first.
 
 | Record | File | Approved commit |
 |---|---|---|
@@ -27,10 +42,10 @@ entries, so they are identified here by the commit that adds them; each of those
 | Q1 remembered assignment and a live edit | `docs/ops/remembered-assignment-live-edit.md` | `24e625b6` |
 | Q2 misleading evidence | `docs/ops/misleading-evidence-matched-comparison.md` | `a706e967` |
 | Q3 timing | the one file commit `16a004f5` adds | `16a004f5` |
-| Q4 silence as the store grows | `docs/ops/store-scale-silence-evaluation.md` | `1f00562a` |
+| Q4 silence as the store grows | `docs/ops/store-scale-silence-evaluation.md` | `4721c385` (corrected on recheck; first approved at `1f00562a`) |
 | Q5 repetition and retention | `docs/ops/turn-retention-evaluation.md` | `fe784a31` |
 | Q6 direction changes | `docs/ops/turn-direction-evaluation.md` | `e3de97ea` |
-| Q7 correction lag | the one file commit `dadceeef` adds | `dadceeef` |
+| Q7 correction lag | the one file commit `dadceeef` changes, and `d553b621` corrects | `d553b621` (corrected on recheck; first approved at `dadceeef`) |
 | Q8 host cost | `docs/ops/phase1-host-cost-and-pi-cache.md` | `52451888` |
 
 The evidence index is kept outside the repository; a sanitized copy of its final state is in
@@ -167,7 +182,7 @@ candidate-crowding finding goes to the adaptive weak-match work, not to a thresh
 **Current behaviour.** The default floor is 0; the documented floor is 0.55. The gate judges only the top hybrid hit.
 Deterministic continuity returns and the mid-band lexical rule bypass it.
 
-**Paired evidence** (Q4 record §3.1–§3.5, §4, §6; commit `1f00562a`; frozen runs at 100, 1,000 and 7,000 items, each
+**Paired evidence** (Q4 record §3.1–§3.5, §4, §6; added in commit `1f00562a`, current as corrected in `4721c385`; frozen runs at 100, 1,000 and 7,000 items, each
 once):
 - **Service:**
 
@@ -182,7 +197,10 @@ once):
   - at 7,000 items, floor 0, one required fact dropped out of the candidate pool (4 of its 5 selected rows were
     shared-noun distractors);
   - errors were 0 in every column.
-- **Host.** Not measured: the runs were HTTP only, so host-side client skips and delivered recall are unobserved.
+- **Host.** Not observed: the runs were HTTP only, so delivered recall is unobserved. Host-side client skips were
+  computed offline on 2026-12-25 from each host's shipped filter at `2a09ef2c` (unchanged on the current main) over
+  the 25 HTTP-eligible prompts (Q4 record §3.3.1): Codex and Pi would skip one empty-evidence turn ("thanks!"), which
+  the service already kept quiet; Claude Code skips none. No false-injection or miss total changes on any host.
 - **Live.** Not measured.
 
 **Blockers.** None for keeping the default. Host and live silence remain unmeasured.
@@ -288,7 +306,7 @@ notice under the changed-constraint contract, and unresolved differences under t
 **Current behaviour.** `POST /memory/store` with `replaces` forces a supersede; real capture resolves unnamed conflicts
 by arbitration. The replay harness's direct database retirement is a test shortcut and was not used.
 
-**Paired evidence** (Q7 record §3, §4.2, §5.1–§5.3, §8; commit `dadceeef`):
+**Paired evidence** (Q7 record §3, §4.2, §5.1–§5.3, §8; added in commit `dadceeef`, current as corrected in `d553b621`):
 - **Service.**
   - Real capture with real extraction (3 calls): an unnamed correction superseded the old staging value, a reversal
     restored it, and production stayed active throughout; readback and recall agreed in writer, peer and fresh sessions.
@@ -311,7 +329,9 @@ by arbitration. The replay harness's direct database retirement is a test shortc
 
 **Limits.** Each case once; the open peer is a resumed conversation, not a live process; the failed save was induced by
 refusing the extraction call locally; the action probes used a flattened rendering, one task and one model (Q7 record
-§9).
+§9). Flagging an ambiguous or unnamed correction without guessing was not measured: no probe in the frozen set had an
+ambiguous input, so neither the product nor the recipient was asked to flag one. It is routed to a follow-up
+measurement (Q7 record §8).
 
 ---
 
@@ -378,5 +398,6 @@ These do not block any decision above; each is an evidence gap or a routed fix.
 - Q3: recipient action timing and several opportunities per need class.
 - Q4 and Q6: host and live silence; the adaptive weak-match work receives the store-scale findings.
 - Q5: Forget must reach the project-state summary and what it feeds (follow-up filed, code contract).
-- Q7: the change notice attached to the wrong row; unresolved differences between kept-both facts.
+- Q7: the change notice attached to the wrong row; unresolved differences between kept-both facts; flagging an
+  ambiguous or unnamed correction (not measured, follow-up filed).
 - Q8: provider cache usage, billed tokens and task success.
