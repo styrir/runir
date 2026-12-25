@@ -7,9 +7,22 @@ const recordedAt = (hit: SearchHit): number => Date.parse(hit.createdAt ?? "");
 const day = (hit: SearchHit): string => new Date(recordedAt(hit)).toISOString().slice(0, 10);
 
 /**
+ * Whether a newer correction bears on an older fact. A correction that capture
+ * already applied carries the lineage root of the fact it replaced, so it bears
+ * only on facts of that lineage, never on a sibling in the same slot. A
+ * correction capture did not apply (kept both) has only the slot to go on:
+ * shared slot tags and no conflicting subjects.
+ */
+function bearsOn(early: SearchHit, late: SearchHit): boolean {
+  const root = late.lineageRootId;
+  if (root && root !== late.id) return early.id === root || early.lineageRootId === root;
+  return !conflictingSubjects(early.tags, late.tags) && sharesSlotTags(early.tags, late.tags);
+}
+
+/**
  * Marks a change at recall time; nothing is stored or retired. When the
  * selection holds an older fact and a newer one that carries a correction
- * marker and shares the older fact's slot (capture's tag rules), both lines get
+ * marker and bears on it (see bearsOn), both lines get
  * their recorded date and the older one a neutral note. The note does not say
  * which line holds now. Without such a pair, or when the notes would break the
  * request's token ceiling, the input array is returned untouched.
@@ -21,7 +34,7 @@ export function markRecordedChanges(selected: SearchHit[], renderedText: string[
     if (!renderedText[n]?.trim() || !hasCorrectionMarker(late.tags)) return;
     selected.forEach((early, o) => {
       if (!renderedText[o]?.trim() || !(recordedAt(early) < recordedAt(late))) return;
-      if (conflictingSubjects(early.tags, late.tags) || !sharesSlotTags(early.tags, late.tags)) return;
+      if (!bearsOn(early, late)) return;
       older.add(o);
       newer.add(n);
     });
