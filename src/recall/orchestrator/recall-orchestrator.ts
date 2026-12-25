@@ -68,7 +68,7 @@ import {
   type RecallCallerKind,
 } from "../selection/relevance-gate.js";
 import { annotateSelectedFacts, sourceRecallMode } from "../source-excerpts.js";
-import { markRecordedChanges } from "../recorded-change.js";
+import { markRecordedChanges, readKeptBothPairs } from "../recorded-change.js";
 import { TraceCollector } from "../selection/retrieval-trace.js";
 import {
   extractId,
@@ -783,7 +783,7 @@ export async function orchestrateRecall(
             learnedNoiseIds,
             budgetTokens,
           });
-          const renderedText = markRecordedChanges(selected, plainText, budgetTokens);
+          const renderedText = markRecordedChanges(selected, plainText, budgetTokens, await readKeptBothPairs(db, uid, selected));
           const continuityAudit: RetrievalAuditRecord = {
             lane: policy.lane,
             baseCandidateCount: continuityResults.length,
@@ -1312,7 +1312,7 @@ export async function orchestrateRecall(
       ).catch((err) => console.warn("runir-service: access tracking update failed:", err));
     }
 
-    renderedText = markRecordedChanges(selected, renderedText, budgetTokens);
+    renderedText = markRecordedChanges(selected, renderedText, budgetTokens, await readKeptBothPairs(db, uid, selected));
     const nonEmptyRendered = renderedText.filter((l) => l.trim() !== "");
     const sessionOpener = intent.label === "session_opener"
       ? buildSessionOpenerPayload({
