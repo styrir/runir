@@ -81,6 +81,12 @@
 >
 > L872: - Pilot attempt 3 started by coordinator on prep-v4 1a3167aa, targets kestrel-pilot-live-v2(-review), background task bd5ttyx76. First-pair reviewer task sent (pilot-first-pair-review-v2).
 
+## 02:47Z tick: pilot v1 attempt 3 result and running call count
+
+> L874: ## 2026-12-25T02:47Z coordinator tick (Fable)
+>
+> L875: - Pilot attempt 3 (driver prep-v4 1a3167aa): thinking fix held (3 model calls in session 1), then stopped on first direct control D-REJ-1: egress_halt:egress_foreign_tool_path_blocked. 1 session, cleanupClean true; manifest 32c4ce5f, result d97caeea; coordinator stdout 00e85abd. No review pause reached; reviewer thread's wait ended on its own. Calls on [tracker ref] so far: 8.
+
 ## Clock note in the log
 
 > L889: ## 2026-12-25T03:05Z coordinator tick (Fable) [clock note: earlier entries in this session were stamped up to ~25 min ahead of real UTC]

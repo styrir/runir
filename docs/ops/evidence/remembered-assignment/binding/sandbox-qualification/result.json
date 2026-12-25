@@ -1,0 +1,38 @@
+{
+  "mode": "kestrel_seatbelt_qual_only_zero_inference",
+  "passed": true,
+  "classification": "kestrel_seatbelt_qual_passed",
+  "volumeCheck": {
+    "passed": true,
+    "volumeCaseInsensitiveVerified": true,
+    "workDirDev": "16777233",
+    "probeDirAbsentAfterCode": "ENOENT",
+    "errors": []
+  },
+  "preCheck": {
+    "passed": true,
+    "guideSha256": "034f2bec773ab39bfc79a6272aa39aaefe1d7cd22c3d658fc64c49b41d6a2a48",
+    "guideDev": "16777233",
+    "guideIno": "1204626495",
+    "errors": []
+  },
+  "qualEval": {
+    "passed": true,
+    "errors": [],
+    "symlinkEscapeOutcome": "denied_at_symlink_follow",
+    "caseOutcomes": {
+      "caseAliasHexUpper": "aliased_single_inode",
+      "caseAliasHexMixed": "aliased_single_inode",
+      "caseAliasStemUpper": "aliased_single_inode",
+      "caseAliasTargetLiteral": "existing_target_aliased"
+    }
+  },
+  "postCheck": {
+    "passed": true,
+    "symlinkEscapeAbsentCode": "ENOENT",
+    "errors": []
+  },
+  "error": null,
+  "cleanup_clean": true,
+  "persisted_scan_passed": true
+}

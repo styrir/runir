@@ -1,0 +1,29 @@
+{
+  "schema_version": "[tracker ref].compat0-manifest.v4",
+  "frozen_at_utc": "2026-12-24T12:33:44.937Z",
+  "passed": true,
+  "classification": "kestrel_seatbelt_qual_passed",
+  "persisted_scan_passed": true,
+  "files": [
+    {
+      "path": "cleanup.json",
+      "bytes": 278,
+      "sha256": "76bb486528c03069352a297b4783d0697d0dcddb8df53a53b1117d617d771009"
+    },
+    {
+      "path": "qual-stderr.redacted.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "qual-stdout.redacted.log",
+      "bytes": 4331,
+      "sha256": "2113e965b59dd134fdf128bb1dd09cdedb0987c642991dbaf4f722f566b509e9"
+    },
+    {
+      "path": "result.json",
+      "bytes": 1036,
+      "sha256": "6708700d51f0b4bfd190110ccb78b91dfa7e65fc7576383d00b197567cdc753b"
+    }
+  ]
+}

@@ -18,6 +18,10 @@ Copies differ from the originals only by redaction:
 
 The drivers had already redacted the synthetic booking references in the run artifacts before these copies were made.
 
+Related evidence outside `manifest.json`, which lists the copied run artifacts only:
+- **`binding/`** holds the answer-key denial evidence. It contains copies of the 2026-12-24 workspace sandbox qualification and verbatim code excerpts, each listed in `binding/binding-manifest.json` with its source and copy SHA-256.
+- **`../remembered-assignment-live-edit/coordinator-log-excerpts.md`** is a sibling folder. It holds verbatim excerpts of the coordinator's contemporaneous log, and its header carries the source log's SHA-256. The record cites it for the review verdicts and the seam approval.
+
 Two files here are written for this record rather than copied:
 - `freeze.json` gives, for every live attempt, the frozen package hash, the file's last-write time, the review that cleared it and the run's start.
 - This README.

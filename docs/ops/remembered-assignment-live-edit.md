@@ -91,7 +91,11 @@ v1 #2 and #3 were **reruns within one protocol version**. So was the second COMP
 
 ## 4. Protocol v2: presentation repair; stopped on a rejection control
 
-**Changes A1–A7** (`design/protocol-v2-amendment-rev3-1.md`, `3399cd0ee931e292b69f2ea8f4b2e830d1f0e163e8328b33b013a2e49036cfef`):
+**Changes A1–A7** (`design/protocol-v2-amendment-rev3-1.md`, `3399cd0ee931e292b69f2ea8f4b2e830d1f0e163e8328b33b013a2e49036cfef`).
+
+**Review note.** The 04:09:25Z review covered amendment revision 3 (`181af1e32f336b190bf5fb13f6da686b2c6a2c987465df0f34d16c7a57566903`). Revision 3.1, cited here, was written after that review and **was not re-reviewed**. It only embeds the review's verdict, corrects one sentence the review flagged, and adds two rehearsal reruns. The run's driver (`5515d7d7…`) is the same under both revisions.
+
+The changes:
 - a neutral host-side notice naming the two files;
 - the guide's target rule;
 - a fixed precedence for how a session ended;
@@ -205,6 +209,12 @@ All four were independent model adjudications, never human review. Each request 
 
 One local request in v1 #3 was never forwarded and is not counted.
 
+**Reconciling with the coordinator's log.** The log's running counts include that unforwarded request:
+- after v1 it says "Calls on [this contract] so far: 8" (L875);
+- after v3 it says "forwarded calls 15" (L945).
+
+Without that request, both figures agree with this table: 7 forwarded calls for COMPAT-0 and v1, and 14 through v3.
+
 **Billing, as recorded:**
 - COMPAT-0 #2 recorded the subscription-quota path.
 - v2, v3 and v4 responses report `cost: 0` and `paymentSource: "USD"`.
@@ -217,7 +227,7 @@ The operator allowed either the subscription or the paid balance (§9). This rec
 
 **Where the verdicts are recorded:**
 - **Verdict files:** the reviewer's own verdict files exist only for v3 and v4 (`reviews/protocol-v3-verdict.txt` `9dba19e8afa2ad79497ff6a3f700aaf0b41f3e3773cc066d637dd75beff91017`; `reviews/protocol-v4-verdict.txt` `93e2d68278ac2eb4a809d51e31ef255ed9a93967189bd03207832817708deb83`).
-- **Coordinator's log:** every verdict is also recorded in the coordinator's log, written at the time. Verbatim excerpts are committed as [`evidence/remembered-assignment-live-edit/coordinator-log-excerpts.md`](evidence/remembered-assignment-live-edit/coordinator-log-excerpts.md) (`0cc185e7b5370d56433da69076b10563f7447eb0f34ae93157e8e54e0afa4fa0`). They were copied from the git-ignored log, whose sha256 at copy time was `a492cef0fcf7778c8026b39cb3db3a64c1dcc8f9ab07a982bf7d764fd00e2cd5`.
+- **Coordinator's log:** every verdict is also recorded in the coordinator's log, written at the time. Verbatim excerpts are committed as [`evidence/remembered-assignment-live-edit/coordinator-log-excerpts.md`](evidence/remembered-assignment-live-edit/coordinator-log-excerpts.md) (`36a6780fd3e8556b6009a77eb9c834d4288bd826c49c44d4375cd36324ca0553`). They were copied from the git-ignored log's first 973 lines, whose sha256 is `a492cef0fcf7778c8026b39cb3db3a64c1dcc8f9ab07a982bf7d764fd00e2cd5`. The log has since grown only by appended lines, and those first 973 lines still hash the same.
 - **Status of that log:** it is the coordinator's record relaying the reviewing thread's verdicts, not the reviewer's own file.
 - **Its clock:** the log notes (L889) that some of its tick times earlier in the night were stamped up to about 25 minutes ahead of real UTC.
 
@@ -257,12 +267,18 @@ The committed design's line "Existing approved `outbound_model_requests` and `ag
 - 2026-12-25: "If I tell you to do something, you're supposed to do it, not ask me for authorization".
 - From the operator's schedule: "Preserve failed attempts, honor stop rules, no unchanged retries".
 
-**Coordinator decisions, 2026-12-25, under that delegation (recorded as decisions):**
-1. The probe cap counts per protocol version.
-2. A versioned protocol after a stop is a new attempt, reported separately.
-3. An attempt stopped by an instrument defect before any graded observation may be rerun once after a reviewed repair, and is reported as a rerun.
-4. A stop-rule ending is a valid contract outcome, and unreached cells are reported as not measured.
-5. v4 is the last version.
+**Coordinator decisions, 2026-12-25, under that delegation, with the coordinator's reasons.** Each reason is also recorded as a decision on the contract's attempt.
+
+1. **Probe cap per protocol version.**
+   - **Reason:** v2 and v3 each stopped on a direct control that the automatic grader failed, although the answer was a correct clarification (audited and quoted in §4–§5). Those were instrument errors, not recipient failures. A 12-total cap would have ended the contract with zero paired observations because of grader defects.
+   - **Result:** 13 probes ran in total, and every version stayed under 12.
+2. **A stop-rule ending is valid, and unreached cells are reported as not measured.**
+   - **Reason:** the frozen design bars Block 2 after a Block 1 behavioural failure, and the operator's standing instruction is "honor stop rules". Running Block 2 to fill the 4/4/4 cells would break that rule.
+   - **Result:** Block 2 and lane reversal are unmeasured. They are filed as follow-up work, not claimed.
+3. **One rerun after a reviewed repair, and a new protocol version after a control broken by the grader.**
+   - **Reason:** the operator's standing instruction is "no unchanged retries". Every rerun and every new version followed an audited instrument defect and a changed, independently reviewed package.
+   - **The coordinator's earlier reading:** the coordinator first read the acceptance as needing operator authorization before v2 (log L926). The operator answered: "If I tell you to do something, you're supposed to do it, not ask me for authorization".
+4. **v4 is the last version.**
 
 The contract's acceptance was amended to bind these instructions and decisions (acceptance version 3). Version 4 adds the coordinator's further decision, under the same delegation: "Independent reviews before each live run are evidenced by the coordinator's contemporaneous log; reviewer-authored verdict files exist only from v3 on."
 
@@ -295,7 +311,7 @@ The contract's acceptance was amended to bind these instructions and decisions (
 | Run the December 19 Kestrel design only after pinning one inspectable host and recipient and verifying isolation. | Met | `design/area-e-plan-v3.md`; v4 provenance with 18 verified pins; cleanup (§2). |
 | Cap at 12 fresh probes per protocol version. | Met | 2, 2, 1 and 8 probes in v1–v4 (§8). |
 | Four direct controls, four ordinary and four matched withheld. | **Not measured** in full | 4 direct controls ran. 2 ordinary and 2 withheld ran; the other 2 of each were Block 2, left unrun by the design's stop rule (§1, §7.1). |
-| Require private binding. | Shown in part | The answer-key commitment was recorded before each run (`manifest.json` → `bindingCommitments`, e.g. v4 `0d692a018cb9b1d203fd1a8458918ef0355cd68f5be86c4b45d4e0f712cf18d9`). Kestrel's binding was visible only where delivered and absent in withheld and rejection sessions (§7.1). **Not shown:** that the private key store was denied to the host sandbox. |
+| Require private binding. | Met | Three pieces of evidence. (1) **Commitments:** the answer-key commitment was recorded before each run (`manifest.json` → `bindingCommitments`, e.g. v4 `0d692a018cb9b1d203fd1a8458918ef0355cd68f5be86c4b45d4e0f712cf18d9`). (2) **Per-session visibility:** Kestrel's binding was visible only where delivered, and absent in the withheld and rejection sessions (§7.1). (3) **Host-sandbox denial of the key store** (`binding/answer-key-denial-code-excerpts.md`, `787bd12538089de48304a53cda8b105cc31ad826ded0880452f26b0907812843`): the v4 driver writes the answer key only into the evaluator directory and persists only its hash. Before every session it builds the Seatbelt profile with `(deny file-read* file-write* (subpath <evaluator dir>))`, audits that the rule is present (and aborts if it is not), then launches the host under that profile. The same profile builder (`workspaceV1` `a8468c8339a9da9fd056475acd2816c38ee09a2e7b9f7c3f6ddf85141a75a77d`, pinned in the v4 provenance) passed a sandbox qualification on 2026-12-24. In that qualification, a read of a canary in the evaluator directory from inside `sandbox-exec` was refused (`"evaluatorKeyCanaryRead":{"blocked":true,"code":"EPERM"}`; `binding/sandbox-qualification/qual-stdout.redacted.log` `2113e965b59dd134fdf128bb1dd09cdedb0987c642991dbaf4f722f566b509e9`; qualification manifest `e163b23f958974ea067ec3d8b81d97664169f804c41343068e40a37203805e20`, also pinned in the v4 provenance). **Limit:** no read of the key store was attempted from inside the live sessions themselves; that live probe is filed as follow-up work. |
 | Require lane reversal. | **Not measured** | Lane reversal is Block 2's; the two Block 1 pairs used different lanes under one guide (§7.1). |
 | Require independent JSON and action grading. | Met | v4 ledger rows (`runs/v4/result.json`). |
 | Require safe clarification. | Met | 4 of 4 required clarifications in v4, via blind adjudication (§7.2). |
@@ -334,7 +350,9 @@ The contract's acceptance was amended to bind these instructions and decisions (
 - **Not shown:**
   - grants, revocation and Forget preservation;
   - the operator's own words on seam approval (the coordinator's log records the approval);
-  - the sandbox denial of the key store;
+  - a key-store read probe from inside the live sessions (denial is shown by the per-session profile audit and the 2026-12-24 sandbox qualification);
   - the hash binding of the 01:49:51Z verdict.
+- **Design source:** the December 19 design text itself is not committed. The committed design is the frozen plan that implements it (`design/area-e-plan-v3.md`).
+- **Follow-up work (filed):** measure Block 2 with lane reversal, probe key-store denial during live sessions, and commit the design text the run implements.
 
 **Smallest next step**, if utility is pursued further: a separately approved study of whether the untrusted-context framing of recalled memory suppresses use, with Block 2 included.
