@@ -1,5 +1,5 @@
 import type { SearchHit } from "../domain/memory/types.js";
-import { listSemioteRelationsForIds } from "../storage/surreal/phase2-store.js";
+import { listKeptBothLinksFrom } from "../storage/surreal/phase2-store.js";
 import type { SurrealClient } from "../storage/surreal/surreal-client.js";
 import { conflictingSubjects, hasCorrectionMarker, sharesSlotTags } from "../storage/writes/write-signals.js";
 import { approximateTokens } from "./policy/preference-packet.js";
@@ -74,18 +74,17 @@ export function markRecordedChanges(
 
 /**
  * Reads the stored kept-both links among the selected facts in one batched,
- * user-scoped query. A pair counts only when both ends are selected, which
- * means recall already authorized both and found both active. A failed read
- * yields no pairs, so recall goes on unmarked.
+ * user-scoped query that walks the selected facts' outgoing edges. A link runs
+ * from the newer fact, so when both ends are selected it starts at one of them.
+ * A pair counts only when both ends are selected, which means recall already
+ * authorized both and found both active. A failed read yields no pairs, so
+ * recall goes on unmarked.
  */
 export async function readKeptBothPairs(db: SurrealClient, userId: string, selected: SearchHit[]): Promise<Array<[string, string]>> {
   const ids = new Set(selected.map((hit) => hit.id));
   if (ids.size < 2) return [];
   try {
-    const relations = await listSemioteRelationsForIds(db, userId, [...ids]);
-    return relations
-      .filter((r) => r.kind === "kept_both" && ids.has(r.in) && ids.has(r.out))
-      .map((r) => [r.in, r.out]);
+    return (await listKeptBothLinksFrom(db, userId, [...ids])).filter(([newer, matched]) => ids.has(newer) && ids.has(matched));
   } catch (err) {
     console.warn("runir-service: kept-both link read failed:", err);
     return [];
