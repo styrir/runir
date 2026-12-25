@@ -162,5 +162,13 @@
   "src/__tests__/kept-both-link.test.ts > drops the difference note once a named replace retires one fact of the linked pair": {
     "regression": "After a named replace retires one fact of a linked pair, recall of the surviving fact still carries the difference note or a date bracket, or the replace fails to resolve the pair onto the fact already holding the new value.",
     "gap": "The existing link case removes the edge by a database delete and exercises Forget, never a named replace through the store route, so nothing drives the retirement path that a caller uses to resolve the difference."
+  },
+  "src/__tests__/recorded-change-route.test.ts > links a correction below the merge band to its only same-slot fact so the pause recalled alone shows the change": {
+    "regression": "A tagged correction whose only same-slot fact sits below the merge band (the paused-work pause and upgrade, about 0.75) is stored with no kept_both link, so the pause recalled alone under a tags filter comes back plain, as if still current.",
+    "gap": "The existing kept-correction case reaches the link only through a merge-band match, and the rendering cases inject the link by hand. Neither runs capture below the merge band, so neither sees the missing link."
+  },
+  "src/__tests__/recorded-change-route.test.ts > links a correction to the only same-slot fact even when it names another row, and never with two candidates": {
+    "regression": "The unique same-slot rule links a correction when two or more same-slot facts qualify, or its false-link limit (a staging correction linked to the only production row) changes without the record noticing.",
+    "gap": "The paused-work case has exactly one candidate and a true pair. Only a case with a wrong lone candidate and one with two candidates pins the limit and the ambiguity refusal."
   }
 }
