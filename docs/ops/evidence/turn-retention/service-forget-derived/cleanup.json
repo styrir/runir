@@ -1,0 +1,18 @@
+{
+  "startedAt": "2026-12-23T19:38:30.143Z",
+  "pidExited": true,
+  "forcedExitUsed": false,
+  "portReleased": true,
+  "zeroStorageHandles": true,
+  "port7700Untouched": true,
+  "homeRemoved": true,
+  "npmHomeRemoved": true,
+  "cloneRemoved": true,
+  "zeroRawSecrets": true,
+  "scannedEvidenceCount": 21,
+  "errors": [],
+  "elapsedTotalWallMs": 52175,
+  "within180sTotalCap": true,
+  "finishedAt": "2026-12-23T19:39:22.318Z",
+  "serviceSlotReleased": true
+}

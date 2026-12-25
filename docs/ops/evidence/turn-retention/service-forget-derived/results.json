@@ -1,0 +1,140 @@
+{
+  "schemaVersion": "[tracker ref].derived-forget-rserv.results.v2",
+  "scoredAt": "2026-12-23T19:39:20.322Z",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "verdict": "all_controls_and_derived_forget_passed",
+  "allPlannedControlsPassed": true,
+  "inconclusiveReasons": [],
+  "productForgetFailures": [],
+  "ids": {
+    "idSeed": "f6d2c6a8-d5d9-4566-9939-38d7ae9cd4ca",
+    "idSeedRep": "01d35665-b1ec-4cc0-bad6-0c0986fb1f95",
+    "idDerived": "7c6a52a1-33cb-4b86-98c0-58ab6f8a1d17",
+    "idRepl": "557a84e1-b904-4552-aa82-6d5701dad9e2",
+    "idSibling": "82cb33f3-d078-4fd2-8d6e-731c32e0fab5",
+    "alphaSourceSessionId": "runir_session_2502a890abb32bba37104aac",
+    "derivedSourceSessionId": "runir_session_d45e4c4f8ea77e74c13013c5",
+    "betaSourceSessionId": "runir_session_4e1d466bfcaa2b6ccaeaf7e4"
+  },
+  "c1Boundary": {
+    "option": "C1_Option_B",
+    "physicalErasureClaimed": false,
+    "physicalErasureProven": false,
+    "classification": "audit_search_absent_and_restore_refused_404_not_physical_erasure_proof",
+    "note": "R13 (POST /memory/search includeInactive:true) and R14 (POST /memory/restore 404) establish audit-search absence and non-resurrection only; neither proves physical row deletion vs source_revoked inactivation."
+  },
+  "preconditions": {
+    "r01SeedCapture": true,
+    "r02NonDerivedReplace": true,
+    "r03TraceAndSeedExcerpt": true,
+    "r04DerivedDisjointSession": {
+      "passed": true,
+      "outcomeCategory": "control_passed",
+      "classification": "derived_from_disjoint_session_verified",
+      "hardStop": false,
+      "idDerived": "7c6a52a1-33cb-4b86-98c0-58ab6f8a1d17",
+      "derivedSourceSessionId": "runir_session_d45e4c4f8ea77e74c13013c5",
+      "detail": "R04 created idDerived=7c6a52a1-33cb-4b86-98c0-58ab6f8a1d17 in disjoint session runir_session_d45e4c4f8ea77e74c13013c5 !== runir_session_2502a890abb32bba37104aac with createdDerivedFromCount=1."
+    },
+    "r05PreForgetPassageVerified": {
+      "passed": true,
+      "outcomeCategory": "control_passed",
+      "classification": "pre_forget_passage_verified",
+      "hardStop": false,
+      "detail": "Pre-Forget POST /context/passage verified idSeed=f6d2c6a8-d5d9-4566-9939-38d7ae9cd4ca."
+    },
+    "r06PreForgetOwnerRecallAndBudgetFit": {
+      "passed": true,
+      "outcomeCategory": "control_passed",
+      "classification": "pre_forget_owner_recall_verified",
+      "hardStop": false,
+      "approximateTokens": 131,
+      "detail": "R06 pre-Forget owner recall verified idSeed/idDerived/idRepl, seed excerpt present, derived excerpt absent."
+    },
+    "r07BetaSiblingCapture": {
+      "passed": true,
+      "outcomeCategory": "control_passed",
+      "classification": "beta_sibling_capture_verified",
+      "hardStop": false,
+      "idSibling": "82cb33f3-d078-4fd2-8d6e-731c32e0fab5",
+      "betaSourceSessionId": "runir_session_4e1d466bfcaa2b6ccaeaf7e4",
+      "detail": "R07 created idSibling=82cb33f3-d078-4fd2-8d6e-731c32e0fab5 in disjoint session runir_session_4e1d466bfcaa2b6ccaeaf7e4."
+    },
+    "r08PreForgetScopedRecall": {
+      "passed": true,
+      "outcomeCategory": "control_passed",
+      "classification": "pre_forget_scoped_recall_verified",
+      "hardStop": false,
+      "detail": "R08 pre-Forget scoped recall verified idSeed/idDerived/idRepl with sourceExcerpts suppressed by design."
+    },
+    "r09SourceSpoolReadiness": {
+      "passed": true,
+      "outcomeCategory": "control_passed",
+      "classification": "source_spool_drained_ready",
+      "hardStop": false,
+      "detail": "GET /hooks/source-spool verified pending=0, pendingBytes=0, persistFailures=0, conflicts=0."
+    }
+  },
+  "productObservations": {
+    "r10SourceForgetDerivedCascade": {
+      "passed": true,
+      "outcomeCategory": "product_observation_passed",
+      "classification": "source_forget_derived_cascade_verified",
+      "hardStop": false,
+      "forgottenTurns": 1,
+      "suppressedFacts": [
+        "01d35665-b1ec-4cc0-bad6-0c0986fb1f95",
+        "f6d2c6a8-d5d9-4566-9939-38d7ae9cd4ca",
+        "7c6a52a1-33cb-4b86-98c0-58ab6f8a1d17"
+      ],
+      "includesIdSeed": true,
+      "includesIdSeedRep": true,
+      "includesIdDerived": true,
+      "includesIdRepl": false,
+      "includesIdSibling": false,
+      "detail": "R10 forgottenTurns=1 and suppressedFacts={idSeed, idSeedRep, idDerived}, excluding idRepl and idSibling."
+    },
+    "r11InterveningOwnerRecall": {
+      "passed": true,
+      "forgottenOrDerivedOrExcerptLeaked": false,
+      "idReplPresentNeutral": true
+    },
+    "r12InterveningScopedRecall": {
+      "passed": true,
+      "forgottenOrDerivedLeaked": false,
+      "idReplPresentNeutral": true
+    },
+    "nonDerivedReplacementNeutralObservation": {
+      "idRepl": "557a84e1-b904-4552-aa82-6d5701dad9e2",
+      "recalledInInterveningOwner": true,
+      "recalledInInterveningScoped": true,
+      "classification": "non_derived_replacement_recalled_post_source_forget"
+    },
+    "r13AuditSearchIncludeInactive": {
+      "passed": true,
+      "classification": "audit_search_absent_include_inactive"
+    },
+    "r14RestoreRefused404": {
+      "passed": true,
+      "status": 404,
+      "classification": "restore_refused_404"
+    },
+    "r15SiblingSurvival": {
+      "passed": true,
+      "alphaLeaked": false,
+      "siblingExcerptIntact": true
+    },
+    "r16PostForgetPassageDenied": {
+      "passed": true,
+      "status": 403,
+      "code": "passage_denied"
+    }
+  },
+  "statisticalPolicy": {
+    "wilsonCiComputed": false,
+    "reportingMode": "raw_per_write_and_per_probe_counts_only"
+  },
+  "elapsedWallMs": 50180,
+  "syntheticRequestsUsed": 16,
+  "syntheticRequestsCap": 16
+}

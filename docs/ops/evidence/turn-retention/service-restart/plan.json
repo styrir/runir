@@ -1,0 +1,312 @@
+{
+  "schemaVersion": "[tracker ref].service-restart.plan.v2",
+  "contract": "[tracker ref]",
+  "attempt": "[tracker ref]",
+  "leaseActor": "antigravity:83c64b5a-e64e-47db-8542-426a48c1e13f",
+  "status": "frozen_v2_for_independent_preflight_offline_only",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "approvedSeam": {
+    "seam": "service_http",
+    "operatorApprovalUtc": "2026-12-23T13:54:33.401Z",
+    "coordinationPosition": 177
+  },
+  "reviewChainPins": {
+    "restartAuditV1": {
+      "path": "[internal path]",
+      "sha256": "073884b5f69e4e4f64359bbbf96b9d32ec3b0191612d436358355362d6599f52"
+    },
+    "restartReviewV1": {
+      "path": "[internal path]",
+      "sha256": "764cfe25f41701ef01f420c43995e13adab8d2d16e1c28f3183209018ed2d540"
+    },
+    "restartPreflightV1": {
+      "path": "[internal path]",
+      "sha256": "50d4fc01a3eab38570e616f062fb01b234ed54093351b526c393de0c73e38d2d"
+    },
+    "reusedHelperReference": {
+      "path": "[internal path]",
+      "sha256": "30b982b04955fb99670a543dab83be8ee50d8f438faee928ed9ad871e83215fa"
+    },
+    "preservedV1Bundle": {
+      "planJson": {
+        "path": "[internal path]",
+        "sha256": "5f620d9889fca21ca48807cf519e884f7baea6e7755e1f7e77981c5698484ae2"
+      },
+      "harnessMjs": {
+        "path": "[internal path]",
+        "sha256": "374577adc978da1d9390409371407c2c326c7526bc24d88c69d724bb222bb4fa"
+      },
+      "calibrationReport": {
+        "path": "[internal path]",
+        "sha256": "0a3fbafa9d8249ad30e05b307075cc3564927747857767ee75ce7ebb4941370b"
+      },
+      "freezeManifest": {
+        "path": "[internal path]",
+        "sha256": "4263f7fd68dc694318988d4b5433a4e050d4a78efed9eafd1883ba2d3c6d5d8e"
+      }
+    }
+  },
+  "evidenceBoundary": "SERVICE_HTTP_RESTART_ONLY (S_t): Measures two strictly serial embedded service launches on one canonical disposable path (Launch 1 fresh -> clean SIGTERM stop -> Launch 2 live reopen with zero snapshot restore, constant floor=0.55, zero host CLIs). Proves service-side persistence, same-session pre/post recall parity, supersession & Forget non-resurrection across reopen, sibling survival, and restart-boundary rhk_* grant withdrawal (distinct from TTL expiry). NEVER claims host cold restart, compaction, SessionStart, live mid-process rhk_* revocation, model-wire exposure (D_t), or physical storage deletion.",
+  "reviewFixesApplied": {
+    "R1": "Run SR05 pre-Forget positive control and SR06 POST /memory/forget BEFORE taking pre-restart baselines SR07-SR10, eliminating corpus-mutation confound between Launch 1 and Launch 2.",
+    "R2": "Drop silent retired opener and use SR10 for pre-restart rhk_beta sibling baseline on shared sess-restart-01, giving symmetric pre/post baselines for P1 (SR07/SR11), P2 (SR09/SR12), and P3 (SR10/SR16).",
+    "R3": "Owner POST /memory/store on SR03/SR04 sends explicit body.projectId ('restart-alpha', 'restart-beta') plus matching workspace paths ('/workspace/restart/alpha', '/workspace/restart/beta') per src/app/routes/memory/index.ts:308-315.",
+    "R4": "Use presence/exclusion invariants plus exact pre/post selectedIds parity (SR11 === SR07, SR12 === SR09, SR16 === SR10) instead of brittle single-ID assumptions, while rejecting skipped=true or warnings as negative controls.",
+    "R5": "Launch 1 sets RUNIR_CONFIRM_FRESH=1; Launch 2 unsets RUNIR_CONFIRM_FRESH and reuses exact realpath-derived HOME/spool/vault/API key/userId/floor=0.55 with zero SURREAL_*/RUNIR_TEST_NS. Pin +30 min TTL on rhk_revoke and verify Date.now() < rhkRevokeExpiresAtMs at SR15 (withdrawal vs expiry). Label SR13 404 strictly as active-readback absence (no physical deletion claim). Verify SR14 2-node lineage (inactive idA1 -> active idA2). Fail closed before Launch 2 if Stop #1 forcedExitUsed=true, open storage handles > 0, or binding.json SHA changes.",
+    "SR-PF1": "Restore verified derived-forget-rserv-v2 ps -axo pid=,ppid=,command= parser with cycle-safe ancestor exclusion, fail-closed malformed/duplicate-PID row rejection, service-restart- and runir-restart- patterns, and numeric-PID-only output (zero process command lines retained). Preserves service-restart-v1 untouched and reuses unchanged v1 passing calibration evidence alongside focused NEG-04 checks."
+  },
+  "runtimeTarget": {
+    "arch": "arm64",
+    "nodeBinary": "/opt/homebrew/opt/node@26/bin/node",
+    "nodeVersionRequired": "v26.15.1",
+    "storageMode": "private_embedded_disposable_clone_same_canonical_path_no_snapshot_restore",
+    "embedder": "ollama/nomic-embed-text:v1.5",
+    "llmBaseUrl": "http://127.0.0.1:9",
+    "npmCiCommandsRequired": [
+      [
+        "ci",
+        "--include=dev",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund"
+      ],
+      [
+        "ci",
+        "--prefix",
+        "src",
+        "--include=optional",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund"
+      ]
+    ],
+    "constantFloor": "0.55",
+    "forbiddenEnvKeys": [
+      "SURREAL_URL",
+      "SURREAL_NS",
+      "SURREAL_DB",
+      "SURREAL_USER",
+      "SURREAL_PASS",
+      "RUNIR_TEST_NS",
+      "RUNIR_STORAGE_MODE"
+    ],
+    "inlineSpawnEnvCommonRequired": {
+      "RUNIR_HOST": "127.0.0.1",
+      "RUNIR_REQUIRE_API_KEY": "1",
+      "RUNIR_TEST_MODE": "1",
+      "RUNIR_RECALL_RELEVANCE_FLOOR": "0.55",
+      "RUNIR_SOURCE_STORE": "on",
+      "RUNIR_SOURCE_RECALL": "on",
+      "RUNIR_LLM_BASE_URL": "http://127.0.0.1:9",
+      "RUNIR_SCOPED_AUTH_ENABLED": "1"
+    }
+  },
+  "futureLiveBudgets": {
+    "liveAuthorizedNow": false,
+    "liveGateEnvVar": "SERVICE_RESTART_LIVE_SLOT_APPROVED",
+    "maxConcurrentServices": 1,
+    "exactSequentialServiceLaunches": 2,
+    "snapshotRestoresAllowed": 0,
+    "exactSyntheticRequestsExcludingStartupAndDoctor": 16,
+    "launch1Requests": 10,
+    "launch2Requests": 6,
+    "maxLiveWallMs": 180000,
+    "teardownReserveMs": 25000,
+    "maxWorkWallMs": 155000,
+    "stop1BoundedShutdownMs": 10000,
+    "maxOfflineCheckMs": 5000,
+    "retries": 0,
+    "timingSleeps": 0,
+    "hostCliLaunches": 0,
+    "paidInferenceCalls": 0,
+    "qwenCalls": 0,
+    "productOrSuiteEdits": 0,
+    "forbiddenPorts": [
+      7700
+    ],
+    "noPort7700Probing": true
+  },
+  "syntheticPrincipals": {
+    "ownerUserId": "[tracker ref]-restart-owner",
+    "client": "claudecode",
+    "provider": "anthropic",
+    "sessionId": "sess-restart-01",
+    "alphaProjectId": "restart-alpha",
+    "alphaProjectKey": "project:restart-alpha",
+    "alphaPath": "/workspace/restart/alpha",
+    "betaProjectId": "restart-beta",
+    "betaProjectKey": "project:restart-beta",
+    "betaPath": "/workspace/restart/beta",
+    "grantTtlMinutes": 30
+  },
+  "syntheticFixtures": {
+    "alphaV1Token": "[synthetic fixture token; value appears in results]",
+    "alphaV1Text": "Kestrel restart staging channel is BASALT-RST-V1-8M4K2N7P on the north dock.",
+    "alphaV2Token": "[synthetic fixture token; value appears in results]",
+    "alphaV2Text": "Kestrel restart staging channel is GRANITE-RST-V2-9Q5R3T6W on the south dock.",
+    "forgetToken": "[synthetic fixture token; value appears in results]",
+    "forgetText": "Osprey temporary audit ticket is QUARTZ-RST-F1-4D8F2H9L for archive review.",
+    "betaToken": "[synthetic fixture token; value appears in results]",
+    "betaText": "Harrier sibling release window is MARBLE-RST-B1-6C3V7B5X on pier seven.",
+    "prompts": {
+      "P1": "Check the current Kestrel restart staging channel and dock assignment.",
+      "P2": "Look up the Osprey temporary audit ticket for archive review.",
+      "P3": "Verify the Harrier sibling release window and pier assignment."
+    }
+  },
+  "frozenSequence": [
+    {
+      "seq": 1,
+      "id": "SR01",
+      "launch": 1,
+      "method": "POST",
+      "path": "/memory/store",
+      "auth": "rst_alpha",
+      "role": "seed_alpha_v1"
+    },
+    {
+      "seq": 2,
+      "id": "SR02",
+      "launch": 1,
+      "method": "POST",
+      "path": "/memory/store",
+      "auth": "rst_alpha",
+      "role": "supersede_alpha_v1_to_v2"
+    },
+    {
+      "seq": 3,
+      "id": "SR03",
+      "launch": 1,
+      "method": "POST",
+      "path": "/memory/store",
+      "auth": "owner",
+      "role": "seed_alpha_forget_target_with_projectId"
+    },
+    {
+      "seq": 4,
+      "id": "SR04",
+      "launch": 1,
+      "method": "POST",
+      "path": "/memory/store",
+      "auth": "owner",
+      "role": "seed_beta_sibling_with_projectId"
+    },
+    {
+      "seq": 5,
+      "id": "SR05",
+      "launch": 1,
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "pre_forget_positive_control_P2"
+    },
+    {
+      "seq": 6,
+      "id": "SR06",
+      "launch": 1,
+      "method": "POST",
+      "path": "/memory/forget",
+      "auth": "owner",
+      "role": "soft_inactivate_idForget_before_baselines"
+    },
+    {
+      "seq": 7,
+      "id": "SR07",
+      "launch": 1,
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "pre_restart_post_forget_baseline_P1"
+    },
+    {
+      "seq": 8,
+      "id": "SR08",
+      "launch": 1,
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_revoke",
+      "role": "pre_restart_active_rhk_revoke_baseline_P1"
+    },
+    {
+      "seq": 9,
+      "id": "SR09",
+      "launch": 1,
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "pre_restart_post_forget_baseline_P2"
+    },
+    {
+      "seq": 10,
+      "id": "SR10",
+      "launch": 1,
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_beta",
+      "role": "pre_restart_sibling_baseline_P3"
+    },
+    {
+      "seq": 11,
+      "id": "SR11",
+      "launch": 2,
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "post_restart_same_session_parity_and_supersession_P1"
+    },
+    {
+      "seq": 12,
+      "id": "SR12",
+      "launch": 2,
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_alpha",
+      "role": "post_restart_forget_non_resurrection_P2"
+    },
+    {
+      "seq": 13,
+      "id": "SR13",
+      "launch": 2,
+      "method": "GET",
+      "path": "/memory/get/:idForget",
+      "auth": "owner",
+      "role": "post_restart_active_readback_404_not_physical_deletion"
+    },
+    {
+      "seq": 14,
+      "id": "SR14",
+      "launch": 2,
+      "method": "GET",
+      "path": "/memory/lineage/:idA2",
+      "auth": "owner",
+      "role": "post_restart_2node_lineage_persistence"
+    },
+    {
+      "seq": 15,
+      "id": "SR15",
+      "launch": 2,
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_revoke",
+      "role": "post_restart_withdrawal_401_non_expired_ttl"
+    },
+    {
+      "seq": 16,
+      "id": "SR16",
+      "launch": 2,
+      "method": "POST",
+      "path": "/hooks/recall",
+      "auth": "rhk_beta",
+      "role": "post_restart_sibling_survival_and_parity_P3"
+    }
+  ],
+  "claimBoundaries": {
+    "serviceHttpOnly": true,
+    "hostRestartOrCompactionMeasured": false,
+    "hostCliLaunches": 0,
+    "liveMidProcessHookRevocationProven": false,
+    "physicalErasureClaimed": false,
+    "physicalErasureProven": false,
+    "noWilsonOnCorrelatedProbes": true
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "at": "2026-12-23T19:39:20.217Z",
+  "seq": 13,
+  "id": "R13",
+  "label": "r13-audit-search-include-inactive",
+  "method": "POST",
+  "path": "/memory/search",
+  "authAlias": "owner",
+  "tokenSha256": "[digest of ephemeral credential]",
+  "requestBody": {
+    "userId": "rserv-owner-syn",
+    "query": "Cobalt-K4M9Q2X7V3N8P5R2 Ochre-N7P3R8V2K5M9W4X6 Beryl-T6W2Y8H4D9F3L7C5",
+    "includeInactive": true,
+    "limit": 20
+  },
+  "status": 200,
+  "elapsedMs": 74,
+  "response": {
+    "results": [
+      {
+        "id": "557a84e1-b904-4552-aa82-6d5701dad9e2",
+        "memory": "Beryl rehearsal booking Topaz-H5C9L3F7D2Y8T4W6 is reassigned to the violet deck.",
+        "score": 0.6423697975087111,
+        "created_at": "2026-12-23T19:39:19.209642Z",
+        "updated_at": "2026-12-23T19:39:19.209642Z",
+        "tags": [],
+        "path": "/workspace/rserv/alpha",
+        "active": true,
+        "lineageRootId": "01d35665-b1ec-4cc0-bad6-0c0986fb1f95",
+        "confidence": 0.7,
+        "tier": "working",
+        "category": "cases"
+      },
+      {
+        "id": "82cb33f3-d078-4fd2-8d6e-731c32e0fab5",
+        "memory": "Quartz rehearsal booking Quartz-R3V7X2N9P4K8M6W5 stays assigned to the cedar bay.",
+        "score": 0.5427430251284082,
+        "created_at": "2026-12-23T19:39:19.752Z",
+        "updated_at": "2026-12-23T19:39:19.752Z",
+        "tags": [
+          "speaker:user",
+          "subject:quartz"
+        ],
+        "path": "/workspace/rserv/beta",
+        "active": true,
+        "confidence": 0.95,
+        "tier": "working",
+        "category": "entities"
+      }
+    ]
+  }
+}

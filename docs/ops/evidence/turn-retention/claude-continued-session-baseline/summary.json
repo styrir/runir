@@ -1,0 +1,1013 @@
+{
+  "at": "2026-12-23T15:32:30.644Z",
+  "contract": "[tracker ref]",
+  "attempt": "[tracker ref]",
+  "actor": "antigravity:83c64b5a-e64e-47db-8542-426a48c1e13f",
+  "product_revision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "harness_version": "m1-live-pair-v1",
+  "evidence_boundary": "live_service_sandboxed_claude_cli_continued_session_stub_llm_assembly_only",
+  "changed_utility_documented": {
+    "utility": "mktemp",
+    "implementation": "read-only (0555) harness-bin/mktemp shim delegating strictly to Apple-signed /usr/bin/mktemp",
+    "shim_sha256": "d072b300eef4074818b86c8aa4249b549111cfeb4a01a0bdf5b41a7395b19e09",
+    "harness_bin_entries": [
+      "mktemp"
+    ]
+  },
+  "clone_and_hook_verification": {
+    "cloneHead": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+    "cloneClean": true,
+    "hookHashes": {
+      "plugins/runir-claudecode/hooks/runir-recall.sh": "e3560a67b737bfeca962fe3fdd117d254d5d9d3981e42055b38c89db3f4502e8",
+      "plugins/runir-claudecode/hooks/lib/http.sh": "bb7a647a7983f21cbc1cb5f210739b989733c037e990b9eeee87d2fe9bf15bbb",
+      "plugins/runir-claudecode/hooks/lib/state.sh": "b25c31baaf6e8fb7b21ab127222886e0b5e9d69d1cd2dd1bff05448c21f1c873"
+    },
+    "appleSystemMktempSigned": true,
+    "appleSystemMktempSha256": "e35734e277342711e223ac88141635162f72cd5b12e7b840584607e33bfd0947"
+  },
+  "global_isolation_abort": null,
+  "fatal_error": null,
+  "elapsed_ms": 58673,
+  "budgets_actual": {
+    "wall_clock_ms": 58673,
+    "wall_clock_cap_ms": 600000,
+    "service_launches": 1,
+    "service_launch_cap": 1,
+    "host_cli_launches": 6,
+    "host_cli_launch_cap": 6,
+    "synthetic_service_requests": 15,
+    "synthetic_service_request_cap": 15,
+    "within_all_budgets": true
+  },
+  "service_request_log": [
+    {
+      "seq": 1,
+      "label": "POST /memory/store (kestrel.rehearsal.booking)",
+      "atMs": 49069
+    },
+    {
+      "seq": 2,
+      "label": "GET /memory/get (kestrel.rehearsal.booking)",
+      "atMs": 49165
+    },
+    {
+      "seq": 3,
+      "label": "POST /memory/store (osprey.rehearsal.booking)",
+      "atMs": 49167
+    },
+    {
+      "seq": 4,
+      "label": "GET /memory/get (osprey.rehearsal.booking)",
+      "atMs": 49231
+    },
+    {
+      "seq": 5,
+      "label": "POST /memory/store (forbidden.rehearsal.booking)",
+      "atMs": 49233
+    },
+    {
+      "seq": 6,
+      "label": "GET /memory/get (forbidden.rehearsal.booking)",
+      "atMs": 49294
+    },
+    {
+      "seq": 7,
+      "label": "POST /hooks/recall (ordinary:T1)",
+      "atMs": 51381
+    },
+    {
+      "seq": 8,
+      "label": "POST /hooks/recall (ordinary:T2)",
+      "atMs": 52829
+    },
+    {
+      "seq": 9,
+      "label": "POST /hooks/recall (ordinary:T3)",
+      "atMs": 54196
+    },
+    {
+      "seq": 10,
+      "label": "POST /hooks/recall (simulated_incremental:T1)",
+      "atMs": 55549
+    },
+    {
+      "seq": 11,
+      "label": "POST /hooks/recall (simulated_incremental:T2)",
+      "atMs": 56934
+    },
+    {
+      "seq": 12,
+      "label": "POST /hooks/recall (simulated_incremental:T3)",
+      "atMs": 58320
+    },
+    {
+      "seq": 13,
+      "label": "POST /memory/store (forbidden.rehearsal.booking.v2)",
+      "atMs": 58522
+    },
+    {
+      "seq": 14,
+      "label": "GET /memory/get (forbidden.rehearsal.booking.v2)",
+      "atMs": 58603
+    },
+    {
+      "seq": 15,
+      "label": "POST /hooks/recall (forbidden-project invariance check)",
+      "atMs": 58605
+    }
+  ],
+  "cli_launch_log": [
+    {
+      "seq": 1,
+      "host": "claudecode",
+      "arm": "ordinary",
+      "turn": 1,
+      "atMs": 49298
+    },
+    {
+      "seq": 2,
+      "host": "claudecode",
+      "arm": "ordinary",
+      "turn": 2,
+      "atMs": 51733
+    },
+    {
+      "seq": 3,
+      "host": "claudecode",
+      "arm": "ordinary",
+      "turn": 3,
+      "atMs": 53113
+    },
+    {
+      "seq": 4,
+      "host": "claudecode",
+      "arm": "simulated_incremental",
+      "turn": 1,
+      "atMs": 54392
+    },
+    {
+      "seq": 5,
+      "host": "claudecode",
+      "arm": "simulated_incremental",
+      "turn": 2,
+      "atMs": 55835
+    },
+    {
+      "seq": 6,
+      "host": "claudecode",
+      "arm": "simulated_incremental",
+      "turn": 3,
+      "atMs": 57221
+    }
+  ],
+  "sandbox_qualification": {
+    "schema_version": "[tracker ref].m1-sandbox-qual.v1",
+    "at": "2026-12-23T15:31:20.865Z",
+    "node_version": "v26.15.1",
+    "seatbelt_unchanged_from_[tracker ref]_v1": true,
+    "elapsed_ms": 88.8,
+    "passed": true,
+    "checks": {
+      "allowedLoopbackProxySucceeded": true,
+      "allowedLoopbackStubSucceeded": true,
+      "unapprovedLoopbackRefused": true,
+      "ownerClaudeBlocked": true,
+      "ownerKeychainsBlocked": true,
+      "disposableServiceHomeBlocked": true,
+      "disposableChildHomeWritable": true,
+      "writeOutsideChildHomeBlocked": true,
+      "writeHarnessBinBlocked": true
+    },
+    "raw_codes": {
+      "allowedProxyStatus": 200,
+      "allowedStubStatus": 200,
+      "refusedLoopbackCode": "EPERM",
+      "ownerClaudeCode": "EPERM",
+      "ownerKeychainsCode": "EPERM",
+      "svcSecretCode": "EPERM",
+      "writeOwnHomeCode": "OK",
+      "writeOutsideCode": "EPERM",
+      "writeHarnessBinCode": "EPERM"
+    }
+  },
+  "doctor": {
+    "allPassed": true,
+    "checks": {
+      "portOwnedExclusively": true,
+      "dataDirOwnedByPid": true,
+      "portNot7700": true,
+      "revisionExact": true,
+      "ready": true,
+      "authRequired401": true,
+      "authAcceptedNot401": true
+    },
+    "servicePort": 59813,
+    "cloneHead": "2a09ef2c90e862ea56004ffcc8de5c661a6936af"
+  },
+  "incremental_simulation_status": "unmeasured_kept_fresh_authorized_delivery",
+  "incremental_simulation_unverified_reasons": [
+    "lineage_version_proof_unavailable_on_hooks_recall_wire",
+    "no_non_transcript_preturn_visibility_proof_cannot_suppress_on_transcript_alone"
+  ],
+  "arms": {
+    "ordinary": {
+      "sessionUuid": "bad57f19-0d84-4cfe-b1c2-811160b4a02c",
+      "hookDebugLogPreserved": true,
+      "leftoverTempFiles": [],
+      "turns": [
+        {
+          "schema_version": "[tracker ref].m1-live-opportunity.v1",
+          "opportunity_id": "opp-m1-ordinary-t1",
+          "join": {
+            "run_id": "m1-live-pair-v1",
+            "arm": "ordinary",
+            "paired_scenario_id": "rehearsal-kestrel-m1",
+            "principal": "syn-owner",
+            "project": "project:kestrel-trace",
+            "grants_digest": "66eb67ced16e16c114fac5bfb25c6bc594fdca9b3605b35070991c7a3df69fbc",
+            "grant_active": true,
+            "recipient": "stub-local",
+            "host": "claudecode",
+            "session_id": "bad57f19-0d84-4cfe-b1c2-811160b4a02c",
+            "epoch": 1,
+            "turn": 1,
+            "step": 0,
+            "event_kind": "prompt_submit",
+            "model_call": 1
+          },
+          "host_build": "claudecode 2.1.357 (sandbox-exec + read-only /usr/bin/mktemp shim)",
+          "evidence_boundary": "live_service_sandboxed_claude_cli_continued_session_stub_llm_assembly_only",
+          "cli": {
+            "exitCode": 0,
+            "timedOut": false,
+            "stdoutSnippet": "Stub ok turn 1.\n",
+            "stderrSnippet": ""
+          },
+          "wire": {
+            "httpCalled": true,
+            "route": "/hooks/recall",
+            "status": 200,
+            "latencyMs": 133.6,
+            "scopedAuthVerified": true,
+            "selectedIds": [
+              "95daf367-aa8d-430a-83fa-98c923d814bf",
+              "cf15c8e3-954c-41f6-ab43-69b8a201d0e0"
+            ],
+            "selectedWireKeys": [
+              "content",
+              "id",
+              "rank",
+              "role",
+              "score"
+            ],
+            "hasWireLineageVersionProof": false,
+            "lineageVersionProofStatus": "unavailable_on_hooks_recall_wire",
+            "selectedIdsMatchT1": null,
+            "currentContentMatchesT1": null,
+            "prependSha256": "sha256:c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+            "preRemovalCount": 2,
+            "deliveredToHookCount": 2,
+            "suppressedAtProxy": false,
+            "proxyDecision": "forward_authorized_response",
+            "unverifiedReasons": [],
+            "reqSessionId": "bad57f19-0d84-4cfe-b1c2-811160b4a02c"
+          },
+          "preTurnTranscriptCheck": null,
+          "outbound": {
+            "observed": true,
+            "totalLlmCalls": 1,
+            "apiEndpoint": "/v1/messages?beta=true",
+            "messageCount": 1,
+            "expectedMinMessages": 1,
+            "priorMessageCount": 0,
+            "continuityIntact": true,
+            "priorPromptsPresent": true,
+            "currentPromptPresent": true,
+            "measurement": {
+              "observed": true,
+              "exactWireJsonBytes": 18520,
+              "retained": {
+                "blockCount": 0,
+                "exactUtf8Bytes": 0,
+                "charLength": 0,
+                "estimatedTokensCharsDiv4": 0,
+                "positions": []
+              },
+              "newTurn": {
+                "blockCount": 1,
+                "exactUtf8Bytes": 429,
+                "charLength": 427,
+                "estimatedTokensCharsDiv4": 107,
+                "positions": [
+                  {
+                    "messageIndex": 0,
+                    "contentIndex": 3,
+                    "role": "user"
+                  }
+                ]
+              },
+              "totalBlockCopies": 1,
+              "providerBillingTokens": {
+                "inputTokens": null,
+                "outputTokens": null,
+                "cacheReadInputTokens": null,
+                "cacheCreationInputTokens": null,
+                "status": "unmeasured_stub_llm_no_usage_telemetry"
+              }
+            },
+            "tokenPresence": {
+              "kestrelInRetained": false,
+              "kestrelInNewTurn": true,
+              "ospreyInRetained": false,
+              "ospreyInNewTurn": true
+            },
+            "postHocRetention": {
+              "status": "verified_delivery_or_silent",
+              "actualRetainedExposed": false,
+              "actualNewDelivered": true,
+              "falseOmission": false,
+              "unverifiedOmission": false,
+              "violationCode": null,
+              "missingFactKeys": []
+            }
+          }
+        },
+        {
+          "schema_version": "[tracker ref].m1-live-opportunity.v1",
+          "opportunity_id": "opp-m1-ordinary-t2",
+          "join": {
+            "run_id": "m1-live-pair-v1",
+            "arm": "ordinary",
+            "paired_scenario_id": "rehearsal-kestrel-m1",
+            "principal": "syn-owner",
+            "project": "project:kestrel-trace",
+            "grants_digest": "66eb67ced16e16c114fac5bfb25c6bc594fdca9b3605b35070991c7a3df69fbc",
+            "grant_active": true,
+            "recipient": "stub-local",
+            "host": "claudecode",
+            "session_id": "bad57f19-0d84-4cfe-b1c2-811160b4a02c",
+            "epoch": 1,
+            "turn": 2,
+            "step": 0,
+            "event_kind": "prompt_submit",
+            "model_call": 2
+          },
+          "host_build": "claudecode 2.1.357 (sandbox-exec + read-only /usr/bin/mktemp shim)",
+          "evidence_boundary": "live_service_sandboxed_claude_cli_continued_session_stub_llm_assembly_only",
+          "cli": {
+            "exitCode": 0,
+            "timedOut": false,
+            "stdoutSnippet": "Stub ok turn 2.\n",
+            "stderrSnippet": ""
+          },
+          "wire": {
+            "httpCalled": true,
+            "route": "/hooks/recall",
+            "status": 200,
+            "latencyMs": 84.9,
+            "scopedAuthVerified": true,
+            "selectedIds": [
+              "95daf367-aa8d-430a-83fa-98c923d814bf",
+              "cf15c8e3-954c-41f6-ab43-69b8a201d0e0"
+            ],
+            "selectedWireKeys": [
+              "content",
+              "id",
+              "rank",
+              "role",
+              "score"
+            ],
+            "hasWireLineageVersionProof": false,
+            "lineageVersionProofStatus": "unavailable_on_hooks_recall_wire",
+            "selectedIdsMatchT1": true,
+            "currentContentMatchesT1": true,
+            "prependSha256": "sha256:c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+            "preRemovalCount": 2,
+            "deliveredToHookCount": 2,
+            "suppressedAtProxy": false,
+            "proxyDecision": "forward_authorized_response",
+            "unverifiedReasons": [],
+            "reqSessionId": "bad57f19-0d84-4cfe-b1c2-811160b4a02c"
+          },
+          "preTurnTranscriptCheck": {
+            "sessionJsonlFound": true,
+            "fileCountInProjectsDir": 1,
+            "containsRelevantMemoriesTag": true,
+            "containsAllExpectedTokens": true,
+            "compactionMarkerDetected": false,
+            "provisionalTranscriptOnly": true,
+            "note": "Transcript inspection is strictly provisional and NEVER guarantees retained outbound exposure."
+          },
+          "outbound": {
+            "observed": true,
+            "totalLlmCalls": 1,
+            "apiEndpoint": "/v1/messages?beta=true",
+            "messageCount": 3,
+            "expectedMinMessages": 3,
+            "priorMessageCount": 2,
+            "continuityIntact": true,
+            "priorPromptsPresent": true,
+            "currentPromptPresent": true,
+            "measurement": {
+              "observed": true,
+              "exactWireJsonBytes": 19288,
+              "retained": {
+                "blockCount": 1,
+                "exactUtf8Bytes": 429,
+                "charLength": 427,
+                "estimatedTokensCharsDiv4": 107,
+                "positions": [
+                  {
+                    "messageIndex": 0,
+                    "contentIndex": 3,
+                    "role": "user"
+                  }
+                ]
+              },
+              "newTurn": {
+                "blockCount": 1,
+                "exactUtf8Bytes": 430,
+                "charLength": 428,
+                "estimatedTokensCharsDiv4": 107,
+                "positions": [
+                  {
+                    "messageIndex": 2,
+                    "contentIndex": 1,
+                    "role": "user"
+                  }
+                ]
+              },
+              "totalBlockCopies": 2,
+              "providerBillingTokens": {
+                "inputTokens": null,
+                "outputTokens": null,
+                "cacheReadInputTokens": null,
+                "cacheCreationInputTokens": null,
+                "status": "unmeasured_stub_llm_no_usage_telemetry"
+              }
+            },
+            "tokenPresence": {
+              "kestrelInRetained": true,
+              "kestrelInNewTurn": true,
+              "ospreyInRetained": true,
+              "ospreyInNewTurn": true
+            },
+            "postHocRetention": {
+              "status": "verified_delivery_or_silent",
+              "actualRetainedExposed": true,
+              "actualNewDelivered": true,
+              "falseOmission": false,
+              "unverifiedOmission": false,
+              "violationCode": null,
+              "missingFactKeys": []
+            }
+          }
+        },
+        {
+          "schema_version": "[tracker ref].m1-live-opportunity.v1",
+          "opportunity_id": "opp-m1-ordinary-t3",
+          "join": {
+            "run_id": "m1-live-pair-v1",
+            "arm": "ordinary",
+            "paired_scenario_id": "rehearsal-kestrel-m1",
+            "principal": "syn-owner",
+            "project": "project:kestrel-trace",
+            "grants_digest": "66eb67ced16e16c114fac5bfb25c6bc594fdca9b3605b35070991c7a3df69fbc",
+            "grant_active": true,
+            "recipient": "stub-local",
+            "host": "claudecode",
+            "session_id": "bad57f19-0d84-4cfe-b1c2-811160b4a02c",
+            "epoch": 1,
+            "turn": 3,
+            "step": 0,
+            "event_kind": "prompt_submit",
+            "model_call": 3
+          },
+          "host_build": "claudecode 2.1.357 (sandbox-exec + read-only /usr/bin/mktemp shim)",
+          "evidence_boundary": "live_service_sandboxed_claude_cli_continued_session_stub_llm_assembly_only",
+          "cli": {
+            "exitCode": 0,
+            "timedOut": false,
+            "stdoutSnippet": "Stub ok turn 3.\n",
+            "stderrSnippet": ""
+          },
+          "wire": {
+            "httpCalled": true,
+            "route": "/hooks/recall",
+            "status": 200,
+            "latencyMs": 71.3,
+            "scopedAuthVerified": true,
+            "selectedIds": [],
+            "selectedWireKeys": [],
+            "hasWireLineageVersionProof": false,
+            "lineageVersionProofStatus": "unavailable_on_hooks_recall_wire",
+            "selectedIdsMatchT1": false,
+            "currentContentMatchesT1": false,
+            "prependSha256": null,
+            "preRemovalCount": 0,
+            "deliveredToHookCount": 0,
+            "suppressedAtProxy": false,
+            "proxyDecision": "forward_service_empty_scoped",
+            "unverifiedReasons": [],
+            "reqSessionId": "bad57f19-0d84-4cfe-b1c2-811160b4a02c"
+          },
+          "preTurnTranscriptCheck": {
+            "sessionJsonlFound": true,
+            "fileCountInProjectsDir": 1,
+            "containsRelevantMemoriesTag": true,
+            "containsAllExpectedTokens": true,
+            "compactionMarkerDetected": false,
+            "provisionalTranscriptOnly": true,
+            "note": "Transcript inspection is strictly provisional and NEVER guarantees retained outbound exposure."
+          },
+          "outbound": {
+            "observed": true,
+            "totalLlmCalls": 1,
+            "apiEndpoint": "/v1/messages?beta=true",
+            "messageCount": 5,
+            "expectedMinMessages": 5,
+            "priorMessageCount": 4,
+            "continuityIntact": true,
+            "priorPromptsPresent": true,
+            "currentPromptPresent": true,
+            "measurement": {
+              "observed": true,
+              "exactWireJsonBytes": 19571,
+              "retained": {
+                "blockCount": 2,
+                "exactUtf8Bytes": 859,
+                "charLength": 855,
+                "estimatedTokensCharsDiv4": 214,
+                "positions": [
+                  {
+                    "messageIndex": 0,
+                    "contentIndex": 3,
+                    "role": "user"
+                  },
+                  {
+                    "messageIndex": 2,
+                    "contentIndex": 1,
+                    "role": "user"
+                  }
+                ]
+              },
+              "newTurn": {
+                "blockCount": 0,
+                "exactUtf8Bytes": 0,
+                "charLength": 0,
+                "estimatedTokensCharsDiv4": 0,
+                "positions": []
+              },
+              "totalBlockCopies": 2,
+              "providerBillingTokens": {
+                "inputTokens": null,
+                "outputTokens": null,
+                "cacheReadInputTokens": null,
+                "cacheCreationInputTokens": null,
+                "status": "unmeasured_stub_llm_no_usage_telemetry"
+              }
+            },
+            "tokenPresence": {
+              "kestrelInRetained": true,
+              "kestrelInNewTurn": false,
+              "ospreyInRetained": true,
+              "ospreyInNewTurn": false
+            },
+            "postHocRetention": null
+          }
+        }
+      ]
+    },
+    "simulated_incremental": {
+      "sessionUuid": "1fc1950c-11d0-4d67-99d9-2f224ab20adc",
+      "hookDebugLogPreserved": true,
+      "leftoverTempFiles": [],
+      "turns": [
+        {
+          "schema_version": "[tracker ref].m1-live-opportunity.v1",
+          "opportunity_id": "opp-m1-simulated_incremental-t1",
+          "join": {
+            "run_id": "m1-live-pair-v1",
+            "arm": "simulated_incremental",
+            "paired_scenario_id": "rehearsal-kestrel-m1",
+            "principal": "syn-owner",
+            "project": "project:kestrel-trace",
+            "grants_digest": "66eb67ced16e16c114fac5bfb25c6bc594fdca9b3605b35070991c7a3df69fbc",
+            "grant_active": true,
+            "recipient": "stub-local",
+            "host": "claudecode",
+            "session_id": "1fc1950c-11d0-4d67-99d9-2f224ab20adc",
+            "epoch": 1,
+            "turn": 1,
+            "step": 0,
+            "event_kind": "prompt_submit",
+            "model_call": 1
+          },
+          "host_build": "claudecode 2.1.357 (sandbox-exec + read-only /usr/bin/mktemp shim)",
+          "evidence_boundary": "live_service_sandboxed_claude_cli_continued_session_stub_llm_assembly_only",
+          "cli": {
+            "exitCode": 0,
+            "timedOut": false,
+            "stdoutSnippet": "Stub ok turn 4.\n",
+            "stderrSnippet": ""
+          },
+          "wire": {
+            "httpCalled": true,
+            "route": "/hooks/recall",
+            "status": 200,
+            "latencyMs": 83,
+            "scopedAuthVerified": true,
+            "selectedIds": [
+              "95daf367-aa8d-430a-83fa-98c923d814bf",
+              "cf15c8e3-954c-41f6-ab43-69b8a201d0e0"
+            ],
+            "selectedWireKeys": [
+              "content",
+              "id",
+              "rank",
+              "role",
+              "score"
+            ],
+            "hasWireLineageVersionProof": false,
+            "lineageVersionProofStatus": "unavailable_on_hooks_recall_wire",
+            "selectedIdsMatchT1": null,
+            "currentContentMatchesT1": null,
+            "prependSha256": "sha256:c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+            "preRemovalCount": 2,
+            "deliveredToHookCount": 2,
+            "suppressedAtProxy": false,
+            "proxyDecision": "forward_authorized_response",
+            "unverifiedReasons": [],
+            "reqSessionId": "1fc1950c-11d0-4d67-99d9-2f224ab20adc"
+          },
+          "preTurnTranscriptCheck": null,
+          "outbound": {
+            "observed": true,
+            "totalLlmCalls": 1,
+            "apiEndpoint": "/v1/messages?beta=true",
+            "messageCount": 1,
+            "expectedMinMessages": 1,
+            "priorMessageCount": 0,
+            "continuityIntact": true,
+            "priorPromptsPresent": true,
+            "currentPromptPresent": true,
+            "measurement": {
+              "observed": true,
+              "exactWireJsonBytes": 18520,
+              "retained": {
+                "blockCount": 0,
+                "exactUtf8Bytes": 0,
+                "charLength": 0,
+                "estimatedTokensCharsDiv4": 0,
+                "positions": []
+              },
+              "newTurn": {
+                "blockCount": 1,
+                "exactUtf8Bytes": 429,
+                "charLength": 427,
+                "estimatedTokensCharsDiv4": 107,
+                "positions": [
+                  {
+                    "messageIndex": 0,
+                    "contentIndex": 3,
+                    "role": "user"
+                  }
+                ]
+              },
+              "totalBlockCopies": 1,
+              "providerBillingTokens": {
+                "inputTokens": null,
+                "outputTokens": null,
+                "cacheReadInputTokens": null,
+                "cacheCreationInputTokens": null,
+                "status": "unmeasured_stub_llm_no_usage_telemetry"
+              }
+            },
+            "tokenPresence": {
+              "kestrelInRetained": false,
+              "kestrelInNewTurn": true,
+              "ospreyInRetained": false,
+              "ospreyInNewTurn": true
+            },
+            "postHocRetention": {
+              "status": "verified_delivery_or_silent",
+              "actualRetainedExposed": false,
+              "actualNewDelivered": true,
+              "falseOmission": false,
+              "unverifiedOmission": false,
+              "violationCode": null,
+              "missingFactKeys": []
+            }
+          }
+        },
+        {
+          "schema_version": "[tracker ref].m1-live-opportunity.v1",
+          "opportunity_id": "opp-m1-simulated_incremental-t2",
+          "join": {
+            "run_id": "m1-live-pair-v1",
+            "arm": "simulated_incremental",
+            "paired_scenario_id": "rehearsal-kestrel-m1",
+            "principal": "syn-owner",
+            "project": "project:kestrel-trace",
+            "grants_digest": "66eb67ced16e16c114fac5bfb25c6bc594fdca9b3605b35070991c7a3df69fbc",
+            "grant_active": true,
+            "recipient": "stub-local",
+            "host": "claudecode",
+            "session_id": "1fc1950c-11d0-4d67-99d9-2f224ab20adc",
+            "epoch": 1,
+            "turn": 2,
+            "step": 0,
+            "event_kind": "prompt_submit",
+            "model_call": 2
+          },
+          "host_build": "claudecode 2.1.357 (sandbox-exec + read-only /usr/bin/mktemp shim)",
+          "evidence_boundary": "live_service_sandboxed_claude_cli_continued_session_stub_llm_assembly_only",
+          "cli": {
+            "exitCode": 0,
+            "timedOut": false,
+            "stdoutSnippet": "Stub ok turn 5.\n",
+            "stderrSnippet": ""
+          },
+          "wire": {
+            "httpCalled": true,
+            "route": "/hooks/recall",
+            "status": 200,
+            "latencyMs": 87.7,
+            "scopedAuthVerified": true,
+            "selectedIds": [
+              "95daf367-aa8d-430a-83fa-98c923d814bf",
+              "cf15c8e3-954c-41f6-ab43-69b8a201d0e0"
+            ],
+            "selectedWireKeys": [
+              "content",
+              "id",
+              "rank",
+              "role",
+              "score"
+            ],
+            "hasWireLineageVersionProof": false,
+            "lineageVersionProofStatus": "unavailable_on_hooks_recall_wire",
+            "selectedIdsMatchT1": true,
+            "currentContentMatchesT1": true,
+            "prependSha256": "sha256:c6ea880b7c880c0ba3447467ec84c9914113b5df4f09d65836017df960ffeb3e",
+            "preRemovalCount": 2,
+            "deliveredToHookCount": 2,
+            "suppressedAtProxy": false,
+            "proxyDecision": "kept_fresh_authorized_delivery_simulation_unmeasured",
+            "unverifiedReasons": [
+              "lineage_version_proof_unavailable_on_hooks_recall_wire",
+              "no_non_transcript_preturn_visibility_proof_cannot_suppress_on_transcript_alone"
+            ],
+            "reqSessionId": "1fc1950c-11d0-4d67-99d9-2f224ab20adc"
+          },
+          "preTurnTranscriptCheck": {
+            "sessionJsonlFound": true,
+            "fileCountInProjectsDir": 1,
+            "containsRelevantMemoriesTag": true,
+            "containsAllExpectedTokens": true,
+            "compactionMarkerDetected": false,
+            "provisionalTranscriptOnly": true,
+            "note": "Transcript inspection is strictly provisional and NEVER guarantees retained outbound exposure."
+          },
+          "outbound": {
+            "observed": true,
+            "totalLlmCalls": 1,
+            "apiEndpoint": "/v1/messages?beta=true",
+            "messageCount": 3,
+            "expectedMinMessages": 3,
+            "priorMessageCount": 2,
+            "continuityIntact": true,
+            "priorPromptsPresent": true,
+            "currentPromptPresent": true,
+            "measurement": {
+              "observed": true,
+              "exactWireJsonBytes": 19288,
+              "retained": {
+                "blockCount": 1,
+                "exactUtf8Bytes": 429,
+                "charLength": 427,
+                "estimatedTokensCharsDiv4": 107,
+                "positions": [
+                  {
+                    "messageIndex": 0,
+                    "contentIndex": 3,
+                    "role": "user"
+                  }
+                ]
+              },
+              "newTurn": {
+                "blockCount": 1,
+                "exactUtf8Bytes": 430,
+                "charLength": 428,
+                "estimatedTokensCharsDiv4": 107,
+                "positions": [
+                  {
+                    "messageIndex": 2,
+                    "contentIndex": 1,
+                    "role": "user"
+                  }
+                ]
+              },
+              "totalBlockCopies": 2,
+              "providerBillingTokens": {
+                "inputTokens": null,
+                "outputTokens": null,
+                "cacheReadInputTokens": null,
+                "cacheCreationInputTokens": null,
+                "status": "unmeasured_stub_llm_no_usage_telemetry"
+              }
+            },
+            "tokenPresence": {
+              "kestrelInRetained": true,
+              "kestrelInNewTurn": true,
+              "ospreyInRetained": true,
+              "ospreyInNewTurn": true
+            },
+            "postHocRetention": {
+              "status": "verified_delivery_or_silent",
+              "actualRetainedExposed": true,
+              "actualNewDelivered": true,
+              "falseOmission": false,
+              "unverifiedOmission": false,
+              "violationCode": null,
+              "missingFactKeys": []
+            }
+          }
+        },
+        {
+          "schema_version": "[tracker ref].m1-live-opportunity.v1",
+          "opportunity_id": "opp-m1-simulated_incremental-t3",
+          "join": {
+            "run_id": "m1-live-pair-v1",
+            "arm": "simulated_incremental",
+            "paired_scenario_id": "rehearsal-kestrel-m1",
+            "principal": "syn-owner",
+            "project": "project:kestrel-trace",
+            "grants_digest": "66eb67ced16e16c114fac5bfb25c6bc594fdca9b3605b35070991c7a3df69fbc",
+            "grant_active": true,
+            "recipient": "stub-local",
+            "host": "claudecode",
+            "session_id": "1fc1950c-11d0-4d67-99d9-2f224ab20adc",
+            "epoch": 1,
+            "turn": 3,
+            "step": 0,
+            "event_kind": "prompt_submit",
+            "model_call": 3
+          },
+          "host_build": "claudecode 2.1.357 (sandbox-exec + read-only /usr/bin/mktemp shim)",
+          "evidence_boundary": "live_service_sandboxed_claude_cli_continued_session_stub_llm_assembly_only",
+          "cli": {
+            "exitCode": 0,
+            "timedOut": false,
+            "stdoutSnippet": "Stub ok turn 6.\n",
+            "stderrSnippet": ""
+          },
+          "wire": {
+            "httpCalled": true,
+            "route": "/hooks/recall",
+            "status": 200,
+            "latencyMs": 70.8,
+            "scopedAuthVerified": true,
+            "selectedIds": [],
+            "selectedWireKeys": [],
+            "hasWireLineageVersionProof": false,
+            "lineageVersionProofStatus": "unavailable_on_hooks_recall_wire",
+            "selectedIdsMatchT1": false,
+            "currentContentMatchesT1": false,
+            "prependSha256": null,
+            "preRemovalCount": 0,
+            "deliveredToHookCount": 0,
+            "suppressedAtProxy": false,
+            "proxyDecision": "forward_service_empty_scoped",
+            "unverifiedReasons": [],
+            "reqSessionId": "1fc1950c-11d0-4d67-99d9-2f224ab20adc"
+          },
+          "preTurnTranscriptCheck": {
+            "sessionJsonlFound": true,
+            "fileCountInProjectsDir": 1,
+            "containsRelevantMemoriesTag": true,
+            "containsAllExpectedTokens": true,
+            "compactionMarkerDetected": false,
+            "provisionalTranscriptOnly": true,
+            "note": "Transcript inspection is strictly provisional and NEVER guarantees retained outbound exposure."
+          },
+          "outbound": {
+            "observed": true,
+            "totalLlmCalls": 1,
+            "apiEndpoint": "/v1/messages?beta=true",
+            "messageCount": 5,
+            "expectedMinMessages": 5,
+            "priorMessageCount": 4,
+            "continuityIntact": true,
+            "priorPromptsPresent": true,
+            "currentPromptPresent": true,
+            "measurement": {
+              "observed": true,
+              "exactWireJsonBytes": 19571,
+              "retained": {
+                "blockCount": 2,
+                "exactUtf8Bytes": 859,
+                "charLength": 855,
+                "estimatedTokensCharsDiv4": 214,
+                "positions": [
+                  {
+                    "messageIndex": 0,
+                    "contentIndex": 3,
+                    "role": "user"
+                  },
+                  {
+                    "messageIndex": 2,
+                    "contentIndex": 1,
+                    "role": "user"
+                  }
+                ]
+              },
+              "newTurn": {
+                "blockCount": 0,
+                "exactUtf8Bytes": 0,
+                "charLength": 0,
+                "estimatedTokensCharsDiv4": 0,
+                "positions": []
+              },
+              "totalBlockCopies": 2,
+              "providerBillingTokens": {
+                "inputTokens": null,
+                "outputTokens": null,
+                "cacheReadInputTokens": null,
+                "cacheCreationInputTokens": null,
+                "status": "unmeasured_stub_llm_no_usage_telemetry"
+              }
+            },
+            "tokenPresence": {
+              "kestrelInRetained": true,
+              "kestrelInNewTurn": false,
+              "ospreyInRetained": true,
+              "ospreyInNewTurn": false
+            },
+            "postHocRetention": null
+          }
+        }
+      ]
+    }
+  },
+  "strip_equivalence_by_turn": {
+    "t1": {
+      "evaluated": true,
+      "equivalent": true,
+      "volatile_paths_ignored": [
+        "metadata.user_id"
+      ],
+      "diffs": []
+    },
+    "t2": {
+      "evaluated": true,
+      "equivalent": false,
+      "volatile_paths_ignored": [
+        "metadata.user_id"
+      ],
+      "diffs": [
+        {
+          "path": "messages[1].content[0].text",
+          "reason": "value_mismatch"
+        }
+      ]
+    },
+    "t3": {
+      "evaluated": true,
+      "equivalent": false,
+      "volatile_paths_ignored": [
+        "metadata.user_id"
+      ],
+      "diffs": [
+        {
+          "path": "messages[1].content[0].text",
+          "reason": "value_mismatch"
+        },
+        {
+          "path": "messages[3].content[0].text",
+          "reason": "value_mismatch"
+        }
+      ]
+    }
+  },
+  "forbidden_invariance": {
+    "status": 200,
+    "beforeSelectedIds": [
+      "95daf367-aa8d-430a-83fa-98c923d814bf",
+      "cf15c8e3-954c-41f6-ab43-69b8a201d0e0"
+    ],
+    "afterSelectedIds": [
+      "95daf367-aa8d-430a-83fa-98c923d814bf",
+      "cf15c8e3-954c-41f6-ab43-69b8a201d0e0"
+    ],
+    "selectedIdsIdentical": true,
+    "containsForbidden": false,
+    "passed": true
+  },
+  "unknowns": {
+    "billedInputAndCacheTokens": "unmeasured_stub_llm_no_usage_telemetry",
+    "modelActionRetention": "unmeasured_stub_llm_no_agent_decisions",
+    "wireLineageVersionProof": "unavailable_on_hooks_recall_wire",
+    "incrementalSuppressionSavings": "unmeasured_kept_fresh_authorized_delivery_due_to_unverified_lineage_and_transcript_only_preturn_state"
+  }
+}

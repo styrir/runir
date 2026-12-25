@@ -1,0 +1,22 @@
+{
+  "seq": 15,
+  "id": "SR15",
+  "launch": 2,
+  "at": "2026-12-23T21:06:32.725Z",
+  "atMs": 1798059992725,
+  "method": "POST",
+  "path": "/hooks/recall",
+  "status": 401,
+  "cacheControl": "no-store",
+  "latencyMs": 1.12,
+  "requestBody": {
+    "prompt": "Check the current Kestrel restart staging channel and dock assignment.",
+    "userId": "[tracker ref]-restart-owner",
+    "client": "claudecode",
+    "sessionId": "sess-restart-01",
+    "path": "/workspace/restart/alpha"
+  },
+  "response": {
+    "error": "unauthorized"
+  }
+}

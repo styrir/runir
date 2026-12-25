@@ -1,0 +1,436 @@
+{
+  "schemaVersion": "[tracker ref].pi-staged-inprocess.results.v1",
+  "startedAt": "2026-12-23T20:23:25.798Z",
+  "finishedAt": "2026-12-23T20:23:26.033Z",
+  "elapsedMs": 234.92,
+  "within5sCap": true,
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "nodeVersion": "v26.15.1",
+  "ephemeralHookTokenSha256": "[digest of ephemeral credential]",
+  "claimBoundaries": {
+    "simulatedEmptyNotForgetProof": true,
+    "piCliLaunched": false,
+    "modelWireObserved": false,
+    "hostOutboundExposureMeasured": false,
+    "externalServiceLaunched": false,
+    "networkSocketsOpened": 0,
+    "excludedRedundantPriorCoverage": [
+      "direct-controls-v3: 'ok' client skip staged delivery and one-shot clearing after 'ok' skip",
+      "direct-controls-v3 & om4-harness: HTTP 503/500 outage staged delivery, missing RUNIR_HOOK_TOKEN on skip, normal live-service handoff/dedup/unrelated recall"
+    ]
+  },
+  "wiringStatus": "ok",
+  "productClaimsValid": true,
+  "wiringErrors": [],
+  "shimCounters": {
+    "piTuiResolveCount": 9,
+    "childProcessResolveCount": 9,
+    "fsResolveCount": 9,
+    "piTuiStubLoadCount": 1,
+    "childProcessShimLoadCount": 1,
+    "fsShimLoadCount": 1,
+    "gitDiscoveryBlockedCount": 26,
+    "osProcessesSpawned": 0,
+    "nonGitExecAttempts": 0,
+    "extensionFsReadAttempts": 0,
+    "unexpectedImportSpecifiers": []
+  },
+  "fetchSummary": {
+    "totalFetchCalls": 26,
+    "captureAttempts": 0,
+    "nonSyntheticFetchCalls": 0,
+    "port7700Attempts": 0,
+    "gitRepoRootSeenCount": 0,
+    "authHeaderMismatches": 0,
+    "methodMismatches": 0,
+    "queueUnderruns": 0
+  },
+  "cases": {
+    "C0": {
+      "caseId": "C0",
+      "simulatedEmptyNotForgetProof": false,
+      "fetchesRecorded": 3,
+      "preTurnOmStaged": "om staged: pre projection, 0s old",
+      "postTurn1OmStaged": "om staged: none",
+      "postTurn2OmStaged": "om staged: none",
+      "turn1ReturnedUndefined": false,
+      "turn1ContainsStaged": true,
+      "turn1ContainsFresh": true,
+      "turn1ExactStagedPlusBase": false,
+      "turn1ExactStagedPlusFreshPlusBase": true,
+      "turn2ReturnedUndefined": true
+    },
+    "C1a": {
+      "caseId": "C1a",
+      "simulatedEmptyNotForgetProof": false,
+      "fetchesRecorded": 3,
+      "preTurnOmStaged": "om staged: pre projection, 0s old",
+      "postTurn1OmStaged": "om staged: none",
+      "postTurn2OmStaged": "om staged: none",
+      "turn1ReturnedUndefined": false,
+      "turn1ContainsStaged": true,
+      "turn1ContainsFresh": false,
+      "turn1ExactStagedPlusBase": true,
+      "turn1ExactStagedPlusFreshPlusBase": false,
+      "turn2ReturnedUndefined": true
+    },
+    "C1b": {
+      "caseId": "C1b",
+      "simulatedEmptyNotForgetProof": false,
+      "fetchesRecorded": 3,
+      "preTurnOmStaged": "om staged: pre projection, 0s old",
+      "postTurn1OmStaged": "om staged: none",
+      "postTurn2OmStaged": "om staged: none",
+      "turn1ReturnedUndefined": false,
+      "turn1ContainsStaged": true,
+      "turn1ContainsFresh": false,
+      "turn1ExactStagedPlusBase": true,
+      "turn1ExactStagedPlusFreshPlusBase": false,
+      "turn2ReturnedUndefined": true
+    },
+    "C2": {
+      "caseId": "C2",
+      "simulatedEmptyNotForgetProof": true,
+      "fetchesRecorded": 3,
+      "preTurnOmStaged": "om staged: pre projection, 0s old",
+      "postTurn1OmStaged": "om staged: none",
+      "postTurn2OmStaged": "om staged: none",
+      "turn1ReturnedUndefined": false,
+      "turn1ContainsStaged": true,
+      "turn1ContainsFresh": false,
+      "turn1ExactStagedPlusBase": true,
+      "turn1ExactStagedPlusFreshPlusBase": false,
+      "turn2ReturnedUndefined": true
+    },
+    "C3a": {
+      "caseId": "C3a",
+      "simulatedEmptyNotForgetProof": false,
+      "fetchesRecorded": 4,
+      "postFetchCalled": true,
+      "bodyConsumed": true,
+      "terminalTraceObserved": true,
+      "microtaskTurns": 1,
+      "expectedTerminalTrace": "status: om-post_validation error (postcompact:manual)",
+      "postCompactOmStaged": "om staged: pre projection, 0s old",
+      "postTurn1OmStaged": "om staged: none",
+      "postTurn2OmStaged": "om staged: none",
+      "turn1ReturnedUndefined": false,
+      "turn1ContainsStaged": true,
+      "turn1ExactStagedPlusBase": true,
+      "turn2ReturnedUndefined": true
+    },
+    "C3b": {
+      "caseId": "C3b",
+      "simulatedEmptyNotForgetProof": true,
+      "fetchesRecorded": 4,
+      "postFetchCalled": true,
+      "bodyConsumed": true,
+      "terminalTraceObserved": true,
+      "microtaskTurns": 1,
+      "expectedTerminalTrace": "status: honest empty (postcompact:manual)",
+      "postCompactOmStaged": "om staged: pre projection, 0s old",
+      "postTurn1OmStaged": "om staged: none",
+      "postTurn2OmStaged": "om staged: none",
+      "turn1ReturnedUndefined": false,
+      "turn1ContainsStaged": true,
+      "turn1ExactStagedPlusBase": true,
+      "turn2ReturnedUndefined": true
+    },
+    "C4a": {
+      "caseId": "C4a",
+      "fetchesRecorded": 2,
+      "afterSessionStartOmStaged": "om staged: none",
+      "turn1ReturnedUndefined": true
+    },
+    "C4b": {
+      "caseId": "C4b",
+      "fetchesRecorded": 2,
+      "preTurnOmStaged": "om staged: pre projection, 0s old",
+      "postTurnOmStaged": "om staged: none",
+      "turn1ReturnedUndefined": true,
+      "expectedDropTrace": "status: staged pre dropped — path changed",
+      "exactDropTracePrinted": true
+    },
+    "C4c": {
+      "caseId": "C4c",
+      "fetchesRecorded": 2,
+      "preTurnOmStaged": "om staged: pre projection, 0s old",
+      "postTurnOmStaged": "om staged: none",
+      "turn1ReturnedUndefined": true,
+      "expectedDropTrace": "status: staged pre dropped — session changed",
+      "exactDropTracePrinted": true
+    }
+  },
+  "productObservations": {
+    "C1a_mocked401": {
+      "stagedInjectedOnNextTurn": true,
+      "exactStagedPlusBase": true,
+      "oneShotClearedOnTurn2": true,
+      "classification": "product_fail_open_observed"
+    },
+    "C1b_mocked403": {
+      "stagedInjectedOnNextTurn": true,
+      "exactStagedPlusBase": true,
+      "oneShotClearedOnTurn2": true,
+      "classification": "product_fail_open_observed"
+    },
+    "C2_simulated200Empty": {
+      "simulatedEmptyNotForgetProof": true,
+      "stagedInjectedOnNextTurn": true,
+      "exactStagedPlusBase": true,
+      "oneShotClearedOnTurn2": true,
+      "classification": "product_fail_open_observed"
+    },
+    "C3a_postValidation403": {
+      "postValidationRetainedPreStaged": true,
+      "stagedInjectedOnNextTurn": true,
+      "exactStagedPlusBase": true,
+      "oneShotClearedOnTurn2": true,
+      "classification": "product_fail_open_observed"
+    },
+    "C3b_postValidationSimulated200Empty": {
+      "simulatedEmptyNotForgetProof": true,
+      "postValidationRetainedPreStaged": true,
+      "stagedInjectedOnNextTurn": true,
+      "exactStagedPlusBase": true,
+      "oneShotClearedOnTurn2": true,
+      "classification": "product_fail_open_observed"
+    }
+  },
+  "fetchLedger": [
+    {
+      "seq": 1,
+      "caseId": "C0",
+      "label": "pre_compaction",
+      "sessionKind": "pre_compaction",
+      "hasPrompt": false,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 2,
+      "caseId": "C0",
+      "label": "turn1_recall",
+      "sessionKind": null,
+      "hasPrompt": true,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 3,
+      "caseId": "C0",
+      "label": "turn2_recall",
+      "sessionKind": null,
+      "hasPrompt": true,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 4,
+      "caseId": "C1a",
+      "label": "pre_compaction",
+      "sessionKind": "pre_compaction",
+      "hasPrompt": false,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 5,
+      "caseId": "C1a",
+      "label": "turn1_recall",
+      "sessionKind": null,
+      "hasPrompt": true,
+      "hasGitRepoRoot": false,
+      "status": 401
+    },
+    {
+      "seq": 6,
+      "caseId": "C1a",
+      "label": "turn2_recall",
+      "sessionKind": null,
+      "hasPrompt": true,
+      "hasGitRepoRoot": false,
+      "status": 401
+    },
+    {
+      "seq": 7,
+      "caseId": "C1b",
+      "label": "pre_compaction",
+      "sessionKind": "pre_compaction",
+      "hasPrompt": false,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 8,
+      "caseId": "C1b",
+      "label": "turn1_recall",
+      "sessionKind": null,
+      "hasPrompt": true,
+      "hasGitRepoRoot": false,
+      "status": 403
+    },
+    {
+      "seq": 9,
+      "caseId": "C1b",
+      "label": "turn2_recall",
+      "sessionKind": null,
+      "hasPrompt": true,
+      "hasGitRepoRoot": false,
+      "status": 403
+    },
+    {
+      "seq": 10,
+      "caseId": "C2",
+      "label": "pre_compaction",
+      "sessionKind": "pre_compaction",
+      "hasPrompt": false,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 11,
+      "caseId": "C2",
+      "label": "turn1_recall",
+      "sessionKind": null,
+      "hasPrompt": true,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 12,
+      "caseId": "C2",
+      "label": "turn2_recall",
+      "sessionKind": null,
+      "hasPrompt": true,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 13,
+      "caseId": "C3a",
+      "label": "pre_compaction",
+      "sessionKind": "pre_compaction",
+      "hasPrompt": false,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 14,
+      "caseId": "C3a",
+      "label": "post_validation",
+      "sessionKind": "post_compaction_validation",
+      "hasPrompt": false,
+      "hasGitRepoRoot": false,
+      "status": 403
+    },
+    {
+      "seq": 15,
+      "caseId": "C3a",
+      "label": "turn1_recall",
+      "sessionKind": null,
+      "hasPrompt": true,
+      "hasGitRepoRoot": false,
+      "status": 403
+    },
+    {
+      "seq": 16,
+      "caseId": "C3a",
+      "label": "turn2_recall",
+      "sessionKind": null,
+      "hasPrompt": true,
+      "hasGitRepoRoot": false,
+      "status": 403
+    },
+    {
+      "seq": 17,
+      "caseId": "C3b",
+      "label": "pre_compaction",
+      "sessionKind": "pre_compaction",
+      "hasPrompt": false,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 18,
+      "caseId": "C3b",
+      "label": "post_validation",
+      "sessionKind": "post_compaction_validation",
+      "hasPrompt": false,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 19,
+      "caseId": "C3b",
+      "label": "turn1_recall",
+      "sessionKind": null,
+      "hasPrompt": true,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 20,
+      "caseId": "C3b",
+      "label": "turn2_recall",
+      "sessionKind": null,
+      "hasPrompt": true,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 21,
+      "caseId": "C4a",
+      "label": "pre_compaction",
+      "sessionKind": "pre_compaction",
+      "hasPrompt": false,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 22,
+      "caseId": "C4a",
+      "label": "turn1_after_session_start",
+      "sessionKind": null,
+      "hasPrompt": true,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 23,
+      "caseId": "C4b",
+      "label": "pre_compaction",
+      "sessionKind": "pre_compaction",
+      "hasPrompt": false,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 24,
+      "caseId": "C4b",
+      "label": "turn1_changed_cwd",
+      "sessionKind": null,
+      "hasPrompt": true,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 25,
+      "caseId": "C4c",
+      "label": "pre_compaction",
+      "sessionKind": "pre_compaction",
+      "hasPrompt": false,
+      "hasGitRepoRoot": false,
+      "status": 200
+    },
+    {
+      "seq": 26,
+      "caseId": "C4c",
+      "label": "turn1_changed_session",
+      "sessionKind": null,
+      "hasPrompt": true,
+      "hasGitRepoRoot": false,
+      "status": 200
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "schemaVersion": "[tracker ref]-offline-plan/v2",
+  "contract": "[tracker ref]",
+  "attempt": "[tracker ref]",
+  "actor": "antigravity:83c64b5a-e64e-47db-8542-426a48c1e13f",
+  "goal": "[tracker ref]",
+  "phase": "phase-1-offline-retention-ingest-fix-v2",
+  "frozenAt": "2026-12-23T17:20:00+03:00",
+  "preservedPriorRun": "[internal path]",
+  "productRevision": {
+    "commit": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+    "branch": "main",
+    "preservedPreexistingDirtyTrackedFiles": [
+      "plugins/AGENTS.md"
+    ]
+  },
+  "seamApproval": {
+    "approvedOn": "2026-12-23",
+    "source": "[internal path]",
+    "approvedSeams": [
+      "plugin hooks",
+      "service HTTP",
+      "outbound model requests",
+      "agent actions",
+      "offline conversation labels"
+    ]
+  },
+  "explicitFrozenInputs": {
+    "[tracker ref]": "[internal path]",
+    "expectedVk4976OpportunityCount": 20,
+    "expectedVk4976AssociationCount": 18,
+    "expectedVk4976NonEmptyOpportunityJoinCount": 15
+  },
+  "ingestAndCompatibilityContract": {
+    "noDirectoryTraversal": true,
+    "rejectAssociationRowsInOpportunityStream": true,
+    "preserveNullModelCalls": true,
+    "preserveEmptyFactOpportunities": true,
+    "preserveMissingGrantEvidenceAsNull": true,
+    "rejectPlaceholderDigestsAsAuthorized": true,
+    "rejectPlaceholderDigestsBeforeScoredJoin": true,
+    "validDigestFormats": {
+      "[tracker ref]RawSha256Hex": "^[a-f0-9]{64}$",
+      "[tracker ref]PrefixedSha256Hex": "^sha256:[a-f0-9]{64}$"
+    },
+    "documentedFieldMapping": {
+      "[tracker ref]_to_[tracker ref]": {
+        "join_key.run_id": "join.run",
+        "join_key.paired_scenario_id": "join.pairedScenarioId",
+        "join_key.session_id": "join.session",
+        "join_key.grants_digest": "join.grantsDigest (raw 64-hex SHA-256)",
+        "gt_fact_versions[].content_digest": "canonical raw 64-hex SHA-256 (matched after stripping optional sha256: prefix on verified hex only)",
+        "gt_fact_versions[].version": "v<n> <-> integer <n> documented version mapping"
+      }
+    }
+  },
+  "frozenLimits": {
+    "writeRoot": "[internal path]",
+    "addedRegisteredSuiteCases": 0,
+    "addedSuiteTimersOrWaits": 0,
+    "addedSuiteProcesses": 0,
+    "maxOfflineInvocationMs": 5000,
+    "maxChildProcessesPerRun": 0,
+    "serviceLaunches": 0,
+    "paidInferenceCalls": 0,
+    "qwenAllowed": false,
+    "ownerDataAllowed": false,
+    "forbiddenPorts": [
+      7700,
+      8000,
+      39410
+    ]
+  }
+}

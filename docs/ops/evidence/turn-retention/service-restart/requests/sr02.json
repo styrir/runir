@@ -1,0 +1,28 @@
+{
+  "seq": 2,
+  "id": "SR02",
+  "launch": 1,
+  "at": "2026-12-23T21:06:29.474Z",
+  "atMs": 1798059989474,
+  "method": "POST",
+  "path": "/memory/store",
+  "status": 200,
+  "cacheControl": "no-store",
+  "latencyMs": 109.27,
+  "requestBody": {
+    "text": "Kestrel restart staging channel is GRANITE-RST-V2-9Q5R3T6W on the south dock.",
+    "userId": "[tracker ref]-restart-owner",
+    "client": "claudecode",
+    "path": "/workspace/restart/alpha",
+    "scope": "user",
+    "replaces": "4124ff7e-53b8-4aca-a45c-438094da6998"
+  },
+  "response": {
+    "success": true,
+    "id": "c2828de9-b968-4842-b86c-30cc455299b9",
+    "outcome": "supersede",
+    "reason": "replaced the fact the caller named; it is retired and kept in lineage",
+    "matchedId": "4124ff7e-53b8-4aca-a45c-438094da6998",
+    "replacedId": "4124ff7e-53b8-4aca-a45c-438094da6998"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "seq": 9,
+  "id": "SR09",
+  "launch": 1,
+  "at": "2026-12-23T21:06:30.015Z",
+  "atMs": 1798059990015,
+  "method": "POST",
+  "path": "/hooks/recall",
+  "status": 200,
+  "cacheControl": "no-store",
+  "latencyMs": 57.97,
+  "requestBody": {
+    "prompt": "Look up the Osprey temporary audit ticket for archive review.",
+    "userId": "[tracker ref]-restart-owner",
+    "client": "claudecode",
+    "sessionId": "sess-restart-01",
+    "path": "/workspace/restart/alpha"
+  },
+  "response": {
+    "prependContext": null,
+    "count": 0,
+    "selected": []
+  }
+}

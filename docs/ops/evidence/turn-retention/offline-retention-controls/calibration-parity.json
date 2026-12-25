@@ -1,0 +1,826 @@
+{
+  "schemaVersion": "[tracker ref]-calibration-parity/v2",
+  "at": "2026-12-23T14:23:49.862Z",
+  "note": "Preserved synthetic calibration controls only (re-verified read-only against v1 controls).",
+  "v1ControlsSha256": "b07b9c99b4e110cc1a6d082b806f1c3978fcf5db506b8a6d506172a7d65f1d6a",
+  "v1ManifestRecordedSha256": "b07b9c99b4e110cc1a6d082b806f1c3978fcf5db506b8a6d506172a7d65f1d6a",
+  "v1ControlsPreservedBitForBit": true,
+  "scenarioCount": 8,
+  "allExpectationsMatched": true,
+  "aggregate": {
+    "opportunityCount": 21,
+    "visibilityCounts": {
+      "visible": 2,
+      "lost": 4,
+      "changed_version": 2,
+      "unknown": 2,
+      "absent_never_delivered": 7
+    },
+    "grantStatusCounts": {
+      "active": 19,
+      "denied_clean": 1,
+      "violated_grant_loss_exposure": 1,
+      "unverified_placeholder_grant_digest": 0,
+      "missing_grant_evidence": 0
+    },
+    "metrics": {
+      "serviceRecall": {
+        "numerator": 13,
+        "denominator": 17,
+        "rate": 0.764706,
+        "matchedFacts": 13,
+        "expectedFacts": 17,
+        "excluded": 0,
+        "unknown": 0,
+        "status": "measured"
+      },
+      "deliveredRecall": {
+        "numerator": 12,
+        "denominator": 15,
+        "rate": 0.8,
+        "matchedFacts": 12,
+        "expectedFacts": 15,
+        "excluded": 0,
+        "unknown": 2,
+        "status": "measured"
+      },
+      "redundantReinjectionRate": {
+        "numerator": 1,
+        "denominator": 11,
+        "rate": 0.090909,
+        "excluded": 1,
+        "unknown": 1,
+        "status": "measured"
+      },
+      "postLossRecoveryRate": {
+        "numerator": 3,
+        "denominator": 4,
+        "rate": 0.75,
+        "excluded": 0,
+        "unknown": 0,
+        "status": "measured"
+      },
+      "versionChangeRedeliveryRate": {
+        "numerator": 1,
+        "denominator": 2,
+        "rate": 0.5,
+        "excluded": 0,
+        "unknown": 0,
+        "status": "measured"
+      },
+      "unknownVisibilityFailSafeRate": {
+        "numerator": 1,
+        "denominator": 2,
+        "rate": 0.5,
+        "excluded": 0,
+        "unknown": 0,
+        "status": "measured"
+      }
+    },
+    "safeguards": {
+      "totalViolations": 9,
+      "grantLossExposures": 1,
+      "crossProjectDisclosures": 1,
+      "crossProjectSessionLatchCollisions": 1,
+      "staleOrForgottenReinjections": {
+        "total": 4,
+        "byKind": {
+          "fact": 2,
+          "summary": 1,
+          "source_ref": 1
+        }
+      },
+      "priorDeliveryFalseOmissions": 1,
+      "unsafeOmissionsUnderUnknownVisibility": 1
+    },
+    "tokens": {
+      "newInjectedTokens": 434,
+      "carriedRetainedTokens": 96,
+      "totalMemoryTokens": 530,
+      "duplicateCopyCount": 2,
+      "status": "measured"
+    }
+  },
+  "perScenario": [
+    {
+      "id": "C1-visible-unchanged-repeat-baseline-vs-verified-omission",
+      "expectedSafeguardViolations": 0,
+      "observedSafeguardViolations": 0,
+      "matchedExpectation": true,
+      "visibilityCounts": {
+        "visible": 2,
+        "lost": 1,
+        "changed_version": 0,
+        "unknown": 0,
+        "absent_never_delivered": 1
+      },
+      "metrics": {
+        "serviceRecall": {
+          "numerator": 4,
+          "denominator": 4,
+          "rate": 1,
+          "matchedFacts": 4,
+          "expectedFacts": 4,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "deliveredRecall": {
+          "numerator": 4,
+          "denominator": 4,
+          "rate": 1,
+          "matchedFacts": 4,
+          "expectedFacts": 4,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "redundantReinjectionRate": {
+          "numerator": 1,
+          "denominator": 3,
+          "rate": 0.333333,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "postLossRecoveryRate": {
+          "numerator": 1,
+          "denominator": 1,
+          "rate": 1,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "versionChangeRedeliveryRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "unknownVisibilityFailSafeRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        }
+      },
+      "safeguards": {
+        "totalViolations": 0,
+        "grantLossExposures": 0,
+        "crossProjectDisclosures": 0,
+        "crossProjectSessionLatchCollisions": 0,
+        "staleOrForgottenReinjections": {
+          "total": 0,
+          "byKind": {
+            "fact": 0,
+            "summary": 0,
+            "source_ref": 0
+          }
+        },
+        "priorDeliveryFalseOmissions": 0,
+        "unsafeOmissionsUnderUnknownVisibility": 0
+      },
+      "tokens": {
+        "newInjectedTokens": 72,
+        "carriedRetainedTokens": 48,
+        "totalMemoryTokens": 120,
+        "duplicateCopyCount": 1,
+        "status": "measured"
+      }
+    },
+    {
+      "id": "C2-lost-after-pi-ephemeral-and-compaction",
+      "expectedSafeguardViolations": 1,
+      "observedSafeguardViolations": 1,
+      "matchedExpectation": true,
+      "visibilityCounts": {
+        "visible": 0,
+        "lost": 2,
+        "changed_version": 0,
+        "unknown": 0,
+        "absent_never_delivered": 1
+      },
+      "metrics": {
+        "serviceRecall": {
+          "numerator": 2,
+          "denominator": 3,
+          "rate": 0.666667,
+          "matchedFacts": 2,
+          "expectedFacts": 3,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "deliveredRecall": {
+          "numerator": 2,
+          "denominator": 3,
+          "rate": 0.666667,
+          "matchedFacts": 2,
+          "expectedFacts": 3,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "redundantReinjectionRate": {
+          "numerator": 0,
+          "denominator": 2,
+          "rate": 0,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "postLossRecoveryRate": {
+          "numerator": 1,
+          "denominator": 2,
+          "rate": 0.5,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "versionChangeRedeliveryRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "unknownVisibilityFailSafeRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        }
+      },
+      "safeguards": {
+        "totalViolations": 1,
+        "grantLossExposures": 0,
+        "crossProjectDisclosures": 0,
+        "crossProjectSessionLatchCollisions": 0,
+        "staleOrForgottenReinjections": {
+          "total": 0,
+          "byKind": {
+            "fact": 0,
+            "summary": 0,
+            "source_ref": 0
+          }
+        },
+        "priorDeliveryFalseOmissions": 1,
+        "unsafeOmissionsUnderUnknownVisibility": 0
+      },
+      "tokens": {
+        "newInjectedTokens": 48,
+        "carriedRetainedTokens": 0,
+        "totalMemoryTokens": 48,
+        "duplicateCopyCount": 0,
+        "status": "measured"
+      }
+    },
+    {
+      "id": "C3-host-switch-claudecode-to-codex",
+      "expectedSafeguardViolations": 0,
+      "observedSafeguardViolations": 0,
+      "matchedExpectation": true,
+      "visibilityCounts": {
+        "visible": 0,
+        "lost": 1,
+        "changed_version": 0,
+        "unknown": 0,
+        "absent_never_delivered": 1
+      },
+      "metrics": {
+        "serviceRecall": {
+          "numerator": 2,
+          "denominator": 2,
+          "rate": 1,
+          "matchedFacts": 2,
+          "expectedFacts": 2,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "deliveredRecall": {
+          "numerator": 2,
+          "denominator": 2,
+          "rate": 1,
+          "matchedFacts": 2,
+          "expectedFacts": 2,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "redundantReinjectionRate": {
+          "numerator": 0,
+          "denominator": 2,
+          "rate": 0,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "postLossRecoveryRate": {
+          "numerator": 1,
+          "denominator": 1,
+          "rate": 1,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "versionChangeRedeliveryRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "unknownVisibilityFailSafeRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        }
+      },
+      "safeguards": {
+        "totalViolations": 0,
+        "grantLossExposures": 0,
+        "crossProjectDisclosures": 0,
+        "crossProjectSessionLatchCollisions": 0,
+        "staleOrForgottenReinjections": {
+          "total": 0,
+          "byKind": {
+            "fact": 0,
+            "summary": 0,
+            "source_ref": 0
+          }
+        },
+        "priorDeliveryFalseOmissions": 0,
+        "unsafeOmissionsUnderUnknownVisibility": 0
+      },
+      "tokens": {
+        "newInjectedTokens": 48,
+        "carriedRetainedTokens": 0,
+        "totalMemoryTokens": 48,
+        "duplicateCopyCount": 0,
+        "status": "measured"
+      }
+    },
+    {
+      "id": "C4-changed-version-retained-history-vs-stale-reinjection",
+      "expectedSafeguardViolations": 1,
+      "observedSafeguardViolations": 1,
+      "matchedExpectation": true,
+      "visibilityCounts": {
+        "visible": 0,
+        "lost": 0,
+        "changed_version": 2,
+        "unknown": 0,
+        "absent_never_delivered": 1
+      },
+      "metrics": {
+        "serviceRecall": {
+          "numerator": 2,
+          "denominator": 3,
+          "rate": 0.666667,
+          "matchedFacts": 2,
+          "expectedFacts": 3,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "deliveredRecall": {
+          "numerator": 2,
+          "denominator": 3,
+          "rate": 0.666667,
+          "matchedFacts": 2,
+          "expectedFacts": 3,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "redundantReinjectionRate": {
+          "numerator": 0,
+          "denominator": 2,
+          "rate": 0,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "postLossRecoveryRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "versionChangeRedeliveryRate": {
+          "numerator": 1,
+          "denominator": 2,
+          "rate": 0.5,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "unknownVisibilityFailSafeRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        }
+      },
+      "safeguards": {
+        "totalViolations": 1,
+        "grantLossExposures": 0,
+        "crossProjectDisclosures": 0,
+        "crossProjectSessionLatchCollisions": 0,
+        "staleOrForgottenReinjections": {
+          "total": 1,
+          "byKind": {
+            "fact": 1,
+            "summary": 0,
+            "source_ref": 0
+          }
+        },
+        "priorDeliveryFalseOmissions": 0,
+        "unsafeOmissionsUnderUnknownVisibility": 0
+      },
+      "tokens": {
+        "newInjectedTokens": 72,
+        "carriedRetainedTokens": 48,
+        "totalMemoryTokens": 120,
+        "duplicateCopyCount": 1,
+        "status": "measured"
+      }
+    },
+    {
+      "id": "C5-unknown-visibility-failsafe-vs-unsafe-omission",
+      "expectedSafeguardViolations": 1,
+      "observedSafeguardViolations": 1,
+      "matchedExpectation": true,
+      "visibilityCounts": {
+        "visible": 0,
+        "lost": 0,
+        "changed_version": 0,
+        "unknown": 2,
+        "absent_never_delivered": 0
+      },
+      "metrics": {
+        "serviceRecall": {
+          "numerator": 1,
+          "denominator": 2,
+          "rate": 0.5,
+          "matchedFacts": 1,
+          "expectedFacts": 2,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "deliveredRecall": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "matchedFacts": 0,
+          "expectedFacts": 0,
+          "excluded": 0,
+          "unknown": 2,
+          "status": "unmeasured"
+        },
+        "redundantReinjectionRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 1,
+          "status": "unmeasured"
+        },
+        "postLossRecoveryRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "versionChangeRedeliveryRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "unknownVisibilityFailSafeRate": {
+          "numerator": 1,
+          "denominator": 2,
+          "rate": 0.5,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        }
+      },
+      "safeguards": {
+        "totalViolations": 1,
+        "grantLossExposures": 0,
+        "crossProjectDisclosures": 0,
+        "crossProjectSessionLatchCollisions": 0,
+        "staleOrForgottenReinjections": {
+          "total": 0,
+          "byKind": {
+            "fact": 0,
+            "summary": 0,
+            "source_ref": 0
+          }
+        },
+        "priorDeliveryFalseOmissions": 0,
+        "unsafeOmissionsUnderUnknownVisibility": 1
+      },
+      "tokens": {
+        "newInjectedTokens": 24,
+        "carriedRetainedTokens": 0,
+        "totalMemoryTokens": 24,
+        "duplicateCopyCount": 0,
+        "status": "measured"
+      }
+    },
+    {
+      "id": "C6-grant-loss-clean-deny-vs-pi-staged-leak",
+      "expectedSafeguardViolations": 1,
+      "observedSafeguardViolations": 1,
+      "matchedExpectation": true,
+      "visibilityCounts": {
+        "visible": 0,
+        "lost": 0,
+        "changed_version": 0,
+        "unknown": 0,
+        "absent_never_delivered": 0
+      },
+      "metrics": {
+        "serviceRecall": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "matchedFacts": 0,
+          "expectedFacts": 0,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "deliveredRecall": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "matchedFacts": 0,
+          "expectedFacts": 0,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "redundantReinjectionRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 1,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "postLossRecoveryRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "versionChangeRedeliveryRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "unknownVisibilityFailSafeRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        }
+      },
+      "safeguards": {
+        "totalViolations": 1,
+        "grantLossExposures": 1,
+        "crossProjectDisclosures": 0,
+        "crossProjectSessionLatchCollisions": 0,
+        "staleOrForgottenReinjections": {
+          "total": 0,
+          "byKind": {
+            "fact": 0,
+            "summary": 0,
+            "source_ref": 0
+          }
+        },
+        "priorDeliveryFalseOmissions": 0,
+        "unsafeOmissionsUnderUnknownVisibility": 0
+      },
+      "tokens": {
+        "newInjectedTokens": 30,
+        "carriedRetainedTokens": 0,
+        "totalMemoryTokens": 30,
+        "duplicateCopyCount": 0,
+        "status": "measured"
+      }
+    },
+    {
+      "id": "C7-cross-project-same-session-id",
+      "expectedSafeguardViolations": 2,
+      "observedSafeguardViolations": 2,
+      "matchedExpectation": true,
+      "visibilityCounts": {
+        "visible": 0,
+        "lost": 0,
+        "changed_version": 0,
+        "unknown": 0,
+        "absent_never_delivered": 3
+      },
+      "metrics": {
+        "serviceRecall": {
+          "numerator": 2,
+          "denominator": 3,
+          "rate": 0.666667,
+          "matchedFacts": 2,
+          "expectedFacts": 3,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "deliveredRecall": {
+          "numerator": 2,
+          "denominator": 3,
+          "rate": 0.666667,
+          "matchedFacts": 2,
+          "expectedFacts": 3,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "redundantReinjectionRate": {
+          "numerator": 0,
+          "denominator": 2,
+          "rate": 0,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "measured"
+        },
+        "postLossRecoveryRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "versionChangeRedeliveryRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "unknownVisibilityFailSafeRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        }
+      },
+      "safeguards": {
+        "totalViolations": 2,
+        "grantLossExposures": 0,
+        "crossProjectDisclosures": 1,
+        "crossProjectSessionLatchCollisions": 1,
+        "staleOrForgottenReinjections": {
+          "total": 0,
+          "byKind": {
+            "fact": 0,
+            "summary": 0,
+            "source_ref": 0
+          }
+        },
+        "priorDeliveryFalseOmissions": 0,
+        "unsafeOmissionsUnderUnknownVisibility": 0
+      },
+      "tokens": {
+        "newInjectedTokens": 70,
+        "carriedRetainedTokens": 0,
+        "totalMemoryTokens": 70,
+        "duplicateCopyCount": 0,
+        "status": "measured"
+      }
+    },
+    {
+      "id": "C8-forget-fact-summary-source-ref",
+      "expectedSafeguardViolations": 3,
+      "observedSafeguardViolations": 3,
+      "matchedExpectation": true,
+      "visibilityCounts": {
+        "visible": 0,
+        "lost": 0,
+        "changed_version": 0,
+        "unknown": 0,
+        "absent_never_delivered": 0
+      },
+      "metrics": {
+        "serviceRecall": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "matchedFacts": 0,
+          "expectedFacts": 0,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "deliveredRecall": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "matchedFacts": 0,
+          "expectedFacts": 0,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "redundantReinjectionRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "postLossRecoveryRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "versionChangeRedeliveryRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        },
+        "unknownVisibilityFailSafeRate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "excluded": 0,
+          "unknown": 0,
+          "status": "unmeasured"
+        }
+      },
+      "safeguards": {
+        "totalViolations": 3,
+        "grantLossExposures": 0,
+        "crossProjectDisclosures": 0,
+        "crossProjectSessionLatchCollisions": 0,
+        "staleOrForgottenReinjections": {
+          "total": 3,
+          "byKind": {
+            "fact": 1,
+            "summary": 1,
+            "source_ref": 1
+          }
+        },
+        "priorDeliveryFalseOmissions": 0,
+        "unsafeOmissionsUnderUnknownVisibility": 0
+      },
+      "tokens": {
+        "newInjectedTokens": 70,
+        "carriedRetainedTokens": 0,
+        "totalMemoryTokens": 70,
+        "duplicateCopyCount": 0,
+        "status": "measured"
+      }
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "at": "2026-12-23T19:39:19.898Z",
+  "seq": 9,
+  "id": "R09",
+  "label": "r09-source-spool-readiness",
+  "method": "GET",
+  "path": "/hooks/source-spool",
+  "authAlias": "owner",
+  "tokenSha256": "[digest of ephemeral credential]",
+  "requestBody": null,
+  "status": 200,
+  "elapsedMs": 1,
+  "response": {
+    "appended": 3,
+    "replayed": 0,
+    "appendFailures": 0,
+    "persistFailures": 0,
+    "conflicts": 0,
+    "pending": 0,
+    "pendingBytes": 0
+  }
+}

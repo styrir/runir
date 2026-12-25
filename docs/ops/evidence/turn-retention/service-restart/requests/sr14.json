@@ -1,0 +1,43 @@
+{
+  "seq": 14,
+  "id": "SR14",
+  "launch": 2,
+  "at": "2026-12-23T21:06:32.721Z",
+  "atMs": 1798059992721,
+  "method": "GET",
+  "path": "/memory/lineage/c2828de9-b968-4842-b86c-30cc455299b9?userId=[tracker ref]-restart-owner",
+  "status": 200,
+  "cacheControl": null,
+  "latencyMs": 3.04,
+  "requestBody": null,
+  "response": {
+    "memoryId": "c2828de9-b968-4842-b86c-30cc455299b9",
+    "chainLength": 2,
+    "lineage": [
+      {
+        "id": "4124ff7e-53b8-4aca-a45c-438094da6998",
+        "text": "Kestrel restart staging channel is BASALT-RST-V1-8M4K2N7P on the north dock.",
+        "active": false,
+        "createdAt": "2026-12-23T21:06:29.421Z",
+        "updatedAt": "2026-12-23T21:06:29.539218Z",
+        "inactiveAt": "2026-12-23T21:06:29.539218Z",
+        "inactiveReason": "superseded",
+        "supersededBy": "c2828de9-b968-4842-b86c-30cc455299b9",
+        "lineageRootId": "4124ff7e-53b8-4aca-a45c-438094da6998",
+        "scope": "user",
+        "projectKey": "project:restart-alpha"
+      },
+      {
+        "id": "c2828de9-b968-4842-b86c-30cc455299b9",
+        "text": "Kestrel restart staging channel is GRANITE-RST-V2-9Q5R3T6W on the south dock.",
+        "active": true,
+        "createdAt": "2026-12-23T21:06:29.539218Z",
+        "updatedAt": "2026-12-23T21:06:29.539218Z",
+        "supersedes": "4124ff7e-53b8-4aca-a45c-438094da6998",
+        "lineageRootId": "4124ff7e-53b8-4aca-a45c-438094da6998",
+        "scope": "user",
+        "projectKey": "project:restart-alpha"
+      }
+    ]
+  }
+}

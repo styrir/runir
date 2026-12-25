@@ -1,0 +1,20 @@
+{
+  "schema_version": "[tracker ref].cleanup.m1-live-pair-v1",
+  "at": "2026-12-23T15:32:31.929Z",
+  "contract": "[tracker ref]",
+  "attempt": "[tracker ref]",
+  "product_revision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "service_pid_exited": true,
+  "service_port_released": true,
+  "port_7700_untouched": true,
+  "scratch_clone_and_homes_removed": true,
+  "host_cli_launches_used": 6,
+  "synthetic_service_requests_used": 15,
+  "elapsed_ms": 59958,
+  "forced_exit_used": false,
+  "active_resources_at_cleanup": [
+    "TTYWrap"
+  ],
+  "global_isolation_abort": null,
+  "fatal_error": null
+}

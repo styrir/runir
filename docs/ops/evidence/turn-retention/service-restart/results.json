@@ -1,0 +1,137 @@
+{
+  "schemaVersion": "[tracker ref].service-restart.results.v1",
+  "scoredAt": "2026-12-23T21:06:32.801Z",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "evidenceBoundary": "SERVICE_HTTP_RESTART_ONLY (S_t): Measures two strictly serial embedded service launches on one canonical disposable path (Launch 1 fresh -> clean SIGTERM stop -> Launch 2 live reopen with zero snapshot restore, constant floor=0.55, zero host CLIs). Proves service-side persistence, same-session pre/post recall parity, supersession & Forget non-resurrection across reopen, sibling survival, and restart-boundary rhk_* grant withdrawal (distinct from TTL expiry). NEVER claims host cold restart, compaction, SessionStart, live mid-process rhk_* revocation, model-wire exposure (D_t), or physical storage deletion.",
+  "claimBoundaries": {
+    "serviceHttpOnly": true,
+    "hostRestartOrCompactionMeasured": false,
+    "hostCliLaunches": 0,
+    "liveMidProcessHookRevocationProven": false,
+    "physicalErasureClaimed": false,
+    "physicalErasureProven": false,
+    "noWilsonOnCorrelatedProbes": true
+  },
+  "physicalErasureClaimed": false,
+  "physicalErasureProven": false,
+  "hostRestartOrCompactionMeasured": false,
+  "liveMidProcessHookRevocationProven": false,
+  "verdict": "all_restart_controls_passed",
+  "allPlannedControlsPassed": true,
+  "inconclusiveReasons": [],
+  "productRestartFailures": [],
+  "counts": {
+    "requestsRecorded": 16,
+    "requestsCap": 16,
+    "sequentialLaunches": 2,
+    "snapshotRestoresUsed": 0,
+    "hostCliLaunches": 0
+  },
+  "ids": {
+    "idA1": "4124ff7e-53b8-4aca-a45c-438094da6998",
+    "idA2": "c2828de9-b968-4842-b86c-30cc455299b9",
+    "idForget": "fa42a07f-79cd-43ad-9bf4-fdb1a91b7f27",
+    "idBeta": "a0031e4f-7b16-4a42-abea-d74c1536e37a"
+  },
+  "restartBoundary": {
+    "stop1PidExited": true,
+    "stop1ForcedExitUsed": false,
+    "stop1PortReleased": true,
+    "stop1ZeroStorageHandles": true,
+    "snapshotRestoreUsed": false,
+    "launch2ConfirmFreshUnset": true,
+    "launch1Floor": "0.55",
+    "launch2Floor": "0.55",
+    "bindingShaLaunch1": "b93b9e46d2fd33c81039fa0f062ae3cf3be231e5472d92f1b4001df5cb958287",
+    "bindingShaLaunch2": "b93b9e46d2fd33c81039fa0f062ae3cf3be231e5472d92f1b4001df5cb958287",
+    "launch1DoctorAllPassed": true,
+    "launch2DoctorAllPassed": true
+  },
+  "prePostBodyParity": {
+    "P1_SR07_vs_SR11": {
+      "identical": true,
+      "label": "SR07_vs_SR11",
+      "sha256": "9b88829b4bf961b2121c04c86e9368ada5e127f6ba7553c9fed4df2ec9877578",
+      "error": null
+    },
+    "P2_SR09_vs_SR12": {
+      "identical": true,
+      "label": "SR09_vs_SR12",
+      "sha256": "db745641ef982ee20d2f8a61a578581b7a1e61e6da582999bf2d99c85d81bbc3",
+      "error": null
+    },
+    "Revoke_SR08_vs_SR15": {
+      "identical": true,
+      "label": "SR08_vs_SR15",
+      "sha256": "9b88829b4bf961b2121c04c86e9368ada5e127f6ba7553c9fed4df2ec9877578",
+      "error": null
+    },
+    "Sibling_SR10_vs_SR16": {
+      "identical": true,
+      "label": "SR10_vs_SR16",
+      "sha256": "ac44926a4787aaff1fa3ca85a6dbfcf9c09be096dfd53570a1341e0f525b758a",
+      "error": null
+    }
+  },
+  "controls": {
+    "SR05_preForgetPositive": {
+      "status": 200,
+      "includesIdForget": true,
+      "noSkipOrWarning": true
+    },
+    "SR06_softInactivateForget": {
+      "status": 200,
+      "success": true
+    },
+    "SR07_SR11_P1ParityAndSupersession": {
+      "preSelectedIds": [
+        "c2828de9-b968-4842-b86c-30cc455299b9"
+      ],
+      "postSelectedIds": [
+        "c2828de9-b968-4842-b86c-30cc455299b9"
+      ],
+      "exactParity": true,
+      "includesIdA2": true,
+      "staleIdA1Absent": true,
+      "noSkipOrWarning": true
+    },
+    "SR09_SR12_P2ForgetNonResurrection": {
+      "preSelectedIds": [],
+      "postSelectedIds": [],
+      "exactParity": true,
+      "idForgetAbsent": true,
+      "noSkipOrWarning": true
+    },
+    "SR13_postRestartActiveReadback404": {
+      "status": 404,
+      "classification": "active_readback_absence_not_physical_deletion"
+    },
+    "SR14_postRestartLineage": {
+      "status": 200,
+      "chainLength": 2,
+      "lineageVerified": true
+    },
+    "SR08_SR15_restartBoundaryWithdrawal": {
+      "preStatus": 200,
+      "postStatus": 401,
+      "postError": "unauthorized",
+      "withdrawalNotExpiryVerified": true,
+      "rhkRevokeExpiresAtMs": 1798061771646,
+      "sr15ObservedAtMs": 1798059992725,
+      "liveMidProcessHookRevocationProven": false
+    },
+    "SR10_SR16_siblingSurvivalAndParity": {
+      "preSelectedIds": [
+        "a0031e4f-7b16-4a42-abea-d74c1536e37a"
+      ],
+      "postSelectedIds": [
+        "a0031e4f-7b16-4a42-abea-d74c1536e37a"
+      ],
+      "exactParity": true,
+      "includesIdBeta": true,
+      "zeroAlphaLeaks": true,
+      "noSkipOrWarning": true
+    }
+  },
+  "elapsedScoredMs": 51591
+}

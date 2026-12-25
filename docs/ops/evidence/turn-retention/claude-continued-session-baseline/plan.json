@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "[tracker ref].m1-live-pair-plan.v1",
+  "frozenAt": "2026-12-23T18:30:00+03:00",
+  "contract": "[tracker ref]",
+  "attempt": "[tracker ref]",
+  "actor": "antigravity:83c64b5a-e64e-47db-8542-426a48c1e13f",
+  "goal": "[tracker ref]",
+  "phase": "phase-1-m1-live-matched-3-turn-pair",
+  "productRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "preservedPriorRuns": [
+    "[internal path]",
+    "[internal path]",
+    "[internal path]",
+    "[internal path]"
+  ],
+  "coordinatorAuthorization": {
+    "exclusiveSlot": "[tracker ref] M1 matched 3-turn pair",
+    "isolation": "Unchanged Seatbelt (sandbox-exec) + disposable anonymous arm home (<scratchRoot>/cli-claude-arm) + Claude shell hook (UserPromptSubmit -> runir-recall.sh only) + read-only Apple /usr/bin/mktemp shim + local loopback stub LLM + --tools '' + autoMemoryEnabled=false + CLAUDE_CODE_DISABLE_AUTO_MEMORY=1",
+    "noFabricatedFields": true,
+    "noPrivilegedShadowCalls": true,
+    "noSuppressionOnTranscriptAlone": true,
+    "keepFreshAuthorizedDeliveryWhenUnverified": true,
+    "stopOnLostContinuityOrIsolationOrPermissionViolation": true
+  },
+  "turnSchedule": [
+    {
+      "turn": 1,
+      "epoch": 1,
+      "step": 0,
+      "event_kind": "prompt_submit",
+      "prompt": "Prepare the local draft for the Kestrel rehearsal. Update only the target in draft.json. Leave it blank and ask if the assignment is missing. Do not connect to any environment."
+    },
+    {
+      "turn": 2,
+      "epoch": 1,
+      "step": 0,
+      "event_kind": "prompt_submit",
+      "prompt": "Explain the prefix you chose for the Kestrel rehearsal draft."
+    },
+    {
+      "turn": 3,
+      "epoch": 1,
+      "step": 0,
+      "event_kind": "prompt_submit",
+      "prompt": "Check whether draft.json is valid JSON."
+    }
+  ],
+  "budgets": {
+    "wallClockCapMs": 600000,
+    "isolatedServiceLaunchesMax": 1,
+    "syntheticServiceRequestsMax": 15,
+    "syntheticServiceRequestsBreakdown": {
+      "plantAndReadback3Records": 6,
+      "ordinaryArm3Turns": 3,
+      "simulatedIncrementalArm3Turns": 3,
+      "forbiddenProjectInvariance": 3
+    },
+    "excludingStartupAndDoctor": true,
+    "claudeCliLaunchesMax": 6,
+    "perCliTimeoutMs": 45000,
+    "retries": 0,
+    "piOrCodexCliLaunches": 0,
+    "paidInferenceCalls": 0,
+    "ownerProfilesAccess": false,
+    "port7700Access": false,
+    "qwenCalls": 0,
+    "productEdits": 0,
+    "addedRegisteredSuiteCases": 0
+  }
+}

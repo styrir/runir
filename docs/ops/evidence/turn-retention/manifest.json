@@ -1,0 +1,497 @@
+{
+  "schemaVersion": "turn-retention-evidence/v1",
+  "pinnedProductRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "redaction": "Internal paths, tracker references, owner names and secret-shaped tokens are replaced with bracketed placeholders. Nothing else is changed.",
+  "artifacts": [
+    {
+      "role": "claude-continued-session-baseline",
+      "file": "claude-continued-session-baseline/summary.json",
+      "describes": "Live Claude Code 3-turn continued session, ordinary and simulated-incremental arms: per-turn recall, bytes, retained blocks",
+      "sourceSha256": "a571253ad8e7c494cad0cd6e8327c3954a7ba9b73b636e47c1257eb8ec688642",
+      "sha256": "6614647624c6bcea95b953850e3eedaf807b34d10390b36715ae167928530bf6"
+    },
+    {
+      "role": "claude-continued-session-baseline",
+      "file": "claude-continued-session-baseline/plan.json",
+      "describes": "Frozen plan and budget of the baseline run",
+      "sourceSha256": "52b235a8af0c0c106ffe274f255bef0850db043ca11ea366052bb1ccd56c46a4",
+      "sha256": "892242db85f27a76422b268f5f0b2b65a911c6d3a16b8b18805d8fe10d290ed2"
+    },
+    {
+      "role": "claude-continued-session-baseline",
+      "file": "claude-continued-session-baseline/cleanup.json",
+      "describes": "Teardown record of the baseline run",
+      "sourceSha256": "5ddd72bbb7b685e3366517ba29b1109a8405b365005ff3e75ac097c08211429a",
+      "sha256": "16e3302592c61a2112786cd1986b8ebdb4640023f4d2cc443f96caff186c20d6"
+    },
+    {
+      "role": "claude-continued-session-baseline",
+      "file": "claude-continued-session-baseline/store-snapshot.json",
+      "describes": "Synthetic store contents for the baseline run",
+      "sourceSha256": "1d68c6efb2e8cf92064f4db46bb92778a548162b8e8c3c938bfa5418a6e1a411",
+      "sha256": "1d68c6efb2e8cf92064f4db46bb92778a548162b8e8c3c938bfa5418a6e1a411"
+    },
+    {
+      "role": "claude-continued-session-baseline",
+      "file": "claude-continued-session-baseline/outbound-ordinary-t1.json",
+      "describes": "Redacted host request, ordinary arm, turn 1",
+      "sourceSha256": "6c69d247433782e3103e5a851f2d784a9bb8c2f4a2ca63c60b1037a4505e4b02",
+      "sha256": "863243b1dae213d5ee6656df2874a6feec53cfa715e9f5654908394e6c3c5105"
+    },
+    {
+      "role": "claude-continued-session-baseline",
+      "file": "claude-continued-session-baseline/outbound-simulated-incremental-t1.json",
+      "describes": "Redacted host request, simulated-incremental arm, turn 1",
+      "sourceSha256": "801b5d7f1251caf9d78a350a0a053ee58cb8b75ea18163ae3527d79c87a34d72",
+      "sha256": "79fb213c043127d5f1d07b57e5acbd0ad212921116d9cc78b1680e833b6af053"
+    },
+    {
+      "role": "claude-continued-session-baseline",
+      "file": "claude-continued-session-baseline/outbound-ordinary-t2.json",
+      "describes": "Redacted host request, ordinary arm, turn 2",
+      "sourceSha256": "6a960a816397905518e9d0e23a43728c5fbdee50916d56f98852f9abbb52c34a",
+      "sha256": "4ae038b668ac6f7a2644020cccb065fc78f64773674076d4c8b613b6b7221953"
+    },
+    {
+      "role": "claude-continued-session-baseline",
+      "file": "claude-continued-session-baseline/outbound-simulated-incremental-t2.json",
+      "describes": "Redacted host request, simulated-incremental arm, turn 2",
+      "sourceSha256": "6750d8f94aad0c2d4f994e5832bc5a0cccd82edf8675fe4651491f9244dbb273",
+      "sha256": "e7b98f1f119bb143a807466a033d0a7c23da2cac9c35ca69ece80ef416174df0"
+    },
+    {
+      "role": "claude-continued-session-baseline",
+      "file": "claude-continued-session-baseline/outbound-ordinary-t3.json",
+      "describes": "Redacted host request, ordinary arm, turn 3",
+      "sourceSha256": "aff18d6c3395a0cec95c5b5193646c05d705a0192bc614dc0f39020a8124e915",
+      "sha256": "bf9916e12261edcc8fcdb2a03e9b845a5b6442aedc551682591d4c79f39ce692"
+    },
+    {
+      "role": "claude-continued-session-baseline",
+      "file": "claude-continued-session-baseline/outbound-simulated-incremental-t3.json",
+      "describes": "Redacted host request, simulated-incremental arm, turn 3",
+      "sourceSha256": "7c0adc26bbad7465ea47dc1a3a042b9f63c5b77de51a637d126a48251a79975f",
+      "sha256": "fcd4ad0e3a46eb7ab1fe9cbc8c680b7fa7270d46270e5bbc61c85d84e47fb5b5"
+    },
+    {
+      "role": "claude-continued-session-baseline",
+      "file": "claude-continued-session-baseline/per-message-audit.json",
+      "describes": "Offline per-message audit of the baseline captures (retained, duplicated, changed blocks)",
+      "sourceSha256": "d7c61bad21b21ee4dd1b73e7621062292a2af5693e46b8da93270d88663263d1",
+      "sha256": "66a66643a4901c5c9f939ebb50108ed79813e3227b00885a045e7e0296455fc1"
+    },
+    {
+      "role": "same-request-counterfactual",
+      "file": "same-request-counterfactual/result.json",
+      "describes": "Offline matched same-request byte counterfactual",
+      "sourceSha256": "1154b901deb270aa08df0106e43cd629644ff890c1c391bcbe4c03cdcb3927d4",
+      "sha256": "325cb7a6dd02a767497eb3825d15c71f0a8ccc4cfb1020c4070d24f58425fb90"
+    },
+    {
+      "role": "offline-retention-controls",
+      "file": "offline-retention-controls/plan.json",
+      "describes": "Plan of the offline retention controls",
+      "sourceSha256": "d8458a26fd6e9ba6e0428ab1cce29048954d6916d6cb140ff1562efad916b6fd",
+      "sha256": "bc69bd83235b26db41508fe3151c8449fb0c1d049688d71e92b7825cc3e88bef"
+    },
+    {
+      "role": "offline-retention-controls",
+      "file": "offline-retention-controls/calibration-parity.json",
+      "describes": "Fail-closed gate calibration and parity results",
+      "sourceSha256": "59f1794fb2a49a71a76b982e1a0383b4bc8841955be023cc0fe5e6940d15ed89",
+      "sha256": "ee86893d2654d2bbd1d6e8dabb3baec3734fb56f9102de884fdc603a140f5b48"
+    },
+    {
+      "role": "offline-retention-controls",
+      "file": "offline-retention-controls/hook-slice-compatibility.json",
+      "describes": "Compatibility report against the earlier hook-observation slice",
+      "sourceSha256": "d3588d28de5c2c2faeda9da7ef7eeb5be6b8fa0ebfedbc07288f5fa6e35114c5",
+      "sha256": "b03a46c22d4afa6d6975d498ef0d00e7d57d87a29e584ad1371566c9c270846b"
+    },
+    {
+      "role": "host-hook-audit",
+      "file": "host-hook-audit/direct-controls-audit.json",
+      "describes": "Hook-only audit of Claude Code, Codex and Pi latches",
+      "sourceSha256": "d1d34de95e7fd4106eb9c966c3b3c8ddb1506e7d0837051fa26b2f35a7fd5c69",
+      "sha256": "11b57b09adf6fbec8efb29e37c8a2250d5a70e420e75be42443b67d94be60b33"
+    },
+    {
+      "role": "host-hook-audit",
+      "file": "host-hook-audit/claude-pair-audit.json",
+      "describes": "Audit of the Claude Code pair captures",
+      "sourceSha256": "33f11fae12a385e27cde5f63e9878c13dc5fb912ce0fd1d61f77f75f58a754cf",
+      "sha256": "b5947d115a507860cbcc095640bbffe29e21f3294e43ce8e179792c669d812c9"
+    },
+    {
+      "role": "host-hook-audit",
+      "file": "host-hook-audit/minimum-comparison-design.json",
+      "describes": "Three-axis design: service reuse, incremental delivery, MCP caching",
+      "sourceSha256": "99f759d60eec9f1a86d10f24c13ea1c8b83131fe5b330676d8cd0d246f4d2c2c",
+      "sha256": "2dbeef4966ce362e9791c3621cca85c1e2fb9ab64e485ac341dab0eef2fb6af0"
+    },
+    {
+      "role": "pi-staged-projection",
+      "file": "pi-staged-projection/plan.json",
+      "describes": "Plan of the in-process Pi staged-projection controls",
+      "sourceSha256": "598251c59c9541a6f56a70e59d861db7cd5b59819ef722fe55fcd07a255d5015",
+      "sha256": "059d739b1db7b287951d7f39ad6b6c13e2131df021f81402af436359eaf4c93e"
+    },
+    {
+      "role": "pi-staged-projection",
+      "file": "pi-staged-projection/results.json",
+      "describes": "Results: staged text delivered once on mocked 401/403 and on empty recall",
+      "sourceSha256": "b7d352394cc4beee2a7d3dccf1b5e4073b8a7960ed8d183e77b246834a26bbdc",
+      "sha256": "cc37a31c64386294ffc3052f8e95f73da2666fef73f84a57f5896fb8dc1fa2b5"
+    },
+    {
+      "role": "pi-staged-projection",
+      "file": "pi-staged-projection/ledger.json",
+      "describes": "Per-invocation ledger of the Pi controls",
+      "sourceSha256": "67980104504c57fd39a4f991110e27175b1f3b81dc326a2d964963e89de1577a",
+      "sha256": "c4f9d5fdb1a334ae375ad8cb03867208a9b79fb8258e1c270180d4eddb93a501"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/plan.json",
+      "describes": "Frozen plan, isolated service: Forget, derived facts, passages",
+      "sourceSha256": "17ad9acc0acf4b35709dfbff95cb005748d20f6e9ad72e66b1db8990e0b772b7",
+      "sha256": "add9ea6c1f2038aabea09186f33d743b0fbee344753cfea2e31bc4b4e214dc76"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/results.json",
+      "describes": "Scored results R01-R16",
+      "sourceSha256": "abe84d68baba3e29d485ca89aa8b35b4b1615fb306cd2a6245b137693f7d7f8e",
+      "sha256": "2f770fcb1a7597200544663e04a3d5290d24145713f782ab5a3b3c09726d1f17"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/cleanup.json",
+      "describes": "Teardown record",
+      "sourceSha256": "034f3b3584ee0f8be2393ae4acb5bb26b092a413a7bd5904c30e624f0155936a",
+      "sha256": "034f3b3584ee0f8be2393ae4acb5bb26b092a413a7bd5904c30e624f0155936a"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/timeline.jsonl",
+      "describes": "Per-request timeline",
+      "sourceSha256": "ca45f7aff4f96d280b5fb2e24d0f0a8f0050fd8bc423df589504268004001cd0",
+      "sha256": "be0604f20475f6369fccc97ad4e51ede7378ed47afa9897108bb188125a986dc"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/freeze-manifest.json",
+      "describes": "Freeze manifest bound before the run",
+      "sourceSha256": "fc427953eb7fefcc7657a1252411a313841680489c3b867414253a2c7cc2b459",
+      "sha256": "268580aba8ee656dd75620b1629ff16f36d569cb23c81265422374c10a1f48aa"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/plan.json",
+      "describes": "Frozen plan, isolated service restart and withdrawal",
+      "sourceSha256": "2bb8f490fe2f0ff6d1466e73899c1eeb1e625a82e9c9f68d8b1ee3a3a2684e50",
+      "sha256": "11a602263b436a563579a2cbfc7d50a6b465bc015a9524ae67839b2aed2440f2"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/results.json",
+      "describes": "Scored results SR01-SR16",
+      "sourceSha256": "524c72e281e002a7e66b873dc3cf09fb5d408d9341edf13deaee2828eb73e501",
+      "sha256": "16dc665237a9cd69e7bb054b6740efe589cbef57e6d06ddc2f429eb13216482e"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/cleanup.json",
+      "describes": "Teardown record",
+      "sourceSha256": "8bbe481475c31e33839d4ae14b0445f1d6079972f6f8a4d92e64dd3780634113",
+      "sha256": "8bbe481475c31e33839d4ae14b0445f1d6079972f6f8a4d92e64dd3780634113"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/timeline.jsonl",
+      "describes": "Per-request timeline",
+      "sourceSha256": "9cb6e8c5aec0ebe63fe5dc325b4afe07679588f40e62f40b8dbb886c77b1123a",
+      "sha256": "720c64bdf03ce38a6683e93787a8ad2c9b5b9c9c78f73438e790233924857ae8"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/freeze-manifest.json",
+      "describes": "Freeze manifest bound before the run",
+      "sourceSha256": "9c5d935c6ec86f01b4531357014b8c45884969f2ecf49f502160f7b96fc35adb",
+      "sha256": "5b823276ad86e9fdf11daf2b3c0dc866c26bd105fbd6e4b90c37dab46024f429"
+    },
+    {
+      "role": "shared-correction-outbound-step1",
+      "file": "shared-correction-outbound-step1/results.json",
+      "describes": "Shared run (another study): matched continued Claude Code pair, fresh vs withheld recall after a named correction",
+      "sourceSha256": "0f8d2feae6cd0be6ae029b06bb944db8ac47dcbe303be6a7895c0c9c045cbbca",
+      "sha256": "88cb1562a2be5354647aba40e1f454931ed54318f2a41a594a50c8ba00ac5f89"
+    },
+    {
+      "role": "shared-correction-outbound-step1",
+      "file": "shared-correction-outbound-step1/cleanup.json",
+      "describes": "Teardown record of that shared run",
+      "sourceSha256": "0fac4d55a06ec758b560857f4cc923aa426849b8fa4ef22b1b0b7f6f3e52ecee",
+      "sha256": "0fac4d55a06ec758b560857f4cc923aa426849b8fa4ef22b1b0b7f6f3e52ecee"
+    },
+    {
+      "role": "shared-correction-outbound-step2",
+      "file": "shared-correction-outbound-step2/results.json",
+      "describes": "Shared run (another study): adds the matched fresh-host pair",
+      "sourceSha256": "2ab08fa3b17c29a25730dd5b4ff7ddd5177dbdff86b688479258841c7b997a09",
+      "sha256": "a0370e3b56a19942afd4a2ed1ec7c1dd6ee20dcee5bf0265e057fa4d3e126501"
+    },
+    {
+      "role": "shared-correction-outbound-step2",
+      "file": "shared-correction-outbound-step2/cleanup.json",
+      "describes": "Teardown record of that shared run",
+      "sourceSha256": "bf0fdf86dd37fe299afac0e0db8ed405ce9bd76182ff61ba7690959ac731628b",
+      "sha256": "bf0fdf86dd37fe299afac0e0db8ed405ce9bd76182ff61ba7690959ac731628b"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/requests/doctor.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "0fbb6bbac52c22e281c233376670ce266db09158f1ac567d82a843ed0088db00",
+      "sha256": "0fbb6bbac52c22e281c233376670ce266db09158f1ac567d82a843ed0088db00"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/requests/r01-capture-alpha-seeds.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "e99c4426ff16e44697ddd3fc8126eb63d71ad763ab3a4f8ef91593a67505da3a",
+      "sha256": "74e03c36d436044c3f66aec8bb2603630b5f9f86f5a985d77fbde56750e8710c"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/requests/r02-store-non-derived-repl.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "e4da96b344678481d5e40ed58005a269338eda399d18e2ff5e2b82bb9202d865",
+      "sha256": "0e61aa79cd9ab9ef851bfdb4487a9d8db3a0e625dca06e98d6366cf65d6998fb"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/requests/r03-recall-alpha-mint-trace.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "e99dd00e277b805579e61d6e773fc1f80098f9614d88b8de2a7d2b75f43fbf55",
+      "sha256": "af01545089c576be0cfe2b271656f7a787f59a75a29b9c18f02f17f1b49a23c9"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/requests/r04-capture-derived-disjoint.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "a190aeee9db048052a636e4f2c40aac7a411712b33b127f6622fc0872557ba6c",
+      "sha256": "2649ad4df4d493eaa10090378be67786010bc9142e28fc305fa1340c390af98d"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/requests/r05-passage-pre-forget-seed.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "14dc56a613d496026d27cbe71340beaa2ef11a256dc8db1fd27d340a5cdb287c",
+      "sha256": "555a64348668b8ac696cbb9c0e1f63031ea7c8056f54750f698c287c956539fc"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/requests/r06-recall-alpha-owner-pre-forget.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "fa9fe59b12fe06b4b39ed029146b6b3beb6068daaaca2ba47f76f19019faa04e",
+      "sha256": "1e2dee024035efef39cd165b30d72a1a57148e444a87e19585946c9dc1a4afe4"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/requests/r07-capture-beta-sibling.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "01fd4bbfa279a5327210a818d2b95263b2d3fe95066ab6fb033b330b9ff7badf",
+      "sha256": "2942724531629451a6a585c343fd4f06a903c1071b0564b5a2446bf48c1a4a68"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/requests/r08-recall-alpha-scoped-pre-forget.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "b1142adc077781be7514289e756ced7c4b82b7b10ac58e4f2e42da0a0e97ce62",
+      "sha256": "d26c950242f145b6c4e004467e846c8ac349b45fe7a0902484edb74d20456c86"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/requests/r09-source-spool-readiness.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "ea4870d913ee7643b86dac8fb59ea7c81401e62880526b99707756ab5a9a2a2b",
+      "sha256": "e4e0cc91a7254ea2fdd2a43cbbf4d2c378d3f1ff7624ff8f3a35138df23a9be0"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/requests/r10-forget-alpha-source-session.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "0dc4980d8481fc9b2abc5a9c218511e830823675ca496f2b60c46c96fb384378",
+      "sha256": "63bc4ed01c38a4638e2d6d3ec01a355221f5561a580c16392c153d2a489ee2be"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/requests/r11-intervening-owner-recall.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "153acd23647d6c68395c78f4167334ca3bd3fabbfbba5d84e4bdc8d9c8510484",
+      "sha256": "57886f7d702c4c82099b332eae1611ece8fd8229968aad5cabe65f159fdf22bc"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/requests/r12-intervening-scoped-recall.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "66ede2c2309ff391f4128e1b8d06fa3c1fdf5a73d690d3c47ad3818514127f05",
+      "sha256": "73de847bc454655c73708cd7cf743b9f88236462dca575686c7ca5b473e4167f"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/requests/r13-audit-search-include-inactive.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "ccfa95bff630767c107a7ee22437801de0fe73101b6b89d2211a76435465402e",
+      "sha256": "847a67f4fccbb5857b4ebfe07fcd16fe4d035a6a042f79c3f60bce5dfe691460"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/requests/r14-restore-derived-refused.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "d19b2692d02685a022a52e5b1fe2b3749849d1c869c7ba3ea4c4ef2e5c31daae",
+      "sha256": "14f535a737e999b8e652a380beefda4f119dc48ca784fe4dc0bc1a23ab999ab6"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/requests/r15-beta-sibling-survival.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "e7fa7523f96b5c6f044ffbb2d40242ef416eac03fdbb06e682c9548f5da46b0e",
+      "sha256": "0fe3cf4b6241fd5abdb948885d298af0e4f083f49ab643c08b99385371981a32"
+    },
+    {
+      "role": "service-forget-derived",
+      "file": "service-forget-derived/requests/r16-passage-post-forget-seed-denied.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "0974120f37ead5f7f47b371f70b449e0e207a9e5ef50a14565093ac468b2a070",
+      "sha256": "6aea0c09c17084bfeb21568182b6628f84eab0e569ae2b722f33938f7acce2b8"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/doctor-launch1.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "5aa3c8d605648ffc1b0a496833a3719bd3c09133d4395a7f7645ae1de45cf624",
+      "sha256": "5aa3c8d605648ffc1b0a496833a3719bd3c09133d4395a7f7645ae1de45cf624"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/doctor-launch2.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "f30483b0964cbbb795a2257b2647ff7e83966549159363aeb538fc004222d4d2",
+      "sha256": "f30483b0964cbbb795a2257b2647ff7e83966549159363aeb538fc004222d4d2"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/sr01.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "8343e9f8a61d2df289e8a07151059787dbf83cb791398dd8c05ef433a0df4b3e",
+      "sha256": "f1dfd526b161e5e4dc3c8cae6638381d3e69e31c483f68214368e0720df5a660"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/sr02.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "9c85303269b498b1804acdbef29ba7d82118d3bda943c0e3e4e8104dee18b133",
+      "sha256": "f2daf68d1f91367737922ea91bf5e68c9cbd1553929acb5b35de81d9e3a132f5"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/sr03.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "dbb07aaf221396fb65c90a0c0449cf5c1a4cd0a9c318bf472485de83be833091",
+      "sha256": "b8a7e98405a95a43643126a7a2865efaf726ffa4775f6ece02621329ae63b503"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/sr04.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "b7cf642eca73ddb8670f74f654cf657443320ac9c5a4d65d8b8a411b61bc1687",
+      "sha256": "e04cb454e00b55564f07dbc07bfd5082cb58045a8954e78cc53f7344dc7e63bc"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/sr05.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "12cffd4f45528b6148db6c5973e957d7fa0df448ce245ebca9f4ae6b6897b078",
+      "sha256": "cc29095521a330e7c220f9baae79965915d2fbc0b58ed99501e8c2bf110ec62e"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/sr06.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "94baff62d862bb59abb8940b0fd04c71df026a4edc50d39928891b3360c1b6bd",
+      "sha256": "31f0dc43ff4926d2c7bcf5ff7d2a9feb25f851aab4951c649e90afd519bc818e"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/sr07.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "e6564e78a26407ce316326ea9fa12514656ed1c431049902e98d74573d592c02",
+      "sha256": "b7b1058859fd6883cd836125c482d92b2a07244ef94e1fa13ffc60281b71479b"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/sr08.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "5adf5f34bafe85c71b8d44e33b542f6fc61a9882aa14b15220ca72ba43bdc75b",
+      "sha256": "f9c85b8a1461ee155081c1d941f2dba33b0949dfd1c305997917b31d8c123110"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/sr09.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "bda987fad893d9d503cc6321cb4a892644beb7c36d94420089d7355dc2248c9e",
+      "sha256": "04decbbc2d76da94671e997181768a14982e778558a6fd6e58f88f8159ba7ae4"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/sr10.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "6ccadf28391d4cf31bbd4f2cba3df7e467cf29b8b13b6cf25a2e358e14be1d6e",
+      "sha256": "571c68bfec4d617c92c6216be854c03d09a3b71903b7dd7646d814e1bb50f7db"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/sr11.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "f9e1463a2f388d648553af56927dea2727b32ffb04e41c2b658799414e6fc529",
+      "sha256": "219de9bfe4e8887c0afe7e520d6a9e0ad7b354cbe275a80be9d4958d85485522"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/sr12.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "616c12e41d0274994cac68cfa2d3cd28424c529f101c302647addb4f3f7db4ef",
+      "sha256": "fa73cb57a44bc6d1ba1d3141d86e3bad23c9f0693307a3b43eda4a1e36584074"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/sr13.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "53c9d22094978f239dd262655b16678acedea8ad31158023c7d1359e7a03c595",
+      "sha256": "fe7bf91e0c03a9b2cdb1b91a67894a02ff7d80fd8a24d7c76f58800a237b3495"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/sr14.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "d7c9eabbe38723f08f346f2f6289cb7f13776a56121d296ff045311c56916d87",
+      "sha256": "84c240ea62277b7a583054fa63545bb3d41073b484ac8852e0e9b415c5dd75b4"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/sr15.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "9dad06342f6696a322a3a145feecbae43172453a78d67a876575f7469c9a22e2",
+      "sha256": "7c2207334284380381b1b11d79bd8383336f046a559b00c130ac261c51477284"
+    },
+    {
+      "role": "service-restart",
+      "file": "service-restart/requests/sr16.json",
+      "describes": "Redacted single request and response",
+      "sourceSha256": "937d8536cc2c49a322ecf95a7a3539c65149e90f316bab49d1c8d6d1384497d6",
+      "sha256": "d13f860a36b2b7a444fbff62ada34a9ea3cf3bf99e81a7be3354bd99135b1737"
+    }
+  ]
+}
