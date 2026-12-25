@@ -4,7 +4,8 @@ import { createServer, Socket } from "node:net";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DateTime, RecordId, Uuid, type Surreal as SurrealClient } from "surrealdb";
+import type { Surreal as SurrealClient } from "surrealdb";
+import { DateTime, RecordId, Uuid } from "../src/storage/surreal/__tests__/sdk-values.js";
 import {
   composePreparedSupersedeBatch,
   composeUpsertMemory,
