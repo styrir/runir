@@ -1,0 +1,7 @@
+{
+  "completedCleanly": false,
+  "classification": "preflight_or_reservation_failed",
+  "runDir": null,
+  "cleanupClean": true,
+  "runError": "pilot_preflight_failed:clean_parent_or_base_pins_failed:stdin_must_be_closed_not_fifo"
+}

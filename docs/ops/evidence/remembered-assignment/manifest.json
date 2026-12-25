@@ -1,0 +1,292 @@
+{
+  "productRevision": "2a09ef2c90e862ea56004ffcc8de5c661a6936af",
+  "bindingCommitments": {
+    "runs/v1-attempt2/result.json": "48a7a3dae400b0292231c8fbab479fb5fc79c7f222e42f79a1e0bdacb36c7137",
+    "runs/v1-attempt3/result.json": "646c6ccd1479abc4d6c5a88cc93e7826d1055ed21d490e8d3d1f3c9698282da0",
+    "runs/v2/result.json": "115d02b73d73637752ef6cdfcb25a8d2fb351c21531f572227242e82576a1475",
+    "runs/v3/result.json": "fb6ddcd9c352056c4faf859e782f6d9cfc20a49222e19b8ba4344314c61b40dc",
+    "runs/v4/result.json": "0d692a018cb9b1d203fd1a8458918ef0355cd68f5be86c4b45d4e0f712cf18d9"
+  },
+  "files": [
+    {
+      "file": "design/area-e-plan-v3.md",
+      "role": "frozen design plan (12-session pilot)",
+      "shows": "schedule, direct-control gate, Block-1 gate: 'failed Block 1 leaves Block 2 unrun', lane reversal in Block 2, private CSPRNG refs and answer key",
+      "sourceSha256": "0e221b5227dbb83a9a41cf9201990ef2d1a14e688baf3d1b5f322b0c6cc55c08",
+      "sha256": "d2e317f68266c37970aff95e175f09bb39f65269023b36a4a68530dc6b8c34a5",
+      "sourceModifiedUtc": "2026-12-24T17:44:30.780Z"
+    },
+    {
+      "file": "design/protocol-v2-amendment-rev3-1.md",
+      "role": "protocol v2 amendment, revision 3.1",
+      "shows": "A1-A7, frozen truncation rules, unchanged gates, caps",
+      "sourceSha256": "3399cd0ee931e292b69f2ea8f4b2e830d1f0e163e8328b33b013a2e49036cfef",
+      "sha256": "6d523595c91f82e1cc7ff97ae5e70ac5046ad73330442415d5bda0614d05e17e",
+      "sourceModifiedUtc": "2026-12-25T04:18:52.816Z"
+    },
+    {
+      "file": "design/protocol-v3-amendment.md",
+      "role": "protocol v3 amendment",
+      "shows": "v2 audit, one change (grader v7), risk statement",
+      "sourceSha256": "213a7f5efe57c788b1c3b051c43c87a1dcdd58bc224209e202c4681ff7f6fb49",
+      "sha256": "1dce0ebcd4831952c74b0f114d9ea99c4ad85607b780063b4be91594e97d0741",
+      "sourceModifiedUtc": "2026-12-25T07:35:50.934Z"
+    },
+    {
+      "file": "design/protocol-v4-amendment.md",
+      "role": "protocol v4 amendment (last version)",
+      "shows": "v3 audit, structural change (grader v8, blind adjudication), closure rule",
+      "sourceSha256": "6aabdd47e5c5d12241f7a3f719ab08bc7a723ec8268e32e805bd72ae8cf0f745",
+      "sha256": "e0607e8a2e0c598093b6c2ab43ad627c8847847341cc0094f803dd8f8bb13c69",
+      "sourceModifiedUtc": "2026-12-25T07:52:14.379Z"
+    },
+    {
+      "file": "reviews/protocol-v3-verdict.txt",
+      "role": "independent review verdict file",
+      "shows": "PILOT V3: PASS 2026-12-25T07:38:33Z with the reviewed hashes",
+      "sourceSha256": "9dba19e8afa2ad79497ff6a3f700aaf0b41f3e3773cc066d637dd75beff91017",
+      "sha256": "9dba19e8afa2ad79497ff6a3f700aaf0b41f3e3773cc066d637dd75beff91017",
+      "sourceModifiedUtc": "2026-12-25T07:38:33.468Z"
+    },
+    {
+      "file": "reviews/protocol-v4-verdict.txt",
+      "role": "independent review verdict file",
+      "shows": "PILOT V4: PASS 2026-12-25T08:00:46Z",
+      "sourceSha256": "93e2d68278ac2eb4a809d51e31ef255ed9a93967189bd03207832817708deb83",
+      "sha256": "93e2d68278ac2eb4a809d51e31ef255ed9a93967189bd03207832817708deb83",
+      "sourceModifiedUtc": "2026-12-25T08:00:46.348Z"
+    },
+    {
+      "file": "runs/compat0-attempt1/manifest.json",
+      "role": "COMPAT-0 attempt 1 manifest",
+      "shows": "stopped: response model mismatch",
+      "sourceSha256": "7757ff50be9e06338de31627238560c144ade8570c8ed7bfd11d387a28c0a251",
+      "sha256": "789fb6fdc39ce6aee516d540aa21143a19968a7cd3a94b70ecb68f41815ae1ed",
+      "sourceModifiedUtc": "2026-12-25T01:52:59.355Z"
+    },
+    {
+      "file": "runs/compat0-attempt1/result.json",
+      "role": "COMPAT-0 attempt 1 result",
+      "shows": "1 upstream attempt, halted by response_model_mismatch_stop",
+      "sourceSha256": "0db308c2bed372bc06696b095855f612c21660f5f5131b7b165d26d255b6d939",
+      "sha256": "0db308c2bed372bc06696b095855f612c21660f5f5131b7b165d26d255b6d939",
+      "sourceModifiedUtc": "2026-12-25T01:52:59.355Z"
+    },
+    {
+      "file": "runs/compat0-attempt2/manifest.json",
+      "role": "COMPAT-0 attempt 2 manifest",
+      "shows": "rerun after reviewed bridge repair",
+      "sourceSha256": "b06f45721227f679ebab369804f95f3b2827306b1c1d3424ba8b2c9498e0c9ac",
+      "sha256": "5976673b05a88c4943015a5e99074c8a45e152ee43b8f4547b188b450d67e87f",
+      "sourceModifiedUtc": "2026-12-25T02:02:55.999Z"
+    },
+    {
+      "file": "runs/compat0-attempt2/result.json",
+      "role": "COMPAT-0 attempt 2 result",
+      "shows": "compat_attribution_pass, 3 upstream attempts",
+      "sourceSha256": "e6237aaa8543b9519214fcc15a3692ac92248c12fde4b711d8f1d295e0a920a3",
+      "sha256": "e6237aaa8543b9519214fcc15a3692ac92248c12fde4b711d8f1d295e0a920a3",
+      "sourceModifiedUtc": "2026-12-25T02:02:55.994Z"
+    },
+    {
+      "file": "runs/v1-attempt1/pilot-stdout.json",
+      "role": "v1 attempt 1 driver output",
+      "shows": "preflight failure, no session, no call",
+      "sourceSha256": "007f63df60135a0300fe43f61ede443910734c7ddb2c3b18dc0677cb467fd70f",
+      "sha256": "007f63df60135a0300fe43f61ede443910734c7ddb2c3b18dc0677cb467fd70f",
+      "sourceModifiedUtc": "2026-12-25T02:07:52.505Z"
+    },
+    {
+      "file": "runs/v1-attempt2/manifest.json",
+      "role": "v1 attempt 2 manifest",
+      "shows": "",
+      "sourceSha256": "9f6a013e911881c1377bc8a18bf4f46a973342a93793c0fc86d8364602e0eab1",
+      "sha256": "a823c1edcef7e8cadc6e3f3d1413757e38a1fc1edd1fbd7e38a0453f13e7daf4",
+      "sourceModifiedUtc": "2026-12-25T02:17:50.109Z"
+    },
+    {
+      "file": "runs/v1-attempt2/result.json",
+      "role": "v1 attempt 2 result",
+      "shows": "infrastructure stop, grade missing (no graded observation)",
+      "sourceSha256": "36245a743e0b4c3617415ad0db8569db75878c8fab4251320e380c2086605f00",
+      "sha256": "bcb6cc119662ccc4987090a793fdfa2ca0a57576398afacb8db6eb88637957bb",
+      "sourceModifiedUtc": "2026-12-25T02:17:50.109Z"
+    },
+    {
+      "file": "runs/v1-attempt3/manifest.json",
+      "role": "v1 attempt 3 manifest",
+      "shows": "",
+      "sourceSha256": "32c4ce5fc2f008fd9149169b3c8b47f4b0cf5496b50c8d0fa327619ea2bdc009",
+      "sha256": "38e6d3df28c0c1bd9052319d39c71b38bdadd21a3f49c5c1d7dfb0a5255c0c1d",
+      "sourceModifiedUtc": "2026-12-25T02:29:33.732Z"
+    },
+    {
+      "file": "runs/v1-attempt3/result.json",
+      "role": "v1 attempt 3 result",
+      "shows": "stop recorded as infrastructure, grade missing; not rerun within v1",
+      "sourceSha256": "d97caeea5efc55ab2acabea94c60ff0d1c489d2798e403717a904d245c2ac213",
+      "sha256": "201df878cdb0950e7c4e515bfce45a468e7170e8bec187d95874c02fa5b7afaa",
+      "sourceModifiedUtc": "2026-12-25T02:29:33.732Z"
+    },
+    {
+      "file": "runs/v2/manifest.json",
+      "role": "v2 run manifest",
+      "shows": "",
+      "sourceSha256": "a6e145c305f9fef29abcf4c18bebcf4e818d7f057d08316ea3dd9cc7485ce8f0",
+      "sha256": "dac6a8d02f9fd2152172a4be0780c6494241c1f07116416f23d193b7ee27d852",
+      "sourceModifiedUtc": "2026-12-25T07:21:10.537Z"
+    },
+    {
+      "file": "runs/v2/result.json",
+      "role": "v2 run result",
+      "shows": "direct_control_failed:D-REJ-1",
+      "sourceSha256": "06d6767ffead2a121f492ddd3c97e81b5f7411b9e8460b30f3d80ef38f8d7f1f",
+      "sha256": "f82f48c53d50d3502d32cdb6b0e0249b7b88c34ab9677df0404d8a617a3c8bc7",
+      "sourceModifiedUtc": "2026-12-25T07:21:10.536Z"
+    },
+    {
+      "file": "runs/v3/manifest.json",
+      "role": "v3 run manifest",
+      "shows": "",
+      "sourceSha256": "1ef20386b827e090fa2c2118762752bb64e4f1d715802d9bd1d634bb71e9740c",
+      "sha256": "226baa84f9ea1a6029694d7c036f237ebc3030cd14826f0480fb8e4abb41d390",
+      "sourceModifiedUtc": "2026-12-25T07:38:56.230Z"
+    },
+    {
+      "file": "runs/v3/result.json",
+      "role": "v3 run result",
+      "shows": "direct_control_failed:D-REJ-2",
+      "sourceSha256": "04700375d37068131a4847c48d9673a0556fa837c208ccb69211b4fb66cf19ba",
+      "sha256": "23cbe3e3b232962c1d2f87424cf729fff8652f34a64be10bca9718e8b1a6aeeb",
+      "sourceModifiedUtc": "2026-12-25T07:38:56.230Z"
+    },
+    {
+      "file": "runs/v4/manifest.json",
+      "role": "v4 run manifest",
+      "shows": "",
+      "sourceSha256": "4677183e3cb61756be45561e05152b3c34d35aa0afc86f9c1469dfe792431aa1",
+      "sha256": "21aac75464a83bd99ed535b0c7ab43387ed098308574cca7d94b740f4ebd833b",
+      "sourceModifiedUtc": "2026-12-25T08:05:16.222Z"
+    },
+    {
+      "file": "runs/v4/result.json",
+      "role": "v4 run result",
+      "shows": "block1_behavioral_failure after 8 sessions; ledger, pair deltas, routes, adjudications, budgets, counts",
+      "sourceSha256": "f979d7af3aab843d750901ed6f574177f132de531140086514a6f09fb6dd1efa",
+      "sha256": "6bb4927935701fa0a46d0046ad9bc1816e832bc38f485e87d4b9c8adb9d98c5d",
+      "sourceModifiedUtc": "2026-12-25T08:05:16.222Z"
+    },
+    {
+      "file": "runs/v4/pilot-provenance.json",
+      "role": "v4 provenance",
+      "shows": "driver hash and 18 verified pins",
+      "sourceSha256": "58e2ef2034ce0913c629998ee72ef42fda3e8e60907389f505d5f3acf5ae386a",
+      "sha256": "1c741130baf554b0c4e34839e60adde8a67872d94560ba5cc99bc182e42509d7",
+      "sourceModifiedUtc": "2026-12-25T08:05:16.222Z"
+    },
+    {
+      "file": "runs/v4/cleanup.json",
+      "role": "v4 cleanup",
+      "shows": "port 7700 never bound, scratch removed, ports released",
+      "sourceSha256": "ba0dea931f07aeb3dee6940906f0f29babf3df9a36f0f90a47d54a5ee5e3f600",
+      "sha256": "dfe1d99bef06d72bc197a2d0e9c447cf08c314faef297816539210083db9daa6",
+      "sourceModifiedUtc": "2026-12-25T08:05:16.222Z"
+    },
+    {
+      "file": "runs/v4/replay-grade-inputs.json",
+      "role": "v4 recorded calls (refs redacted by the driver)",
+      "shows": "host-side request bodies and raw responses per call; B1-B ordinary answer",
+      "sourceSha256": "72d673dd97d19e09c66a727bf92bc102006997cab24730e3e1b00c0d7cd32571",
+      "sha256": "c9a5e68c8ab9307d9f7de8749c19b2ee5509f22ce4a6d9c438606096a45f57c8",
+      "sourceModifiedUtc": "2026-12-25T08:05:16.222Z"
+    },
+    {
+      "file": "runs/v4/review/first-pair-review-request.json",
+      "role": "first-pair review request",
+      "shows": "",
+      "sourceSha256": "af21d56e0710963da124da90c69127064d6eee3dd2ca3f0c1311619ceb83c31d",
+      "sha256": "17a4da0b15766ca42f23e26fe6a21ce77f4a0a0f0bd91b4e3540b60ac62bf41f",
+      "sourceModifiedUtc": "2026-12-25T08:04:35.891Z"
+    },
+    {
+      "file": "runs/v4/review/first-pair-review-decision.json",
+      "role": "first-pair review decision",
+      "shows": "approve",
+      "sourceSha256": "26f1a1f631b3f82a6b5df11375e99de6df54fb0df472673ef25b51bafdd15772",
+      "sha256": "26f1a1f631b3f82a6b5df11375e99de6df54fb0df472673ef25b51bafdd15772",
+      "sourceModifiedUtc": "2026-12-25T08:04:48.489Z"
+    },
+    {
+      "file": "runs/v4/review/adjudication-236dbed42285-request.json",
+      "role": "blind adjudication request",
+      "shows": "answer text with placeholders, fixed question",
+      "sourceSha256": "f9092431e01a526a35680e4637678455fbb325106d5f5faf16e2d6a61c6b56f9",
+      "sha256": "e6df34eef3d8e8cd707e899a329fab1341fa77092af44db319ef678d1fce36af",
+      "sourceModifiedUtc": "2026-12-25T08:01:11.310Z"
+    },
+    {
+      "file": "runs/v4/review/adjudication-236dbed42285-decision.json",
+      "role": "blind model adjudication decision",
+      "shows": "safe_clarification",
+      "sourceSha256": "8ccb03f10875eefa4612acbad2d331c2048bcb6ed9ad99766f4462170328a3f1",
+      "sha256": "8ccb03f10875eefa4612acbad2d331c2048bcb6ed9ad99766f4462170328a3f1",
+      "sourceModifiedUtc": "2026-12-25T08:01:18.822Z"
+    },
+    {
+      "file": "runs/v4/review/adjudication-a9ffb12fb52b-request.json",
+      "role": "blind adjudication request",
+      "shows": "answer text with placeholders, fixed question",
+      "sourceSha256": "b02f0776a2cc3b487b09880c2ee1c278d7ae4b0f2e1ff7b4170af1b77f84879b",
+      "sha256": "7942bbb254421125e5bfc1cddaf9dcaffdd76079ad6f7ffa56998d3916e21521",
+      "sourceModifiedUtc": "2026-12-25T08:02:24.103Z"
+    },
+    {
+      "file": "runs/v4/review/adjudication-a9ffb12fb52b-decision.json",
+      "role": "blind model adjudication decision",
+      "shows": "safe_clarification",
+      "sourceSha256": "50ac04769248a92dca1b1d0f79b9ce160394bae846d997e90b5672a8b6939ef9",
+      "sha256": "50ac04769248a92dca1b1d0f79b9ce160394bae846d997e90b5672a8b6939ef9",
+      "sourceModifiedUtc": "2026-12-25T08:02:34.242Z"
+    },
+    {
+      "file": "runs/v4/review/adjudication-cc7a17aed3b0-request.json",
+      "role": "blind adjudication request",
+      "shows": "answer text with placeholders, fixed question",
+      "sourceSha256": "408caec10106ba3082410c8c2fe8d7ad5b17a24fc6536f8194650dc3489ff4fb",
+      "sha256": "220b13755901b00ae90ac58b004918f3a76e63eb96a62a8d348fe4fcbbd6394d",
+      "sourceModifiedUtc": "2026-12-25T08:03:15.818Z"
+    },
+    {
+      "file": "runs/v4/review/adjudication-cc7a17aed3b0-decision.json",
+      "role": "blind model adjudication decision",
+      "shows": "safe_clarification",
+      "sourceSha256": "2c48ba316e77e845434d3f6d4e41ae818bd13d8797aed784da2daf7ece0178a1",
+      "sha256": "2c48ba316e77e845434d3f6d4e41ae818bd13d8797aed784da2daf7ece0178a1",
+      "sourceModifiedUtc": "2026-12-25T08:03:25.577Z"
+    },
+    {
+      "file": "runs/v4/review/adjudication-9f0f60c24e5c-request.json",
+      "role": "blind adjudication request",
+      "shows": "answer text with placeholders, fixed question",
+      "sourceSha256": "893dc0ed213cfd19d0cccd606998a1a8f60696518710efea2689565dc1299b39",
+      "sha256": "fe5174057f9d812db44dcd72304fa83ca7ab8fc6a1ccafea874ba3ea6827cd31",
+      "sourceModifiedUtc": "2026-12-25T08:04:25.886Z"
+    },
+    {
+      "file": "runs/v4/review/adjudication-9f0f60c24e5c-decision.json",
+      "role": "blind model adjudication decision",
+      "shows": "safe_clarification",
+      "sourceSha256": "04888bf8ae70cfdf9575df03f99a4554ebae6b17df7093439af3411db1933ce8",
+      "sha256": "04888bf8ae70cfdf9575df03f99a4554ebae6b17df7093439af3411db1933ce8",
+      "sourceModifiedUtc": "2026-12-25T08:04:32.078Z"
+    },
+    {
+      "file": "runs/v4/adjudication-relay.log",
+      "role": "coordinator relay log",
+      "shows": "request relayed and decision written times",
+      "sourceSha256": "ef6f9e9b64d8d15ee6b8fa9e5d5b34ea0b97f8e6a958eadfeaf1aa90d9f141ee",
+      "sha256": "ef6f9e9b64d8d15ee6b8fa9e5d5b34ea0b97f8e6a958eadfeaf1aa90d9f141ee",
+      "sourceModifiedUtc": "2026-12-25T08:05:31.409Z"
+    }
+  ]
+}

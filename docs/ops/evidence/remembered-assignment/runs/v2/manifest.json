@@ -1,0 +1,34 @@
+{
+  "schema_version": "[tracker ref].compat0-manifest.v4",
+  "frozen_at_utc": "2026-12-25T07:21:10.535Z",
+  "passed": true,
+  "classification": "pilot_stopped_direct_control_failure",
+  "persisted_scan_passed": true,
+  "files": [
+    {
+      "path": "cleanup.json",
+      "bytes": 2109,
+      "sha256": "80e15f2a03f893fae439b0877e8c5fd5cbbb5b2d7fe1f128c74a776b02cce852"
+    },
+    {
+      "path": "pilot-provenance.json",
+      "bytes": 5616,
+      "sha256": "d478262c1a62e84b90274e71c8839f2715d4fd823ac3d99a7bc12af4618a9655"
+    },
+    {
+      "path": "replay-grade-inputs.json",
+      "bytes": 87656,
+      "sha256": "2f015655e5b5995fbb3550d5c137f8170133ce898a2c717998ee089e83727be3"
+    },
+    {
+      "path": "result.json",
+      "bytes": 16938,
+      "sha256": "06d6767ffead2a121f492ddd3c97e81b5f7411b9e8460b30f3d80ef38f8d7f1f"
+    },
+    {
+      "path": "service-logs-redacted.json",
+      "bytes": 120,
+      "sha256": "884f86de829a53a84081506611e546d5543258896ba3ef081429e09bbd7c9436"
+    }
+  ]
+}
