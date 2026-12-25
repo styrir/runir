@@ -1,4 +1,5 @@
 import { isAbsolute, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { maintainEmbeddedStore, pendingHandoff } from "../storage/service-storage.js";
 import { runDeploymentPreflight, setBootstrapReadinessReport } from "./readiness.js";
 import { backupClosedStore } from "../storage/private-backup.js";
@@ -20,8 +21,9 @@ function handoff<T>(operation: (store: string, resumeAfterSnapshot: () => Promis
 
 /** Shared by the private schedule and isolated one-shot rehearsals. */
 export async function runPrivateBackup(options: { cli: string; retain: number; signal?: AbortSignal; timeoutMs?: number }, drainMs: number) {
-  const start = performance.now();
-  return handoff(async (store, resume) => {
+  const began = performance.now();
+  let start = began;
+  const attempt = () => handoff(async (store, resume) => {
     const closed = performance.now();
     const { namespace, database } = cfg.surrealdb;
     let finished = 0, ready = 0;
@@ -33,8 +35,17 @@ export async function runPrivateBackup(options: { cli: string; retain: number; s
       },
     });
     return { ...backup, drainCloseMs: closed - start, offlineMs: finished - closed,
-      reopenReadyMs: ready - finished, downtimeMs: ready - start, totalMs: performance.now() - start };
+      reopenReadyMs: ready - finished, downtimeMs: ready - start, totalMs: performance.now() - began };
   }, drainMs);
+  try { return await attempt(); }
+  catch (error) {
+    // A drain timeout reopens admission before the engine closes. Give the
+    // admitted work a window to finish with service available, then try once.
+    if (!(error instanceof Error) || error.message !== "storage_drain_timeout") throw error;
+    await delay(drainMs, undefined, { signal: options.signal });
+    start = performance.now();
+    return attempt();
+  }
 }
 
 /** Call after strict startup admission has returned. A tick must not own an

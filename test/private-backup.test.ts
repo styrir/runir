@@ -10,8 +10,18 @@ import { verifyRestoreIdentity } from "../scripts/private-restore-identity.mjs";
 import * as runner from "../src/storage/private-backup-cli.js";
 
 // The native handles and typed comparisons run in check-private-backup.mjs.
+const validation = vi.hoisted(() => ({ required: false, failed: false }));
 vi.mock("../src/storage/private-engine.mjs", () => ({
-  privateEngine: async () => ({ connect: async () => {}, use: async () => {}, close: async () => {} }),
+  privateEngine: async () => ({
+    connect: async () => {}, use: async () => {}, close: async () => {},
+    async query(sql: string) {
+      if (sql.includes("INFO FOR DB")) return [validation.required ? [{ table: "probe", fields: ["label"] }] : []];
+      if (sql.includes(".migrations")) return [validation.failed
+        ? { guaranteed: [], verification: [{ failures: 1, finished: true }] }
+        : { guaranteed: ["label"] }];
+      return [];
+    },
+  }),
 }));
 vi.mock("../scripts/private-restore-identity.mjs", () => ({
   verifyRestoreIdentity: vi.fn(async () => ({ equivalent: true, tables: 2, indexes: 0, rows: 2 })),
@@ -54,6 +64,7 @@ beforeEach(() => {
   vi.spyOn(runner, "stageExecutable").mockResolvedValue(cli);
 });
 afterEach(() => {
+  validation.required = validation.failed = false;
   vi.restoreAllMocks();
   device.stream = undefined;
   rmSync(root, { recursive: true, force: true });
@@ -115,9 +126,14 @@ it("rotates only intact owned backups and refuses damaged or in-place restores",
   expect(statSync(first.path).mode & 0o777).toBe(0o700);
   expect(statSync(data).mode & 0o777).toBe(0o600);
   const target = join(root, "restored");
+  expect(JSON.parse(readFileSync(join(first.path, "manifest.json"), "utf8"))).not.toHaveProperty("guarantees");
   await restoreBackup(first.path, target, options());
   await expect(restoreBackup(first.path, target, options())).rejects.toThrow(/EEXIST/);
   expect(existsSync(join(target, "manifest/0.manifest"))).toBe(true);
+  validation.required = validation.failed = true;
+  await expect(backupClosedStore(store, options())).rejects.toThrow("restore_field_verification_failed");
+  expect(readdirSync(backups).map(id => join(backups, id))).toEqual([first.path]);
+  validation.failed = false;
   writeFileSync(data, "tampered"); // same length
   const absent = join(root, "absent");
   await expect(restoreBackup(first.path, absent, options())).rejects.toThrow("backup_integrity_failed");
@@ -129,6 +145,10 @@ it("rotates only intact owned backups and refuses damaged or in-place restores",
   const other = await backupClosedStore(store, foreign);
   writeFileSync(join(root, "binding.json"), JSON.stringify(options().binding));
   const second = await backupClosedStore(store, options());
+  validation.failed = true;
+  await expect(restoreBackup(second.path, absent, options())).rejects.toThrow("restore_field_verification_failed");
+  expect(existsSync(absent)).toBe(false);
+  validation.failed = false;
   expect(readFileSync(data, "utf8")).toBe("tampered");
   rmSync(data);
   symlinkSync(join(second.path, "data.surql"), data);

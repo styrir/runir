@@ -6,6 +6,7 @@ import { closeSync, cpSync, createReadStream, existsSync, mkdirSync, mkdtempSync
   readFileSync, readdirSync, realpathSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { stageExecutable } from "../src/storage/private-backup-cli.ts";
 
 const scope = { namespace: "main", database: "main" };
@@ -33,6 +34,49 @@ async function corrupt(statement, operation, refusal) {
   finally { children.spawn = original; syncBuiltinESMExports(); }
 }
 
+async function underTraffic(cli, runPrivateBackup) {
+  const { createApp } = await import("../src/app/server.ts");
+  const app = createApp();
+  const hook = (route, body) => app.request(`/hooks/${route}`, {
+    method: "POST", headers: { authorization: "Bearer synthetic", "content-type": "application/json" },
+    body, duplex: "half",
+  });
+  // Hold a real admission inside body parsing until the first drain times out
+  // and a later request succeeds. New arrivals alone can't prolong a drain.
+  const entered = Promise.withResolvers(), release = Promise.withResolvers();
+  const first = hook("capture", new ReadableStream({
+    async pull(controller) {
+      entered.resolve();
+      await release.promise;
+      controller.enqueue(Buffer.from('{"messages":[]}'));
+      controller.close();
+    },
+  }, { highWaterMark: 0 }));
+  await Promise.race([entered.promise, first.then(assert.fail)]);
+  let done = false, admitted = 0, blocked = 0;
+  const pending = runPrivateBackup({ cli, retain: 1 }, 500).finally(() => { done = true; });
+  try {
+    const traffic = async () => {
+      while (!done) {
+        const response = await hook("recall", '{"prompt":"Where was the synthetic migration paused?"}');
+        if (response.status === 503) blocked++;
+        else {
+          assert.equal(response.status, 200);
+          admitted++;
+          release.resolve();
+        }
+        await delay(100);
+      }
+    };
+    const [{ path, report }] = await Promise.all([pending, traffic()]);
+    assert.ok(blocked > 1 && admitted > 1 && report.equivalent && existsSync(join(path, "manifest.json")));
+    console.log("PASS: published during continuing hooks", { blocked, admitted, report });
+  } finally {
+    release.resolve();
+    assert.equal((await first).status, 200);
+  }
+}
+
 async function exercise(action) {
   assert.equal(process.env.RUNIR_PRIVATE_EMBEDDED, "1");
   assert.match(process.cwd(), /\/\.styrir\/tmp\/backup-[\w-]+$/);
@@ -50,6 +94,18 @@ async function exercise(action) {
   const check = async () => assert.deepEqual(await db.query("SELECT VALUE n FROM probe:alpha;"), [[123]]);
   try {
     if (action === "witness") return;
+    if (action === "prior") {
+      // Populated before the optional focus and progress references existed.
+      await db.query(`
+        DEFINE TABLE project_state SCHEMAFULL;
+        DEFINE FIELD user_id ON project_state TYPE string;
+        DEFINE FIELD updated_at ON project_state TYPE datetime;
+        DEFINE FIELD confidence ON project_state TYPE float;
+        DEFINE FIELD version ON project_state TYPE int;
+        CREATE project_state:sample SET user_id='fixture', updated_at=time::now(), confidence=0.5f, version=1;
+      `);
+      return;
+    }
     if (action === "legacy") {
       const { qualifyLegacy } = await import("./private-backup-legacy.mjs");
       return await qualifyLegacy({ db, provider, cli, scope });
@@ -71,6 +127,24 @@ async function exercise(action) {
     const binding = JSON.parse(readFileSync(".runir-storage/binding.json", "utf8"));
     const { runDeploymentPreflight, getBootstrapReadinessReport } = await import("../src/app/readiness.ts");
     assert.ok((await runDeploymentPreflight({ db, provider, strict: true })).ready);
+    if (action === "traffic") return await underTraffic(cli, runPrivateBackup);
+    if (action === "upgrade") {
+      const info = "RETURN (INFO FOR TABLE project_state).migrations;";
+      const deadline = AbortSignal.timeout(60_000);
+      let state;
+      do {
+        [state] = await db.surreal.query(info);
+        if (state.verification) await delay(250, undefined, { signal: deadline });
+      } while (state.verification);
+      assert.ok(state.guaranteed.includes("focus_memory_id"));
+      await db.query("UPDATE project_state:sample SET focus_memory_id='synthetic';");
+      const { path, report } = await backup();
+      assert.equal(report.equivalent, true);
+      await restoreBackup(path, resolve("restored"), { cli, ...scope, binding });
+      assert.deepEqual(sql(cli, resolve("restored"), info)[0].guaranteed, state.guaranteed);
+      console.log("PASS: upgraded project_state guarantees survive publication and restore", report);
+      return;
+    }
     if (action === "scale") {
       const { qualifyScale } = await import("./private-backup-scale.mjs");
       return await qualifyScale({ db, provider, cli, binding, scope });
@@ -135,7 +209,9 @@ async function rehearse() {
   assert.equal(`${process.platform}-${process.arch}-${process.version}`, "darwin-arm64-v26.15.1");
   const scale = process.argv[3] === "--scale";
   const legacy = process.argv[3] === "--legacy";
-  assert.ok(scale || legacy || !process.argv[3]);
+  const upgrade = process.argv[3] === "--upgrade";
+  const traffic = process.argv[3] === "--traffic";
+  assert.ok(scale || legacy || upgrade || traffic || !process.argv[3]);
   mkdirSync(".styrir/tmp", { recursive: true });
   if (scale || legacy) (await import("./private-backup-scale.mjs")).requireSpace(".styrir/tmp");
   const cwd = mkdtempSync(join(realpathSync(".styrir/tmp"), "backup-"));
@@ -162,6 +238,11 @@ async function rehearse() {
     execFileSync("npm", ["install", "--offline", "--cache", cache, "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact",
       "surrealdb@2.2.2", "@surrealdb/node@3.2.0", "@surrealdb/node-native@4.1.0", "typescript@5.9.3", "tslib@2.8.1"], { cwd, env, timeout: 30_000, stdio: "pipe" });
     const fresh = { RUNIR_STORAGE_MODE: "embedded", RUNIR_CONFIRM_FRESH: "1" };
+    if (traffic) return await pass("traffic", fresh);
+    if (upgrade) {
+      await pass("prior", fresh);
+      return await pass("upgrade");
+    }
     if (scale || legacy) {
       const file = "scripts/private-backup-scale.mjs";
       cpSync(file, resolve(cwd, file));

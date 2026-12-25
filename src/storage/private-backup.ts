@@ -2,15 +2,20 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { copyFile, lstat, mkdir, mkdtemp, open, readdir, readFile, realpath, rename, rm, rmdir, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import type { Surreal } from "surrealdb";
 import { hasKvStore } from "./service-storage.js";
 import { z } from "zod";
 import { digest, runCli, stageExecutable, type Invocation } from "./private-backup-cli.js";
 
 const hex = z.string().regex(/^[0-9a-f]{64}$/);
 const binding = z.strictObject({ mode: z.literal("embedded"), target: hex, witness: z.uuid() });
+const identifier = z.string().regex(/^[A-Za-z_]\w*$/);
+const guarantees = z.array(z.strictObject({ table: identifier, fields: z.array(identifier).nonempty() }));
 const manifest = z.strictObject({
   format: z.literal(1), generation: z.int().positive(), binding,
   namespace: z.string(), database: z.string(), sha256: hex, bytes: z.int().positive(),
+  guarantees: guarantees.optional(),
 });
 const artifact = /^runir-(\d{16})-[0-9a-f]{64}$/;
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -91,7 +96,7 @@ function args(store: string, { namespace, database }: Identity) {
   return ["--endpoint", `surrealkv://${store}`, "--ns", namespace, "--db", database, "--log", "none"];
 }
 
-async function importNew(cli: Invocation, file: string, store: string, identity: Identity) {
+async function importNew(cli: Invocation, file: string, store: string, identity: z.infer<typeof manifest>) {
   if (resolve(store) !== store || /[^\w./-]/.test(store)) throw Error("unsafe_restore_path");
   await directory(dirname(store));
   // The exclusive mkdir is outside cleanup: never remove a pre-existing store.
@@ -102,34 +107,76 @@ async function importNew(cli: Invocation, file: string, store: string, identity:
     if (!hasKvStore(store)) throw Error("bound_store_missing");
     const result = await runCli(cli, ["sql", ...endpoint, "--json", "--hide-welcome"]);
     if (result !== JSON.stringify([[identity.binding.witness]])) throw Error("restore_witness_mismatch");
+    if (identity.guarantees) {
+      await withStore(store, identity, db => reverify(db, identity.guarantees!, cli.signal));
+    }
   } catch (error) {
     await rm(store, { force: true, recursive: true });
     throw error;
   }
 }
 
-// No bootstrap or migrations on either side of the comparison. Settle
-// both native closes before deleting trial files or reopening the service.
-async function compareTrial(store: string, trial: string, identity: Identity, signal: AbortSignal) {
-  const { verifyRestoreIdentity } = await import("../../scripts/private-restore-identity.mjs");
+async function withStore<T>(path: string, identity: Identity, use: (db: Surreal) => Promise<T>) {
   const { privateEngine } = await import("./private-engine.mjs");
-  const openStore = async (path: string) => {
-    const engine = await privateEngine();
+  const engine = await privateEngine();
+  try {
     try {
       await engine.connect(`surrealkv://${path}`, { reconnect: false });
       await engine.use({ namespace: identity.namespace, database: identity.database });
-      return engine;
     } catch {
-      await engine.close();
       throw Error("backup_identity_open_failed");
     }
-  };
-  const source = await openStore(store);
+    return await use(engine);
+  } finally { await engine.close(); }
+}
+
+// 4.1 exports the field definitions but OPTION IMPORT skips the conformance
+// checks queued when a field was added to an already populated table.
+async function readGuarantees(db: Surreal) {
   try {
-    const restored = await openStore(trial);
-    try { return await verifyRestoreIdentity(source, restored, undefined, signal); }
-    finally { await restored.close(); }
-  } finally { await source.close(); }
+    const [rows] = await db.query(`RETURN object::keys((INFO FOR DB).tables).map(|$table| {
+      RETURN { table: $table, fields: (INFO FOR TABLE $table).migrations.guaranteed };
+    }).filter(|$entry| array::len($entry.fields ?? []) > 0);`);
+    const claims = guarantees.parse(rows);
+    return claims.length ? claims : undefined;
+  } catch { throw Error("backup_catalog_read_failed"); }
+}
+
+async function reverify(db: Surreal, claims: z.infer<typeof guarantees>, signal: AbortSignal) {
+  try {
+    // Changing ASSERT queues native verification. Restore the exact definition
+    // in the same transaction. Never replace an existing constraint.
+    for (const { table, fields } of claims) {
+      signal.throwIfAborted();
+      await db.query(`FOR $field IN $fields {
+        IF array::len((INFO FOR TABLE $table STRUCTURE).fields[WHERE name = $field AND assert = NONE]) != 1 {
+          THROW 'unsupported field';
+        };
+        ALTER FIELD $field ON $table ASSERT true;
+        ALTER FIELD $field ON $table DROP ASSERT;
+      };`, { table, fields });
+    }
+    for (const { table, fields } of claims) {
+      for (;;) {
+        signal.throwIfAborted();
+        const [state] = await db.query<[{ guaranteed: string[]; verification?: { failures: number; finished: boolean }[] }]>(
+          "RETURN (INFO FOR TABLE $table).migrations;", { table });
+        if (fields.every(field => state.guaranteed.includes(field))) break;
+        if (!state.verification?.length || state.verification.some(v => v.failures || v.finished)) throw Error();
+        await delay(250, undefined, { signal });
+      }
+    }
+  } catch {
+    signal.throwIfAborted();
+    throw Error("restore_field_verification_failed");
+  }
+}
+
+// No bootstrap or migrations on either side of the comparison.
+async function compareTrial(store: string, trial: string, identity: Identity, signal: AbortSignal) {
+  const { verifyRestoreIdentity } = await import("../../scripts/private-restore-identity.mjs");
+  return withStore(store, identity, source => withStore(trial, identity,
+    restored => verifyRestoreIdentity(source, restored, undefined, signal)));
 }
 
 // Only closed local SurrealKV directories. Reject links and special files rather
@@ -184,12 +231,13 @@ export async function backupClosedStore(store: string, options: Options & { reta
     const start = performance.now();
     const sha256 = await runCli(cli, ["export", ...args(source, identity), "-"], dump(staging));
     const exported = performance.now();
-    const m = manifest.parse({ format: 1, generation, ...identity, sha256, bytes: await regular(dump(staging)) });
+    const m = manifest.parse({ format: 1, generation, ...identity, sha256, bytes: await regular(dump(staging)),
+      guarantees: await withStore(source, identity, readGuarantees) });
     await writeFile(metadata(staging), JSON.stringify(m), { mode: 0o600, flag: "wx", flush: true });
     await verify(staging, identity, cli.signal, name(m));
     const verified = performance.now();
     const trial = join(cli.cwd, "trial");
-    await importNew(cli, dump(staging), trial, identity);
+    await importNew(cli, dump(staging), trial, m);
     const imported = performance.now();
     cli.signal.throwIfAborted();
     const report = await compareTrial(source, trial, identity, cli.signal);
@@ -231,7 +279,7 @@ export async function restoreBackup(path: string, destination: string, options: 
     const file = dump(cli.cwd);
     await copyFile(dump(path), file, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
     if (await digest(file, cli.signal) !== m.sha256) throw Error("backup_integrity_failed");
-    await importNew(cli, file, destination, identity);
+    await importNew(cli, file, destination, m);
   });
 }
 

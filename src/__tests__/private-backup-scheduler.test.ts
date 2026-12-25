@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import { closeSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,6 +27,7 @@ vi.mock("node:fs", async load => {
     fs.openSync(file, file === join(home, ".runir-storage/owner.lock") ? "w+" : flags, mode), closeSync: vi.fn(fs.closeSync) };
 });
 vi.mock("../storage/private-engine.mjs", () => ({ privateEngine: async () => engine }));
+vi.mock("node:timers/promises", { spy: true });
 vi.mock("../storage/private-backup.js", { spy: true });
 vi.mock("../storage/private-backup-cli.js", async load => ({
   ...await load<typeof import("../storage/private-backup-cli.js")>(),
@@ -128,12 +130,20 @@ it("schedules outside startup admission and stops after failed strict reopen", a
     const context = AsyncLocalStorage.snapshot();
     stale = () => context(() => db.query("RETURN 1"));
   });
+  const grace = Promise.withResolvers<void>();
+  vi.mocked(delay).mockReturnValueOnce(grace.promise);
   const blocked = tick();
-  await vi.advanceTimersByTimeAsync(30_000);
-  await blocked;
-  expect(engine.close).not.toHaveBeenCalled();
-  expect(db.work!.accepting).toBe(true);
-  retained.resolve();
+  try {
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(db.work!.accepting).toBe(true);
+    grace.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(db.work!.accepting).toBe(false);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await blocked;
+    expect(engine.close).not.toHaveBeenCalled();
+    expect(db.work!.accepting).toBe(true);
+  } finally { retained.resolve(); }
   await retained.promise;
   await expect(stale!()).rejects.toThrow("storage_unavailable");
   await runOfflineMaintenance(async () => { await tick(); }, 5000);
