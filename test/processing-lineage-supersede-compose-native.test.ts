@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Surreal as SurrealClient } from "surrealdb";
+// Not from "surrealdb" directly: after `npm run setup` that resolves a different SDK copy than src/ loads.
 import { DateTime, RecordId, Uuid } from "../src/storage/surreal/__tests__/sdk-values.js";
 import {
   composePreparedSupersedeBatch,
