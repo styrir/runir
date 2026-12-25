@@ -213,17 +213,43 @@ The operator allowed either the subscription or the paid balance (§9). This rec
 
 ## 9. Reviews, operator instructions and coordinator decisions
 
-**Review verdicts.** The v3 and v4 verdicts are committed files (`reviews/protocol-v3-verdict.txt` `9dba19e8afa2ad79497ff6a3f700aaf0b41f3e3773cc066d637dd75beff91017`; `reviews/protocol-v4-verdict.txt` `93e2d68278ac2eb4a809d51e31ef255ed9a93967189bd03207832817708deb83`). The earlier ones exist only as the coordinator relayed them, with no verdict file:
+**Review verdicts.** The reviewing thread gave every verdict before the run it cleared.
 
-| Verdict | Time | Source |
+**Where the verdicts are recorded:**
+- **Verdict files:** the reviewer's own verdict files exist only for v3 and v4 (`reviews/protocol-v3-verdict.txt` `9dba19e8afa2ad79497ff6a3f700aaf0b41f3e3773cc066d637dd75beff91017`; `reviews/protocol-v4-verdict.txt` `93e2d68278ac2eb4a809d51e31ef255ed9a93967189bd03207832817708deb83`).
+- **Coordinator's log:** every verdict is also recorded in the coordinator's log, written at the time. Verbatim excerpts are committed as [`evidence/remembered-assignment-live-edit/coordinator-log-excerpts.md`](evidence/remembered-assignment-live-edit/coordinator-log-excerpts.md) (`0cc185e7b5370d56433da69076b10563f7447eb0f34ae93157e8e54e0afa4fa0`). They were copied from the git-ignored log, whose sha256 at copy time was `a492cef0fcf7778c8026b39cb3db3a64c1dcc8f9ab07a982bf7d764fd00e2cd5`.
+- **Status of that log:** it is the coordinator's record relaying the reviewing thread's verdicts, not the reviewer's own file.
+- **Its clock:** the log notes (L889) that some of its tick times earlier in the night were stamped up to about 25 minutes ahead of real UTC.
+
+| Verdict (log line) | Package it cleared, as named by hash in the log or a committed file | Hash binding |
 |---|---|---|
-| "COMPAT-0: PASS and PILOT: PASS" | 01:49:51Z | coordinator relay |
-| "COMPAT-0: PASS, PILOT: PASS" | 01:58:21Z | coordinator relay |
-| "PILOT: PASS" | 02:13:27Z | coordinator relay |
-| "PILOT: PASS" | 02:28:28Z | coordinator relay |
-| "PILOT V2: PASS" | 04:09:25Z | coordinator relay |
-| "PILOT V3: PASS" | 07:38:33Z | verdict file |
-| "PILOT V4: PASS" | 08:00:46Z | verdict file |
+| "COMPAT-0 PASS, PILOT PASS conditional on clean step-6 rehearsal (01:49:51Z …)" (L831) | Steps 2–3 package. L825 names it without hashes ("wrapper prep-v5 …"), and L832 runs "wrapper 5c73c022", but no committed text ties prep-v5 to that hash. | **Hash binding not shown** (covers COMPAT-0 #1, which is not a rerun) |
+| "Delta review bridge v6 + repins: COMPAT-0 PASS, PILOT PASS (01:58:21Z …)" (L840) | L836: "bridge v6 5c63882a …, wrapper prep-v6 45e3ec0d, … pilot prep-v2". L841: COMPAT-0 #2 run on "wrapper prep-v6 45e3ec0d". L847: v1 #1 run on "driver prep-v2 1309a137". | Bound by the log |
+| "driver prep-v3 delta PILOT PASS 02:13:27Z" (L855) | L850: "Fix driver prep-v3 97d518bb … Delta review dispatched". L856: v1 #2 run on "driver prep-v3 97d518bb". | Bound by the log |
+| "Driver prep-v4 delta review: PILOT PASS 02:28:28Z" (L871) | L866: "Fix driver prep-v4 1a3167aa … Delta review dispatched". L872: v1 #3 run on "prep-v4 1a3167aa". | Bound by the log |
+| "Protocol v2 whole-package review: PILOT V2 PASS 04:09:25Z" (L925) | L920–921: "driver prep-v4 5515d7d7, orchestrator c5ab0f02, wiring v6 ac2b9e20, amendment rev 3 181af1e3 … Whole-package review dispatched". L926 names the same driver. | Bound by the log |
+| "PILOT V3: PASS 2026-12-25T07:38:33Z (grader v7 ac944135, driver b44a5197, …)" (verdict file; L945) | Named in the verdict file itself | Bound by the verdict file |
+| "PILOT V4: PASS 2026-12-25T08:00:46Z" (verdict file; L956) | The verdict file names no hash; its review folder holds only that file. L956 names the package and the verdict together: "grader v8 63a0f5c7 …, driver b25a1fea, amendment 6aabdd47 … Delta review: PILOT V4 PASS 08:00:46Z". The run's own provenance pins driver `b25a1feacfe661e7a7b7ebc61d576cdfcd0673613498998fbd13a84204322026`. | Bound by the log and the run's pin |
+
+All three rerun clearances (01:58:21Z, 02:13:27Z, 02:28:28Z) are bound to their repaired package hashes by the log.
+
+**Seam confirmation.** The log's header (L3, written before any live run, which began 2026-12-25) records:
+
+> On 23 December 2026 the operator explicitly approved all five Phase 1 seams under plugins/AGENTS.md line 61. These are plugin hooks, service HTTP, outbound model requests, agent actions and offline conversation labels.
+
+**The pilot uses only those seams and adds none:**
+
+| Seam | What the pilot used it for |
+|---|---|
+| Plugin hooks | Rúnir's prompt-submit recall hook in the host |
+| Service HTTP | The disposable Rúnir service and its recall proxy |
+| Outbound model requests | The NanoGPT bridge and egress |
+| Agent actions | The recipient's Read and Edit calls, which are graded |
+| Offline conversation labels | The blind adjudication of answer text and the first-pair review |
+
+The sandbox and loopback proxies wrap those seams; they are not new product surfaces. The same header says the approval "does not authorize paid inference". Billing was authorized separately by the operator's own instruction (below).
+
+The committed design's line "Existing approved `outbound_model_requests` and `agent_actions` seams only" (`design/area-e-plan-v3.md` §4) scopes only that plan's offline wiring checks (Stage E-A). It does not list every approved seam.
 
 **Operator, verbatim:**
 - 2026-12-24: "You can use either/or on the subscription or paid plan. Just make it work".
@@ -238,7 +264,7 @@ The operator allowed either the subscription or the paid balance (§9). This rec
 4. A stop-rule ending is a valid contract outcome, and unreached cells are reported as not measured.
 5. v4 is the last version.
 
-The contract's acceptance was amended to bind these instructions and decisions (acceptance version 3).
+The contract's acceptance was amended to bind these instructions and decisions (acceptance version 3). Version 4 adds the coordinator's further decision, under the same delegation: "Independent reviews before each live run are evidenced by the coordinator's contemporaneous log; reviewer-authored verdict files exist only from v3 on."
 
 **Risk, stated before each version change.** Every change made after seeing live behaviour raises the chance of fitting the instrument to this recipient. Each change only corrected a verdict that was wrong on a plain reading, and none could create an automatic pass.
 
@@ -261,7 +287,7 @@ The contract's acceptance was amended to bind these instructions and decisions (
 
 **Mock and live are separate.** Rehearsal and dry-run outcomes are instrument mechanics only; the live runs are the only recipient evidence. An earlier contract supplied historical controls only, and they are not used as results here.
 
-## 11. Acceptance (version 3), sentence by sentence
+## 11. Acceptance (version 4), sentence by sentence
 
 | Sentence | Status | Evidence |
 |---|---|---|
@@ -277,7 +303,7 @@ The contract's acceptance was amended to bind these instructions and decisions (
 | Stop on broken controls and on the design's stop rules; a stop-rule ending is a valid outcome, and unreached cells are reported as not measured. | Met | v2 and v3 stopped on controls. v4 ended by the Block-1 gate; unreached cells are marked not measured here. |
 | Record attempts and paired differences including failures. | Met | §3–§8. Pairs: B1-A +1, B1-B 0. |
 | No rerun of an unchanged package. | Met | Every rerun used a changed, re-hashed package (`freeze.json`). |
-| An attempt stopped by an instrument defect before any graded observation may be rerun once after a reviewed repair, and is reported as a rerun. | Met | COMPAT-0 #1 stopped on a response-model mismatch, with no graded pilot observation; its one rerun used bridge v6, reviewed at 01:58:21Z. v1 #1 stopped in preflight before any session; its one rerun used prep-v3, reviewed at 02:13:27Z. v1 #2 stopped with `attempted_missing_grade_unknown` (no graded observation); its one rerun used prep-v4, reviewed at 02:28:28Z. v1 #3 was not rerun. All three are reported as reruns (§3, §8). |
+| An attempt stopped by an instrument defect before any graded observation may be rerun once after a reviewed repair, and is reported as a rerun. | Met | COMPAT-0 #1 stopped on a response-model mismatch, with no graded pilot observation; its one rerun used bridge v6 / wrapper `45e3ec0d`, reviewed at 01:58:21Z (log L836, L840, L841). v1 #1 stopped in preflight before any session; its one rerun used prep-v3 `97d518bb`, reviewed at 02:13:27Z (L850, L855, L856). v1 #2 stopped with `attempted_missing_grade_unknown` (no graded observation); its one rerun used prep-v4 `1a3167aa`, reviewed at 02:28:28Z (L866, L871, L872). v1 #3 was not rerun. All three are reported as reruns (§3, §8, §9). |
 | A versioned protocol after a stop is a new attempt, reported separately. | Met | v2, v3 and v4 each follow a stop and are reported separately (§4–§7). v2 and v3 did yield graded observations, which is why they were new versions, not reruns. |
 | No population claim. | Met | §10. |
 | Keep mock and live results separate. | Met | §6, §10. |
@@ -289,8 +315,9 @@ The contract's acceptance was amended to bind these instructions and decisions (
 | No owner service, product changes or rollout. | Met | Cleanup record; this revision changes documentation only. |
 | Billing: subscription or paid balance; pinned model, call caps and synthetic-only content hold. | Met | v4 responses report `cost: 0`, `paymentSource: "USD"`; pinned model on all 19 calls; 19 of 72 forwarded calls (§7.4, §8). |
 | Zero added registered cases, processes or timers in test suites. | Met | Documentation only. |
-| Before new tests confirm seams with operator. | **Not shown** in the operator's own words | The coordination log of 2026-12-23 records that "the operator explicitly approved all five Phase 1 seams" (plugin hooks, service HTTP, outbound model requests, agent actions and offline conversation labels). That is the coordinator's record, not an operator quote; the operator otherwise delegated routine decisions (§9). |
-| Resolve budgets and independent review. | Met | Budgets are constants in each frozen driver and copied into each result as `budgets`; review verdicts are in §9. |
+| Before new tests confirm seams with operator. | Met, by the coordinator's log | The committed excerpt L3 records the operator's approval of all five Phase 1 seams on 2026-12-23, before any live run. The pilot used only those five (§9). This is the coordinator's record of the approval; the operator's own words are not shown. |
+| Resolve budgets and independent review. | Met, with one hash binding not shown | Budgets are constants in each frozen driver and are copied into each result as `budgets`. Every live run was preceded by a review verdict (§9). Six of the seven verdicts are bound to the reviewed package hash by the log or a verdict file. The 01:49:51Z verdict that cleared COMPAT-0 #1 has **hash binding not shown**. |
+| Independent reviews before each live run are evidenced by the coordinator's contemporaneous log; reviewer-authored verdict files exist only from v3 on. | Met | Log excerpts and verdict files (§9). |
 | Freeze separate run limits before trials. | Met | `freeze.json`: every attempt's driver hash was written and reviewed before its run started. For example, v4's driver was written at 07:42:41Z, reviewed at 08:00:46Z, and the run started at 08:00:57Z. |
 | Operator instructions and coordinator decisions as quoted. | Recorded | §9. |
 
@@ -302,8 +329,12 @@ The contract's acceptance was amended to bind these instructions and decisions (
 - **Request bodies:** v4's forwarded request bodies were not retained, so the bridge's removal of `thinking` is not shown for v4.
 - **Adjudication:** a single model adjudicator per case is the safeguard for text.
 - **Instrument changes:** three version changes and three reruns followed live observations; each is disclosed.
-- **Review verdicts** before v3 have no verdict file; the coordinator relayed them.
+- **Review verdicts** before v3 have no verdict file. They are evidenced by the coordinator's log, written at the time, and the log's early tick times ran up to about 25 minutes ahead of UTC.
 - **Billing** is reported only as the provider's response fields.
-- **Not shown:** grants, revocation and Forget preservation; the operator's own words on seam approval; the sandbox denial of the key store.
+- **Not shown:**
+  - grants, revocation and Forget preservation;
+  - the operator's own words on seam approval (the coordinator's log records the approval);
+  - the sandbox denial of the key store;
+  - the hash binding of the 01:49:51Z verdict.
 
 **Smallest next step**, if utility is pursued further: a separately approved study of whether the untrusted-context framing of recalled memory suppresses use, with Block 2 included.
