@@ -188,6 +188,11 @@ and [recovery guidance](docs/ops/storage-binding.md) before trying again.
 
 ## Testing and harnesses
 
+For quick feedback between edits, run `npm run check:edit`. It reuses ESLint
+and TypeScript results in `.styrir/cache/`. After changing lint rules, plugins
+or dependencies, run the uncached checks below. Keep the full checks for
+submission. The edit command skips test admission and test execution.
+
 ### Core quality gates
 
 ```bash

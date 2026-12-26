@@ -13,6 +13,7 @@
     "lint": "npm run lint:source && npm run test:guard",
     "lint:source": "eslint . --max-warnings=0",
     "test:guard": "node scripts/test-guard.mjs",
+    "check:edit": "npm run lint:source -- --cache --cache-strategy content --cache-location .styrir/cache/eslint && npm run typecheck -- --incremental --tsBuildInfoFile .styrir/cache/typecheck.tsbuildinfo",
     "check": "npm run lint && npm run typecheck && npm run test:ci",
     "deploy:preflight": "node --env-file-if-exists=.env --import tsx/esm scripts/deploy-preflight.ts",
     "test": "node scripts/mcp-harness/live/check.mjs && vitest run",
