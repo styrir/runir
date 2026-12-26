@@ -27,9 +27,13 @@ type Partition = {
   seeded: boolean;
 };
 
-function magnitude(values: number[]) {
+function magnitude(values: number[], copy?: Float64Array) {
   let squared = 0;
-  for (const value of values) squared += value * value;
+  for (let i = 0; i < values.length; i++) {
+    const value = values[i];
+    squared += value * value;
+    if (copy) copy[i] = value;
+  }
   const norm = Math.sqrt(squared);
   return norm >= 1e-12 && norm <= 1e12 ? norm : 0;
 }
@@ -42,7 +46,15 @@ function nearest(entries: Map<string, Entry>, q: number[], norm: number, limit: 
       continue;
     }
     let dot = 0;
-    for (let j = 0; j < q.length; j++) dot += vector[j] * q[j];
+    // Reduce loop overhead without regrouping floating-point additions.
+    let j = 0;
+    for (; j + 3 < q.length; j += 4) {
+      dot += vector[j] * q[j];
+      dot += vector[j + 1] * q[j + 1];
+      dot += vector[j + 2] * q[j + 2];
+      dot += vector[j + 3] * q[j + 3];
+    }
+    for (; j < q.length; j++) dot += vector[j] * q[j];
     const score = dot / (norm * length);
     if (best.length > limit && score <= best[limit].score) continue;
     let pos = best.length;
@@ -206,14 +218,21 @@ export class CompactWriteIndex {
         const updated = updated_at?.nanoseconds;
         const latestNs = created === undefined || (updated !== undefined && updated > created) ? updated : created;
         if (vars.cutoff !== undefined && typeof latestNs !== "bigint") { this.discard(p); return; }
-        const length = magnitude(embedding);
-        if (!length || embedding.length !== dimension || typeof id.id !== "string" || !p.pending.has(id.id)) {
+        if (!Array.isArray(embedding) || embedding.length !== dimension || typeof id.id !== "string" || !p.pending.has(id.id)) {
           this.discard(p);
           return;
         }
         let entry = this.#vectors.get(id.id);
+        // Copy once while computing the exact norm. Shared entries already own their buffer.
+        const vector = entry?.vector ?? new Float64Array(dimension);
+        const norm = magnitude(embedding, entry ? undefined : vector);
+        if (!norm) {
+          if (!entry) vector.fill(0);
+          this.discard(p);
+          return;
+        }
         if (!entry) {
-          entry = { id, vector: Float64Array.from(embedding), norm: length, latestNs, refs: 0 };
+          entry = { id, vector, norm, latestNs, refs: 0 };
           this.#vectorBytes += entry.vector.byteLength;
           this.#vectors.set(id.id, entry);
         }

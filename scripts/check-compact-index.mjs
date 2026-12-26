@@ -305,7 +305,22 @@ async function verify() {
       const result = await queryVectorLeg(limited, "batch", q, 5, resolveScopeFilter("user"), ACTIVE_MEMORY_FILTER, "semiote");
       assert.deepEqual(result.rows.map(row => String(row.id.id)), expectedBatch);
     }
-    assert.deepEqual(await warm("batch"), expectedBatch);
+    // The index must own its copy even if the SDK reuses a decoded array.
+    let decoded;
+    db.query = async (sql, ...rest) => {
+      const result = await counted(sql, ...rest);
+      if (sql.includes("embedding, created_at, updated_at FROM $ids")) {
+        decoded ??= result[0].find(row => row.id.id === "batch269")?.embedding;
+      }
+      return result;
+    };
+    try { assert.deepEqual(await warm("batch"), expectedBatch); }
+    finally { db.query = counted; }
+    assert.ok(decoded);
+    decoded[0] = -1;
+    const beforeReuse = hits;
+    assert.deepEqual((await lookup(db, "batch")).map(row => row.id), expectedBatch);
+    assert.equal(hits, beforeReuse + 1);
     assert.deepEqual(await recall("batch"), expectedBatch);
     await db.query("UPDATE semiote SET embedding = [1, 0, 0] WHERE user_id = 'batch';");
     const tied = await lookup(control, "batch");
