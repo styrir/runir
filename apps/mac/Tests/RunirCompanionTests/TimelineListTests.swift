@@ -7,7 +7,8 @@ import TestSupport
 @testable import RunirCompanion
 
 /// The Timeline with a full week in it. What is drawn at once, and so can hold the window, is what is on screen.
-@Suite(.limited) @MainActor
+// Building another 700-session fixture on the main actor stalls the window being timed.
+@Suite(.limited, .serialized) @MainActor
 struct TimelineListTests {
     /// A week's data is a great many small pieces. Giving them back on the main thread was a part of a hold of 105 ms when
     /// a reading of the Timeline came too late to be shown.

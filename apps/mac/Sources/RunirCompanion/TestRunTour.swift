@@ -148,8 +148,10 @@ extension AppSection {
         for part in section.tour {
             switch part {
             case .press(let label):
-                await step(section, "press " + label) { await self.press(label) }
-                await settle()
+                await step(section, "press " + label) {
+                    await self.press(label)
+                    await self.settle()
+                }
             case .type(let text, let field): await step(section, "type") { await self.type(text, into: field) }
             case .clear:
                 await step(section, "clear") {
