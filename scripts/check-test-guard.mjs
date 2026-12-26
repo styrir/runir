@@ -2,10 +2,12 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 mkdirSync(".styrir/tmp", { recursive: true });
 const cwd = mkdtempSync(resolve(".styrir/tmp/guard-check-"));
+const kept = mkdtempSync(join(tmpdir(), "guard-inventory-"));
 const put = (file, content) => writeFileSync(join(cwd, file), content);
 const git = (...args) => execFileSync("git", args, { cwd, stdio: "pipe" });
 const file = "test/main.test.ts";
@@ -102,11 +104,11 @@ try {
   put(file, nested);
   integrate();
   // A recorded commit is read back instead of executed; a record from another guard or runtime is not.
-  const kept = join(cwd, ".styrir/inventory");
-  const record = () => {
+  const record = (dir = kept) => {
     const { status, stdout, stderr } = spawnSync(process.execPath, [resolve("scripts/test-guard.mjs"), "fast"], {
-      cwd, encoding: "utf8", env: { ...process.env, RUNIR_TEST_BASE: "HEAD", RUNIR_TEST_INVENTORY: kept },
+      cwd, encoding: "utf8", env: { ...process.env, RUNIR_TEST_BASE: "HEAD", RUNIR_TEST_INVENTORY: dir },
     });
+    if (dir !== kept) return assert.ok(status === 1 && stderr.includes("outside the repository"), stderr);
     assert.equal(status, 0, stderr);
     return [stdout.split("Reused the inventory").length - 1, stdout.split(/fast \d+ registered, \d+ skipped, execution/).length - 1];
   };
@@ -115,6 +117,10 @@ try {
   const [entry] = readdirSync(kept);
   writeFileSync(join(kept, entry), readFileSync(join(kept, entry), "utf8").replace('"stamp":"', '"stamp":"other '));
   assert.deepEqual(record(), [1, 1]);
+  put("package-lock.json", "{}");
+  assert.deepEqual(record(), [0, 2]);
+  rmSync(join(cwd, "package-lock.json"));
+  record(join(cwd, ".styrir/inventory"));
   const left = file + " > left > same";
   put(claims, JSON.stringify({ [left]: { skip: ["fast"], reason: "Wrong type" } }));
   check(nested, ["Invalid skip lanes"]);
@@ -127,4 +133,5 @@ try {
   console.log("Test guard controls passed");
 } finally {
   rmSync(cwd, { recursive: true, force: true });
+  rmSync(kept, { recursive: true, force: true });
 }

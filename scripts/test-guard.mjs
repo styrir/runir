@@ -1,8 +1,8 @@
 // Compare registrations, not source locations. Run both trees with this file and one install.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 import ts from "typescript";
 import { createVitest, version } from "vitest/node";
 
@@ -59,14 +59,19 @@ async function inventory(run) {
   return profiles;
 }
 
-// A commit's inventory is the same whenever the runtime, runner, lane and this file match.
-// RUNIR_TEST_INVENTORY names a directory that keeps one per commit, so the merge base is
-// read back from the run that integrated it instead of being executed a second time.
+// A commit's inventory is the same whenever the runtime, runner, installed lockfile, lane and
+// this file match. RUNIR_TEST_INVENTORY names a directory that keeps one per commit, so the
+// merge base is read back from the run that integrated it instead of being executed again.
+// The directory stays outside the repository: a change under review must not supply its baseline.
 function saved(commit, run) {
-  const dir = process.env.RUNIR_TEST_INVENTORY;
-  if (!dir) return null;
-  const stamp = [process.version, version, run, digest(readFileSync(import.meta.filename))].join(" ");
-  return { file: join(resolve(dir), commit + "-" + run + ".json"), stamp };
+  if (!process.env.RUNIR_TEST_INVENTORY) return null;
+  const dir = resolve(process.env.RUNIR_TEST_INVENTORY);
+  if ((dir + sep).startsWith(realpathSync(git("rev-parse", "--show-toplevel")) + sep) ||
+      (dir + sep).startsWith(resolve(git("rev-parse", "--show-toplevel")) + sep))
+    throw Error("Keep RUNIR_TEST_INVENTORY outside the repository");
+  const lock = existsSync("package-lock.json") ? digest(readFileSync("package-lock.json")) : "";
+  const stamp = [process.version, version, run, lock, digest(readFileSync(import.meta.filename))].join(" ");
+  return { dir, file: join(dir, commit + "-" + run + ".json"), stamp };
 }
 
 function collect(dir, scratch, run, commit) {
@@ -86,7 +91,7 @@ function collect(dir, scratch, run, commit) {
     });
     profiles = json(out);
     if (store) {
-      mkdirSync(resolve(process.env.RUNIR_TEST_INVENTORY), { recursive: true });
+      mkdirSync(store.dir, { recursive: true });
       writeFileSync(store.file, JSON.stringify({ stamp: store.stamp, commit, profiles }));
     }
   }

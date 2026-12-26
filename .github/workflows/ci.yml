@@ -67,13 +67,14 @@ jobs:
         if: steps.base.outputs.sha != ''
         uses: actions/cache/restore@v4
         with:
-          path: .styrir/test-inventory
+          path: ${{ runner.temp }}/test-inventory/${{ steps.base.outputs.sha }}-fast.json
           key: test-inventory-fast-${{ steps.base.outputs.sha }}
       - name: Compare fast and Studio execution against the merge base
         env:
           RUNIR_TEST_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           RUNIR_TEST_APPROVALS: ${{ vars.RUNIR_TEST_APPROVALS }}
-          RUNIR_TEST_INVENTORY: .styrir/test-inventory
+          # Outside the checkout, so a pull request cannot supply its own baseline.
+          RUNIR_TEST_INVENTORY: ${{ runner.temp }}/test-inventory
           LANE: fast
         run: &guard |
           if ! base=$(git merge-base HEAD "$RUNIR_TEST_BASE"); then
@@ -89,11 +90,16 @@ jobs:
             cp scripts/test-guard.mjs .styrir/tmp/guard.mjs
           fi
           node .styrir/tmp/guard.mjs "$LANE"
+      - name: Look for this commit's record
+        id: record
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: test ! -s "$RUNNER_TEMP/test-inventory/$GITHUB_SHA-fast.json" || echo "found=true" >> "$GITHUB_OUTPUT"
+      # One record per commit and lane, so later runs fetch only the one they compare with.
       - name: Record this commit's cases for later runs
-        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && hashFiles(format('.styrir/test-inventory/{0}-fast.json', github.sha)) != ''
+        if: always() && steps.record.outputs.found == 'true'
         uses: actions/cache/save@v4
         with:
-          path: .styrir/test-inventory
+          path: ${{ runner.temp }}/test-inventory/${{ github.sha }}-fast.json
           key: test-inventory-fast-${{ github.sha }}
       - name: Stop the test database
         if: always()
@@ -139,20 +145,26 @@ jobs:
         if: steps.base.outputs.sha != ''
         uses: actions/cache/restore@v4
         with:
-          path: .styrir/test-inventory
+          path: ${{ runner.temp }}/test-inventory/${{ steps.base.outputs.sha }}-slow.json
           key: test-inventory-slow-${{ steps.base.outputs.sha }}
       - name: Compare slow execution against the merge base
         env:
           RUNIR_TEST_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           RUNIR_TEST_APPROVALS: ${{ vars.RUNIR_TEST_APPROVALS }}
-          RUNIR_TEST_INVENTORY: .styrir/test-inventory
+          # Outside the checkout, so a pull request cannot supply its own baseline.
+          RUNIR_TEST_INVENTORY: ${{ runner.temp }}/test-inventory
           LANE: slow
         run: *guard
+      - name: Look for this commit's record
+        id: record
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: test ! -s "$RUNNER_TEMP/test-inventory/$GITHUB_SHA-slow.json" || echo "found=true" >> "$GITHUB_OUTPUT"
+      # One record per commit and lane, so later runs fetch only the one they compare with.
       - name: Record this commit's cases for later runs
-        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && hashFiles(format('.styrir/test-inventory/{0}-slow.json', github.sha)) != ''
+        if: always() && steps.record.outputs.found == 'true'
         uses: actions/cache/save@v4
         with:
-          path: .styrir/test-inventory
+          path: ${{ runner.temp }}/test-inventory/${{ github.sha }}-slow.json
           key: test-inventory-slow-${{ github.sha }}
       - name: Stop containers
         if: always()
