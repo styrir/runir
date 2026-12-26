@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { defineConfig } from "vitest/config";
 
 /**
@@ -7,6 +8,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
+    // Leave room for other local worktrees. Match the admission guard's pool.
+    maxWorkers: !process.env.CI && availableParallelism() >= 8 ? 4 : undefined,
     testTimeout: 60_000,
     hookTimeout: 60_000,
     setupFiles: ["./test/vitest.setup.ts"],
