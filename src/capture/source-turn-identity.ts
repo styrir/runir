@@ -14,6 +14,7 @@ export type SourceTurn = {
   turnKey: string;
   turnIndex?: number;
   role: "user" | "assistant";
+  origin?: "automation";
   content: string;
   contentHmac: string;
   keyFingerprint: string;
@@ -93,9 +94,9 @@ export function prepareSourceTurn(input: SourceTurnInput, hmacKey: string): Sour
   return Object.freeze(turn);
 }
 
-export function userExtractionProject(turn: SourceTurn): string | undefined {
+export function automationProject(turn: SourceTurn): string | undefined {
   // A truncated prefix cannot establish equality of the complete messages.
-  return turn.role === "user" && !turn.truncated ? turn.projectKey : undefined;
+  return turn.role === "user" && turn.origin === "automation" && !turn.truncated ? turn.projectKey : undefined;
 }
 
 export function chunkSourceTurn(content: string, maxBytes = 4096): string[] {

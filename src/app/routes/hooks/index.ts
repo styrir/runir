@@ -4,7 +4,7 @@ import { retainWork } from "../../../storage/service-work.js";
 import { RecordId } from "surrealdb";
 import { redactFact, redactFactText, redactSourceTurn, redactSourceTurnWithProof } from "../../../shared/source-redaction.js";
 import { resolveLlmBaseUrl, resolveLlmTimeoutMs } from "../../../shared/config.js";
-import { prepareSourceTurn, sourceKeyFingerprint, userExtractionProject, type SourceTurn } from "../../../capture/source-turn-identity.js";
+import { prepareSourceTurn, sourceKeyFingerprint, automationProject, type SourceTurn } from "../../../capture/source-turn-identity.js";
 import { SourceTurnSpool } from "../../../capture/source-turn-spool.js";
 import { ExtractionFailure } from "../../../capture/extraction/extraction-failure.js";
 import { countSourceLink } from "../../../capture/source-link-metrics.js";
@@ -1403,6 +1403,7 @@ export function registerHookRoutes(app: Hono) {
               turnKey: typeof raw.turnKey === "string" ? raw.turnKey : undefined,
               turnIndex: Number.isSafeInteger(raw.turnIndex) ? raw.turnIndex as number : undefined,
               role: message.role as "user" | "assistant",
+              origin: message.role === "user" && raw.origin === "automation" ? "automation" : undefined,
               content: message.content,
               redactionProof: sourceProofs.get(index),
               occurredAt: typeof raw.timestamp === "string" && !Number.isNaN(Date.parse(raw.timestamp))
@@ -1427,7 +1428,7 @@ export function registerHookRoutes(app: Hono) {
         });
         // Serialize identical prompts even when concurrent runs use different turn IDs.
         releaseCaptureTurns = await lockCaptureTurns(prepared.flatMap(({ turn }) =>
-          userExtractionProject(turn)
+          automationProject(turn)
             ? [turn.id, JSON.stringify([turn.userId, turn.projectKey, turn.contentHmac])] : [turn.id]));
         const candidates = await sourceTurnSpool.seenCandidates(prepared.map(({ turn }) => turn));
         const unresolved = prepared.filter((_, index) => candidates[index]?.known && !candidates[index]?.extracted);
@@ -1448,8 +1449,8 @@ export function registerHookRoutes(app: Hono) {
             contextExcluded.add(index);
             return true;
           }
-          // A fresh copy still needs a source record. Unlike the same native
-          // opener of a growing exchange, it must not re-enter as context.
+          // A repeated automation prompt still needs a source record, but
+          // including it as context would let it generate facts again.
           if (candidates[position]?.repeated) {
             alreadyExtractedIndices.add(index);
             contextExcluded.add(index);
@@ -1484,9 +1485,7 @@ export function registerHookRoutes(app: Hono) {
           }
           if (process.env.RUNIR_TEST_MODE === "1") sourceStoreTimings.push({ fingerprintMs: prepareStart - fingerprintStart, prepareMs, seenMs, appendMs: 0 });
           if (validatedCaptureReceipt) await persistCaptureTraceReceipt(uid, validatedCaptureReceipt);
-          // Legacy clients expect the outcomes payload even on a content-only repeat.
-          return c.json(validatedCaptureReceipt || candidates.some((candidate, i) =>
-            candidate.repeated && prepared[i]?.turn.identityQuality === "content_only")
+          return c.json(validatedCaptureReceipt
             ? { skipped: false, factsFound: 0, outcomes: { create: 0, skip: 0, "merge-update": 0, supersede: 0 },
               units: [], rejections: { suppressed: 0, rejected_short: 0, rejected_noise: 0 }, ...debugTimings() }
             : { skipped: true, reason: "already captured", seen: seen.length, ...debugTimings() });
@@ -1496,7 +1495,7 @@ export function registerHookRoutes(app: Hono) {
         reservedCaptureTurns = unseen.filter((_, index) => appended.accepted[index]).map(({ turn }) => turn);
         extractionCompletionTurns = unseen.filter(({ index, turn }, position) => appended.accepted[position]
           && (repeatedIds.has(turn.id) || retainedIndices.has(index))
-          && (turn.identityQuality !== "content_only" || userExtractionProject(turn))).map(({ turn }) => turn);
+          && (turn.identityQuality !== "content_only" || automationProject(turn))).map(({ turn }) => turn);
         if (process.env.RUNIR_TEST_MODE === "1") sourceStoreTimings.push({
           fingerprintMs: prepareStart - fingerprintStart, prepareMs, seenMs,
           appendMs: performance.now() - appendStart,

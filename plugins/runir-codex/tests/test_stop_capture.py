@@ -489,6 +489,19 @@ def test_redaction_drop_advances_codex_watermark():
     assert _is_successful_response(200, body) is True
 
 
+def test_only_t3_scheduled_user_envelope_marks_automation(tmp_path):
+    from runir_stop_capture import read_messages
+
+    notice = '[T3 Code: scheduled task "task-1" sent this prompt, not the user typing in this chat.]'
+    prompt = notice + "\n\nCheck Lark."
+    texts = [prompt, "See " + prompt, "> " + prompt, notice + "\nCheck Lark.", '"' + prompt + '"']
+    path = str(tmp_path / "transcript.jsonl")
+    _write_transcript(path, [("user", text) for text in texts] + [("assistant", prompt)])
+    messages = read_messages(path)
+    assert [m["content"] for m in messages] == texts + [prompt]
+    assert [m.get("origin") for m in messages] == ["automation", None, None, None, None, None]
+
+
 def test_parser_keeps_absolute_ordinals_before_watermark_slice(tmp_path):
     import runir_stop_capture
     transcript = tmp_path / "synthetic.jsonl"

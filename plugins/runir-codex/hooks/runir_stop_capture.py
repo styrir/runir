@@ -14,6 +14,7 @@ With RUNIR_DEBUG=1 the worker logs to ~/.codex/runir/capture.log.
 import fcntl
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -96,6 +97,8 @@ def read_messages(transcript_path: Optional[str], limit: int = -1) -> List[Dict[
                     if role == "user" and should_skip_capture_message(content):
                         continue
                     message: Dict[str, Any] = {"role": role, "content": content}
+                    if role == "user" and is_t3_scheduled_prompt(content):
+                        message["origin"] = "automation"
                     message["turnIndex"] = len(messages)
                     timestamp = item.get("timestamp")
                     if isinstance(timestamp, str) and timestamp:
@@ -105,6 +108,12 @@ def read_messages(transcript_path: Optional[str], limit: int = -1) -> List[Dict[
         return []
 
     return messages
+
+
+def is_t3_scheduled_prompt(content: str) -> bool:
+    """Match T3 Code's sender notice at the start of the user turn only."""
+    return re.match(r'\[T3 Code: scheduled task "[^"\\\s]+" sent this prompt, '
+                    r'not the user typing in this chat\.\](?:\n\n|\Z)', content) is not None
 
 
 def should_skip_capture_message(content: str) -> bool:

@@ -237,49 +237,75 @@ it("extracts a standing prompt once per user and project while retaining each re
   const { takeCaptureExtractionInputSizesForTesting: inputs } = await import("../app/routes/hooks/index.js");
   const { lookupLinkedTurns } = await import("../storage/surreal/source-turn-lookup.js");
   const context = { userId: "schedule-reader", projectId: "lark", client: "claudecode", path: "/workspace/lark" };
-  const prompt = "[Automation] Check Lark deployment receipts. Report changes on the granite lane and leave the staging rehearsal schedule alone.";
+  const prompt = "Check Lark deployment receipts. Report changes on the granite lane and leave the staging rehearsal schedule alone.";
   const fact = (l2: string, speaker = "user") => ({
     l2, l0: l2, confidence: 0.95, source_turn_index: 0, category: "cases", tier: "working", tags: ["speaker:" + speaker],
   });
-  const capture = (sessionId: string, turnKey: string, content: string, text: string, scope = context) =>
-    post("/hooks/capture", { ...scope, sessionId, messages: [{ role: "user", turnKey, content }],
+  const scheduled = (sessionId: string, turnKey: string, content: string, text: string, scope = context) =>
+    post("/hooks/capture", { ...scope, sessionId, messages: [{ role: "user", origin: "automation", turnKey, content }],
       captureFixtureFacts: text ? [fact(text)] : [] });
   const original = "Lark deployment monitoring checks receipts on the granite lane.";
-  const first = () => capture("task", "one", prompt, original);
-  const third = () => capture("replacement", "three", prompt, "Lark automation must preserve the rehearsal calendar.");
+  const first = () => scheduled("task", "one", prompt, original);
+  const third = () => scheduled("replacement", "three", prompt, "Lark automation must preserve the rehearsal calendar.");
   inputs();
   expect((await first()).outcomes.create).toBe(1);
-  await capture("task", "two", prompt, "The Lark supervisor reports changes without touching the staging schedule.");
+  await scheduled("task", "two", prompt, "The Lark supervisor reports changes without touching the staging schedule.");
   await third();
   expect.soft(inputs()).toEqual([1]);
   const fourth = await post("/hooks/recall", { ...context, sessionId: "fourth", prompt });
   expect.soft(fourth.prependContext).toContain(original);
   expect.soft(fourth.prependContext).not.toMatch(/Lark supervisor|Lark automation/);
 
-  // The repeated opener must not reach either extractor as context. The reply is now index zero.
-  async function reply(sessionId: string, content: string, result: string) {
-    const send = () => post("/hooks/capture", { ...context, sessionId, messages: [
-      { role: "user", turnKey: "open", content }, { role: "assistant", turnKey: "answer", content: result },
-    ], captureFixtureFacts: [fact(result, "assistant")] });
-    inputs();
-    const response = await send();
-    expect(response.units).toMatchObject([{ outcome: "create", content: result }]);
-    expect(await send()).toMatchObject({ skipped: true, reason: "already captured" });
-    expect.soft(inputs()).toEqual([1]);
+  async function checkSource(factId: string, sessionId: string, role: string, content: string) {
     await expect.poll(() => lookupLinkedTurns(db, {
-      userId: context.userId, scope: "user", factId: response.units[0].id, maxChunks: 1,
-    }), { timeout: 10000 }).toMatchObject([{ turn: { role: "assistant", session_id: sessionId }, chunks: [{ content: result }] }]);
+      userId: context.userId, scope: "user", factId, maxChunks: 1,
+    }), { timeout: 10000 }).toMatchObject([{ turn: { role, session_id: sessionId }, chunks: [{ content }] }]);
   }
-  await reply("scheduled", prompt, "Deployment receipt D-913 confirms the granite lane shipped successfully.");
-  await capture("approval", "short", "yes", "");
-  await reply("approved", "yes", "The compiler cache was restored from snapshot Oak-71.");
+  // With the repeated opener excluded, the new result is at index zero.
+  const result = "Deployment receipt D-913 confirms the granite lane shipped successfully.";
+  const send = () => post("/hooks/capture", { ...context, sessionId: "scheduled", messages: [
+    { role: "user", origin: "automation", turnKey: "open", content: prompt },
+    { role: "assistant", turnKey: "answer", content: result },
+  ], captureFixtureFacts: [fact(result, "assistant")] });
+  const response = await send();
+  expect(response.units).toMatchObject([{ outcome: "create", content: result }]);
+  expect(await send()).toMatchObject({ skipped: true, reason: "already captured" });
+  expect(inputs()).toEqual([1]);
+  await checkSource(response.units[0].id, "scheduled", "assistant", result);
 
   const typed = "The Lark staging rehearsal is now on Thursday.";
-  expect((await capture("typed", "manual", typed, typed)).units).toMatchObject([{ content: typed, outcome: "create" }]);
-  inputs();
-  await capture("edited", "edit", prompt + "!", "");
-  await capture("other", "project", prompt, "", { ...context, projectId: "other" });
-  await capture("another", "user", prompt, "", { ...context, userId: "other-reader" });
+  const manual = (sessionId: string, content: string) => post("/hooks/capture", {
+    ...context, sessionId, messages: [{ role: "user", turnKey: "manual", content }],
+    captureFixtureFacts: content === typed ? [fact(typed)] : [],
+  });
+  expect((await manual("typed", typed)).units).toMatchObject([{ content: typed, outcome: "create" }]);
+  await manual("same-words", prompt);
+  await manual("same-again", prompt);
+  expect.soft(inputs()).toEqual([1, 1, 1]);
+
+  const approval = "The user approved releasing Lark to staging.";
+  const decide = (sessionId: string, question: string, decision?: string) =>
+    post("/hooks/capture", { ...context, sessionId, messages: [
+      { role: "assistant", turnKey: "ask", content: question },
+      { role: "user", turnKey: "answer", content: "yes" },
+    ], captureFixtureFacts: decision ? [{ ...fact(decision), source_turn_index: 1 }] : [] });
+  await decide("archive", "Should we archive the logs?");
+  const answer = await decide("release", "Should we release Lark to staging?", approval);
+  expect(inputs()).toEqual([2, 2]);
+  expect(answer.units).toMatchObject([{ content: approval, outcome: "create" }]);
+  await checkSource(answer.units[0].id, "release", "user", "yes");
+
+  try {
+    vi.stubEnv("RUNIR_SOURCE_STORE", "off");
+    await third();
+    await third();
+    expect(inputs()).toEqual([1, 1]);
+  } finally {
+    vi.stubEnv("RUNIR_SOURCE_STORE", "on");
+  }
+  await scheduled("edited", "edit", prompt + "!", "");
+  await scheduled("other", "project", prompt, "", { ...context, projectId: "other" });
+  await scheduled("another", "user", prompt, "", { ...context, userId: "other-reader" });
   expect(inputs()).toEqual([1, 1, 1]);
 
   expect(await post("/memory/forget", { userId: context.userId, sourceSessionId: "task" }))
@@ -287,5 +313,5 @@ it("extracts a standing prompt once per user and project while retaining each re
   await first(); // tombstoned
   await third(); // replay of a skipped turn stays a no-op
   expect(inputs()).toEqual([]);
-  expect((await capture("retyped", "new", prompt, original)).outcomes.create).toBe(1);
+  expect((await scheduled("retyped", "new", prompt, original)).outcomes.create).toBe(1);
 });

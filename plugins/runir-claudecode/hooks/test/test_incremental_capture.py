@@ -36,6 +36,18 @@ def seed(path, offset=0, ordinal=0, **extra):
     watermark.save_entry("synthetic-session", capture._cursor(ident, offset, ordinal, [], **extra))
 
 
+def test_only_t3_scheduled_user_envelope_marks_automation(tmp_path, monkeypatch):
+    path, sent, event = setup(tmp_path, monkeypatch)
+    notice = '[T3 Code: scheduled task "task-1" sent this prompt, not the user typing in this chat.]'
+    prompt = notice + "\n\nCheck Lark."
+    texts = [prompt, "See " + prompt, "> " + prompt, notice + "\nCheck Lark.", '"' + prompt + '"']
+    path.write_bytes(b"".join(line("user", text, i) for i, text in enumerate(texts))
+                     + line("assistant", prompt, 5))
+    capture._capture(event, flush=True)
+    assert [m["content"] for m in sent[0]] == texts + [prompt]
+    assert [m.get("origin") for m in sent[0]] == ["automation", None, None, None, None, None]
+
+
 def test_resume_partial_invalid_and_oversized(tmp_path, monkeypatch):
     path, sent, event = setup(tmp_path, monkeypatch)
     path.write_bytes(line("user", "first", 1))

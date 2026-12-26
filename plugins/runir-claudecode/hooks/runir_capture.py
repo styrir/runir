@@ -164,6 +164,8 @@ def parse_line(raw: bytes, stats: Dict[str, int]) -> Optional[Dict[str, Any]]:
         native = hashlib.sha256(raw).hexdigest()
     out = {"role": role, "content": value, "turnKey": f"claude:{native}",
            "sessionEpoch": "claude-native"}
+    if role == "user" and is_t3_scheduled_prompt(value):
+        out["origin"] = "automation"
     if isinstance(item.get("timestamp"), str) and item["timestamp"]:
         out["timestamp"] = item["timestamp"]
     return out
@@ -302,6 +304,12 @@ def assembled(lines, hold_open: bool, last_assistant: str):
         else:
             groups.append(current)
     return groups, held
+
+def is_t3_scheduled_prompt(content: str) -> bool:
+    """Match T3 Code's sender notice at the start of the user turn only."""
+    return re.match(r'\[T3 Code: scheduled task "[^"\\\s]+" sent this prompt, '
+                    r'not the user typing in this chat\.\](?:\n\n|\Z)', content) is not None
+
 
 def should_skip_capture_message(content: str) -> bool:
     """Skip hook-injected instruction payloads that are not user dialogue."""

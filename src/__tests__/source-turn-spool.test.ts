@@ -36,6 +36,30 @@ describe("durable source spool", () => {
     const restarted = new SourceTurnSpool(path);
     expect(await restarted.isExtracted(item)).toBe(true);
     expect(await restarted.seenCandidates([item])).toEqual([{ known: true, extracted: true, forgotten: false }]);
+
+    // Neither a legacy put nor a project-only marker establishes automation.
+    const projectKey = "project:one";
+    const old = turn({ projectKey, turnKey: "old" });
+    const journal = join(path, "turns.jsonl");
+    await appendFile(journal, [
+      { op: "put", turn: old },
+      { op: "extracted", id: old.id, userId: old.userId, sessionId: old.sessionId,
+        hmac: old.contentHmac, keyFingerprint: old.keyFingerprint, userProject: projectKey },
+    ].map((entry) => JSON.stringify(entry) + "\n").join(""));
+    const scheduled = (turnKey: string) => turn({ projectKey, turnKey, origin: "automation" });
+    const first = scheduled("first");
+    const copy = scheduled("copy");
+    const next = new SourceTurnSpool(path);
+    expect((await next.seenCandidates([first]))[0]?.repeated).toBeFalsy();
+    await next.commitCapture([first], [first]);
+    const loaded = new SourceTurnSpool(path);
+    expect((await loaded.seenCandidates([copy]))[0]?.repeated).toBe(true);
+    await loaded.commitCapture([copy], [copy], new Set([copy.id]));
+    const recovered = new SourceTurnSpool(path);
+    await recovered.forget([first.id]);
+    const [replay, fresh] = await recovered.seenCandidates([copy, scheduled("fresh")]);
+    expect(replay).toMatchObject({ extracted: true, repeated: true });
+    expect(fresh?.repeated).toBeFalsy();
   });
 
   it.each([
