@@ -1,7 +1,7 @@
 // Exercise real collection and a moving merge base without touching any product test.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 mkdirSync(".styrir/tmp", { recursive: true });
@@ -101,6 +101,20 @@ try {
     'describe("right", () => it("same", () => sleep(20)));';
   put(file, nested);
   integrate();
+  // A recorded commit is read back instead of executed; a record from another guard or runtime is not.
+  const kept = join(cwd, ".styrir/inventory");
+  const record = () => {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [resolve("scripts/test-guard.mjs"), "fast"], {
+      cwd, encoding: "utf8", env: { ...process.env, RUNIR_TEST_BASE: "HEAD", RUNIR_TEST_INVENTORY: kept },
+    });
+    assert.equal(status, 0, stderr);
+    return [stdout.split("Reused the inventory").length - 1, stdout.split(/fast \d+ registered, \d+ skipped, execution/).length - 1];
+  };
+  assert.deepEqual(record(), [1, 1]);
+  assert.deepEqual(record(), [2, 0]);
+  const [entry] = readdirSync(kept);
+  writeFileSync(join(kept, entry), readFileSync(join(kept, entry), "utf8").replace('"stamp":"', '"stamp":"other '));
+  assert.deepEqual(record(), [1, 1]);
   const left = file + " > left > same";
   put(claims, JSON.stringify({ [left]: { skip: ["fast"], reason: "Wrong type" } }));
   check(nested, ["Invalid skip lanes"]);

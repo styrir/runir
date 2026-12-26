@@ -29,11 +29,20 @@ jobs:
         with:
           fetch-depth: 0
       - name: Setup Node.js
+        id: node
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: "npm"
+      # An exact lockfile and Node match reuses the installed tree; anything else runs npm ci.
+      - name: Restore installed dependencies
+        id: modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: modules-${{ runner.os }}-${{ runner.arch }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
       - name: Install dependencies
+        if: steps.modules.outputs.cache-hit != 'true'
         run: npm ci
       - name: Check generated-artifact boundary
         run: npm run workspace:check
@@ -47,10 +56,24 @@ jobs:
         run: &install-surreal |
           docker compose -f docker-compose.test.yml cp surrealdb:/surreal "$RUNNER_TEMP/surreal"
           sudo install -m 0755 "$RUNNER_TEMP/surreal" /usr/local/bin/surreal
+      # The run that integrated the merge base already recorded its cases. Without that
+      # record the guard executes the base tree itself, as before.
+      - name: Find the merge base
+        id: base
+        env:
+          RUNIR_TEST_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: echo "sha=$(git merge-base HEAD "$RUNIR_TEST_BASE" || true)" >> "$GITHUB_OUTPUT"
+      - name: Restore the merge base's recorded cases
+        if: steps.base.outputs.sha != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: .styrir/test-inventory
+          key: test-inventory-fast-${{ steps.base.outputs.sha }}
       - name: Compare fast and Studio execution against the merge base
         env:
           RUNIR_TEST_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           RUNIR_TEST_APPROVALS: ${{ vars.RUNIR_TEST_APPROVALS }}
+          RUNIR_TEST_INVENTORY: .styrir/test-inventory
           LANE: fast
         run: &guard |
           if ! base=$(git merge-base HEAD "$RUNIR_TEST_BASE"); then
@@ -66,6 +89,12 @@ jobs:
             cp scripts/test-guard.mjs .styrir/tmp/guard.mjs
           fi
           node .styrir/tmp/guard.mjs "$LANE"
+      - name: Record this commit's cases for later runs
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && hashFiles(format('.styrir/test-inventory/{0}-fast.json', github.sha)) != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .styrir/test-inventory
+          key: test-inventory-fast-${{ github.sha }}
       - name: Stop the test database
         if: always()
         run: docker compose -f docker-compose.test.yml down -v
@@ -80,22 +109,51 @@ jobs:
         with:
           fetch-depth: 0
       - name: Setup Node.js
+        id: node
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: "npm"
+      # An exact lockfile and Node match reuses the installed tree; anything else runs npm ci.
+      - name: Restore installed dependencies
+        id: modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: modules-${{ runner.os }}-${{ runner.arch }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
       - name: Install dependencies
+        if: steps.modules.outputs.cache-hit != 'true'
         run: npm ci
       - name: Start containerized deps (SurrealDB + Ollama)
         run: npm run test:ci:slow:up
       - name: Install pinned SurrealDB CLI for profile collection
         run: *install-surreal
+      # The run that integrated the merge base already recorded its cases. Without that
+      # record the guard executes the base tree itself, as before.
+      - name: Find the merge base
+        id: base
+        env:
+          RUNIR_TEST_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: echo "sha=$(git merge-base HEAD "$RUNIR_TEST_BASE" || true)" >> "$GITHUB_OUTPUT"
+      - name: Restore the merge base's recorded cases
+        if: steps.base.outputs.sha != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: .styrir/test-inventory
+          key: test-inventory-slow-${{ steps.base.outputs.sha }}
       - name: Compare slow execution against the merge base
         env:
           RUNIR_TEST_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           RUNIR_TEST_APPROVALS: ${{ vars.RUNIR_TEST_APPROVALS }}
+          RUNIR_TEST_INVENTORY: .styrir/test-inventory
           LANE: slow
         run: *guard
+      - name: Record this commit's cases for later runs
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && hashFiles(format('.styrir/test-inventory/{0}-slow.json', github.sha)) != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .styrir/test-inventory
+          key: test-inventory-slow-${{ github.sha }}
       - name: Stop containers
         if: always()
         run: npm run test:ci:slow:down

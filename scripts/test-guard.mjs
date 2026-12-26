@@ -59,14 +59,37 @@ async function inventory(run) {
   return profiles;
 }
 
-function collect(dir, scratch, run) {
-  const home = mkdtempSync(join(scratch, "home-"));
-  const out = join(home, "cases.json");
-  execFileSync(process.execPath, [import.meta.filename, "--inventory", out, run], {
-    cwd: dir, timeout: 300_000, stdio: "inherit",
-    env: { HOME: home, PATH: process.env.PATH, CI: "1", SURREAL_URL: "http://127.0.0.1:18000" },
-  });
-  const profiles = json(out);
+// A commit's inventory is the same whenever the runtime, runner, lane and this file match.
+// RUNIR_TEST_INVENTORY names a directory that keeps one per commit, so the merge base is
+// read back from the run that integrated it instead of being executed a second time.
+function saved(commit, run) {
+  const dir = process.env.RUNIR_TEST_INVENTORY;
+  if (!dir) return null;
+  const stamp = [process.version, version, run, digest(readFileSync(import.meta.filename))].join(" ");
+  return { file: join(resolve(dir), commit + "-" + run + ".json"), stamp };
+}
+
+function collect(dir, scratch, run, commit) {
+  const store = commit && saved(commit, run);
+  let profiles;
+  if (store && existsSync(store.file)) {
+    const kept = json(store.file);
+    if (kept.stamp === store.stamp && kept.commit === commit) profiles = kept.profiles;
+  }
+  if (profiles) console.log("Reused the inventory recorded for", commit);
+  else {
+    const home = mkdtempSync(join(scratch, "home-"));
+    const out = join(home, "cases.json");
+    execFileSync(process.execPath, [import.meta.filename, "--inventory", out, run], {
+      cwd: dir, timeout: 300_000, stdio: "inherit",
+      env: { HOME: home, PATH: process.env.PATH, CI: "1", SURREAL_URL: "http://127.0.0.1:18000" },
+    });
+    profiles = json(out);
+    if (store) {
+      mkdirSync(resolve(process.env.RUNIR_TEST_INVENTORY), { recursive: true });
+      writeFileSync(store.file, JSON.stringify({ stamp: store.stamp, commit, profiles }));
+    }
+  }
   if (Object.keys(profiles).sort().join() !== "fast,slow,studio") throw Error("Incomplete Vitest profiles");
   const tests = new Map();
   for (const [lane, profile] of Object.entries(profiles)) {
@@ -99,9 +122,11 @@ function main() {
     execFileSync("tar", ["-xf", archive, "-C", dir]);
     symlinkSync(resolve("node_modules"), join(dir, "node_modules"));
     console.log("Node", process.version, "Vitest", version, "merge base", base);
-    const before = collect(dir, scratch, run);
+    const before = collect(dir, scratch, run, base);
     console.log("Candidate");
-    const after = collect(".", scratch, run);
+    // Only a committed tree has a name that a later run can ask for.
+    const head = git("status", "--porcelain") ? null : git("rev-parse", "HEAD");
+    const after = collect(".", scratch, run, head);
     review(before, after, base);
     if (run === "collect" && git("diff", "--name-only", base, "--", "scripts/*test-guard.mjs"))
       execFileSync(process.execPath, ["scripts/check-test-guard.mjs"], { stdio: "inherit" });
