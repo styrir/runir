@@ -599,8 +599,8 @@ function writeJson(filePath: string, value: unknown): void {
   fs.writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
 }
 
-function safeJsonForHtml(data: unknown): string {
-  return JSON.stringify(data, null, 2)
+function safeJsonForHtml(data: unknown, indent = 2): string {
+  return JSON.stringify(data, null, indent)
     .replace(/</g, "\\u003c")
     .replace(/>/g, "\\u003e")
     .replace(/&/g, "\\u0026");
@@ -3070,7 +3070,7 @@ async function executeLiveScenario(plan: ReplayPlan, scenario: ReplayScenario, s
 }
 
 function buildViewerHtml(report: ReplayHarnessReport, artifacts: ReplayScenarioArtifact[]): string {
-  const embedded = safeJsonForHtml({ report, artifacts });
+  const embedded = safeJsonForHtml({ report, artifacts }, 0);
   const comparison = report.comparison ? safeJsonForHtml({ headline: (report.comparison as any).headline && {
     totalTurns: (report.comparison as any).headline.totalTurns,
     changedSelection: (report.comparison as any).headline.changedSelection,
