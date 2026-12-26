@@ -79,7 +79,7 @@ async function verify() {
       return;
     }
     await ensurePhase2Schema(db, 3);
-    await assert.rejects(ensurePhase2Schema({ query: original }, 3), /storage_upgrade_required.*arrays/);
+    await assert.rejects(ensurePhase2Schema({ query: original }, 3), /^Error: storage_upgrade_required: found binary, expected arrays$/);
     assert.deepEqual(await recall(), []);
     db.vectorRows = () => assert.fail("a warm empty partition must not scan");
     try { assert.deepEqual(await recall(), []); }

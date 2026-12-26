@@ -346,7 +346,8 @@ export async function ensurePhase2Schema(db: SurrealClient, embeddingDim = 768):
   const format = await vectorFormat(db);
   const expected = db.writeIndex ? "binary" : "arrays";
   if (format && format !== expected) {
-    throw Error(`storage_upgrade_required: run npm run storage:vectors -- ${expected}`);
+    const hint = db.embedded ? `; run npm run storage:vectors -- ${expected}` : "";
+    throw Error(`storage_upgrade_required: found ${format}, expected ${expected}${hint}`);
   }
   await ensureProcessingLineageSchema(db, "semiote");
   await db.query(`
