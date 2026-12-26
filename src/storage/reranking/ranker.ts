@@ -178,7 +178,7 @@ function rejectOnAbort(signal: AbortSignal | undefined): Promise<never> {
  * aborts, every pending embed loses its race and the function degrades to an
  * empty result so the caller can return the fused (pre-rerank) order. Without a
  * signal the awaits are unbounded (Rúnir-ogkn.3). With all vectors provided, the
- * stage cost is ~1 embed (query) + O(n) cosines.
+ * stage needs only O(n) cosines when the query vector is supplied.
  */
 export async function rerankLocal(
   query: string,
@@ -186,6 +186,7 @@ export async function rerankLocal(
   provider: EmbeddingProvider,
   warn?: (msg: string) => void,
   signal?: AbortSignal,
+  retrievalEmbedding?: number[],
 ): Promise<RerankResult> {
   const empty: RerankResult = { scores: new Map(), labels: new Map() };
   if (candidates.length === 0) return empty;
@@ -200,8 +201,8 @@ export async function rerankLocal(
   abortArm.catch(() => {});
 
   try {
-    // Embed query once (search_query semantics) — raced against abort.
-    const queryEmbedding = await Promise.race([provider.embedQuery(query), abortArm]);
+    // Standalone callers may not have run retrieval.
+    const queryEmbedding = retrievalEmbedding ?? await Promise.race([provider.embedQuery(query), abortArm]);
     if (queryEmbedding.length === 0) return empty;
     const queryDim = queryEmbedding.length;
 
@@ -322,7 +323,7 @@ export async function rerankWithProvider(
   candidates: Array<{ id: string; text: string; embedding?: number[] }>,
   embedder?: EmbeddingProvider,
   warn?: (msg: string) => void,
-  opts?: { signal?: AbortSignal; budgetMs?: number },
+  opts?: { signal?: AbortSignal; budgetMs?: number; queryEmbedding?: number[] },
 ): Promise<RerankResult & { threshold: number }> {
   const empty = { scores: new Map<string, number>(), labels: new Map<string, string>(), threshold: 0 };
 
@@ -340,6 +341,7 @@ export async function rerankWithProvider(
       embedder,
       warn,
       opts?.signal,
+      opts?.queryEmbedding,
     );
     return { ...result, threshold };
   }

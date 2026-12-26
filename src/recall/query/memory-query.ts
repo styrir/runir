@@ -1974,7 +1974,7 @@ export async function runHybridQueryWithEvidenceTable(
       rerankPool.map((h) => ({ id: h.id, text: h.text, embedding: h.embedding })),
       embeddingProvider,
       warn,
-      { signal: rerankController.signal, budgetMs: rerankBudget },
+      { signal: rerankController.signal, budgetMs: rerankBudget, queryEmbedding: embedding },
     ),
     rerankBudget,
     { scores: new Map(), labels: new Map(), threshold: 0 },
