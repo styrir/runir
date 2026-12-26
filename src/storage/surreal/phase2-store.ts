@@ -866,7 +866,7 @@ export async function getPrimaryMemoryRowsByIds(
   if (ids.length === 0) return [];
   const refs = ids.map((id) => `type::record('${tableName}', '${id.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}')`);
   const results = await db.query<any>(
-    `SELECT * FROM ${tableName} WHERE id IN [${refs.join(", ")}];`,
+    `SELECT * OMIT embedding FROM ${tableName} WHERE id IN [${refs.join(", ")}];`,
   );
   return results[0] ?? [];
 }
