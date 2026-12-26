@@ -563,6 +563,7 @@ export async function createRetrievalTrace(
       items: trace.items,
       createdAt,
     },
+    "unrelated",
   );
   return id;
 }
@@ -615,6 +616,7 @@ export async function getRetrievalTrace(
      FROM type::record('retrieval_trace', $id)
      WHERE user_id = $userId;`,
     { id, userId },
+    "unrelated",
   );
   const row = (results[0] ?? [])[0];
   if (!row) return null;
@@ -647,6 +649,7 @@ export async function patchRetrievalTraceAnswer(
       responseResolution: patch.responseResolution ? redactFactText(patch.responseResolution) : undefined,
       correctedIds: patch.correctedIds ?? undefined,
     },
+    "unrelated",
   );
 }
 
@@ -679,6 +682,7 @@ export async function patchRetrievalTraceCaptureReceipt(
       client: receipt.client ? redactFactText(receipt.client) : undefined,
       path: receipt.path ? redactFactText(receipt.path) : undefined,
     },
+    "unrelated",
   );
 }
 
@@ -711,6 +715,7 @@ export async function patchRetrievalTraceRating(
       rating: patch.rating,
       note: patch.note ? redactFactText(patch.note) : undefined,
     },
+    "unrelated",
   );
 }
 
@@ -732,6 +737,7 @@ export async function listRetrievalTraces(
      ORDER BY created_at DESC
      LIMIT $limit;`,
     { userId, limit },
+    "unrelated",
   );
   const rows = results[0] ?? [];
   return rows.map(mapRetrievalTraceRow);
@@ -869,6 +875,7 @@ export async function getPrimaryMemoryRowsByIds(
   const refs = ids.map((id) => `type::record('${tableName}', '${id.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}')`);
   const results = await db.query<any>(
     `SELECT * FROM ${tableName} WHERE id IN [${refs.join(", ")}];`,
+    undefined, "unrelated",
   );
   return results[0] ?? [];
 }
@@ -934,6 +941,7 @@ export async function patchSemioteProvenance(
       sourceCursorStart: provenance.sourceCursorStart ?? undefined,
       sourceCursorEnd: provenance.sourceCursorEnd ?? undefined,
     },
+    { semiote: id },
   );
 }
 
@@ -1084,6 +1092,7 @@ export async function listSemioteRelationsForIds(
      WHERE user_id = $userId
        AND (in IN [${refs.join(", ")}] OR out IN [${refs.join(", ")}]);`,
     { userId },
+    "unrelated",
   );
   return (results[0] ?? []).map((row: any) => ({
     id: extractId(row.id),
@@ -1123,6 +1132,7 @@ export async function listKeptBothLinksFrom(
          ${filter.whereClause}) };
      };`,
     { ...filter.vars, userId, refs: ids.map(id => new RecordId("semiote", id)) },
+    "unrelated",
   );
   const visible = new Map(facts.map(row => [extractId(row.id), row.tags ?? []]));
   return links.map(row => {
@@ -1183,6 +1193,7 @@ export async function patchSemioteUsefulness(
       ...patch,
       semiosis: toPersistedSemiosis(semiosis, patch.lastEvaluatedAt),
     },
+    { semiote: id },
   );
 }
 
@@ -1215,6 +1226,7 @@ export async function initializeSemioteSemiosis(
       id,
       semiosis: toPersistedSemiosis(semiosis),
     },
+    { semiote: id },
   );
 }
 
@@ -1285,6 +1297,7 @@ export async function getHexisById(
   const results = await db.query<any>(
     `SELECT * FROM type::record('hexis', $id) WHERE user_id = $userId;`,
     { id, userId },
+    "unrelated",
   );
   const row = (results[0] ?? [])[0];
   return row ? mapHexisRow(row) : null;
@@ -1298,6 +1311,7 @@ export async function getHexisByScopeKey(
   const results = await db.query<any>(
     `SELECT * FROM hexis WHERE user_id = $userId AND scope_key = $scopeKey ORDER BY updated_at DESC LIMIT 1;`,
     { userId, scopeKey },
+    "unrelated",
   );
   const row = (results[0] ?? [])[0];
   return row ? mapHexisRow(row) : null;

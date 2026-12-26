@@ -1309,6 +1309,7 @@ export async function orchestrateRecall(
       db.query(
         `UPDATE semiote SET payload.accessCount = (payload.accessCount ?? 0) + 1, payload.lastAccessedAt = $now, retrieved_count = (retrieved_count ?? 0) + 1, last_retrieved_at = <datetime>$now WHERE id INSIDE $ids;`,
         { ids: trackedRefs, now },
+        "unrelated",
       ).catch((err) => console.warn("runir-service: access tracking update failed:", err));
     }
 

@@ -463,6 +463,7 @@ describe("getEmbeddingFingerprint — in-process cache", () => {
     expect(db.query).toHaveBeenCalledWith(
       expect.stringContaining("UPSERT embedding_metadata:current"),
       expect.objectContaining({ fp: "fp-after" }),
+      "unrelated",
     );
     expect(await getEmbeddingFingerprint(db)).toBe("fp-after");
     expect(db.query).toHaveBeenCalledTimes(3);

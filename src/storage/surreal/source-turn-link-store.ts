@@ -48,6 +48,7 @@ export async function markFactSourceLink(
       };`,
       { id, userId, factId: simpleFactId, turnId: turn.id, scope: turn.scope,
         hmac: turn.contentHmac, keyFingerprint: turn.keyFingerprint },
+      "unrelated",
     );
     return;
   }
@@ -61,6 +62,7 @@ export async function markFactSourceLink(
     { factId: simpleFactId, userId, turnId: turn?.id,
       hmac: turn?.contentHmac, keyFingerprint: turn?.keyFingerprint,
       state, redactionVersion: turn?.redactionVersion },
+    "unrelated",
   );
 }
 
@@ -99,6 +101,7 @@ export async function reconcileSourceTurnLinks(db: SurrealClient, turn: SourceTu
      };`,
     { userId: turn.userId, turnId: turn.id, hmac: turn.contentHmac,
       keyFingerprint: turn.keyFingerprint, scope: turn.scope },
+    "unrelated",
   );
 }
 
@@ -106,11 +109,13 @@ export async function unlinkFactSource(db: SurrealClient, userId: string, factId
   const id = factId.replace(/^semiote:/, "");
   const rows = await db.query<any>(
     "SELECT source_turn_id FROM type::record('semiote', $id) WHERE user_id = $userId;", { id, userId },
+    "unrelated",
   );
   const turnId = rows[0]?.[0]?.source_turn_id as string | undefined;
   const evidenceRows = await db.query<any>(
     "SELECT VALUE turn_id FROM source_turn_evidence WHERE user_id = $userId AND fact_id = $factId;",
     { userId, factId: id },
+    "unrelated",
   );
   const affectedTurnIds = new Set<string>([
     ...(turnId ? [turnId] : []), ...((evidenceRows[0] ?? []) as string[]),
@@ -134,6 +139,7 @@ export async function unlinkFactSource(db: SurrealClient, userId: string, factId
      };
      COMMIT TRANSACTION;`,
     { id, userId, factId: id, affectedTurnIds: [...affectedTurnIds], retainUntil },
+    "unrelated",
   );
 }
 
@@ -173,6 +179,7 @@ export async function suppressUnsupportedDerivedFacts(
       dependentRows = (await db.query<string>(
         "SELECT VALUE record::id(in) FROM semiote_relations WHERE kind == 'derived_from' AND user_id == $userId AND out IN $targets;",
         { userId, targets: frontier.map((id) => new RecordId("semiote", id)) },
+        "unrelated",
       ))[0] ?? [];
     } catch (err: unknown) {
       if (String(err).includes("does not exist")) return suppressed;
@@ -186,6 +193,7 @@ export async function suppressUnsupportedDerivedFacts(
        FROM semiote_relations
        WHERE kind == 'derived_from' AND user_id == $userId AND in IN $candidates;`,
       { userId, candidates: candidates.map((id) => new RecordId("semiote", id)), excludedIds: [...seen] },
+      "unrelated",
     ))[0] ?? [];
     const hasSupport = new Map<string, boolean>();
     for (const row of supportRows) {
@@ -199,6 +207,7 @@ export async function suppressUnsupportedDerivedFacts(
         `UPDATE type::record('semiote', $id) SET ${SOURCE_REVOKED_FACT_UPDATE_SQL}
          WHERE user_id = $userId AND active = true;`,
         { id: candidateId, userId, now: nowIso },
+        { semiote: candidateId },
       );
       seen.add(candidateId);
       suppressed.push(candidateId);
@@ -282,6 +291,7 @@ export async function forgetSourceSession(
   const rows = await db.query<any>(
     "SELECT VALUE record::id(id) FROM session_turn WHERE user_id = $userId AND session_id = $sessionId;",
     { userId, sessionId },
+    "unrelated",
   );
   const dbIds = (rows[0] ?? []) as string[];
   await spool.forget(dbIds);
@@ -290,6 +300,7 @@ export async function forgetSourceSession(
     ? await db.query<string>(
       "SELECT VALUE record::id(id) FROM semiote WHERE user_id = $userId AND source_turn_id IN $turnIds;",
       { userId, turnIds: allTurnIds },
+      "unrelated",
     )
     : [[]];
   const dbDirectlySuppressed = [...new Set((affectedFactRows[0] ?? []).filter((id): id is string => typeof id === "string" && !!id))];
@@ -306,6 +317,7 @@ export async function forgetSourceSession(
       await db.query(
         "DELETE semiote_relations WHERE user_id = $userId AND (in IN $factRecords OR out IN $factRecords);",
         { userId, factRecords: allFactIds.map((id) => new RecordId("semiote", id)) },
+        "unrelated",
       );
     } catch (err: unknown) {
       if (!String(err).includes("does not exist")) throw err;
@@ -322,7 +334,7 @@ export async function forgetSourceSession(
     params[`fact${i}`] = id;
     return `DELETE type::record('semiote', $fact${i}) WHERE user_id = $userId;`;
   });
-  await db.query(`BEGIN TRANSACTION;\n${[...turnStatements, ...factStatements, FORGET_PROJECT_STATE].join("\n")}\nCOMMIT TRANSACTION;`, params);
+  await db.query(`BEGIN TRANSACTION;\n${[...turnStatements, ...factStatements, FORGET_PROJECT_STATE].join("\n")}\nCOMMIT TRANSACTION;`, params, { semiote: allFactIds });
   clearPendingCleanup(spool, scopeKey, allTurnIds, allFactIds);
   return { forgottenTurns: allTurnIds.length, suppressedFacts: allFactIds };
 }

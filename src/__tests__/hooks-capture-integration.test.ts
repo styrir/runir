@@ -696,6 +696,7 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
       expect(runtime.db.queryTransaction).toHaveBeenCalledWith(
         expect.stringContaining("UPDATE semiote SET source_turn_link_state"),
         expect.objectContaining({ turnId: newTurn?.id, userId: "test-user" }),
+        "unrelated",
       );
       const counts = sourceLinkMetricsSnapshot();
       expect(counts.factsWithValidSourceIndex - beforeCounts.factsWithValidSourceIndex).toBe(1);

@@ -2203,6 +2203,7 @@ export async function arbitrateWrite(
     // Rúnir-pn1l Q4 U2: raw optional replay clock (undefined for prod ⇒ Date.now()).
     input.nowMs,
     id,
+    input.projectKey,
   );
   {
     const lockKey = lockKeyFromMetadata(input.metadata);

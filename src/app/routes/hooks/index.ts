@@ -1422,7 +1422,7 @@ export function registerHookRoutes(app: Hono) {
         await sourceTurnSpool.seedKnownIds(async () => {
           const rows = (await runtime.db.query<{
             id: unknown; user_id?: string; content_hmac?: string; key_fingerprint?: string }>(
-            "SELECT id, user_id, content_hmac, key_fingerprint FROM session_turn;"))[0] ?? [];
+            "SELECT id, user_id, content_hmac, key_fingerprint FROM session_turn;", undefined, "unrelated"))[0] ?? [];
           return rows.map((row) => ({ id: extractId(row.id), userId: row.user_id,
             hmac: row.content_hmac, keyFingerprint: row.key_fingerprint }));
         });
@@ -1437,6 +1437,7 @@ export function registerHookRoutes(app: Hono) {
           "SELECT id, user_id, content_hmac, key_fingerprint FROM $recordIds;",
           { recordIds: [...new Set(unresolved.map(({ turn }) => turn.id))]
             .map((id) => new RecordId("session_turn", id)) },
+          "unrelated",
         ))[0] ?? [] : [];
         const stored = new Map(rows.map((row) => [extractId(row.id), row]));
         const seen = prepared.map(({ index, turn }, position) => {

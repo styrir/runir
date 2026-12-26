@@ -41,6 +41,7 @@ describe("runir-session-store", () => {
       1,
       expect.stringContaining("WHERE id = type::record('runir_session', $id)"),
       expect.objectContaining({ id: session.id }),
+      "unrelated",
     );
     expect(db.query).toHaveBeenNthCalledWith(
       2,
@@ -51,6 +52,7 @@ describe("runir-session-store", () => {
         nativeSessionId: "native-1",
         nativeSessionKey: "claudecode::native-1",
       }),
+      "unrelated",
     );
   });
 
@@ -107,6 +109,7 @@ describe("runir-session-store", () => {
         id: "runir_session_deadbeefdeadbeefdeadbeef",
         lastSeenAt: now,
       }),
+      "unrelated",
     );
   });
 
@@ -156,6 +159,7 @@ describe("runir-session-store", () => {
         id: "runir_session_deadbeefdeadbeefdeadbeef",
         nativeSessionAliases: ["native-1", "native-2"],
       }),
+      "unrelated",
     );
   });
 
@@ -233,6 +237,7 @@ describe("runir-session-store", () => {
         closedAt: now,
         closeReason: "resume",
       }),
+      "unrelated",
     );
   });
 
@@ -287,6 +292,7 @@ describe("runir-session-store", () => {
         closedAt: undefined,
         closeReason: undefined,
       }),
+      "unrelated",
     );
   });
 });

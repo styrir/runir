@@ -409,6 +409,7 @@ describe("compareAndSwapProjectState", () => {
       expect.objectContaining({
         version: 1,
       }),
+      "unrelated",
     );
     expect(result).toEqual(expect.objectContaining({
       version: 1,
@@ -451,6 +452,7 @@ describe("compareAndSwapProjectState", () => {
         version: 4,
         previousProjectStateId: "current",
       }),
+      "unrelated",
     );
     expect(result).toEqual(expect.objectContaining({
       id: "current",
@@ -492,6 +494,7 @@ describe("compareAndSwapProjectState", () => {
         expectedVersion: 1,
         version: 2,
       }),
+      "unrelated",
     );
     expect(result).toEqual(expect.objectContaining({
       id: "legacy",

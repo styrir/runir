@@ -289,6 +289,7 @@ describe("phase2-store semiosis + noema persistence", () => {
         sourceCursorStart: 11,
         sourceCursorEnd: 19,
       }),
+      { semiote: "semi-1" },
     );
   });
 
@@ -401,6 +402,7 @@ describe("phase2-store semiosis + noema persistence", () => {
           version: "phase2-v1",
         }),
       }),
+      { semiote: "semi-1" },
     );
   });
 
@@ -437,6 +439,7 @@ describe("phase2-store semiosis + noema persistence", () => {
           hexis_fit: 0.9,
         }),
       }),
+      { semiote: "semi-1" },
     );
   });
 
@@ -642,6 +645,7 @@ describe("retrieval_trace persistence augmentation (A′ step 1 — Memory Impac
         prependContext: undefined,
         prompt: "",
       }),
+      "unrelated",
     );
     // create stays single-purpose: feedback-only fields are never bound at create time
     const vars = (db.query as any).mock.calls[0][1];
@@ -661,7 +665,7 @@ describe("retrieval_trace persistence augmentation (A′ step 1 — Memory Impac
     expect(id).toEqual(expect.any(String));
     expect(db.query).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
       prompt: "", prependContext: undefined, items: [{ id: "semiote:synthetic", score: 0.9 }],
-    }));
+    }), "unrelated");
   });
 
   it("getRetrievalTrace maps the new feedback fields and tolerates pre-existing rows that lack them", async () => {
@@ -756,6 +760,7 @@ describe("retrieval_trace persistence augmentation (A′ step 1 — Memory Impac
         responseResolution: "explicit_success",
         correctedIds: ["m2"],
       }),
+      "unrelated",
     );
     const sql = (db.query as any).mock.calls[0][0] as string;
     expect(sql).toContain("feedback_received_at = time::now()");
@@ -791,6 +796,7 @@ describe("retrieval_trace persistence augmentation (A′ step 1 — Memory Impac
         client: "grok",
         path: "/repo",
       }),
+      "unrelated",
     );
     const sql = (db.query as any).mock.calls[0][0] as string;
     expect(sql).not.toContain("prompt:");
@@ -853,6 +859,7 @@ describe("retrieval_trace THIN rating (A′ step 3 — recall-quality label)", (
     expect(db.query).toHaveBeenCalledWith(
       expect.stringContaining("rating = $rating"),
       expect.objectContaining({ id: "trace-9", userId: "u1", rating: "helped", note: "nailed the config detail" }),
+      "unrelated",
     );
     const sql = (db.query as any).mock.calls[0][0] as string;
     expect(sql).toContain("rated_at = time::now()");

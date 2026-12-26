@@ -102,7 +102,7 @@ export async function startStorage() {
   db = runtime.db = await openServiceStorage(cfg.surrealdb);
 }
 export const bm25StatsCache = new Map<string, Bm25CorpusStats>();
-export const recentWrites = new Map<string, RecentWrite[]>();
+export let recentWrites = new Map<string, RecentWrite[]>();
 export const overlayTtlMs = Number(process.env.RUNIR_OVERLAY_TTL_MS ?? "120000");
 export const overlayRegistry = createOverlayRegistry({
   perTenantCap: Number(process.env.RUNIR_OVERLAY_PER_TENANT_CAP ?? "256"),
@@ -122,6 +122,18 @@ export const runtime = {
   overlayRegistry,
   noiseBank,
 };
+
+// Detach in-flight arbitrations so they cannot refill the live cache after
+// Forget. Copy the buckets too: rememberWrite mutates its array in place.
+export function forgetRecentWrites(userId: string, ids: readonly string[]) {
+  const forgotten = new Set(ids);
+  const next = new Map<string, RecentWrite[]>();
+  for (const [key, writes] of recentWrites) {
+    const kept = writes.filter(w => w.userId !== userId || (w.memoryId && !forgotten.has(w.memoryId)));
+    if (kept.length) next.set(key, kept);
+  }
+  recentWrites = runtime.recentWrites = next;
+}
 
 function hasEntries(value: Record<string, unknown> | undefined): boolean {
   return value !== undefined && Object.keys(value).length > 0;
