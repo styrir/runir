@@ -1,3 +1,4 @@
+import AppKit
 import CSQLite
 import Foundation
 import MinniCore
@@ -22,7 +23,25 @@ do {
     // For the build: which SQLite this runs on. Reads and writes nothing.
     if args == ["--build-smoke"] { bundled_sqlite_print(); exit(0) }
     guard let command = args.first else { usage() }
-    try CLIAdminAuthorization.requireIfNeeded(args, authorizer: DeviceOwnerAuthorizer())
+    let grant = try CLIAdminAuthorization.requireIfNeeded(args, authorizer: DeviceOwnerAuthorizer()) { request in
+        let app = NSApplication.shared
+        guard app.setActivationPolicy(.accessory) else { return false }
+        let alert = NSAlert()
+        alert.messageText = "Allow \(request.client) to read Rúnir desktop activity?"
+        let access = request.tiers.contains("raw") ? "summaries and raw captures" : "summaries only"
+        let location = request.local ? "on this Mac" : "in the cloud"
+        alert.informativeText = """
+        Provider: \(request.provider) (\(location))
+        Access: \(access)
+        Review by: \(request.review)
+
+        Continue to authenticate this request.
+        """
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Continue").keyEquivalent = ""
+        app.activate()
+        return alert.runModal() == .alertSecondButtonReturn
+    }
     let directory = DataDirectory.url()
     let config = try DataDirectory.loadConfig(at: directory)
     if command == "snapshot", args.count == 3, args[1] == "restore" {
@@ -53,8 +72,9 @@ do {
         let registry = try ConsumerRegistry(directory:directory)
         switch args[1] {
         case "add":
-            guard let client = option("--client",in:args), let provider = option("--provider",in:args), let tiers = option("--tiers",in:args), let note = option("--terms-note",in:args), let review = option("--review-by",in:args) else { usage() }
-            let (consumer,token) = try registry.add(client:client,provider:provider,tiers:tiers.split(separator:",").map(String.init),local:args.contains("--local"),termsNote:note,reviewBy:review)
+            guard let grant else { usage() }
+            let (consumer,token) = try registry.add(client: grant.client, provider: grant.provider, tiers: grant.tiers,
+                                                    local: grant.local, termsNote: grant.note, reviewBy: grant.review)
             print("id: \(consumer.id)\ntoken: \(token)")
         case "list":
             for consumer in try registry.list() { print("\(consumer.id) \(consumer.client) \(consumer.provider) local=\(consumer.local) tiers=\(consumer.tiers.joined(separator:",")) approvedAt=\(consumer.approvedAt) reviewBy=\(consumer.reviewBy) policy=\(consumer.policyBasis) terms=\(consumer.termsNote)") }

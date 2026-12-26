@@ -9,6 +9,26 @@ private struct RejectingAuthorizer: AdminAuthorizer {
 }
 
 final class Round23aTests: XCTestCase {
+    func testGrantRequiresConfirmationBeforeAuthentication() throws {
+        let args = ["consumer", "add", "--client", "codex", "--provider", "openai",
+                    "--tiers", "summaries,raw", "--terms-note", "fixture", "--review-by", "2099-01-01T00:00:00Z"]
+        let auth = RejectingAuthorizer()
+        XCTAssertThrowsError(try CLIAdminAuthorization.requireIfNeeded(args, authorizer: auth) { grant in
+            XCTAssertEqual(grant.client, "codex")
+            XCTAssertEqual(grant.provider, "openai")
+            XCTAssertEqual(grant.tiers, ["summaries", "raw"])
+            XCTAssertEqual(grant.review, "2099-01-01T00:00:00.000Z")
+            return false
+        }) { XCTAssertEqual(String(describing: $0), "Agent access cancelled") }
+        XCTAssertThrowsError(try CLIAdminAuthorization.requireIfNeeded(args, authorizer: auth) { _ in true }) {
+            XCTAssertEqual(String(describing: $0), "denied: grant codex access via openai")
+        }
+        XCTAssertThrowsError(try CLIAdminAuthorization.requireIfNeeded(["consumer", "add"], authorizer: auth) { _ in
+            XCTFail("Incomplete request reached confirmation")
+            return true
+        })
+    }
+
     private let stamp: Int64 = 2_000_000_000_000
 
     private func insert(_ id: String, into store: EventStore, ts: Int64? = nil, source: String = "minni") throws {

@@ -33,10 +33,46 @@ private final class AuthorizationOutcome: @unchecked Sendable {
 }
 
 public enum CLIAdminAuthorization {
-    public static func requireIfNeeded(_ arguments: [String], authorizer: AdminAuthorizer) throws {
+    public struct Grant {
+        public let client, provider, note, review: String
+        public let tiers: [String]
+        public let local: Bool
+
+        init(_ args: [String]) throws {
+            func value(_ key: String) throws -> String {
+                guard let i = args.firstIndex(of: key), args.indices.contains(i + 1),
+                      !args[i + 1].hasPrefix("--"), !args[i + 1].isEmpty else {
+                    throw MinniError.invalid("Missing \(key)")
+                }
+                return args[i + 1]
+            }
+            client = try value("--client")
+            provider = try value("--provider")
+            tiers = try value("--tiers").components(separatedBy: ",")
+            local = args.contains("--local")
+            note = try value("--terms-note")
+            let deadline = try Clock.parse(value("--review-by"))
+            review = Clock.iso(deadline)
+            guard [client, provider].allSatisfy({ $0.wholeMatch(of: /[a-zA-Z0-9._-]{1,64}/) != nil }),
+                  tiers.contains("summaries"), Set(tiers).isSubset(of: ["summaries", "raw"]),
+                  !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  deadline > Clock.milliseconds() else {
+                throw MinniError.invalid("Invalid agent access request")
+            }
+        }
+    }
+
+    @discardableResult
+    public static func requireIfNeeded(_ arguments: [String], authorizer: AdminAuthorizer,
+                                       confirm: (Grant) -> Bool = { _ in false }) throws -> Grant? {
         let action: String?
         switch arguments {
-        case let args where args.count >= 2 && args[0] == "consumer" && ["add", "revoke"].contains(args[1]):
+        case let args where args.starts(with: ["consumer", "add"]):
+            let grant = try Grant(args)
+            guard confirm(grant) else { throw MinniError.invalid("Agent access cancelled") }
+            try authorizer.authorize("grant \(grant.client) access via \(grant.provider)")
+            return grant
+        case let args where args.starts(with: ["consumer", "revoke"]):
             action = "change agent access"
         case let args where args.count >= 2 && args[0] == "forget" && args[1] == "clear":
             action = "clear all captures"
@@ -49,5 +85,6 @@ public enum CLIAdminAuthorization {
         default: action = nil
         }
         if let action { try authorizer.authorize(action) }
+        return nil
     }
 }
