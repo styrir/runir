@@ -61,10 +61,18 @@ function dotProduct(vector: Vector, q: number[]) {
   return dot;
 }
 
-export function embeddingCosine(bytes: ArrayBuffer, q: number[]) {
-  const v = vectorView(bytes);
-  if (v.length !== q.length) throw Error("embedding_dimension_mismatch");
-  return dotProduct(v, q) / (magnitude(v) * magnitude(q));
+export function cosineForQuery(q: number[]) {
+  const norm = magnitude(q);
+  return (bytes: ArrayBuffer) => {
+    const v = vectorView(bytes);
+    if (v.length !== q.length) throw Error("embedding_dimension_mismatch");
+    let dot = 0, squared = 0;
+    for (let i = 0; i < v.length; i++) {
+      squared += v[i] * v[i];
+      dot += v[i] * q[i];
+    }
+    return dot / (Math.sqrt(squared) * norm);
+  };
 }
 
 type Best = { id: RecordId; score: number }[];
@@ -499,8 +507,9 @@ export class CompactWriteIndex {
         built = true;
       }
       best ??= this.score(p!, q, norm, since, vars.cutoff !== undefined, limit, early);
+      if (!best.length) return [];
       // Defer all close calls, including interior ties, to the database.
-      if (!best.length || best.some((x, i) => i > 0 && best![i - 1].score - x.score < 1e-8)) {
+      if (best.some((x, i) => i > 0 && best![i - 1].score - x.score < 1e-8)) {
         miss.tie = true;
         return;
       }

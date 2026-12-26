@@ -343,9 +343,10 @@ export async function ensurePhase2Schema(db: SurrealClient, embeddingDim = 768):
     "DEFINE ANALYZER IF NOT EXISTS mem_analyzer TOKENIZERS blank,class FILTERS lowercase,snowball(english);",
   );
   await db.query("DEFINE TABLE IF NOT EXISTS semiote SCHEMALESS;");
-  if (db.writeIndex) {
-    const format = await vectorFormat(db);
-    if (format && format !== "binary") throw Error("storage_upgrade_required: run npm run storage:vectors -- binary");
+  const format = await vectorFormat(db);
+  const expected = db.writeIndex ? "binary" : "arrays";
+  if (format && format !== expected) {
+    throw Error(`storage_upgrade_required: run npm run storage:vectors -- ${expected}`);
   }
   await ensureProcessingLineageSchema(db, "semiote");
   await db.query(`

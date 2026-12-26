@@ -1,4 +1,4 @@
-import { embeddingCosine } from "../../storage/surreal/compact-write-index.js";
+import { cosineForQuery } from "../../storage/surreal/compact-write-index.js";
 import { RecordId } from "surrealdb";
 import type { RankedProjectReader } from "../../app/project-context.js";
 import { scoreExactQaCandidate } from "../../domain/memory/exact-qa.js";
@@ -31,7 +31,7 @@ type DerivedEdgeRow = { id: string; outId: string; supported: boolean };
  * authorized candidate IDs; never exposes foreign or ineligible target IDs.
  */
 async function findUnsupportedDerivedIds(
-  db: Pick<SurrealClient, "query" | "writeIndex">,
+  db: Pick<SurrealClient, "query">,
   vars: { userId: string; project: string },
   ids: readonly string[],
 ): Promise<Set<string>> {
@@ -144,7 +144,7 @@ function graph(edges: Edge[], mentions: string[], limit: number) {
 
 /** Inject only at the server's withContext boundary, with its query embedder. */
 export function createRankedProjectReader(
-  db: Pick<SurrealClient, "query" | "writeIndex">,
+  db: Pick<SurrealClient, "query" | "writeIndex" | "vectorRows" | "work"> | Pick<SurrealClient, "query"> & { writeIndex?: never },
   embed: (task: string) => Promise<number[]>,
 ): RankedProjectReader {
   return async ({ scope: { userId, project }, task, limit }) => {
@@ -158,17 +158,28 @@ export function createRankedProjectReader(
     const mentions = entityMentionCandidates(task).map(c => c.normalized);
     // Exact cosine avoids the global ANN candidate cut. Don't cap any leg
     // before applying eligibility and the same lexical ID tie-break as fit().
-    const [documents] = await db.query<Doc & { embedding?: ArrayBuffer }>(`SELECT record::id(id) AS id,
+    const sql = `SELECT record::id(id) AS id,
       ${db.writeIndex ? "embedding" : "IF embedding IS NOT NONE THEN vector::similarity::cosine(embedding, $vector) END AS similarity"},
       created_at, (created_at > <datetime>$cutoff) AS recent, text_norm AS norm,
       search::analyze('mem_analyzer', text_norm ?? '') AS terms
-      FROM ${table} WHERE ${eligible} ORDER BY created_at DESC, id ASC`, {
+      FROM ${table} WHERE ${eligible} ORDER BY created_at DESC, id ASC`;
+    const params = {
       ...vars, vector, cutoff: new Date(Date.now() - RECENCY_WINDOW_HOURS * 3600000).toISOString(),
-    });
-    if (db.writeIndex) for (const doc of documents) {
-      if (doc.embedding != null) doc.similarity = embeddingCosine(doc.embedding, vector);
-      delete doc.embedding;
-    }
+    };
+    // Retain the complete ranking metadata, but release each vector after scoring.
+    const stream = async (client: Pick<SurrealClient, "vectorRows">) => {
+      const cosine = cosineForQuery(vector);
+      const docs: Doc[] = [];
+      for await (const doc of client.vectorRows<Doc & { embedding?: ArrayBuffer }>(sql, params)) {
+        if (doc.embedding != null) doc.similarity = cosine(doc.embedding);
+        doc.embedding = undefined;
+        docs.push(doc);
+      }
+      return docs;
+    };
+    const documents = db.writeIndex
+      ? await (db.work ? db.work.statement(() => stream(db)) : stream(db))
+      : (await db.query<Doc>(sql, params))[0];
     const [terms] = await db.query<string>("RETURN search::analyze('mem_analyzer', $text)", { text: tokens.join(" ") });
     const [links] = await db.query<Edge>(`SELECT record::id(out) AS id, record::id(in) AS entity,
       in.nameNorm AS name, in.aliasesNorm AS aliases, in.confidence AS confidence FROM entity_edges

@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { packEmbedding } from "../src/storage/surreal/binary-embedding.ts";
 import { convertEmbeddedVectors, openServiceStorage, maintainEmbeddedStore } from "../src/storage/service-storage.ts";
+import { createRankedProjectReader } from "../src/recall/query/ranked-project-reader.ts";
+import { ensureEntityTables } from "../src/entities/entity-store.ts";
 import { ensurePhase2Schema, patchSemioteProvenance, initializeSemioteSemiosis } from "../src/storage/surreal/phase2-store.ts";
 import { nativeRrfSearch, queryVectorLeg } from "../src/recall/query/memory-query.ts";
 import { resolveScopeFilter, resolveProjectBoundaryFilter } from "../src/recall/query/scope-predicate.ts";
@@ -77,6 +79,11 @@ async function verify() {
       return;
     }
     await ensurePhase2Schema(db, 3);
+    await assert.rejects(ensurePhase2Schema({ query: original }, 3), /storage_upgrade_required.*arrays/);
+    assert.deepEqual(await recall(), []);
+    db.vectorRows = () => assert.fail("a warm empty partition must not scan");
+    try { assert.deepEqual(await recall(), []); }
+    finally { db.vectorRows = stream; }
     await store(db, "visible", q, "alpha", "user", "prior");
     assert.deepEqual(await queryTopMemoriesForNovelty(db, "alpha", "user", "current", q), [1]);
     assert.deepEqual(await recall(), ["visible"]);
@@ -113,6 +120,22 @@ async function verify() {
     await store(db, "project", [1, 0.1, 0]);
     await patchSemioteProvenance(db, "project", { derivation: { projectKey: "orders" } });
     await initializeSemioteSemiosis(db, "project", {});
+    await ensureEntityTables(db);
+    const projectRead = createRankedProjectReader(db, async () => q);
+    let streamed = 0;
+    db.vectorRows = async function* (...args) {
+      for await (const row of stream(...args)) {
+        assert.ok(row.embedding instanceof ArrayBuffer);
+        yield row;
+        assert.equal(row.embedding, undefined, "release the vector before reading the next row");
+        streamed++;
+      }
+    };
+    try {
+      const result = await projectRead({ scope: { userId: "alpha", project: "orders" }, task: "project", limit: 4 });
+      assert.deepEqual(result.hits.map(row => row.id), ["project"]);
+      assert.equal(streamed, 1);
+    } finally { db.vectorRows = stream; }
     assert.deepEqual(await warm("alpha", "orders"), ["project"]);
     assert.deepEqual(await warm("alpha", null), ["visible"]);
     assert.deepEqual(await lookup(db, "alpha", "other"), []);
