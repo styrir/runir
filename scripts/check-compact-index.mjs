@@ -170,6 +170,76 @@ async function verify() {
     await deleteMemoryById(db, "nprior", "novel", "hard-delete");
     await same(1);
 
+    // Start a lookup while a write is active, then submit another write. Only
+    // a warm partition may hold the second one. Unrelated statements never wait.
+    const overlap = async (effect, write, read = novelty) => {
+      const events = [], gate = Promise.withResolvers(), counted = db.query;
+      db.query = (sql, ...rest) => {
+        if (sql.includes("cosine")) events.push("rank");
+        return counted(sql, ...rest);
+      };
+      db.vectorRows = (...args) => { events.push("scan"); return stream(...args); };
+      // verify-runir counts public lookups, so a held one must not re-enter it.
+      const lookup = db.writeIndex.lookup;
+      let lookups = 0;
+      db.writeIndex.lookup = function (...args) { lookups++; return lookup.apply(this, args); };
+      try {
+        const active = db.writeIndex.statement(effect, async () => { await gate.promise; await write(); })
+          .catch(error => error.message);
+        const pending = read(db);
+        let ran = false;
+        const queued = db.writeIndex.statement({ semiote: "absent" }, async () => { ran = true; events.push("write"); });
+        const held = !ran;
+        await db.query("RETURN 1;", {}, "unrelated");
+        gate.resolve();
+        const [error, rows] = await Promise.all([active, pending, queued]);
+        const seen = [...events];
+        return { held, events: seen, lookups, error, rows, expected: await read(control) };
+      } finally { gate.resolve(); db.query = counted; db.vectorRows = stream; delete db.writeIndex.lookup; }
+    };
+    const stale = await same(1);
+    const settled = await overlap({ semiote: "nunsessioned" }, () => original(
+      "UPDATE semiote:nunsessioned SET embedding = $vector;", { vector: packEmbedding([1, 0.05, 0]) }, "unrelated"));
+    assert.ok(settled.held, "warm novelty must wait for the active write");
+    assert.deepEqual(settled.events, ["rank", "write"], "one indexed ranking, then the held write");
+    assert.equal(settled.lookups, 1, "one public lookup for a held read");
+    assert.deepEqual(settled.rows, settled.expected);
+    assert.notDeepEqual(settled.rows, stale);
+
+    // More than one refresh page is pending.
+    const backlog = await overlap({ semiote: Array.from({ length: 257 }, (_, i) => "absent" + i) }, async () => {});
+    assert.equal(backlog.held, false, "a large refresh must not hold writes");
+    assert.deepEqual(backlog.rows, backlog.expected);
+    // An unknown write set clears the index, leaving a cold partition.
+    const cold = await overlap(undefined, async () => {});
+    assert.equal(cold.held, false, "a cold load must not hold writes");
+    assert.deepEqual(cold.rows, cold.expected);
+
+    // A failed write clears the index while the lookup is waiting for it.
+    await same(1);
+    const failure = await overlap({ semiote: "nunsessioned" }, async () => { throw Error("injected write failure"); });
+    assert.equal(failure.error, "injected write failure");
+    assert.ok(failure.held);
+    assert.equal(failure.events[0], "write", "the held write must resume before any full read");
+    assert.deepEqual(failure.rows, failure.expected);
+
+    // Write similarity waits too, but never for an earlier cutoff: that
+    // discards the partition and loads it cold.
+    const similar = now => target =>
+      findSimilarMemories(target, "novel", q, 72, 5, "user", undefined, "semiote", now);
+    const clock = Date.now();
+    await similar(clock)(db);
+    const writeLookup = await overlap({ semiote: "nunsessioned" }, () => original(
+      "UPDATE semiote:nunsessioned SET embedding = $vector;", { vector: packEmbedding([1, 0.3, 0]) }, "unrelated"),
+      similar(clock + 1000));
+    assert.ok(writeLookup.held, "warm write lookup must wait for the active write");
+    assert.deepEqual(writeLookup.events, ["rank", "write"]);
+    assert.equal(writeLookup.lookups, 1);
+    assert.deepEqual(writeLookup.rows, writeLookup.expected);
+    const rewound = await overlap({ semiote: "nunsessioned" }, async () => {}, similar(clock));
+    assert.equal(rewound.held, false, "an earlier cutoff must not cold load while holding writes");
+    assert.deepEqual(rewound.rows, rewound.expected);
+
     // The moving eligibility window can shrink and can also move backwards
     // under replay. Compare against the uncached query in both directions.
     const boundary = Date.now() - 3600000;

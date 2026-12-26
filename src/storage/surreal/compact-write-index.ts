@@ -156,6 +156,11 @@ export class CompactWriteIndex {
       const result = await read();
       if (version === this.#revision) return result;
     }
+    return this.fenced(read);
+  }
+
+  // Let active writers settle and hold new ones back for one read.
+  private async fenced<T>(read: () => Promise<T>): Promise<T> {
     // A continuous capture burst must not starve a multi-batch read.
     // ponytail: fence mutations on this owner for one reduction only.
     // A database snapshot could remove this wait for very large scopes.
@@ -264,13 +269,35 @@ export class CompactWriteIndex {
 
   async lookup<T>(db: SurrealClient, where: string, vars: Record<string, unknown>, q: number[],
     limit: number, hydrate: (ids: RecordId[], vectors: Float64Array[]) => Promise<T[]>): Promise<T[] | undefined> {
-    if (this.busy || this.writing || !q.length || q.length > 4096 || !Number.isSafeInteger(limit) || limit < 1 || limit > 200) return;
+    if (!q.length || q.length > 4096 || !Number.isSafeInteger(limit) || limit < 1 || limit > 200) return;
     const norm = magnitude(q);
     if (!(norm >= 1e-12 && norm <= 1e12)) return;
     const { cutoff, ...filters } = vars;
     const since = cutoff === undefined ? -Infinity : Date.parse(String(cutoff));
     if (Number.isNaN(since)) return;
     const key = JSON.stringify([where, filters, q.length]);
+    // Background writes must not push a warm session novelty or write-similarity
+    // lookup onto the full reduction. Never hold writers for a cold load
+    // (including an earlier cutoff) or more than one refresh page, even when
+    // an active writer invalidates the partition.
+    const warm = () => {
+      const p = this.#partitions.get(key);
+      return p?.seeded && p.pending.size <= batchSize && since >= p.cutoff;
+    };
+    if (this.writing && !this.busy && !this.#reader &&
+        (vars.sessionKey !== undefined || cutoff !== undefined) && warm()) {
+      return this.fenced(async () => warm()
+        ? this.shortlist(db, where, vars, q, norm, key, since, limit, hydrate) : undefined);
+    }
+    return this.shortlist(db, where, vars, q, norm, key, since, limit, hydrate);
+  }
+
+  // Inputs are already validated by lookup, the single public entry.
+  private async shortlist<T>(db: SurrealClient, where: string, vars: Record<string, unknown>, q: number[],
+    norm: number, key: string, since: number, limit: number,
+    hydrate: (ids: RecordId[], vectors: Float64Array[]) => Promise<T[]>): Promise<T[] | undefined> {
+    if (this.busy || this.writing) return;
+    const { cutoff } = vars;
     const version = this.#revision;
     this.busy = true;
     try {
