@@ -77,6 +77,10 @@ export class CompactWriteIndex {
   #idle?: () => void;
   private busy = false;
   private writing = 0;
+  #writes = new Set<Promise<unknown>>();
+  // The running warm lookup, and whether another is already waiting on it.
+  #leader?: Promise<unknown>;
+  #following = false;
 
   constructor(private readonly budget = 64 * 1024 * 1024) {}
 
@@ -142,9 +146,12 @@ export class CompactWriteIndex {
       this.trim();
     }
     this.writing++;
-    try { return await run(); }
+    const write = (async () => run())();
+    this.#writes.add(write);
+    try { return await write; }
     catch (error) { this.clear(); throw error; }
     finally {
+      this.#writes.delete(write);
       this.#revision++;
       if (--this.writing === 0) this.#idle?.();
     }
@@ -284,12 +291,27 @@ export class CompactWriteIndex {
       const p = this.#partitions.get(key);
       return p?.seeded && p.pending.size <= batchSize && since >= p.cutoff;
     };
-    if (this.writing && !this.busy && !this.#reader &&
-        (vars.sessionKey !== undefined || cutoff !== undefined) && warm()) {
-      return this.fenced(async () => warm()
-        ? this.shortlist(db, where, vars, q, norm, key, since, limit, hydrate) : undefined);
+    const run = () => this.shortlist(db, where, vars, q, norm, key, since, limit, hydrate);
+    // One more warm lookup waits for the running one instead of scanning. It
+    // holds no writer back: those queued behind the leader resume first, it
+    // waits only for the writes active then, and a newer one forces fallback.
+    if (this.#leader && !this.#following && warm()) {
+      this.#following = true;
+      try {
+        await this.#leader;
+        await Promise.allSettled(this.#writes);
+      } finally { this.#following = false; }
+      return warm() ? run() : undefined;
     }
-    return this.shortlist(db, where, vars, q, norm, key, since, limit, hydrate);
+    const fence = this.writing > 0 && !this.busy && !this.#reader &&
+      (vars.sessionKey !== undefined || cutoff !== undefined) && warm();
+    // Decide before running: the shortlist marks itself busy at once.
+    const leads = !this.#leader && !this.busy && (fence || !this.writing) && warm();
+    const result = fence ? this.fenced(async () => warm() ? run() : undefined) : run();
+    if (!leads) return result;
+    this.#leader = result;
+    try { return await result; }
+    finally { this.#leader = undefined; }
   }
 
   // Inputs are already validated by lookup, the single public entry.

@@ -240,6 +240,46 @@ async function verify() {
     assert.equal(rewound.held, false, "an earlier cutoff must not cold load while holding writes");
     assert.deepEqual(rewound.rows, rewound.expected);
 
+    // A second warm lookup follows the first instead of scanning, after the
+    // writes queued behind it. Vectors and scopes stay per request.
+    const as = (session, v = q) => target =>
+      queryTopMemoriesForNovelty(target, "novel", "user", session, v, 10, "semiote");
+    const both = second => target => Promise.all([as("current")(target), second(target)]);
+    for (const second of [as("current"), as("current", [0.2, 1, 0]), as("prior", [0.2, 1, 0])]) {
+      await as("current")(db);
+      await as("prior")(db);
+      const paired = await overlap({ semiote: "nunsessioned" }, async () => {}, both(second));
+      assert.ok(paired.held);
+      assert.deepEqual(paired.events, ["rank", "write", "rank"], "the second lookup must not scan");
+      assert.equal(paired.lookups, 2);
+      assert.deepEqual(paired.rows, paired.expected);
+    }
+    // The same without any writer.
+    const unwritten = db.query;
+    db.vectorRows = () => assert.fail("concurrent warm lookups must not scan");
+    try { assert.deepEqual(await both(as("prior"))(db), await both(as("prior"))(control)); }
+    finally { db.query = unwritten; db.vectorRows = stream; }
+
+    // The waiting lookup never holds a new writer, nor waits for it.
+    const expectedPair = await both(as("current"))(control);
+    const gates = [0, 1, 2].map(() => Promise.withResolvers()), started = Promise.withResolvers();
+    const write = run => db.writeIndex.statement({ semiote: "absent" }, run);
+    try {
+      const first = write(() => gates[0].promise);
+      const pending = both(as("current"))(db);
+      const second = write(() => { started.resolve(); return gates[1].promise; });
+      gates[0].resolve();
+      await started.promise;
+      await new Promise(resolve => setImmediate(resolve));
+      let ran = false;
+      const third = write(() => { ran = true; return gates[2].promise; });
+      assert.ok(ran, "a waiting lookup must not hold new writers");
+      gates[1].resolve();
+      assert.deepEqual(await pending, expectedPair);
+      gates[2].resolve();
+      await Promise.all([first, second, third]);
+    } finally { for (const gate of gates) gate.resolve(); }
+
     // The moving eligibility window can shrink and can also move backwards
     // under replay. Compare against the uncached query in both directions.
     const boundary = Date.now() - 3600000;
