@@ -24,20 +24,14 @@ export function getRecentWriteKey(
  * so a pre-boundary failure leaves the physical map untouched (incl. stale entries).
  * Physical mutation stays in `pruneRecentWrites` (side-effect phase after attempt boundary).
  */
-export function prunedRecentWritesView(
+export function recentWritesForKey(
   recentWrites: Map<string, RecentWrite[]>,
+  key: string,
   ttlMs: number,
-  nowMs?: number,
-): Map<string, RecentWrite[]> {
-  const cutoffMs = (nowMs ?? Date.now()) - ttlMs;
-  const view = new Map<string, RecentWrite[]>();
-  for (const [key, entries] of recentWrites.entries()) {
-    const retained = entries.filter((entry) => entry.writtenAtMs >= cutoffMs);
-    if (retained.length > 0) {
-      view.set(key, retained);
-    }
-  }
-  return view;
+  nowMs: number,
+): RecentWrite[] {
+  const cutoffMs = nowMs - ttlMs;
+  return recentWrites.get(key)?.filter((entry) => entry.writtenAtMs >= cutoffMs) ?? [];
 }
 
 export function pruneRecentWrites(
