@@ -169,7 +169,10 @@ import RunirSources
         own = nil
         guard following != nil else { return }
         endings = endings.filter { $0.duration(to: .now) < .seconds(300) } + [.now]
-        if endings.count >= 3 { hasGivenUp = true }
+        if endings.count >= 3 {
+            hasGivenUp = true
+            judge()
+        }
         await look(ping: false)
     }
 
