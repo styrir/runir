@@ -4,15 +4,30 @@ import { mkdir, open, readdir, rename, rm, stat, truncate } from "node:fs/promis
 import type { FileHandle } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { isProvenSourceTurn, type SourceTurn } from "./source-turn-identity.js";
+import { isProvenSourceTurn, userExtractionProject, type SourceTurn } from "./source-turn-identity.js";
 import { redactSourceTurn } from "../shared/source-redaction.js";
 
 const COMPACT_FILE_PREFIX = "turns.jsonl.compact.";
 
+type ExtractionMarker = {
+  op: "extracted"; id: string; userId: string; sessionId: string; hmac: string; keyFingerprint: string;
+  userProject?: string; repeated?: true;
+};
+
+function contentKey(userId: string, project: string, fingerprint: string, hmac: string): string {
+  return JSON.stringify([userId, project, fingerprint, hmac]);
+}
+
+function extractionMarker(turn: SourceTurn, repeated = false): ExtractionMarker {
+  return { op: "extracted", id: turn.id, userId: turn.userId, sessionId: turn.sessionId,
+    hmac: turn.contentHmac, keyFingerprint: turn.keyFingerprint, userProject: userExtractionProject(turn),
+    repeated: repeated || undefined };
+}
+
 type SpoolEntry = { op: "put"; turn: SourceTurn; queuedAt?: string }
   | { op: "done" | "forget"; id: string }
-  | { op: "extracted"; id: string; userId: string; sessionId: string; hmac: string; keyFingerprint: string };
-type Pending = { offset: number; length: number; queuedAt: string; bytes: number; userId: string; sessionId: string; hmac: string };
+  | ExtractionMarker;
+type Pending = { offset: number; length: number; queuedAt: string; bytes: number; userProject?: string; userId: string; sessionId: string; hmac: string };
 type AppendResult = { accepted: boolean[]; fresh: boolean[] };
 
 export type SourceSpoolCounters = {
@@ -39,7 +54,9 @@ export class SourceTurnSpool {
   private readonly forgetting = new Map<string, number>();
   /** Tracks scope metadata for turns erased by rename when a subsequent dir fsync fails, so scope retry returns them. */
   private readonly unacknowledgedForgotten = new Map<string, { userId: string; sessionId: string }>();
-  private readonly extracted = new Map<string, { userId: string; sessionId: string; hmac: string; keyFingerprint: string }>();
+  private readonly extracted = new Map<string, ExtractionMarker>();
+  // Older journals can contain several actual extractions of the same text.
+  private readonly userExtractions = new Map<string, number>();
   private readonly inFlight = new Map<string, Promise<unknown>>();
   private readonly activeReads = new Set<Promise<unknown>>();
   private serial: Promise<unknown> = Promise.resolve();
@@ -105,15 +122,37 @@ export class SourceTurnSpool {
     });
   }
 
-  async seenCandidates(turns: SourceTurn[]): Promise<Array<{ known: boolean; extracted: boolean; forgotten: boolean }>> {
+  private updateExtraction(id: string, next?: ExtractionMarker): void {
+    const adjust = (marker: ExtractionMarker | undefined, delta: number) => {
+      // A skipped copy blocks its own replay, but must never outlive the
+      // original as a reason to suppress a new turn after Forget.
+      if (!marker?.userProject || marker.repeated) return;
+      const key = contentKey(marker.userId, marker.userProject, marker.keyFingerprint, marker.hmac);
+      const count = (this.userExtractions.get(key) ?? 0) + delta;
+      if (count) this.userExtractions.set(key, count);
+      else this.userExtractions.delete(key);
+    };
+    adjust(this.extracted.get(id), -1);
+    adjust(next, 1);
+    if (next) this.extracted.set(id, next);
+    else this.extracted.delete(id);
+  }
+
+  async seenCandidates(turns: SourceTurn[]): Promise<Array<{
+    known: boolean; extracted: boolean; forgotten: boolean; repeated?: boolean;
+  }>> {
     await this.initialize();
     return this.sequence(async () => turns.map((turn) => {
       const forgotten = this.isForgottenOrForgetting(turn.id);
       const marker = this.extracted.get(turn.id);
-      return { known: !this.knownIdsSeeded || this.knownIds.has(turn.id), forgotten,
-        extracted: !forgotten
-        && marker?.userId === turn.userId && marker.hmac === turn.contentHmac
-        && marker.keyFingerprint === turn.keyFingerprint };
+      const project = userExtractionProject(turn);
+      const extracted = !forgotten && marker?.userId === turn.userId && marker.hmac === turn.contentHmac
+        && marker.keyFingerprint === turn.keyFingerprint && marker.userProject === project;
+      const repeated = !forgotten && project && (extracted
+        ? marker.repeated || turn.identityQuality === "content_only"
+        : this.userExtractions.has(contentKey(turn.userId, project, turn.keyFingerprint, turn.contentHmac)));
+      return { known: !this.knownIdsSeeded || this.knownIds.has(turn.id), forgotten, extracted,
+        ...(repeated ? { repeated: true } : {}) };
     }));
   }
 
@@ -131,7 +170,7 @@ export class SourceTurnSpool {
     });
   }
 
-  async commitCapture(turns: SourceTurn[], completed: SourceTurn[]): Promise<void> {
+  async commitCapture(turns: SourceTurn[], completed: SourceTurn[], repeatedIds?: ReadonlySet<string>): Promise<void> {
     if (!turns.length && !completed.length) return;
     await this.initialize();
     try { await this.sequence(async () => {
@@ -142,14 +181,13 @@ export class SourceTurnSpool {
         if (!prior || prior !== turn.contentHmac) staged.set(turn.id, turn);
       }
       const puts = [...staged.values()];
-      const markers = completed.filter((turn) => !this.isForgottenOrForgetting(turn.id));
+      const markers = completed.filter((turn) => !this.isForgottenOrForgetting(turn.id))
+        .map((turn) => extractionMarker(turn, repeatedIds?.has(turn.id)));
       if (!puts.length && !markers.length) return;
       const queuedAt = new Date().toISOString();
       const positions = await this.appendLines([
         ...puts.map((turn) => `${JSON.stringify({ op: "put", turn, queuedAt })}\n`),
-        ...markers.map((turn) => `${JSON.stringify({ op: "extracted", id: turn.id,
-          userId: turn.userId, sessionId: turn.sessionId, hmac: turn.contentHmac,
-          keyFingerprint: turn.keyFingerprint })}\n`),
+        ...markers.map((marker) => `${JSON.stringify(marker)}\n`),
       ]);
       puts.forEach((turn, index) => {
         this.pending.set(turn.id, { ...positions[index]!, queuedAt, bytes: Buffer.byteLength(turn.content),
@@ -157,10 +195,9 @@ export class SourceTurnSpool {
         this.knownIds.add(turn.id);
         this.counts.appended++;
       });
-      for (const turn of markers) {
-        this.knownIds.add(turn.id);
-        this.extracted.set(turn.id, { userId: turn.userId, sessionId: turn.sessionId,
-          hmac: turn.contentHmac, keyFingerprint: turn.keyFingerprint });
+      for (const marker of markers) {
+        this.knownIds.add(marker.id);
+        this.updateExtraction(marker.id, marker);
       }
     }); }
     catch (error) { this.counts.appendFailures += turns.length; throw error; }
@@ -175,12 +212,12 @@ export class SourceTurnSpool {
           || this.extracted.get(turn.id)?.userId !== turn.userId
           || this.extracted.get(turn.id)?.keyFingerprint !== turn.keyFingerprint));
       if (!fresh.length) return;
-      await this.appendLines(fresh.map((turn) => `${JSON.stringify({ op: "extracted", id: turn.id,
-        userId: turn.userId, sessionId: turn.sessionId, hmac: turn.contentHmac, keyFingerprint: turn.keyFingerprint })}\n`));
-      for (const turn of fresh) this.extracted.set(turn.id, {
-        userId: turn.userId, sessionId: turn.sessionId, hmac: turn.contentHmac, keyFingerprint: turn.keyFingerprint,
-      });
-      for (const turn of fresh) this.knownIds.add(turn.id);
+      const markers = fresh.map((turn) => extractionMarker(turn));
+      await this.appendLines(markers.map((marker) => `${JSON.stringify(marker)}\n`));
+      for (const marker of markers) {
+        this.knownIds.add(marker.id);
+        this.updateExtraction(marker.id, marker);
+      }
     });
   }
 
@@ -243,21 +280,22 @@ export class SourceTurnSpool {
             this.pending.set(entry.turn.id, {
               offset: lineOffset, length, queuedAt: entry.queuedAt ?? entry.turn.occurredAt,
               bytes: Buffer.byteLength(entry.turn.content), userId: entry.turn.userId,
-              sessionId: entry.turn.sessionId, hmac: entry.turn.contentHmac,
+              sessionId: entry.turn.sessionId, hmac: entry.turn.contentHmac, userProject: userExtractionProject(entry.turn),
             });
           }
         } else if (entry.op === "extracted") {
           retainedRecordIds.add(entry.id);
           this.knownIds.add(entry.id);
-          if (!this.forgotten.has(entry.id)) this.extracted.set(entry.id, {
-            userId: entry.userId, sessionId: entry.sessionId, hmac: entry.hmac, keyFingerprint: entry.keyFingerprint,
-          });
+          // Old capture markers follow their put in the same journal append.
+          const put = this.pending.get(entry.id);
+          if (put?.hmac === entry.hmac) entry.userProject ??= put.userProject;
+          if (!this.forgotten.has(entry.id)) this.updateExtraction(entry.id, entry);
         } else {
           if (entry.op === "done") retainedRecordIds.add(entry.id);
           this.knownIds.add(entry.id);
           if (entry.op === "forget") this.forgotten.add(entry.id);
           this.pending.delete(entry.id);
-          if (entry.op === "forget") this.extracted.delete(entry.id);
+          if (entry.op === "forget") this.updateExtraction(entry.id);
         }
       });
       if (remainderLength) await truncate(this.file, offset);
@@ -496,7 +534,7 @@ export class SourceTurnSpool {
         this.knownIds.add(id);
         this.forgotten.add(id);
         this.pending.delete(id);
-        this.extracted.delete(id);
+        this.updateExtraction(id);
       }
       for (const [id, entry] of this.pending.entries()) {
         const updated = keptPendingOffsets.get(id);

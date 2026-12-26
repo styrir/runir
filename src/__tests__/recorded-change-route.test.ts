@@ -231,3 +231,61 @@ it("links a correction to the only same-slot fact even when it names another row
   const fix2 = await capture("two-rows", "fix", correction, "staging", "update");
   expect(await kept("two-rows", [prod2.units[0].id, qa.units[0].id, fix2.units[0].id])).toEqual([]);
 });
+
+it("extracts a standing prompt once per user and project while retaining each reply and its source", async () => {
+  const post = await createPost();
+  const { takeCaptureExtractionInputSizesForTesting: inputs } = await import("../app/routes/hooks/index.js");
+  const { lookupLinkedTurns } = await import("../storage/surreal/source-turn-lookup.js");
+  const context = { userId: "schedule-reader", projectId: "lark", client: "claudecode", path: "/workspace/lark" };
+  const prompt = "[Automation] Check Lark deployment receipts. Report changes on the granite lane and leave the staging rehearsal schedule alone.";
+  const fact = (l2: string, speaker = "user") => ({
+    l2, l0: l2, confidence: 0.95, source_turn_index: 0, category: "cases", tier: "working", tags: ["speaker:" + speaker],
+  });
+  const capture = (sessionId: string, turnKey: string, content: string, text: string, scope = context) =>
+    post("/hooks/capture", { ...scope, sessionId, messages: [{ role: "user", turnKey, content }],
+      captureFixtureFacts: text ? [fact(text)] : [] });
+  const original = "Lark deployment monitoring checks receipts on the granite lane.";
+  const first = () => capture("task", "one", prompt, original);
+  const third = () => capture("replacement", "three", prompt, "Lark automation must preserve the rehearsal calendar.");
+  inputs();
+  expect((await first()).outcomes.create).toBe(1);
+  await capture("task", "two", prompt, "The Lark supervisor reports changes without touching the staging schedule.");
+  await third();
+  expect.soft(inputs()).toEqual([1]);
+  const fourth = await post("/hooks/recall", { ...context, sessionId: "fourth", prompt });
+  expect.soft(fourth.prependContext).toContain(original);
+  expect.soft(fourth.prependContext).not.toMatch(/Lark supervisor|Lark automation/);
+
+  // The repeated opener must not reach either extractor as context. The reply is now index zero.
+  async function reply(sessionId: string, content: string, result: string) {
+    const send = () => post("/hooks/capture", { ...context, sessionId, messages: [
+      { role: "user", turnKey: "open", content }, { role: "assistant", turnKey: "answer", content: result },
+    ], captureFixtureFacts: [fact(result, "assistant")] });
+    inputs();
+    const response = await send();
+    expect(response.units).toMatchObject([{ outcome: "create", content: result }]);
+    expect(await send()).toMatchObject({ skipped: true, reason: "already captured" });
+    expect.soft(inputs()).toEqual([1]);
+    await expect.poll(() => lookupLinkedTurns(db, {
+      userId: context.userId, scope: "user", factId: response.units[0].id, maxChunks: 1,
+    }), { timeout: 10000 }).toMatchObject([{ turn: { role: "assistant", session_id: sessionId }, chunks: [{ content: result }] }]);
+  }
+  await reply("scheduled", prompt, "Deployment receipt D-913 confirms the granite lane shipped successfully.");
+  await capture("approval", "short", "yes", "");
+  await reply("approved", "yes", "The compiler cache was restored from snapshot Oak-71.");
+
+  const typed = "The Lark staging rehearsal is now on Thursday.";
+  expect((await capture("typed", "manual", typed, typed)).units).toMatchObject([{ content: typed, outcome: "create" }]);
+  inputs();
+  await capture("edited", "edit", prompt + "!", "");
+  await capture("other", "project", prompt, "", { ...context, projectId: "other" });
+  await capture("another", "user", prompt, "", { ...context, userId: "other-reader" });
+  expect(inputs()).toEqual([1, 1, 1]);
+
+  expect(await post("/memory/forget", { userId: context.userId, sourceSessionId: "task" }))
+    .toMatchObject({ forgottenTurns: 2 });
+  await first(); // tombstoned
+  await third(); // replay of a skipped turn stays a no-op
+  expect(inputs()).toEqual([]);
+  expect((await capture("retyped", "new", prompt, original)).outcomes.create).toBe(1);
+});

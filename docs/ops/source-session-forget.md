@@ -99,6 +99,47 @@ facts, and Rúnir-controlled source spool bytes (`turns.jsonl`).
      extraction (`skipped: true`, `reason: "already captured"`) and creates zero
      new `semiote` rows, `session_turn` rows, or `turns.jsonl` plaintext bytes.
 
+## Repeated prompts after capture and Forget
+
+With source storage enabled and a working source key, capture checks each
+user message against completed extractions for that user and canonical
+project. Schedulers can open a fresh session on every run, so session and
+client do not partition this check. It uses the existing HMAC of the full
+redacted source and the key fingerprint. Wording, host labels and similarity
+play no part. An edit that changes the redacted text gets a new decision.
+Without a project key or with a truncated source, only the previous turn
+identity rules apply.
+
+A new copy gets its own source record but stays out of extraction, including
+the context sent with a new assistant reply. The original fact can still
+appear once in recall. This does not clean up earlier restatements.
+Replaying the original keyed opener with a later reply still supplies context
+for that growing exchange. Give replies native keys or epoch and ordinal
+pairs for replay protection. Repeated assistant text alone cannot identify
+a retry.
+
+Forgetting a source session tombstones its turn IDs. Replaying a tombstoned
+turn or a previously skipped copy cannot extract it. Once the last actual
+extraction is erased, the same words under a new ID are eligible again.
+For a content-only user turn this requires a new session or client because
+its ID includes the text. Forgetting a fact alone leaves the source marker.
+
+The spool rebuilds its in-memory counts from the journal, including older
+markers paired with their source records. A stored turn alone cannot prove
+extraction succeeded. The database indexes identify turns and sessions,
+so capture uses one additional map lookup per eligible new message and no
+additional database query. On Node 26.15.1 with 100,000 synthetic extraction
+markers, 2,000 warmups and 10,000 fresh turn IDs per outcome, one-message
+`seenCandidates` calls took 1.58 µs median and 2.17 µs p95 on hits, 1.54 µs
+and 2.21 µs on misses. These timings exclude preparation, locking and I/O.
+
+The standing prompt case in
+[recorded-change-route.test.ts](../../src/__tests__/recorded-change-route.test.ts)
+uses synthetic model responses. Before the change, three captures produced
+three recalled phrasings. The fourth run now sees only the first. The same
+case checks typed and edited messages, scope isolation, assistant source
+links after a repeated prompt or “yes”, replay and re-entry after erasure.
+
 ## Scope Boundary & Delivery State
 
 - **In scope:** `src/app/routes/memory/index.ts`, `src/app/routes/hooks/index.ts`

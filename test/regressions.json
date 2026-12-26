@@ -1,4 +1,8 @@
 {
+  "src/__tests__/recorded-change-route.test.ts > extracts a standing prompt once per user and project while retaining each reply and its source": {
+    "regression": "A standing prompt under fresh turn IDs creates extra recalled instructions, or suppressing it loses the new reply's source or prevents re-entry after Forget.",
+    "gap": "The existing replay case repeats one turn ID. It cannot catch repeats across sessions or check the recalled text and linked assistant passage with the real journal."
+  },
   "src/__tests__/recall-output-rendering.test.ts > formatRecallInjection depth-aware rendering (MIM-69) > dates either lone endpoint 30 days apart without declaring a winner or granting permission": {
     "regression": "A lone fact reads as uncontested or takes the omitted partner's date, text or authority.",
     "gap": "The paired case always selects both facts. It cannot verify the wording for either lone direction or the smaller selection's budget fallback."

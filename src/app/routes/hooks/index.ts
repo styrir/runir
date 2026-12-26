@@ -4,7 +4,7 @@ import { retainWork } from "../../../storage/service-work.js";
 import { RecordId } from "surrealdb";
 import { redactFact, redactFactText, redactSourceTurn, redactSourceTurnWithProof } from "../../../shared/source-redaction.js";
 import { resolveLlmBaseUrl, resolveLlmTimeoutMs } from "../../../shared/config.js";
-import { prepareSourceTurn, sourceKeyFingerprint, type SourceTurn } from "../../../capture/source-turn-identity.js";
+import { prepareSourceTurn, sourceKeyFingerprint, userExtractionProject, type SourceTurn } from "../../../capture/source-turn-identity.js";
 import { SourceTurnSpool } from "../../../capture/source-turn-spool.js";
 import { ExtractionFailure } from "../../../capture/extraction/extraction-failure.js";
 import { countSourceLink } from "../../../capture/source-link-metrics.js";
@@ -1277,7 +1277,8 @@ export function registerHookRoutes(app: Hono) {
     let reservedCaptureTurns: SourceTurn[] = [];
     let captureCommitted = false;
     const alreadyExtractedIndices = new Set<number>();
-    const forgottenIndices = new Set<number>();
+    const contextExcluded = new Set<number>();
+    const repeatedIds = new Set<string>();
     try {
       const contextIdentity = scopedAuth
         ? buildScopedCanonicalContext(scopedAuth, body.sessionId, capturePath)
@@ -1424,7 +1425,10 @@ export function registerHookRoutes(app: Hono) {
           return rows.map((row) => ({ id: extractId(row.id), userId: row.user_id,
             hmac: row.content_hmac, keyFingerprint: row.key_fingerprint }));
         });
-        releaseCaptureTurns = await lockCaptureTurns(prepared.map(({ turn }) => turn.id));
+        // Serialize identical prompts even when concurrent runs use different turn IDs.
+        releaseCaptureTurns = await lockCaptureTurns(prepared.flatMap(({ turn }) =>
+          userExtractionProject(turn)
+            ? [turn.id, JSON.stringify([turn.userId, turn.projectKey, turn.contentHmac])] : [turn.id]));
         const candidates = await sourceTurnSpool.seenCandidates(prepared.map(({ turn }) => turn));
         const unresolved = prepared.filter((_, index) => candidates[index]?.known && !candidates[index]?.extracted);
         const rows = unresolved.length ? (await runtime.db.query<{
@@ -1441,8 +1445,16 @@ export function registerHookRoutes(app: Hono) {
           if (conflict) return false;
           if (candidates[position]?.forgotten && !row) {
             alreadyExtractedIndices.add(index);
-            forgottenIndices.add(index);
+            contextExcluded.add(index);
             return true;
+          }
+          // A fresh copy still needs a source record. Unlike the same native
+          // opener of a growing exchange, it must not re-enter as context.
+          if (candidates[position]?.repeated) {
+            alreadyExtractedIndices.add(index);
+            contextExcluded.add(index);
+            if (!candidates[position]?.extracted) repeatedIds.add(turn.id);
+            return candidates[position]?.extracted ?? false;
           }
           if (turn.identityQuality === "content_only") return false;
           const complete = candidates[position]?.extracted ?? false;
@@ -1457,7 +1469,7 @@ export function registerHookRoutes(app: Hono) {
           // Context is cut from redacted text: a cut could split a secret.
           compressedWithIndices = compressIncompleteMessages(
             formatted.map((message, index) => alreadyExtractedIndices.has(index) ? safeFormatted[index]! : message),
-            alreadyExtractedIndices, forgottenIndices, cfg.extractMaxChars);
+            alreadyExtractedIndices, contextExcluded, cfg.extractMaxChars);
         }
         const retainedIndices = new Set(compressedWithIndices?.map(({ originalIndex }) => originalIndex) ?? []);
         const retainedIncomplete = unseen.some(({ index }) => retainedIndices.has(index));
@@ -1465,13 +1477,16 @@ export function registerHookRoutes(app: Hono) {
           if (unseen.length) {
             const held = await sourceTurnSpool.reserveCapture(unseen.map(({ turn }) => turn));
             reservedCaptureTurns = unseen.filter((_, index) => held.accepted[index]).map(({ turn }) => turn);
-            await sourceTurnSpool.commitCapture(reservedCaptureTurns, []);
+            await sourceTurnSpool.commitCapture(reservedCaptureTurns,
+              reservedCaptureTurns.filter((turn) => repeatedIds.has(turn.id)), repeatedIds);
             captureCommitted = true;
             scheduleSourceDrain();
           }
           if (process.env.RUNIR_TEST_MODE === "1") sourceStoreTimings.push({ fingerprintMs: prepareStart - fingerprintStart, prepareMs, seenMs, appendMs: 0 });
           if (validatedCaptureReceipt) await persistCaptureTraceReceipt(uid, validatedCaptureReceipt);
-          return c.json(validatedCaptureReceipt
+          // Legacy clients expect the outcomes payload even on a content-only repeat.
+          return c.json(validatedCaptureReceipt || candidates.some((candidate, i) =>
+            candidate.repeated && prepared[i]?.turn.identityQuality === "content_only")
             ? { skipped: false, factsFound: 0, outcomes: { create: 0, skip: 0, "merge-update": 0, supersede: 0 },
               units: [], rejections: { suppressed: 0, rejected_short: 0, rejected_noise: 0 }, ...debugTimings() }
             : { skipped: true, reason: "already captured", seen: seen.length, ...debugTimings() });
@@ -1479,8 +1494,9 @@ export function registerHookRoutes(app: Hono) {
         const appendStart = performance.now();
         const appended = await sourceTurnSpool.reserveCapture(unseen.map((entry) => entry.turn));
         reservedCaptureTurns = unseen.filter((_, index) => appended.accepted[index]).map(({ turn }) => turn);
-        extractionCompletionTurns = unseen.filter((entry, index) => appended.accepted[index]
-          && entry.turn.identityQuality !== "content_only").map(({ turn }) => turn);
+        extractionCompletionTurns = unseen.filter(({ index, turn }, position) => appended.accepted[position]
+          && (repeatedIds.has(turn.id) || retainedIndices.has(index))
+          && (turn.identityQuality !== "content_only" || userExtractionProject(turn))).map(({ turn }) => turn);
         if (process.env.RUNIR_TEST_MODE === "1") sourceStoreTimings.push({
           fingerprintMs: prepareStart - fingerprintStart, prepareMs, seenMs,
           appendMs: performance.now() - appendStart,
@@ -1510,11 +1526,6 @@ export function registerHookRoutes(app: Hono) {
       });
       timer.mark("score_salience");
 
-      if (compressedWithIndices) {
-        const retained = new Set(compressedWithIndices.map(({ originalIndex }) => originalIndex));
-        extractionCompletionTurns = extractionCompletionTurns.filter((turn) =>
-          [...sourceTurnsByMessage.entries()].some(([index, entry]) => retained.has(index) && entry.turn.id === turn.id));
-      }
       const compressed = compressedWithIndices
         ? compressedWithIndices.map(({ message }) => message)
         : compressMessages(formatted, cfg.extractMaxChars);
@@ -1640,7 +1651,7 @@ export function registerHookRoutes(app: Hono) {
           } catch {}
         }
         timer.mark("handle_empty_facts");
-        await sourceTurnSpool.commitCapture(reservedCaptureTurns, extractionCompletionTurns);
+        await sourceTurnSpool.commitCapture(reservedCaptureTurns, extractionCompletionTurns, repeatedIds);
         captureCommitted = true;
         scheduleSourceDrain();
         return c.json({ skipped: false, factsFound: 0, outcomes, units: [], rejections, ...debugTimings() });
@@ -1875,7 +1886,7 @@ export function registerHookRoutes(app: Hono) {
         await persistCaptureTraceReceipt(uid, validatedCaptureReceipt);
         timer.mark("persist_capture_receipt");
       }
-      await sourceTurnSpool.commitCapture(reservedCaptureTurns, extractionCompletionTurns);
+      await sourceTurnSpool.commitCapture(reservedCaptureTurns, extractionCompletionTurns, repeatedIds);
       captureCommitted = true;
       scheduleSourceDrain();
       timer.mark("build_response_payload");
