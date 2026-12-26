@@ -925,6 +925,8 @@ describe("retrieval_trace THIN rating (A′ step 3 — recall-quality label)", (
       const db = mockDb();
       await ensurePhase2Schema(db);
       const allSql = (db.query as any).mock.calls.map(([q]: [string]) => q).join("\n");
+      expect(allSql).toContain("idx_semiote_created ON TABLE semiote COLUMNS created_at;");
+      expect(allSql).toContain("idx_semiote_updated ON TABLE semiote COLUMNS updated_at;");
       expect(allSql).toContain("idx_semiote_embedding ON TABLE semiote FIELDS embedding HNSW DIMENSION 768");
       expect(allSql).toContain("idx_noema_embedding ON TABLE noema FIELDS embedding HNSW DIMENSION 768");
     });

@@ -393,6 +393,8 @@ export async function ensurePhase2Schema(db: SurrealClient, embeddingDim = 768):
     DEFINE FIELD IF NOT EXISTS payload.provenance ON TABLE semiote TYPE option<object>;
     DEFINE INDEX IF NOT EXISTS semiote_text_bm25 ON TABLE semiote COLUMNS text_norm FULLTEXT ANALYZER mem_analyzer BM25;
     DEFINE INDEX IF NOT EXISTS idx_semiote_user_created ON TABLE semiote COLUMNS user_id, created_at;
+    DEFINE INDEX IF NOT EXISTS idx_semiote_created ON TABLE semiote COLUMNS created_at;
+    DEFINE INDEX IF NOT EXISTS idx_semiote_updated ON TABLE semiote COLUMNS updated_at;
     DEFINE INDEX IF NOT EXISTS idx_semiote_user_role ON TABLE semiote COLUMNS user_id, memory_role, updated_at;
     DEFINE INDEX IF NOT EXISTS idx_semiote_scope_session ON TABLE semiote COLUMNS scope, session_id;
     DEFINE INDEX IF NOT EXISTS idx_semiote_project_session ON TABLE semiote COLUMNS user_id, project_key, runir_session_id;

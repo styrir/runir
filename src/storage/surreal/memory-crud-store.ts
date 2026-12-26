@@ -668,7 +668,11 @@ export async function findSimilarMemories(
     projectClause = "AND project_key = NONE";
   }
 
-  const results = await db.query<any>(
+  // The embedded engine runs COSINE as exact KnnTopK after filtering.
+  // A numeric search effort here would instead allow approximate HNSW.
+  const bounded = db.embedded && tableName === PRIMARY_MEMORY_TABLE
+    && Number.isSafeInteger(limit) && limit > 0 && limit < 65535 && embedding.length > 0;
+  const search = (topK: boolean) => db.query<any>(
     `SELECT id, payload, processing_lineage, scope, session_id, memory_role, valid_at, invalid_at, lineage_root_id, vector::similarity::cosine(embedding, ${vectorLiteral}) AS sim, created_at, updated_at
      FROM ${tableName}
      WHERE payload.userId = $userId
@@ -678,11 +682,18 @@ export async function findSimilarMemories(
        AND (updated_at > <datetime>$cutoff OR created_at > <datetime>$cutoff)
        ${scopeClause}
        ${projectClause}
-     ORDER BY sim DESC
+       ${topK ? `AND embedding <|${limit + 1},COSINE|> $qvec` : ""}
+     ORDER BY sim DESC, id ASC
      LIMIT $limit;`,
-    vars,
+    topK ? { ...vars, qvec: embedding, limit: limit + 1 } : vars,
   );
-  const rows = results[0] ?? [];
+  let [rows = []] = await search(bounded);
+  if (bounded && rows.length > limit) {
+    // Include one extra neighbor to detect a tie at the cutoff. Resolve
+    // ties over the entire eligible set, in stable record ID order.
+    if (rows[limit - 1].sim > rows[limit].sim) rows.pop();
+    else [rows = []] = await search(false);
+  }
   return rows.map((r: any) => attachSelectedSearchHitLineage({
     id: extractId(r.id),
     l2: r.payload?.l2 ?? r.payload?.data ?? "",
