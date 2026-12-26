@@ -72,3 +72,13 @@ command blocks to `AGENTS.md`. Put detailed topic guidance in
 Agents running shell commands or file operations should read
 [`docs/agent-guidance/non-interactive-shell.md`](docs/agent-guidance/non-interactive-shell.md).
 Agents that do not use the shell should skip it.
+
+## When a provider reports exhausted quota
+
+Checkpoint the revision, completed checks, remaining call budget and any reset
+time with its time zone. Continue independent offline work. Avoid polling with
+model calls or dispatching replacement agents against the same exhausted quota.
+
+When capacity returns, check the latest checkpoint and active runs before
+resuming unfinished work once. A reset does not renew a spent trial budget
+or authorize a provider change.
