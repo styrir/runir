@@ -198,6 +198,20 @@ describe("surreal-store integration (MIM-60)", () => {
     expect(results[0]!.l2).toBe("test memory text");
     expect(results[0]!.similarity).toBe(0.92);
     expect(results[0]!.scope).toBe("user");
+
+    // A tie across the last slot must not let the bounded search choose
+    // an arbitrary winner over another correction candidate.
+    db.embedded = true;
+    db.query.mockResolvedValueOnce([[{ id: "semiote:z", sim: 1 }, { id: "semiote:y", sim: 1 }]])
+      .mockResolvedValueOnce([[{ id: "semiote:a", sim: 1 }]]);
+    const tied = await findSimilarMemories(db, "user1", embedding, 72, 1, "user", undefined, "semiote", undefined, "project-a");
+    expect(tied.map((hit) => hit.id)).toEqual(["a"]);
+    expect(db.query.mock.calls[1][0]).toContain("<|2,COSINE|>");
+    expect(db.query.mock.calls[2][0]).not.toContain("<|");
+    for (const [sql, vars] of db.query.mock.calls.slice(1)) {
+      expect(sql).toContain("project_key = $projectKey");
+      expect(vars.projectKey).toBe("project-a");
+    }
   });
 
   // Rúnir-pn1l.13.4: the mapper previously dropped the referent-identity keys,

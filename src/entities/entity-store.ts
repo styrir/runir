@@ -283,7 +283,7 @@ export async function findEntityByName(
     params.userId = userId;
   }
 
-  const result = await db.query(sql, params);
+  const result = await db.query(sql, params, "unrelated");
   return (result[0] as EntityRecord[]) ?? [];
 }
 
@@ -307,7 +307,7 @@ export async function findEntityByAlias(
     params.userId = userId;
   }
 
-  const result = await db.query(sql, params);
+  const result = await db.query(sql, params, "unrelated");
   return (result[0] as EntityRecord[]) ?? [];
 }
 
@@ -332,7 +332,7 @@ export async function findEntitiesByNames(
     sql += " AND userId = $userId";
     params.userId = userId;
   }
-  const result = await db.query(sql, params);
+  const result = await db.query(sql, params, "unrelated");
   return (result[0] as EntityRecord[]) ?? [];
 }
 
@@ -355,7 +355,7 @@ export async function findEntitiesByAliases(
     sql += " AND userId = $userId";
     params.userId = userId;
   }
-  const result = await db.query(sql, params);
+  const result = await db.query(sql, params, "unrelated");
   return (result[0] as EntityRecord[]) ?? [];
 }
 
@@ -453,6 +453,7 @@ export async function getSupportingMemoryIds(
   const result = await db.query(
     `SELECT ->entity_edges[WHERE kind = "mentioned_in"].out AS outs FROM $entityRecord;`,
     { entityRecord: new RecordId("entities", entityId) },
+    "unrelated",
   );
   const rows = (result[0] ?? []) as Array<{ outs?: unknown[] }>;
   return (rows[0]?.outs ?? []).map((out) => String(out));
@@ -472,6 +473,7 @@ export async function getSupportingMemoryIdsBatch(
   const result = await db.query(
     `SELECT id, ->entity_edges[WHERE kind = "mentioned_in"].out AS outs FROM $entityRecords;`,
     { entityRecords: entityIds.map((id) => new RecordId("entities", id)) },
+    "unrelated",
   );
   const rows = (result[0] ?? []) as Array<{ id?: unknown; outs?: unknown[] }>;
   const byEntity = new Map<string, string[]>();

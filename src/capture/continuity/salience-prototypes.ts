@@ -174,6 +174,7 @@ export async function fetchSalienceCentroids(
   try {
     const results = await db.query<{ id: string; embedding: number[] }>(
       "SELECT id, embedding FROM salience_centroids;",
+      undefined, "unrelated",
     );
     const rows = results[0] ?? [];
     const map = new Map<string, number[]>();

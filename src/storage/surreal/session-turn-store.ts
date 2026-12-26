@@ -112,18 +112,21 @@ async function scanSourceKeyFingerprint(db: SurrealClient, configured: string): 
   fingerprintScans++;
   const rows = await db.query<any>(
     "SELECT VALUE key_fingerprint FROM session_turn WHERE content_hmac != NONE GROUP BY key_fingerprint;",
+    undefined, "unrelated",
   );
   for (const recorded of (rows[0] ?? []) as Array<string | undefined>) {
     if (recorded !== configured) throw new SourceKeyMismatchError(configured, recorded ?? "missing");
   }
   const links = await db.query<any>(
     "SELECT VALUE source_turn_key_fingerprint FROM semiote WHERE source_turn_id != NONE GROUP BY source_turn_key_fingerprint;",
+    undefined, "unrelated",
   );
   for (const recorded of (links[0] ?? []) as Array<string | undefined>) {
     if (recorded !== configured) throw new SourceKeyMismatchError(configured, recorded ?? "missing");
   }
   const evidence = await db.query<any>(
     "SELECT VALUE key_fingerprint FROM source_turn_evidence GROUP BY key_fingerprint;",
+    undefined, "unrelated",
   );
   for (const recorded of (evidence[0] ?? []) as Array<string | undefined>) {
     if (recorded !== configured) throw new SourceKeyMismatchError(configured, recorded ?? "missing");
@@ -138,6 +141,7 @@ export async function upsertSourceTurn(db: SurrealClient, turn: SourceTurn): Pro
   }
   const existing = await db.query<any>(
     "SELECT user_id, content_hmac, key_fingerprint FROM type::record('session_turn', $id);", { id: turn.id },
+    "unrelated",
   );
   const row = existing[0]?.[0] as { user_id?: string; content_hmac?: string; key_fingerprint?: string } | undefined;
   if (row) {
@@ -146,6 +150,7 @@ export async function upsertSourceTurn(db: SurrealClient, turn: SourceTurn): Pro
     await db.query(
       "UPDATE type::record('session_turn', $id) SET last_seen_at = time::now() WHERE user_id = $userId AND content_hmac = $hmac;",
       { id: turn.id, userId: turn.userId, hmac: turn.contentHmac },
+      "unrelated",
     );
     return "seen";
   }
@@ -185,11 +190,13 @@ export async function upsertSourceTurn(db: SurrealClient, turn: SourceTurn): Pro
           id: `${turn.id}_${index}`, index, content, norm: content.toLowerCase(),
         })),
       },
+      "unrelated",
     );
     return "created";
   } catch {
     const retry = await db.query<any>(
       "SELECT user_id, content_hmac FROM type::record('session_turn', $id);", { id: turn.id },
+      "unrelated",
     );
     const retryRow = retry[0]?.[0] as { user_id?: string; content_hmac?: string } | undefined;
     if (retryRow?.user_id === turn.userId && retryRow.content_hmac === turn.contentHmac) return "seen";

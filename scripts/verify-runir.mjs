@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Runs one isolated Rúnir service for docs/agent-guidance/verify-runir/SKILL.md.
+//   scripts/verify-runir.mjs compact
 //   scripts/verify-runir.mjs up
 //   scripts/verify-runir.mjs doctor <run-dir>
 //   scripts/verify-runir.mjs call <run-dir> <label> <METHOD> <path> [body.json|-]
@@ -101,7 +102,8 @@ async function up() {
   };
   const log = openSync(join(dir, "service.log"), "a", 0o600);
   // The environment is built from nothing: no caller key, SURREAL_* setting or .env reaches the service.
-  const child = spawn(process.execPath, ["--import", "tsx/esm", "index.ts"], {
+  const probe = command === "compact" ? ["--import", "./scripts/compact-write-probe.mjs"] : [];
+  const child = spawn(process.execPath, ["--import", "tsx/esm", ...probe, "index.ts"], {
     cwd: ROOT, detached: true, stdio: ["ignore", log, log],
     env: { ...settings, HOME: home, TMPDIR: home, PATH: process.env.PATH, RUNIR_CONFIRM_FRESH: "1",
       RUNIR_API_KEY: key, RUNIR_SOURCE_HMAC_KEY: randomBytes(32).toString("hex"),
@@ -114,7 +116,14 @@ async function up() {
   const running = () => child.exitCode === null && child.signalCode === null;
   for (const deadline = Date.now() + 180_000; Date.now() < deadline && running();) {
     const ready = await fetch(`http://127.0.0.1:${port}/ready`, { signal: AbortSignal.timeout(2000) }).catch(() => undefined);
-    if (ready?.ok) return doctor(load(dir));
+    if (ready?.ok) {
+      const run = load(dir);
+      if (command !== "compact") return doctor(run);
+      try {
+        await doctor(run);
+        return await compactReplay(run);
+      } finally { await down(run); }
+    }
     await delay(200);
   }
   if (running()) {
@@ -145,7 +154,7 @@ async function doctor(run) {
 async function call(run, label, method, path, bodyFile) {
   if (!/^[a-z0-9-]+$/.test(label ?? "") || !method || !path?.startsWith("/")) throw Error("Usage: call <run-dir> <label> <METHOD> </path> [body.json|-]");
   requireOurs(run);
-  const body = bodyFile ? JSON.parse(readFileSync(bodyFile === "-" ? 0 : bodyFile, "utf8")) : undefined;
+  const body = typeof bodyFile === "string" ? JSON.parse(readFileSync(bodyFile === "-" ? 0 : bodyFile, "utf8")) : bodyFile;
   const response = await fetch(run.url + path, {
     method, signal: AbortSignal.timeout(60_000),
     headers: { Authorization: `Bearer ${apiKey(run)}`, "Content-Type": "application/json" },
@@ -158,6 +167,41 @@ async function call(run, label, method, path, bodyFile) {
   console.log(`${method} ${path} -> ${response.status}   saved ${file}`);
   console.log(JSON.stringify(result, null, 2));
   if (!response.ok) process.exitCode = 1;
+  return result;
+}
+
+async function compactReplay(run) {
+  const context = { userId: "verify-owner", client: "claudecode", path: "/workspace/orders-api", sessionId: "same" };
+  const facts = [
+    "The public gateway listens on port 3127", "The archive is managed in Vienna",
+    "Invoices are processed in Euros", "One shipping carton contains eight blue mugs",
+    "The build hosts use compiler version nine", "Bristol is the warehouse for winter coats",
+    "The authentication module uses short-lived access tokens", "The library reading room closes at noon on Friday",
+    "Documentation is translated into Italian", "The database backup runs each Tuesday",
+    "The owner chose to delay the payroll migration until June", "A blue jay is the company mascot",
+  ];
+  let outcomes = [];
+  for (const [i, text] of facts.entries()) {
+    const prompt = `Please remember this decision. ${text}.`;
+    await call(run, `recall-${i}`, "POST", "/hooks/recall", { ...context, prompt });
+    const result = await call(run, `capture-${i}`, "POST", "/hooks/capture", {
+      ...context,
+      messages: [{ role: "user", content: prompt }, { role: "assistant", content: `Recorded. ${text}.` }],
+      captureFixtureFacts: [{ l2: text + ".", l0: text, confidence: 0.95, source_turn_index: 0,
+        category: "cases", tier: "working", tags: ["speaker:user", "project:orders-api"] }],
+    });
+    if (result.outcomes?.create !== 1) throw Error(`Expected one create on turn ${i + 1}`);
+    outcomes = readFileSync(join(run.dir, "service.log"), "utf8").match(/^compact-replay (hit|miss)$/gm) ?? [];
+    if (outcomes.length !== i + 1) throw Error(`Expected one lookup on turn ${i + 1}`);
+  }
+  const hits = outcomes.filter(line => line.endsWith(" hit")).length;
+  const warmHits = outcomes.slice(1).filter(line => line.endsWith(" hit")).length;
+  const report = { turns: facts.length, hits, warmHits, warmLookups: facts.length - 1, outcomes };
+  record(run, "compact", report);
+  console.log(JSON.stringify(report));
+  if (process.exitCode || warmHits / report.warmLookups < 0.9) {
+    throw Error("Expected one lookup per turn and at least 90% hits after the first turn.");
+  }
 }
 
 async function down(run) {
@@ -209,13 +253,13 @@ function cleanup() {
 
 const [command, runDir, ...rest] = process.argv.slice(2);
 try {
-  if (command === "up") await up();
+  if (command === "up" || command === "compact") await up();
   else if (command === "doctor") await doctor(load(runDir));
   else if (command === "call") await call(load(runDir), ...rest);
   else if (command === "down") await down(load(runDir));
   else if (command === "latest") latest();
   else if (command === "cleanup") cleanup();
-  else throw Error("Usage: verify-runir.mjs up | doctor <run-dir> | call <run-dir> <label> <METHOD> <path> [body.json|-] | down <run-dir> | latest | cleanup");
+  else throw Error("Usage: verify-runir.mjs up | compact | doctor <run-dir> | call <run-dir> <label> <METHOD> <path> [body.json|-] | down <run-dir> | latest | cleanup");
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

@@ -231,6 +231,7 @@ export async function scoreSessionSalience(
         try {
           const versionResults = await db.query<{ prototype_version: string }>(
             "SELECT prototype_version FROM salience_centroids LIMIT 1;",
+            undefined, "unrelated",
           );
           const versionRows = versionResults[0] ?? [];
           if (versionRows.length > 0 && versionRows[0]!.prototype_version) {
@@ -293,6 +294,7 @@ export async function scoreSessionSalience(
           human_label: undefined,
           label_notes: undefined,
         },
+        "unrelated",
       ).catch((err) => console.warn("salience-audit-log write failed:", err));
 
     } catch (err) {

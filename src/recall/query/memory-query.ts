@@ -1,3 +1,5 @@
+import { binarySearch } from "../../storage/surreal/compact-write-index.js";
+import { readEmbedding } from "../../storage/surreal/binary-embedding.js";
 import { retainWork } from "../../storage/service-work.js";
 import {
   BM25_B,
@@ -299,15 +301,13 @@ export async function vectorSearch(
   const safeLimit = Math.max(1, Math.min(Math.floor(limit), 200));
   const sf = scopeFilter ?? { whereClause: "", vars: {} };
   const vecStr = `[${embedding.join(",")}]`;
-  const results = await db.query<any>(
-    `SELECT id, payload, processing_lineage, vector::similarity::cosine(embedding, ${vecStr}) AS sim
-     FROM ${tableName}
-     WHERE payload.userId = $userId AND embedding != NONE ${ACTIVE_MEMORY_FILTER} ${sf.whereClause}
-     ORDER BY sim DESC
-     LIMIT $limit;`,
-    { userId, limit: safeLimit, ...sf.vars },
-  );
-  const rows = results[0] ?? [];
+  const where = `WHERE payload.userId = $userId AND embedding != NONE ${ACTIVE_MEMORY_FILTER} ${sf.whereClause}`;
+  const vars = { userId, limit: safeLimit, ...sf.vars };
+  const rows = db.writeIndex && tableName === PRIMARY_MEMORY_TABLE
+    ? await binarySearch<any>(db, where, vars, embedding, safeLimit, "payload, processing_lineage")
+    : (await db.query<any>(
+      `SELECT id, payload, processing_lineage, vector::similarity::cosine(embedding, ${vecStr}) AS sim
+       FROM ${tableName} ${where} ORDER BY sim DESC LIMIT $limit;`, vars, "unrelated"))[0] ?? [];
   return rows.map((r: any, idx: number) => {
     const hit = attachSelectedSearchHitLineage(
       mapMemoryRowToSearchHit({ ...r, score: r.sim ?? 0 }),
@@ -362,6 +362,7 @@ export async function bm25Search(
          WHERE payload.userId = $userId AND text_norm ${matchOperator} '${escapedFtQuery}' ${ACTIVE_MEMORY_FILTER} ${sf.whereClause}
          LIMIT $limit;`,
         { userId, limit: safeLimit, ...sf.vars },
+        "unrelated",
       ),
       getBm25CorpusStats(db, userId, statsCache, BM25_STATS_TTL_MS, tableName),
     ]);
@@ -565,7 +566,7 @@ async function queryNoemaVectorLeg(
     WHERE ${noemaWhereClause(requestedPath)}
       AND embedding != NONE
       AND embedding <|${limit},300|> $qvec;`;
-  const results = await db.query<any>(sql, { userId, qvec: embedding, requestedPath });
+  const results = await db.query<any>(sql, { userId, qvec: embedding, requestedPath }, "unrelated");
   const raw: any[] = results[0] ?? [];
   return raw.map((r: any, idx: number) => ({ id: r.id, rank: idx + 1 }));
 }
@@ -595,7 +596,7 @@ async function queryNoemaBm25Leg(
       AND canonical_norm ${matchOp} '${ftQuery}'
     ORDER BY bm25score DESC
     LIMIT $limit;`;
-  const results = await db.query<any>(sql, { userId, limit, requestedPath });
+  const results = await db.query<any>(sql, { userId, limit, requestedPath }, "unrelated");
   const raw: any[] = results[0] ?? [];
   if (raw.length > 0) {
     return raw.map((row: any, idx: number) => {
@@ -618,6 +619,7 @@ async function queryNoemaBm25Leg(
        ORDER BY updated_at DESC
        LIMIT $scanLimit;`,
     { userId, requestedPath, scanLimit },
+    "unrelated",
   );
   const fallbackRows: any[] = fallback[0] ?? [];
   return fallbackRows
@@ -714,6 +716,7 @@ async function queryNoemaCandidatesInner(
        FROM noema
        WHERE id IN $ids;`,
     { ids: idRefs },
+    "unrelated",
   );
   const fullRows: any[] = fullResults[0] ?? [];
   const rowById = new Map<string, any>();
@@ -823,7 +826,7 @@ export interface HybridQueryTuningOptions {
 // ---------------------------------------------------------------------------
 
 /** KNN vector retrieval — returns raw id (RecordId) + 1-based rank position. */
-async function queryVectorLeg(
+export async function queryVectorLeg(
   db: SurrealClient,
   userId: string,
   embedding: number[],
@@ -833,19 +836,20 @@ async function queryVectorLeg(
   tableName: MemoryRecordTable,
 ): Promise<{ rows: VectorRow[]; ms: number }> {
   const t0 = performance.now();
-  const sql = `SELECT id
-    FROM ${tableName}
-    WHERE payload.userId = $userId
+  const where = `WHERE payload.userId = $userId
       AND embedding != NONE
       ${activeFilter}
-      ${scopeFilter.whereClause}
-      AND embedding <|${limit},300|> $qvec;`;
-  const results = await db.query<any>(sql, {
-    userId,
-    qvec: embedding,
-    ...scopeFilter.vars,
-  });
-  const raw: any[] = results[0] ?? [];
+      ${scopeFilter.whereClause}`;
+  const vars = { userId, ...scopeFilter.vars };
+  let raw: { id: RecordId }[];
+  if (db.embedded && db.writeIndex && tableName === PRIMARY_MEMORY_TABLE) {
+    raw = await binarySearch(db, where, vars, embedding, limit, "", activeFilter === ACTIVE_MEMORY_FILTER);
+  } else {
+    const results = await db.query<{ id: RecordId }>(
+      `SELECT id FROM ${tableName} ${where} AND embedding <|${limit},300|> $qvec;`,
+      { ...vars, qvec: embedding }, "unrelated");
+    raw = results[0] ?? [];
+  }
   const rows: VectorRow[] = raw.map((r: any, idx: number) => ({
     id: r.id,
     rank: idx + 1,
@@ -884,7 +888,7 @@ async function queryBm25Leg(
       userId,
       limit,
       ...scopeFilter.vars,
-    });
+    }, "unrelated");
     const raw: any[] = results[0] ?? [];
     if (raw.length > 0) {
       const rows: Bm25Row[] = raw.map((r: any, idx: number) => ({
@@ -909,7 +913,7 @@ async function queryBm25Leg(
       userId,
       limit,
       ...scopeFilter.vars,
-    });
+    }, "unrelated");
     const raw: any[] = results[0] ?? [];
     if (raw.length > 0) {
       const rows: Bm25Row[] = raw.map((row: any, idx: number) => {
@@ -941,6 +945,7 @@ async function queryBm25Leg(
       limit: Math.max(limit * 10, 100),
       ...scopeFilter.vars,
     },
+    "unrelated",
   );
   const fallbackRows: any[] = fallbackResults[0] ?? [];
   const scored = fallbackRows
@@ -975,23 +980,21 @@ async function queryRecencyLeg(
   tableName: MemoryRecordTable,
 ): Promise<{ rows: RecencyRow[]; ms: number }> {
   const t0 = performance.now();
-  // NOTE: keep app-side sorting for deterministic recency ranks across replay runs.
-  const sql = `SELECT id, created_at
+  // Sort typed datetimes before limiting. SDK strings trim trailing fractional zeroes.
+  const sql = `SELECT id, created_at, (payload.l2 ?? payload.data ?? "") AS stable
     FROM ${tableName}
     WHERE payload.userId = $userId
       ${activeFilter}
       ${scopeFilter.whereClause}
       AND created_at > <datetime>$recencyCutoff
-    LIMIT $limit;`;
+    ORDER BY created_at DESC, stable ASC, id ASC LIMIT $limit;`;
   const results = await db.query<any>(sql, {
     userId,
     limit,
     recencyCutoff,
     ...scopeFilter.vars,
-  });
-  const raw: any[] = (results[0] ?? []).sort((a: any, b: any) =>
-    String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")),
-  );
+  }, "unrelated");
+  const raw: any[] = results[0] ?? [];
   const rows: RecencyRow[] = raw.map((r: any, idx: number) => ({
     id: r.id,
     createdAt: r.created_at ?? "",
@@ -1039,6 +1042,7 @@ async function filterLinkedMemoryIds(
       ${activeFilter}
       ${scopeFilter.whereClause};`,
     { ids: uniqueRefs, userId, ...scopeFilter.vars },
+    "unrelated",
   );
   // Sort restores the table-scan row order the old `WHERE id IN` form produced
   // (storage iteration = ascending record id). FROM $ids returns rows in list
@@ -1551,6 +1555,11 @@ export async function nativeRrfSearch(
     // undefined here, triggering the fallback embedDocument path in rerankLocal.
     const stage2Clauses: string[] = ["id IN $ids"];
     const stage2Vars: Record<string, unknown> = { ids: fusedIdRefs };
+    if (db.embedded && db.writeIndex && tableName === PRIMARY_MEMORY_TABLE) {
+      // Membership can change between fusion and the final payload read.
+      stage2Clauses.push(`payload.userId = $userId ${activeFilter} ${sf.whereClause}`);
+      Object.assign(stage2Vars, sf.vars, { userId });
+    }
     if (tuning?.strictProjectScope) {
       stage2Clauses.push(
         "user_id = $strictUserId",
@@ -1572,6 +1581,7 @@ export async function nativeRrfSearch(
     const fullResults = await db.query<any>(
       `SELECT id, payload, processing_lineage, active, inactive_reason, superseded_by, lineage_root_id, memory_role, valid_at, invalid_at, embedding FROM ${tableName} WHERE ${stage2Clauses.join(" AND ")};`,
       stage2Vars,
+      "unrelated",
     );
     const fullRows: any[] = fullResults[0] ?? [];
     const payloadMs = performance.now() - payloadT0;
@@ -1589,7 +1599,7 @@ export async function nativeRrfSearch(
         invalidAt: r.invalid_at ?? r.payload?.invalidAt,
         processingLineage: r.processing_lineage,
         // undefined when embedding column is NONE (BM25/entity/recency-only candidates).
-        embedding: Array.isArray(r.embedding) ? (r.embedding as number[]) : undefined,
+        embedding: readEmbedding(r.embedding),
       });
     }
 
@@ -1825,6 +1835,7 @@ export async function runHybridQueryWithEvidenceTable(
       const countResult = await db.query<any>(
         `SELECT count() AS cnt FROM ${tableName} WHERE payload.userId = $userId ${activeFilter} GROUP ALL LIMIT 1;`,
         { userId },
+        "unrelated",
       );
       const cnt = Number((countResult[0] ?? [])[0]?.cnt ?? 0);
       if (cnt > 0) {

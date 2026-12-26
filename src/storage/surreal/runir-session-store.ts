@@ -156,6 +156,7 @@ export async function resolveRunirSession(
        WHERE id = type::record('runir_session', $id)
        LIMIT 1;`,
     { id },
+    "unrelated",
   );
   const existing = (existingResults[0] ?? [])[0];
   if (existing) {
@@ -220,6 +221,7 @@ export async function resolveRunirSession(
         hostId: normalizeToken(input.hostId) ?? existing.host_id ?? undefined,
         deviceLabel: normalizeToken(input.deviceLabel) ?? existing.device_label ?? undefined,
       },
+      "unrelated",
     );
     const updatedRow = (updateResults[0] ?? [])[0];
     // The live SurrealDB SDK (2.0.3) returns `datetime`-typed fields from a
@@ -313,6 +315,7 @@ export async function resolveRunirSession(
       lastClosedAt: session.lastClosedAt ?? undefined,
       resolverKey: session.resolverKey,
     },
+    "unrelated",
   );
   return session;
 }

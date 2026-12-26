@@ -141,6 +141,9 @@ npm run setup -- --fresh
 For an **existing embedded installation**, stop the service, verify a backup
 of its complete storage directory, and run `npm run setup` without `--fresh`
 from the new checkout. Both setup commands replace checkout dependencies.
+If setup reports `storage_upgrade_required`, keep the service stopped and
+follow the [embedding upgrade and rollback procedure](docs/ops/storage-binding.md#embedding-upgrade-and-rollback).
+The previous release cannot open a converted store directly.
 
 If you used an external database, keep the original release, home and connection
 settings together. This release refuses external settings and bindings. Setup

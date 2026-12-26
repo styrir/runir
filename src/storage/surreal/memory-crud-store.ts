@@ -1,3 +1,5 @@
+import { binarySearch } from "./compact-write-index.js";
+import { packEmbedding, readEmbedding, storedEmbedding } from "./binary-embedding.js";
 import { types as nodeTypes } from "node:util";
 import type {
   Bm25CorpusStats,
@@ -72,6 +74,7 @@ export async function hydrateLatestStateRepresentativeHits(
       lineageRootIds,
       ...sf.vars,
     },
+    "unrelated",
   );
 
   return (results[0] ?? []).map((row: any) =>
@@ -321,6 +324,15 @@ function composeGenericCreateMemory(
   );
 }
 
+// Composition can namespace several creates in one transaction. Encode
+// only the memory write parameters, never unrelated metadata or guards.
+function bindMemoryVectors(db: SurrealClient, table: MemoryRecordTable, vars: Record<string, unknown>) {
+  if (!db.writeIndex || table !== PRIMARY_MEMORY_TABLE) return;
+  for (const [key, value] of Object.entries(vars)) {
+    if ((key === "embedding" || key.endsWith("_embedding")) && Array.isArray(value)) vars[key] = packEmbedding(value);
+  }
+}
+
 /** Inserts or updates a memory row in SurrealDB with explicit id, embedding, and scope metadata. */
 export async function upsertMemory(
   db: SurrealClient,
@@ -349,6 +361,7 @@ export async function upsertMemory(
     lifecycle,
     tableName,
   );
+  bindMemoryVectors(db, tableName, vars);
   if (link) {
     // A cached match may have changed or been forgotten. Only link the
     // active version that arbitration compared, in this write's scope.
@@ -371,10 +384,10 @@ export async function upsertMemory(
       matchedSessionId: scope === "user" ? link.sessionId : sessionId,
       // Unset for a merge-band or explicit-save link; names the rule otherwise.
       ...(link.provenance ? { linkProvenance: link.provenance } : {}),
-    });
+    }, { semiote: id });
     return id;
   }
-  const result = await db.query(statement, vars);
+  const result = await db.query(statement, vars, { semiote: id });
   if (db instanceof SurrealClient && Array.isArray(result[0]) && result[0].length === 0) {
     // The guarded UPSERT matched an existing row with present lineage. The
     // database correctly performed no update; surface that no-op as a
@@ -424,6 +437,7 @@ export async function createMemoryWithProcessingLineage(
         input.tableName ?? PRIMARY_MEMORY_TABLE,
         lineage,
       );
+      bindMemoryVectors(db, input.tableName ?? PRIMARY_MEMORY_TABLE, vars);
       await db.queryTransaction(statement, vars);
     },
     { targetUserId: input.userId },
@@ -444,6 +458,7 @@ export async function listMemories(
   const results = await db.query<any>(
     `SELECT id, payload, processing_lineage, created_at, updated_at FROM ${tableName} WHERE payload.userId = $userId ${ACTIVE_MEMORY_FILTER} ${sf.whereClause} ORDER BY created_at DESC LIMIT 100;`,
     { userId, ...sf.vars },
+    "unrelated",
   );
   return (results[0] ?? []).map((row: any) =>
     attachSelectedSearchHitLineage(row, row?.processing_lineage),
@@ -460,6 +475,7 @@ export async function getMemoryById(
   const results = await db.query<any>(
     `SELECT id, payload, processing_lineage, created_at, updated_at FROM type::record('${tableName}', $id) WHERE payload.userId = $userId ${ACTIVE_MEMORY_FILTER};`,
     { id, userId },
+    "unrelated",
   );
   return (results[0] ?? []).map((row: any) =>
     attachSelectedSearchHitLineage(row, row?.processing_lineage),
@@ -500,6 +516,7 @@ export async function deleteMemoryById(
      COMMIT TRANSACTION;`,
     { id, userId, now: new Date().toISOString(), inactiveReason: "forgotten",
       memoryIds: [id, ...suppressedDependents], sessionId: undefined },
+    tableName === PRIMARY_MEMORY_TABLE ? { removed: id, userId } : "unrelated",
   );
 }
 
@@ -517,6 +534,7 @@ export async function listRecentMemories(
   const results = await db.query<any>(
     `SELECT id, payload, processing_lineage, created_at, updated_at FROM ${tableName} WHERE payload.userId = $userId AND created_at > <datetime>$cutoff ${ACTIVE_MEMORY_FILTER} ${sf.whereClause} ORDER BY created_at DESC LIMIT $limit;`,
     { userId, cutoff, limit, ...sf.vars },
+    "unrelated",
   );
   return (results[0] ?? []).map((row: any) =>
     attachSelectedSearchHitLineage(row, row?.processing_lineage),
@@ -585,6 +603,7 @@ export async function listRecentFactsForCaptureContext(
      ORDER BY updated_at DESC, created_at DESC
      LIMIT $limit;`,
     { userId, cutoff, limit, ...vars },
+    "unrelated",
   );
   return (results[0] ?? []).map((row: any) =>
     attachSelectedSearchHitLineage(mapMemoryRowToSearchHit({ ...row, score: 0 }), row?.processing_lineage),
@@ -611,6 +630,7 @@ export async function listNearbyExistingForCaptureContext(
      ORDER BY updated_at DESC, created_at DESC
      LIMIT $limit;`,
     { userId, limit, ...vars },
+    "unrelated",
   );
   return (results[0] ?? []).map((row: any) =>
     attachSelectedSearchHitLineage(mapMemoryRowToSearchHit({ ...row, score: 0 }), row?.processing_lineage),
@@ -668,21 +688,29 @@ export async function findSimilarMemories(
     projectClause = "AND project_key = NONE";
   }
 
-  const results = await db.query<any>(
-    `SELECT id, payload, processing_lineage, scope, session_id, memory_role, valid_at, invalid_at, lineage_root_id, vector::similarity::cosine(embedding, ${vectorLiteral}) AS sim, created_at, updated_at
-     FROM ${tableName}
-     WHERE payload.userId = $userId
+  const where = `WHERE payload.userId = $userId
        AND processing_lineage = NONE
        AND embedding != NONE
        ${ACTIVE_MEMORY_FILTER}
        AND (updated_at > <datetime>$cutoff OR created_at > <datetime>$cutoff)
        ${scopeClause}
-       ${projectClause}
-     ORDER BY sim DESC
-     LIMIT $limit;`,
-    vars,
-  );
-  const rows = results[0] ?? [];
+       ${projectClause}`;
+  const fields = "payload, processing_lineage, scope, session_id, memory_role, valid_at, invalid_at, lineage_root_id, created_at, updated_at";
+  const search = async (topK: boolean) => (await db.query<any>(
+    `SELECT id, ${fields}, vector::similarity::cosine(embedding, ${vectorLiteral}) AS sim
+     FROM ${tableName} ${where}
+     ${topK ? `AND embedding <|${limit + 1},COSINE|> $qvec` : ""}
+     ORDER BY sim DESC, id ASC LIMIT $limit;`,
+    topK ? { ...vars, qvec: embedding, limit: limit + 1 } : vars, "unrelated"))[0] ?? [];
+  const bounded = db.embedded && tableName === PRIMARY_MEMORY_TABLE && !db.writeIndex
+    && Number.isSafeInteger(limit) && limit > 0 && limit < 65535 && embedding.length > 0;
+  let rows = db.writeIndex && tableName === PRIMARY_MEMORY_TABLE
+    ? await binarySearch<any>(db, where, vars, embedding, limit, fields)
+    : await search(bounded);
+  if (bounded && rows.length > limit) {
+    if (rows[limit - 1].sim > rows[limit].sim) rows.pop();
+    else rows = await search(false);
+  }
   return rows.map((r: any) => attachSelectedSearchHitLineage({
     id: extractId(r.id),
     l2: r.payload?.l2 ?? r.payload?.data ?? "",
@@ -858,6 +886,7 @@ export async function mergeMemoryWithProcessingLineage(
   if (!preflightResult.ok) throw new ProducerPolicyRefusalError(preflightResult.reason);
 
   const { statement, vars } = composeProtectedMergeMemory(input, preflightResult.value);
+  bindMemoryVectors(db, tableName, vars);
   const transactionResult = await runWithMintedProcessingLineage(
     authority,
     minted,
@@ -1338,6 +1367,7 @@ export async function supersedeMemoryWithProcessingLineage(
         THROW "protected supersede replacement create affected unexpected rows";
       };
     `);
+    bindMemoryVectors(db, tableName, createVars);
     Object.assign(vars, createVars);
     statements.push(`
       LET $replacementBookkeepingRows = (
@@ -1490,7 +1520,7 @@ export async function updateMemoryText(
      RETURN VALUE id;`,
     {
       recordId: id,
-      embedding: embeddingForStore(embedding),
+      embedding: storedEmbedding(db, tableName, embedding),
       newText,
       now,
       writeSource,
@@ -1500,6 +1530,7 @@ export async function updateMemoryText(
       validAt: continuityMetadata?.validAt ?? undefined,
       continuitySubjectKey: continuityMetadata?.continuitySubjectKey ?? undefined,
     },
+    { semiote: id },
   );
   if (db instanceof SurrealClient && Array.isArray(result[0]) && result[0].length === 0) {
     // A guarded no-op must not look like a committed merge. Re-read only the
@@ -1508,6 +1539,7 @@ export async function updateMemoryText(
     const presence = await db.query<{ id: unknown; processing_lineage: unknown }>(
       `SELECT id, processing_lineage FROM type::record('${tableName}', $recordId);`,
       { recordId: id },
+      "unrelated",
     );
     if ((presence[0] ?? []).length > 0) {
       throw new ProducerPolicyRefusalError("lineage_present");
@@ -1877,6 +1909,7 @@ async function readGenericSupersedeMetadata(
   const result = await db.query<Record<string, unknown>>(
     genericSupersedeMetadataSelect(tableName),
     { recordId },
+    "unrelated",
   );
   const row = result[0]?.[0];
   return row ? validateGenericSupersedeMetadata(row) : undefined;
@@ -1894,6 +1927,7 @@ async function readGenericSupersedeWitness(
       recordId,
       ...genericSupersedeWitnessVars("witness", { ...metadata, row_digest: "" }),
     },
+    "unrelated",
   );
   const row = result[0]?.[0];
   const digest = row?.row_digest;
@@ -2909,6 +2943,7 @@ export function composePreparedSupersedeBatch(
       statementParts.push(mutation.statement);
       Object.assign(vars, mutation.vars);
     }
+    bindMemoryVectors(db, tableName, vars);
     return { statement: statementParts.join("\n"), vars };
   }
 
@@ -2951,6 +2986,7 @@ export function composePreparedSupersedeBatch(
       Object.assign(vars, tail.vars);
     }
   }
+  bindMemoryVectors(db, tableName, vars);
   return { statement: statementParts.join("\n"), vars };
 }
 
@@ -3000,7 +3036,7 @@ export async function supersedeMemory(
   );
   const composed = composePreparedSupersedeBatch(db, tableName, replacementSnapshot.userId, [prepared]);
   const legacy = legacySingleSupersedeComposition(composed);
-  await db.queryTransaction(legacy.statement, legacy.vars);
+  await db.queryTransaction(legacy.statement, legacy.vars, { semiote: [getPreparedGenericSupersede(prepared).previousId, replacementSnapshot.id] });
 }
 
 
@@ -3026,6 +3062,7 @@ export async function restoreMemoryById(
        AND (payload.inactiveReason IS NONE OR payload.inactiveReason != 'source_revoked')
        AND (source_turn_link_state IS NONE OR source_turn_link_state != 'revoked');`,
     { id, userId, now },
+    { semiote: id },
   );
   const rows = results[0] ?? [];
   return rows.length > 0;
@@ -3044,6 +3081,7 @@ export async function getMemoryLineage(
      FROM type::record('${tableName}', $id)
      WHERE payload.userId = $userId;`,
     { id, userId },
+    "unrelated",
   );
   const seedRows = seedResults[0] ?? [];
   if (seedRows.length === 0) {
@@ -3060,6 +3098,7 @@ export async function getMemoryLineage(
      WHERE payload.userId = $userId AND (lineage_root_id = $lineageRootId OR id = type::record('${tableName}', $lineageRootId))
      ORDER BY created_at ASC;`,
     { userId, lineageRootId },
+    "unrelated",
   );
 
   const chainRows = chainResults[0] ?? [];
@@ -3113,6 +3152,7 @@ export async function getMemoryHealth(
      WHERE payload.userId = $userId
      GROUP ALL;`,
     { userId },
+    "unrelated",
   );
   const row = (results[0] ?? [])[0];
 
@@ -3123,6 +3163,7 @@ export async function getMemoryHealth(
     const stateResults = await db.query<any>(
       `SELECT last_sweep_id, last_run_at FROM consolidation_state WHERE user_id = $userId LIMIT 1;`,
       { userId },
+      "unrelated",
     );
     const stateRow = (stateResults[0] ?? [])[0];
     const lastSweepId = stateRow?.last_sweep_id ?? null;
@@ -3138,6 +3179,7 @@ export async function getMemoryHealth(
          WHERE user_id = $userId AND sweep_id = $sweepId
          GROUP ALL;`,
         { userId, sweepId: lastSweepId },
+        "unrelated",
       );
       const logRow = (logResults[0] ?? [])[0];
       maintenance = {
@@ -3184,6 +3226,7 @@ export async function getBm25CorpusStats(
     const results = await db.query<any>(
       `SELECT count() AS total_docs, math::mean(array::len(string::split(text_norm, ' '))) AS avg_doc_length FROM ${tableName} WHERE payload.userId = $userId AND text_norm != NONE ${ACTIVE_MEMORY_FILTER} GROUP ALL;`,
       { userId },
+      "unrelated",
     );
   const row = (results[0] ?? [])[0] ?? {};
   const totalDocs = Number(row.total_docs ?? 0);
@@ -3243,7 +3286,7 @@ export async function fetchAllActiveMemoriesForScope(
     updatedAt: r.payload?.updatedAt,
     scope: r.payload?.scope,
     sessionId: r.payload?.sessionId,
-    embedding: Array.isArray(r.embedding) ? r.embedding : [],
+    embedding: readEmbedding(r.embedding) ?? [],
   }));
 }
 
@@ -3299,6 +3342,12 @@ export async function queryTopMemoriesForNovelty(
   tableName: MemoryRecordTable = PRIMARY_MEMORY_TABLE,
 ): Promise<number[]> {
   try {
+    if (db.writeIndex && tableName === PRIMARY_MEMORY_TABLE) {
+      const rows = await binarySearch(db, `WHERE payload.userId = $userId AND payload.scope = $scope
+        AND payload.scope != 'global' AND payload.sessionId != $sessionKey AND payload.active = true
+        AND embedding != NONE`, { userId, scope, sessionKey }, embedding, K, "created_at");
+      return rows.map(row => row.sim);
+    }
     const vectorLiteral = JSON.stringify(embedding);
     const results = await db.query<{ similarity: number }>(
       `SELECT vector::similarity::cosine(embedding, ${vectorLiteral}) AS similarity
@@ -3311,6 +3360,7 @@ export async function queryTopMemoriesForNovelty(
        ORDER BY similarity DESC
        LIMIT $K;`,
       { userId, scope, sessionKey, K },
+      "unrelated",
     );
     const rows = results[0] ?? [];
     return rows.map((r) => r.similarity ?? 0);

@@ -42,6 +42,7 @@ import {
 } from "../../scoped-authority.js";
 import {
   bm25StatsCache,
+  forgetRecentWrites,
   cfg,
   deriveContinuityMetadata,
   factMetadata,
@@ -129,6 +130,7 @@ function isValidSourceSessionId(value: unknown): value is string {
 }
 
 function invalidateAfterForget(c: { header: (name: string, value: string) => void }, userId: string, memoryIds: readonly string[]): void {
+  forgetRecentWrites(userId, memoryIds);
   runtime.overlayRegistry?.evictMemoryIds(userId, memoryIds);
   bm25StatsCache.clear();
   c.header("Cache-Control", "no-store");

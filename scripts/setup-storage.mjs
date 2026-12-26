@@ -26,6 +26,7 @@ function setup() {
     `], { stdio: "pipe", env: { ...process.env, RUNIR_STORAGE_MODE: "embedded" } });
   } catch (error) {
     const code = error.stderr?.toString().match(/^Error: (embedded_\w+|storage_\w+|bound_store_missing|ambiguous_install)\b/m)?.[1];
+    if (code === "storage_upgrade_required") throw Error("storage_upgrade_required: keep the service stopped. Follow the embedding upgrade and rollback procedure in docs/ops/storage-binding.md.", { cause: error });
     if (code === "embedded_pin_mismatch") throw Error("Embedded download or verification failed. Check npm registry access and reinstall with npm run setup.", { cause: error });
     planServiceStorage();
     throw Error(`${code ?? "embedded_setup_failed"}: stop other owners and check the engine, service home and binding in docs/ops/storage-binding.md`, { cause: error });

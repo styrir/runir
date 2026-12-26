@@ -23,6 +23,7 @@ export async function getEmbeddingFingerprint(db: SurrealClient): Promise<string
 
   const results = await db.query<any>(
     "SELECT fingerprint FROM embedding_metadata:current;",
+    undefined, "unrelated",
   );
   const rows = results[0] ?? [];
   const fingerprint = rows.length === 0 ? null : (rows[0]?.fingerprint ?? null);
@@ -43,6 +44,7 @@ export async function setEmbeddingFingerprint(db: SurrealClient, fp: string): Pr
        set_at: <datetime>$now
      };`,
     { fp, now },
+    "unrelated",
   );
   // Invalidate after the UPSERT resolves so the next read re-queries (or we
   // could prime the cache directly — delete is simpler and equally correct).

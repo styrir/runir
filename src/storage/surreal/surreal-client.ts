@@ -1,3 +1,4 @@
+import type { CompactWriteIndex, IndexEffect } from "./compact-write-index.js";
 import { Surreal } from "surrealdb";
 import type { ServiceWork } from "../service-work.js";
 import type {
@@ -70,8 +71,9 @@ export function mapMemoryRowToSearchHit(row: any): SearchHit {
 export class SurrealClient {
   protected surreal: Surreal;
   private ready?: Promise<void>;
-  readonly work?: Readonly<Pick<ServiceWork, "accepting" | "run">>;
+  readonly work?: Readonly<Pick<ServiceWork, "accepting" | "run" | "statement">>;
   readonly embedded: boolean;
+  readonly writeIndex?: CompactWriteIndex;
   private config: {
     url: string;
     username: string;
@@ -152,6 +154,14 @@ export class SurrealClient {
     return this.reconnecting;
   }
 
+  // The separately pinned embedded SDK supports incremental row delivery.
+  // The owner holds a work admission for the entire iteration.
+  vectorRows<T>(sql: string, vars: Record<string, unknown>): AsyncIterable<T> {
+    if (!this.embedded) throw Error("embedded_owner_required");
+    const query = this.surreal.query(sql, vars) as unknown as { rows(): AsyncIterable<T> };
+    return query.rows();
+  }
+
   /**
    * Executes SurrealQL with native parameter binding (no LET prepending).
    * Returns an array of result arrays, one per SQL statement.
@@ -162,6 +172,7 @@ export class SurrealClient {
   async query<T = unknown>(
     sql: string,
     vars?: Record<string, unknown>,
+    _effect?: IndexEffect,
   ): Promise<T[][]> {
     await (this.ready ??= this.init(this.config));
     try {
@@ -203,6 +214,7 @@ export class SurrealClient {
   async queryTransaction(
     body: string,
     vars?: Record<string, unknown>,
+    _effect?: IndexEffect,
   ): Promise<void> {
     await (this.ready ??= this.init(this.config));
     const tx = `BEGIN TRANSACTION;\n${body}\nCOMMIT TRANSACTION;`;

@@ -3,12 +3,15 @@ import { setTimeout as delay } from "node:timers/promises";
 import { maintainEmbeddedStore, pendingHandoff } from "../storage/service-storage.js";
 import { runDeploymentPreflight, setBootstrapReadinessReport } from "./readiness.js";
 import { backupClosedStore } from "../storage/private-backup.js";
-import { cfg, db, provider } from "./runtime.js";
+import { cfg, db, provider, recentWrites } from "./runtime.js";
 
 /** Private owner handoff. The trusted operation must settle only after its
  * offline users (including any child processes) have exited. */
 export function runOfflineMaintenance<T>(operation: (store: string) => Promise<T>, drainMs: number): Promise<T> {
-  return handoff(store => operation(store), drainMs);
+  return handoff(store => {
+    recentWrites.clear();
+    return operation(store);
+  }, drainMs);
 }
 
 function handoff<T>(operation: (store: string, resumeAfterSnapshot: () => Promise<void>) => Promise<T>, drainMs: number): Promise<T> {

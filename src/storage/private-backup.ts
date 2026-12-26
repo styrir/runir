@@ -9,7 +9,7 @@ import { z } from "zod";
 import { digest, runCli, stageExecutable, type Invocation } from "./private-backup-cli.js";
 
 const hex = z.string().regex(/^[0-9a-f]{64}$/);
-const binding = z.strictObject({ mode: z.literal("embedded"), target: hex, witness: z.uuid() });
+const binding = z.strictObject({ mode: z.literal("embedded"), target: hex, witness: z.uuid(), vectors: z.literal("f64le").optional() });
 const identifier = z.string().regex(/^[A-Za-z_]\w*$/);
 const guarantees = z.array(z.strictObject({ table: identifier, fields: z.array(identifier).nonempty() }));
 const manifest = z.strictObject({
@@ -70,7 +70,7 @@ async function verify(dir: string, expected: Identity, signal: AbortSignal, id =
   if (await regular(metadata(dir)) > 4096) throw Error("invalid_backup_metadata");
   const raw = await readFile(metadata(dir), "utf8");
   const m = manifest.parse(JSON.parse(raw));
-  if (JSON.stringify(m) !== raw || name(m) !== id || m.binding.target !== expected.binding.target || m.binding.witness !== expected.binding.witness ||
+  if (JSON.stringify(m) !== raw || name(m) !== id || m.binding.target !== expected.binding.target || m.binding.witness !== expected.binding.witness || m.binding.vectors !== expected.binding.vectors ||
       m.namespace !== expected.namespace || m.database !== expected.database ||
       await regular(dump(dir)) !== m.bytes || await digest(dump(dir), signal) !== m.sha256) {
     throw Error("backup_integrity_failed");

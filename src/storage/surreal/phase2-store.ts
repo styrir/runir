@@ -1,3 +1,5 @@
+import { readEmbedding } from "./binary-embedding.js";
+import { vectorFormat } from "./vector-format.js";
 import { createHash, randomUUID } from "node:crypto";
 import { DateTime, RecordId } from "surrealdb";
 import {
@@ -341,10 +343,16 @@ export async function ensurePhase2Schema(db: SurrealClient, embeddingDim = 768):
     "DEFINE ANALYZER IF NOT EXISTS mem_analyzer TOKENIZERS blank,class FILTERS lowercase,snowball(english);",
   );
   await db.query("DEFINE TABLE IF NOT EXISTS semiote SCHEMALESS;");
+  const format = await vectorFormat(db);
+  const expected = db.writeIndex ? "binary" : "arrays";
+  if (format && format !== expected) {
+    const hint = db.embedded ? `; run npm run storage:vectors -- ${expected}` : "";
+    throw Error(`storage_upgrade_required: found ${format}, expected ${expected}${hint}`);
+  }
   await ensureProcessingLineageSchema(db, "semiote");
   await db.query(`
     DEFINE FIELD IF NOT EXISTS payload ON TABLE semiote TYPE object;
-    DEFINE FIELD IF NOT EXISTS embedding ON TABLE semiote TYPE option<array<float>>;
+    DEFINE FIELD IF NOT EXISTS embedding ON TABLE semiote TYPE option<${db.writeIndex ? "bytes" : "array<float>"}>;
     DEFINE FIELD IF NOT EXISTS text_norm ON TABLE semiote TYPE option<string>;
     DEFINE FIELD IF NOT EXISTS created_at ON TABLE semiote TYPE datetime;
     DEFINE FIELD IF NOT EXISTS updated_at ON TABLE semiote TYPE datetime;
@@ -393,13 +401,17 @@ export async function ensurePhase2Schema(db: SurrealClient, embeddingDim = 768):
     DEFINE FIELD IF NOT EXISTS payload.provenance ON TABLE semiote TYPE option<object>;
     DEFINE INDEX IF NOT EXISTS semiote_text_bm25 ON TABLE semiote COLUMNS text_norm FULLTEXT ANALYZER mem_analyzer BM25;
     DEFINE INDEX IF NOT EXISTS idx_semiote_user_created ON TABLE semiote COLUMNS user_id, created_at;
+    DEFINE INDEX IF NOT EXISTS idx_semiote_created ON TABLE semiote COLUMNS created_at;
+    DEFINE INDEX IF NOT EXISTS idx_semiote_updated ON TABLE semiote COLUMNS updated_at;
     DEFINE INDEX IF NOT EXISTS idx_semiote_user_role ON TABLE semiote COLUMNS user_id, memory_role, updated_at;
     DEFINE INDEX IF NOT EXISTS idx_semiote_scope_session ON TABLE semiote COLUMNS scope, session_id;
     DEFINE INDEX IF NOT EXISTS idx_semiote_project_session ON TABLE semiote COLUMNS user_id, project_key, runir_session_id;
     DEFINE INDEX IF NOT EXISTS idx_semiote_user_runir_session ON TABLE semiote COLUMNS user_id, runir_session_id;
     DEFINE INDEX IF NOT EXISTS idx_semiote_folded_into_project_state ON TABLE semiote COLUMNS folded_into_project_state_id;
     DEFINE INDEX IF NOT EXISTS idx_semiote_user_status_counts ON TABLE semiote COLUMNS user_id, status_retrieved_count, status_used_count;
-    DEFINE INDEX IF NOT EXISTS idx_semiote_embedding ON TABLE semiote FIELDS embedding HNSW DIMENSION ${embeddingDim} DIST COSINE TYPE F32 EFC 150 M 12;
+    ${db.embedded && db.writeIndex
+      ? "REMOVE INDEX IF EXISTS idx_semiote_embedding ON TABLE semiote;"
+      : `DEFINE INDEX IF NOT EXISTS idx_semiote_embedding ON TABLE semiote FIELDS embedding HNSW DIMENSION ${embeddingDim} DIST COSINE TYPE F32 EFC 150 M 12;`}
   `);
 
   await db.query("DEFINE TABLE IF NOT EXISTS noema SCHEMALESS;");
@@ -561,6 +573,7 @@ export async function createRetrievalTrace(
       items: trace.items,
       createdAt,
     },
+    "unrelated",
   );
   return id;
 }
@@ -613,6 +626,7 @@ export async function getRetrievalTrace(
      FROM type::record('retrieval_trace', $id)
      WHERE user_id = $userId;`,
     { id, userId },
+    "unrelated",
   );
   const row = (results[0] ?? [])[0];
   if (!row) return null;
@@ -645,6 +659,7 @@ export async function patchRetrievalTraceAnswer(
       responseResolution: patch.responseResolution ? redactFactText(patch.responseResolution) : undefined,
       correctedIds: patch.correctedIds ?? undefined,
     },
+    "unrelated",
   );
 }
 
@@ -677,6 +692,7 @@ export async function patchRetrievalTraceCaptureReceipt(
       client: receipt.client ? redactFactText(receipt.client) : undefined,
       path: receipt.path ? redactFactText(receipt.path) : undefined,
     },
+    "unrelated",
   );
 }
 
@@ -709,6 +725,7 @@ export async function patchRetrievalTraceRating(
       rating: patch.rating,
       note: patch.note ? redactFactText(patch.note) : undefined,
     },
+    "unrelated",
   );
 }
 
@@ -730,6 +747,7 @@ export async function listRetrievalTraces(
      ORDER BY created_at DESC
      LIMIT $limit;`,
     { userId, limit },
+    "unrelated",
   );
   const rows = results[0] ?? [];
   return rows.map(mapRetrievalTraceRow);
@@ -867,6 +885,7 @@ export async function getPrimaryMemoryRowsByIds(
   const refs = ids.map((id) => `type::record('${tableName}', '${id.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}')`);
   const results = await db.query<any>(
     `SELECT * FROM ${tableName} WHERE id IN [${refs.join(", ")}];`,
+    undefined, "unrelated",
   );
   return results[0] ?? [];
 }
@@ -932,6 +951,7 @@ export async function patchSemioteProvenance(
       sourceCursorStart: provenance.sourceCursorStart ?? undefined,
       sourceCursorEnd: provenance.sourceCursorEnd ?? undefined,
     },
+    { semiote: id },
   );
 }
 
@@ -1082,6 +1102,7 @@ export async function listSemioteRelationsForIds(
      WHERE user_id = $userId
        AND (in IN [${refs.join(", ")}] OR out IN [${refs.join(", ")}]);`,
     { userId },
+    "unrelated",
   );
   return (results[0] ?? []).map((row: any) => ({
     id: extractId(row.id),
@@ -1121,6 +1142,7 @@ export async function listKeptBothLinksFrom(
          ${filter.whereClause}) };
      };`,
     { ...filter.vars, userId, refs: ids.map(id => new RecordId("semiote", id)) },
+    "unrelated",
   );
   const visible = new Map(facts.map(row => [extractId(row.id), row.tags ?? []]));
   return links.map(row => {
@@ -1181,6 +1203,7 @@ export async function patchSemioteUsefulness(
       ...patch,
       semiosis: toPersistedSemiosis(semiosis, patch.lastEvaluatedAt),
     },
+    { semiote: id },
   );
 }
 
@@ -1213,6 +1236,7 @@ export async function initializeSemioteSemiosis(
       id,
       semiosis: toPersistedSemiosis(semiosis),
     },
+    { semiote: id },
   );
 }
 
@@ -1283,6 +1307,7 @@ export async function getHexisById(
   const results = await db.query<any>(
     `SELECT * FROM type::record('hexis', $id) WHERE user_id = $userId;`,
     { id, userId },
+    "unrelated",
   );
   const row = (results[0] ?? [])[0];
   return row ? mapHexisRow(row) : null;
@@ -1296,6 +1321,7 @@ export async function getHexisByScopeKey(
   const results = await db.query<any>(
     `SELECT * FROM hexis WHERE user_id = $userId AND scope_key = $scopeKey ORDER BY updated_at DESC LIMIT 1;`,
     { userId, scopeKey },
+    "unrelated",
   );
   const row = (results[0] ?? [])[0];
   return row ? mapHexisRow(row) : null;
@@ -2095,7 +2121,7 @@ export async function promoteSemioteToNoema(
 
   // A source-derived vector cannot be reused when the canonical text changes.
   let computedEmbedding: number[] = canonicalText === rawSourceText.trim()
-    && Array.isArray(row.embedding) ? row.embedding : [];
+    ? readEmbedding(row.embedding) ?? [] : [];
   let embeddingWritten = false;
   if (embedText) {
     try {
