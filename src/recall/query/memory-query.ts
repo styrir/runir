@@ -848,10 +848,10 @@ export async function queryVectorLeg(
     // Inactive history stays out of the resident index.
     const search = async (ids?: RecordId[], bounded = false) => {
       const [rows] = await db.query<{ id: RecordId; score: number }>(
-        `SELECT id, vector::similarity::cosine(embedding, $qvec) AS score
+        `SELECT id, (payload.l2 ?? payload.data ?? "") AS stable, vector::similarity::cosine(embedding, $qvec) AS score
          FROM ${ids ? "$compactIds" : tableName} ${where}
          ${bounded ? `AND embedding <|${limit + 1},COSINE|> $qvec` : ""}
-         ORDER BY score DESC, id ASC LIMIT $limit;`,
+         ORDER BY score DESC, stable ASC, id ASC LIMIT $limit;`,
         { ...vars, qvec: embedding, limit: bounded ? limit + 1 : limit, compactIds: ids }, "unrelated");
       return rows;
     };
@@ -860,7 +860,7 @@ export async function queryVectorLeg(
       : undefined;
     const ranked = compact ?? await search(undefined, true);
     // Exact KNN bounds cold work. A tie across the boundary needs the
-    // complete filtered set to resolve the final ID deterministically.
+    // complete filtered set to resolve ties by content before generated IDs.
     raw = ranked.length > limit && !(ranked[limit - 1].score > ranked[limit].score)
       ? await search()
       : ranked.slice(0, limit);
@@ -1000,23 +1000,21 @@ async function queryRecencyLeg(
   tableName: MemoryRecordTable,
 ): Promise<{ rows: RecencyRow[]; ms: number }> {
   const t0 = performance.now();
-  // NOTE: keep app-side sorting for deterministic recency ranks across replay runs.
-  const sql = `SELECT id, created_at
+  // Sort typed datetimes before limiting. SDK strings trim trailing fractional zeroes.
+  const sql = `SELECT id, created_at, (payload.l2 ?? payload.data ?? "") AS stable
     FROM ${tableName}
     WHERE payload.userId = $userId
       ${activeFilter}
       ${scopeFilter.whereClause}
       AND created_at > <datetime>$recencyCutoff
-    LIMIT $limit;`;
+    ORDER BY created_at DESC, stable ASC, id ASC LIMIT $limit;`;
   const results = await db.query<any>(sql, {
     userId,
     limit,
     recencyCutoff,
     ...scopeFilter.vars,
   }, "unrelated");
-  const raw: any[] = (results[0] ?? []).sort((a: any, b: any) =>
-    String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")),
-  );
+  const raw: any[] = results[0] ?? [];
   const rows: RecencyRow[] = raw.map((r: any, idx: number) => ({
     id: r.id,
     createdAt: r.created_at ?? "",

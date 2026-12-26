@@ -489,7 +489,7 @@ describe("nativeRrfSearch", () => {
       query: vi.fn()
         .mockResolvedValueOnce([[]])
         .mockResolvedValueOnce([[{ id: "m-bm25", bm25score: 0.4 }]])
-        .mockResolvedValueOnce([[{ id: "m-old", created_at: "2024-01-01T00:00:00.000Z" }, { id: "m-new", created_at: "2024-01-03T00:00:00.000Z" }]])
+        .mockResolvedValueOnce([[{ id: "m-new", created_at: "2024-01-03T00:00:00.886Z" }, { id: "m-old", created_at: "2024-01-03T00:00:00.8Z" }]])
         .mockResolvedValueOnce([[{ id: "m-old", payload: { l2: "old" } }, { id: "m-new", payload: { l2: "new" } }, { id: "m-bm25", payload: { l2: "bm25" } }]]),
     } as any;
 
@@ -508,6 +508,7 @@ describe("nativeRrfSearch", () => {
       { rrfWeights: { vector: 0, bm25: 0, recency: 1 } },
     );
 
+    expect(db.query.mock.calls[2][0]).toMatch(/ORDER BY created_at DESC, stable ASC, id ASC\s+LIMIT \$limit/);
     expect(hits[0]?.id).toBe("m-new");
     expect(hits[0]?.scoreStages?.recency?.rank).toBe(1);
   });

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openServiceStorage, maintainEmbeddedStore } from "../src/storage/service-storage.ts";
 import { ensurePhase2Schema, patchSemioteProvenance, initializeSemioteSemiosis } from "../src/storage/surreal/phase2-store.ts";
-import { queryVectorLeg } from "../src/recall/query/memory-query.ts";
+import { nativeRrfSearch, queryVectorLeg } from "../src/recall/query/memory-query.ts";
 import { resolveScopeFilter, resolveProjectBoundaryFilter } from "../src/recall/query/scope-predicate.ts";
 import { ACTIVE_MEMORY_FILTER } from "../src/storage/surreal/surreal-client.ts";
 import { CompactWriteIndex } from "../src/storage/surreal/compact-write-index.ts";
@@ -237,10 +237,29 @@ async function verify() {
     const priorHits = hits;
     for (let i = 0; i < 4; i++) assert.deepEqual(await lookup(db, "batch"), tied);
     assert.equal(hits, priorHits);
-    for (let i = 0; i < 4; i++) assert.deepEqual(await recall("batch"), tied.map(row => row.id));
+    const byText = ["batch000", "batch001", "batch010", "batch100", "batch101"];
+    for (let i = 0; i < 4; i++) assert.deepEqual(await recall("batch"), byText);
     assert.equal(hits, priorHits);
     await db.query("DELETE semiote WHERE user_id = 'batch';");
     assert.deepEqual(await lookup(db, "batch"), []);
+
+    // IDs deliberately oppose text order. The SDK renders .800Z as .8Z.
+    const fixtures = ["alpha", "zulu", "bravo"].map((l2, i) => ({
+      id: "tie" + i, user_id: "ties", scope: "user", payload: { userId: "ties", l2 },
+      embedding: q, created_at: new Date(i === 0 ? 800 : 886), updated_at: timestamp,
+    }));
+    await db.query("INSERT INTO semiote $rows RETURN NONE;", { rows: fixtures });
+    for (const limit of [3, 2, 1]) {
+      let ranks;
+      await nativeRrfSearch(db, "ties", q, "", limit, resolveScopeFilter("user"), undefined,
+        48, undefined, ACTIVE_MEMORY_FILTER, "semiote", {
+          nowMs: 1000, onLegRanks: value => { ranks = value; },
+        });
+      const order = leg => Object.keys(ranks).filter(id => ranks[id][leg])
+        .sort((a, b) => ranks[a][leg] - ranks[b][leg]);
+      assert.deepEqual({ vector: order("vector"), recency: order("recency") },
+        { vector: ["tie0", "tie2", "tie1"].slice(0, limit), recency: ["tie2", "tie1", "tie0"].slice(0, limit) });
+    }
 
     await store(db, "persistent");
     assert.deepEqual(await warm(), ["persistent"]);
