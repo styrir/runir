@@ -13,6 +13,8 @@ var SCOPED_TOKEN_SUBSTRING_RE = new RegExp(SCOPED_TOKEN_LITERAL_SOURCE, "i");
 var ALL_CREDENTIAL_ENV_KEYS = [
   "RUNIR_STORE_TOKEN",
   "RUNIR_HOOK_TOKEN",
+  "RUNIR_PI_STORE_TOKEN",
+  "RUNIR_PI_HOOK_TOKEN",
   "RUNIR_API_KEY",
   "RUNIR_CONTEXT_TOKEN",
   "RUNIR_SOURCE_TOKEN",
@@ -36,23 +38,29 @@ function readEnvFileKey(filePath, key) {
   }
   return void 0;
 }
-function readRawStoreToken(env) {
-  const direct = env.RUNIR_STORE_TOKEN?.trim();
+function readNamedToken(env, key) {
+  const direct = env[key]?.trim();
   if (direct) return direct;
   const filePath = env.RUNIR_ENV_FILE?.trim();
   if (!filePath) return void 0;
-  return readEnvFileKey(filePath, "RUNIR_STORE_TOKEN");
+  return readEnvFileKey(filePath, key);
+}
+function scopedTokenName(env, sharedKey) {
+  if (env.RUNIR_CLIENT?.trim() === "pi") {
+    const own = sharedKey.replace(/^RUNIR_/, "RUNIR_PI_");
+    if (readNamedToken(env, own)) return own;
+  }
+  return sharedKey;
+}
+function readRawStoreToken(env) {
+  return readNamedToken(env, scopedTokenName(env, "RUNIR_STORE_TOKEN"));
 }
 function resolveStoreToken(env) {
   const raw = readRawStoreToken(env);
   return raw && STORE_TOKEN_RE.test(raw) ? raw : void 0;
 }
 function readRawHookToken(env) {
-  const direct = env.RUNIR_HOOK_TOKEN?.trim();
-  if (direct) return direct;
-  const filePath = env.RUNIR_ENV_FILE?.trim();
-  if (!filePath) return void 0;
-  return readEnvFileKey(filePath, "RUNIR_HOOK_TOKEN");
+  return readNamedToken(env, scopedTokenName(env, "RUNIR_HOOK_TOKEN"));
 }
 function redactStoreSecrets(text) {
   return text.replace(BEARER_RE, "$1 [REDACTED]").replace(SCOPED_TOKEN_LITERAL_RE, "[REDACTED]");
@@ -743,7 +751,9 @@ function resolveStoreConfig(env = process.env) {
   }
   const apiKey = resolveStoreToken(env);
   if (!apiKey) {
-    throw new Error("runir_store: RUNIR_STORE_TOKEN must be a valid scoped rst_ credential");
+    throw new Error(
+      `runir_store: ${scopedTokenName(env, "RUNIR_STORE_TOKEN")} must be a valid scoped rst_ credential`
+    );
   }
   const baseUrl = (env.RUNIR_BASE ?? "http://127.0.0.1:7700").replace(/\/$/, "");
   const client = env.RUNIR_CLIENT?.trim() || "runir-mcp";

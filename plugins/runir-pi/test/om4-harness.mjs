@@ -3,7 +3,9 @@
 // controllable stub Runir server. Run: node om4-harness.mjs
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { makeGitFolderFixture } from "./git-fixture.mjs";
 
 // ── stub Runir server ────────────────────────────────────────────────────────
@@ -15,7 +17,7 @@ const server = createServer((req, res) => {
   req.on("data", (chunk) => (raw += chunk));
   req.on("end", async () => {
     const body = raw ? JSON.parse(raw) : {};
-    requests.push({ url: req.url, body });
+    requests.push({ url: req.url, body, authorization: req.headers.authorization });
     const { status = 200, json = {}, delayMs = 0 } = behavior(req.url, body);
     if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
     res.writeHead(status, { "Content-Type": "application/json" });
@@ -341,6 +343,66 @@ await test("/om:ping and /om:view respond", async () => {
   await rig.commands.get("om:view").handler("", ctx);
   const view = rig.messages.at(-1);
   assert.ok(view.content.includes("om staged: none"), "view missing staged line");
+});
+
+// 15b. Pi's own hook token wins over a different shared one (env or env file);
+// with only the shared name set, the shared token is sent as before.
+const SHARED_HOOK = `rhk_${"a".repeat(64)}`;
+async function pingAuth(rig, ctx) {
+  requests.length = 0;
+  await rig.commands.get("om:ping").handler("", ctx);
+  return {
+    sent: requests.find((r) => r.url === "/hooks/recall")?.authorization,
+    message: rig.messages.at(-1).content,
+  };
+}
+await test("Pi's own hook token is sent in preference to a different shared one", async () => {
+  const rig = freshExtension();
+  const ctx = makeCtx();
+  const own = `rhk_${"9".repeat(64)}`;
+  const dir = mkdtempSync(join(tmpdir(), "runir-pi-env-"));
+  const envFile = join(dir, "pi.env");
+  writeFileSync(envFile, `RUNIR_PI_HOOK_TOKEN=${own}\n`);
+  behavior = () => ({ status: 200, json: { skipped: true } });
+  try {
+    process.env.RUNIR_PI_HOOK_TOKEN = own;
+    assert.equal((await pingAuth(rig, ctx)).sent, `Bearer ${own}`, "process env Pi token");
+    delete process.env.RUNIR_PI_HOOK_TOKEN;
+    process.env.RUNIR_ENV_FILE = envFile;
+    assert.equal((await pingAuth(rig, ctx)).sent, `Bearer ${own}`, "env-file Pi token");
+    process.env.RUNIR_ENV_FILE = "/nonexistent-env-file";
+    assert.equal((await pingAuth(rig, ctx)).sent, `Bearer ${SHARED_HOOK}`, "shared only");
+  } finally {
+    delete process.env.RUNIR_PI_HOOK_TOKEN;
+    process.env.RUNIR_ENV_FILE = "/nonexistent-env-file";
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// 15c. A malformed Pi hook token is refused like a malformed shared one: nothing
+// is sent, and the status names the variable without printing any token.
+await test("malformed Pi hook token is not sent and the status names it without a token", async () => {
+  const rig = freshExtension();
+  const ctx = makeCtx();
+  const malformed = "rhk_secretish-not-64-hex";
+  behavior = () => ({ status: 200, json: { skipped: true } });
+  try {
+    process.env.RUNIR_PI_HOOK_TOKEN = malformed;
+    const bad = await pingAuth(rig, ctx);
+    assert.equal(bad.sent, undefined, "malformed Pi token must not be sent");
+    assert.match(bad.message, /RUNIR_PI_HOOK_TOKEN invalid/);
+    assert.ok(!bad.message.includes(malformed) && !bad.message.includes(SHARED_HOOK), "token printed");
+    delete process.env.RUNIR_PI_HOOK_TOKEN;
+    process.env.RUNIR_HOOK_TOKEN = "not-a-hook-token";
+    assert.match((await pingAuth(rig, ctx)).message, /RUNIR_HOOK_TOKEN invalid/);
+    delete process.env.RUNIR_HOOK_TOKEN;
+    const missing = await pingAuth(rig, ctx);
+    assert.equal(missing.sent, undefined);
+    assert.match(missing.message, /RUNIR_PI_HOOK_TOKEN and RUNIR_HOOK_TOKEN missing/);
+  } finally {
+    delete process.env.RUNIR_PI_HOOK_TOKEN;
+    process.env.RUNIR_HOOK_TOKEN = SHARED_HOOK;
+  }
 });
 
 // 16. invalid OM config values fall back to defaults (Codex finding 2)

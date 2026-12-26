@@ -307,16 +307,42 @@ function resolveEnvKey(key: string): string | undefined {
   return filePath ? readDotEnvValue(filePath, key) : undefined;
 }
 
-/** Scoped lifecycle hook credential (`rhk_<64-hex>`); never falls back to RUNIR_API_KEY. */
-function hookToken(): string | undefined {
-  const raw = resolveEnvKey("RUNIR_HOOK_TOKEN");
-  return raw && HOOK_TOKEN_RE.test(raw) ? raw : undefined;
+type ScopedCredential = { name: string; token?: string; problem?: string; missing?: boolean };
+
+/**
+ * Pi's own name (RUNIR_PI_*) wins whenever it is set, in process env or the explicit
+ * RUNIR_ENV_FILE, so a shell profile exporting another agent's shared token never
+ * reaches Pi. The shared name is read only when Pi's own name is unset. A malformed
+ * value is refused, never replaced by the other name. Never falls back to RUNIR_API_KEY.
+ * `problem` names the variable and never carries its value.
+ */
+function scopedCredential(piKey: string, sharedKey: string, pattern: RegExp): ScopedCredential {
+  for (const name of [piKey, sharedKey]) {
+    const raw = resolveEnvKey(name);
+    if (raw) return pattern.test(raw) ? { name, token: raw } : { name, problem: `${name} invalid` };
+  }
+  return { name: sharedKey, problem: `${piKey} and ${sharedKey} missing`, missing: true };
 }
 
-/** Scoped explicit-store credential (`rst_<64-hex>`); never falls back to RUNIR_API_KEY. */
-function storeToken(): string | undefined {
-  const raw = resolveEnvKey("RUNIR_STORE_TOKEN");
-  return raw && STORE_TOKEN_RE.test(raw) ? raw : undefined;
+/** Scoped lifecycle hook credential (`rhk_<64-hex>`). */
+function hookCredential(): ScopedCredential {
+  return scopedCredential("RUNIR_PI_HOOK_TOKEN", "RUNIR_HOOK_TOKEN", HOOK_TOKEN_RE);
+}
+
+function hookToken(): string | undefined {
+  return hookCredential().token;
+}
+
+function localHookStatus(): string {
+  const cred = hookCredential();
+  return cred.token
+    ? `${cred.name} present locally (not validated)`
+    : `${cred.problem} (checked env + explicit RUNIR_ENV_FILE)`;
+}
+
+/** Scoped explicit-store credential (`rst_<64-hex>`). */
+function storeCredential(): ScopedCredential {
+  return scopedCredential("RUNIR_PI_STORE_TOKEN", "RUNIR_STORE_TOKEN", STORE_TOKEN_RE);
 }
 
 /**
@@ -849,17 +875,13 @@ function resolveExplicitUserId(): string {
 }
 
 function requireStoreToken(): string {
-  const raw = resolveEnvKey("RUNIR_STORE_TOKEN");
-  if (!raw) {
-    throw new Error(
-      "runir_store: RUNIR_STORE_TOKEN missing; checked process env and explicit RUNIR_ENV_FILE (never falls back to RUNIR_API_KEY)",
-    );
-  }
-  const key = storeToken();
-  if (!key) {
-    throw new Error("runir_store: RUNIR_STORE_TOKEN must be a valid scoped rst_ credential");
-  }
-  return key;
+  const cred = storeCredential();
+  if (cred.token) return cred.token;
+  throw new Error(
+    cred.missing
+      ? `runir_store: ${cred.problem}; checked process env and explicit RUNIR_ENV_FILE (never falls back to RUNIR_API_KEY)`
+      : `runir_store: ${cred.name} must be a valid scoped rst_ credential`,
+  );
 }
 
 function formatStoreOutcome(
@@ -1664,14 +1686,15 @@ export default function runirMemory(pi: ExtensionAPI) {
     state.omEpoch++;
     resetBands();
     compactGuardSince = 0;
-    if (!hookToken()) {
+    const hookCred = hookCredential();
+    if (!hookCred.token) {
       setRunirStatus(ctx, state, "ᚱ off", "muted");
       recordTrace(state, {
         kind: "error",
         sessionId: getSessionId(ctx),
         path: ctx.cwd,
         status: "disabled",
-        error: "RUNIR_HOOK_TOKEN missing; checked process env and explicit RUNIR_ENV_FILE",
+        error: `${hookCred.problem}; checked process env and explicit RUNIR_ENV_FILE`,
       });
       return;
     }
@@ -2193,8 +2216,9 @@ export default function runirMemory(pi: ExtensionAPI) {
         // Exercise the authenticated hook path with an empty-prompt recall —
         // the server's adaptive skip makes it cheap (no retrieval, no capture).
         let authLine: string;
-        if (!hookToken()) {
-          authLine = "auth: RUNIR_HOOK_TOKEN MISSING (checked env + explicit RUNIR_ENV_FILE)";
+        const hookCred = hookCredential();
+        if (!hookCred.token) {
+          authLine = `auth: ${hookCred.problem} (checked env + explicit RUNIR_ENV_FILE)`;
         } else {
           try {
             await postRunir(
@@ -2208,7 +2232,7 @@ export default function runirMemory(pi: ExtensionAPI) {
               },
               OM_RECALL_TIMEOUT_MS,
             );
-            authLine = "auth: ok (/hooks/recall accepted RUNIR_HOOK_TOKEN)";
+            authLine = `auth: ok (/hooks/recall accepted ${hookCred.name})`;
           } catch (error) {
             authLine = `auth: FAILED — ${errorText(error)}`;
           }
@@ -2223,7 +2247,7 @@ export default function runirMemory(pi: ExtensionAPI) {
         content = [
           `Rúnir UNREACHABLE at ${RUNIR_BASE} (${formatDuration(Date.now() - startedAt)})`,
           `error: ${errorText(error)}`,
-          `hook token: ${hookToken() ? "present locally (not validated)" : "MISSING (checked env + explicit RUNIR_ENV_FILE)"}`,
+          `hook token: ${localHookStatus()}`,
         ].join("\n");
       }
       pi.sendMessage({ customType: "runir", content, display: true });

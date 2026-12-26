@@ -170,5 +170,9 @@
   "src/__tests__/recorded-change-route.test.ts > links a correction to the only same-slot fact even when it names another row, and never with two candidates": {
     "regression": "The unique same-slot rule links a correction when two or more same-slot facts qualify, or its false-link limit (a staging correction linked to the only production row) changes without the record noticing.",
     "gap": "The paused-work case has exactly one candidate and a true pair. Only a case with a wrong lone candidate and one with two candidates pins the limit and the ambiguity refusal."
+  },
+  "src/mcp/__tests__/store.test.ts > runir mcp store > resolveStoreConfig prefers RUNIR_PI_STORE_TOKEN only for the Pi client": {
+    "regression": "The Pi MCP store sends a shared RUNIR_STORE_TOKEN exported for another agent even though RUNIR_PI_STORE_TOKEN is set (in env or RUNIR_ENV_FILE), so every Pi save is refused; or the Claude Code and Codex copies start reading Pi's token; or a malformed Pi token's error prints a token value.",
+    "gap": "The existing refusal case sets only the shared name and no client, so it cannot see which of two names wins, the client gate, or the env-file source of Pi's own name."
   }
 }
