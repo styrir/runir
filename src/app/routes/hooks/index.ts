@@ -1420,11 +1420,8 @@ export function registerHookRoutes(app: Hono) {
         const prepareMs = performance.now() - prepareStart;
         const seenStart = performance.now();
         await sourceTurnSpool.seedKnownIds(async () => {
-          const rows = (await runtime.db.query<{
-            id: unknown; user_id?: string; content_hmac?: string; key_fingerprint?: string }>(
-            "SELECT id, user_id, content_hmac, key_fingerprint FROM session_turn;"))[0] ?? [];
-          return rows.map((row) => ({ id: extractId(row.id), userId: row.user_id,
-            hmac: row.content_hmac, keyFingerprint: row.key_fingerprint }));
+          const rows = (await runtime.db.query<{ id: unknown }>("SELECT id FROM session_turn;"))[0] ?? [];
+          return rows.map((row) => ({ id: extractId(row.id) }));
         });
         // Serialize identical prompts even when concurrent runs use different turn IDs.
         releaseCaptureTurns = await lockCaptureTurns(prepared.flatMap(({ turn }) =>
