@@ -79,7 +79,7 @@ export {
 import {
   getRecentWriteKey,
   pruneRecentWrites,
-  prunedRecentWritesView,
+  recentWritesForKey,
   rememberWrite,
 } from "./recent-writes.js";
 import {
@@ -1388,12 +1388,7 @@ export async function arbitrateWrite(
   // map state matches HEAD prune-at-entry semantics when nowMs is omitted.
   const pruneNowMs = input.nowMs ?? Date.now();
   const cacheKey = getRecentWriteKey(input.userId, input.scope, input.sessionId, input.projectKey);
-  const recentWritesView = prunedRecentWritesView(
-    input.recentWrites,
-    recentWriteTtlMs,
-    pruneNowMs,
-  );
-  const recentCandidates = recentWritesView.get(cacheKey) ?? [];
+  const recentCandidates = recentWritesForKey(input.recentWrites, cacheKey, recentWriteTtlMs, pruneNowMs);
   // Skip vector similarity lookup when fingerprint is mismatched or missing for a
   // non-empty corpus — comparing across incompatible embedding spaces produces
   // meaningless scores that can corrupt the lineage chain.
