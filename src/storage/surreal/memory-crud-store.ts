@@ -3214,7 +3214,26 @@ export async function fetchAllActiveMemoriesForScope(
   offset: number = 0,
   // Rúnir-ekos B4: defaults to the current-era table, never the legacy one.
   tableName: MemoryRecordTable = PRIMARY_MEMORY_TABLE,
+  watermark: string | null = null,
 ): Promise<Array<{ id: string; l2: string; similarity: number; createdAt: string; updatedAt?: string; scope?: string; sessionId?: string; embedding: number[] }>> {
+  const active = `FROM ${tableName}
+     WHERE payload.userId = $userId
+     AND payload.scope = $scope
+     AND processing_lineage = NONE
+     AND (active = NONE OR active = true)`;
+  if (watermark !== null) {
+    // Match the sweep's updatedAt ?? createdAt ordering. Undated rows
+    // need the full mapper, which supplies the current time. An empty
+    // probe never advances the watermark, so concurrent writes stay due.
+    const [pending] = await db.query(
+      `SELECT id ${active}
+       AND ((payload.updatedAt ?? payload.createdAt ?? NULL) = NULL
+         OR (payload.updatedAt ?? payload.createdAt) > $watermark)
+       LIMIT 1;`,
+      { userId, scope, watermark },
+    );
+    if (!pending?.length) return [];
+  }
   // embedding rides along so the consolidation dedup sweep compares STORED
   // vectors instead of re-embedding every pair (Rúnir-x46j: the O(n²)
   // embedText loop made user-scope runs unbounded).
@@ -3223,11 +3242,7 @@ export async function fetchAllActiveMemoriesForScope(
     embedding?: number[];
     payload: { l2: string; createdAt: string; updatedAt?: string; scope?: string; sessionId?: string };
   }>(
-    `SELECT id, payload, embedding FROM ${tableName}
-     WHERE payload.userId = $userId
-     AND payload.scope = $scope
-     AND processing_lineage = NONE
-     AND (active = NONE OR active = true)
+    `SELECT id, payload, embedding ${active}
      LIMIT $limit
      START $offset;`,
     { userId, scope, limit, offset },
