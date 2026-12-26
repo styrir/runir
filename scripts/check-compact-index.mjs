@@ -23,8 +23,9 @@ async function verify() {
   const control = { embedded: true, query: original };
   let hits = 0;
   db.query = async (sql, ...rest) => {
-    if (sql.includes("vector::similarity::cosine") && sql.includes("FROM $compactIds")) hits++;
-    return original(sql, ...rest);
+    const result = await original(sql, ...rest);
+    if (sql.includes("FROM $compactIds") && result[0].length === rest[0].compactIds.length) hits++;
+    return result;
   };
   const warm = async (...args) => {
     const before = hits;
@@ -76,6 +77,21 @@ async function verify() {
 
     // The moving eligibility window can shrink and can also move backwards
     // under replay. Compare against the uncached query in both directions.
+    const boundary = Date.now() - 3600000;
+    await store(db, "aging");
+    await db.query("UPDATE semiote:aging SET created_at = <datetime>$date, updated_at = <datetime>$date;",
+      { date: new Date(boundary) }, { semiote: "aging" });
+    await warm();
+    const atCutoff = () => lookup(db, "alpha", undefined, "user", undefined, boundary + 72 * 3600000);
+    const priorExpiry = hits;
+    assert.deepEqual((await atCutoff()).map(row => row.id), ["visible", "project"]);
+    assert.equal(hits, priorExpiry + 1, "expiry must not force a full lookup");
+    assert.ok((await warm()).includes("aging"));
+    await atCutoff();
+    await db.query("UPDATE semiote:aging SET updated_at = <datetime>$date + 1ns;",
+      { date: new Date(boundary) }, { semiote: "aging" });
+    assert.ok((await atCutoff()).some(row => row.id === "aging"));
+    await deleteMemoryById(db, "aging", "alpha", "hard-delete");
     const later = Date.now() + 73 * 3600000;
     assert.deepEqual(await lookup(db, "alpha", undefined, "user", undefined, later), []);
     assert.deepEqual(await warm(), ["visible", "project"]);
@@ -132,7 +148,7 @@ async function verify() {
 
     // Pause after the DB read, then commit a deletion before publishing it.
     await warm();
-    for (const stage of ["SELECT id, embedding FROM $ids", "FROM $compactIds"]) {
+    for (const stage of ["SELECT id, embedding, created_at, updated_at FROM $ids", "FROM $compactIds"]) {
       await store(db, "racing");
       const entered = Promise.withResolvers(), resume = Promise.withResolvers();
       const counted = db.query;

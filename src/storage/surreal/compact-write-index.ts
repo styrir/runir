@@ -1,4 +1,4 @@
-import { RecordId } from "surrealdb";
+import { type DateTime, RecordId } from "surrealdb";
 import type { SurrealClient } from "./surreal-client.js";
 
 // Only fixed statements with a known write set opt in. Unknown effects
@@ -6,7 +6,7 @@ import type { SurrealClient } from "./surreal-client.js";
 export type IndexEffect = "unrelated" | { semiote: string | readonly string[] }
   | { removed: string; userId: string };
 
-type Entry = { id: RecordId; vector: Float64Array; norm: number };
+type Entry = { id: RecordId; vector: Float64Array; norm: number; latestNs: bigint };
 // Include map/ID overhead in the estimate. The hard limits also bound
 // the number of short vectors and empty partitions.
 function cost(p: Partition) {
@@ -30,9 +30,14 @@ function magnitude(values: number[]) {
   return norm >= 1e-12 && norm <= 1e12 ? norm : 0;
 }
 
-function nearest(entries: Map<string, Entry>, q: number[], norm: number, limit: number) {
+function nearest(entries: Map<string, Entry>, q: number[], norm: number, limit: number, cutoffNs: bigint) {
   const best: { id: RecordId; score: number }[] = [];
-  for (const { id, vector, norm: length } of entries.values()) {
+  for (const { id, vector, norm: length, latestNs } of entries.values()) {
+    if (latestNs <= cutoffNs) {
+      vector.fill(0);
+      entries.delete(String(id.id));
+      continue;
+    }
     let dot = 0;
     for (let j = 0; j < q.length; j++) dot += vector[j] * q[j];
     const score = dot / (norm * length);
@@ -128,7 +133,7 @@ export class CompactWriteIndex {
       if (!p || since < p.cutoff) {
         if (p) this.discard(p);
         this.#partitions.set(key, { key, cutoff: since, userId: String(vars.userId),
-          pending: new Set(), entries: new Map(), rowBytes: q.length * 8 + 384, seeded: false });
+          pending: new Set(), entries: new Map(), rowBytes: q.length * 8 + 416, seeded: false });
         this.trim();
         return;
       }
@@ -157,26 +162,33 @@ export class CompactWriteIndex {
       }
       if (ids.length) {
         p.cutoff = since;
-        const [rows] = await db.query<{ id: RecordId; embedding: number[] }>(
-          `SELECT id, embedding FROM $ids ${where};`, { ...vars, ids }, "unrelated");
+        const [rows] = await db.query<{ id: RecordId; embedding: number[]; created_at?: DateTime; updated_at?: DateTime }>(
+          `SELECT id, embedding, created_at, updated_at FROM $ids ${where};`, { ...vars, ids }, "unrelated");
         if (version !== this.#revision) return;
-        for (const { id, embedding } of rows) {
+        for (const { id, embedding, created_at, updated_at } of rows) {
+          // SQL accepts either timestamp strictly after the cutoff, even by one nanosecond.
+          const created = created_at?.nanoseconds;
+          const updated = updated_at?.nanoseconds;
+          const latestNs = created === undefined || (updated !== undefined && updated > created) ? updated : created;
+          if (typeof latestNs !== "bigint") { this.discard(p); return; }
           const length = magnitude(embedding);
           if (!length || embedding.length !== q.length || typeof id.id !== "string" || !p.pending.has(id.id)) {
             this.discard(p);
             return;
           }
           // Independent buffers let one removed row release its allocation.
-          p.entries.set(id.id, { id, vector: Float64Array.from(embedding), norm: length });
+          p.entries.set(id.id, { id, vector: Float64Array.from(embedding), norm: length, latestNs });
         }
         for (const id of ids) p.pending.delete(String(id.id));
       }
       if (p.pending.size || !p.entries.size) return;
-      const winners = nearest(p.entries, q, norm, limit);
-      if (!winners) return;
+      // A wider window must reseed any rows pruned during this lookup.
+      p.cutoff = since;
+      const winners = nearest(p.entries, q, norm, limit, BigInt(since) * 1_000_000n);
+      if (!winners?.length) return;
       const rows = await hydrate(winners);
       if (version !== this.#revision) return;
-      // Expired winners fail the SQL filter. Recheck just these IDs next time.
+      // The database still verifies membership. Recheck just these IDs next time.
       if (rows.length !== winners.length) {
         for (const { id } of winners) {
           const name = String(id);
