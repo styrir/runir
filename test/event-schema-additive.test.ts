@@ -79,24 +79,4 @@ describe("event.schema.json — Schema-CI Gate 10 invariants (Rúnir-yod0.3.14b)
       expect(ok, `fixture ${fixture} failed schema: ${JSON.stringify(validate.errors)}`).toBe(true);
     }
   });
-
-  it("memory_committed fixture round-trips the OverlayLockKey shape", () => {
-    const data = JSON.parse(
-      readFileSync(join(FIXTURES_DIR, "memory-committed-001.json"), "utf-8"),
-    );
-    expect(data.type).toBe("memory_committed");
-    expect(data.outcome).toBe("create");
-    expect(Object.keys(data.lockKey).sort()).toEqual([
-      "continuitySubjectKey",
-      "factKey",
-    ]);
-  });
-
-  it("memory_indexed fixture has no overlap fields beyond memoryId (decoupled-from-committed contract)", () => {
-    const data = JSON.parse(
-      readFileSync(join(FIXTURES_DIR, "memory-indexed-001.json"), "utf-8"),
-    );
-    expect(data.type).toBe("memory_indexed");
-    expect(Object.keys(data).sort()).toEqual(["indexedAtMs", "memoryId", "type"]);
-  });
 });

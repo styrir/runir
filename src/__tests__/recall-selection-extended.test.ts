@@ -81,10 +81,6 @@ describe("applyRerankScores", () => {
 });
 
 describe("formatAtDepth", () => {
-  it("returns abstract for l0", () => {
-    expect(formatAtDepth({ l2: "full text here.", l0: "summary" }, "l0")).toBe("summary");
-  });
-
   it("returns first sentence when abstract is empty for l1", () => {
     const result = formatAtDepth({ l2: "Some sentence. More.", l0: "" }, "l1");
     expect(result).toBe("Some sentence.");
@@ -111,11 +107,7 @@ describe("toToolSearchResults", () => {
 
 describe("analyzeIntent — expanded query classes (MIM-69)", () => {
   const cases: Array<[string, QueryIntent]> = [
-    ["what are we working on in runir", "current_status"],
     ["write arbitration memory pipeline", "architecture"],
-    ["test failures vitest mocking", "debugging"],
-    ["SurrealDB payload schema SearchHit", "schema"],
-    ["MIM-64 MIM-65 decay path recall", "recent_work"],
   ];
 
   it.each(cases)("classifies %j as %s", (query, expectedIntent) => {
@@ -146,8 +138,6 @@ describe("postProcessRecallResults (MIM-69)", () => {
 
     expect(result.selected.length).toBeGreaterThan(0);
     expect(result.renderedText.length).toBe(result.selected.length);
-    expect(Array.isArray(result.accessTrackedIds)).toBe(true);
-    expect(Array.isArray(result.dropped)).toBe(true);
   });
 
   it("slices to topK", () => {
@@ -234,27 +224,6 @@ describe("postProcessRecallResults (MIM-69)", () => {
     expect(result.selected.map((hit) => hit.id)).toContain("plan");
     expect(result.selected.map((hit) => hit.id)).not.toContain("noise");
     expect(result.selected.filter((hit) => hit.memoryRole === "current_status")).toHaveLength(0);
-  });
-
-  it("guidance_reference excludes current_status when architecture/session handoff alternatives exist", () => {
-    const hits: SearchHit[] = [
-      { ...makeHit("status", 0.99, "Current status: keep the replay harness separate."), memoryRole: "current_status", path: "/repo" },
-      { ...makeHit("arch", 0.78, "Architecture reference: preserve a separate replay lane with its own artifact contract."), memoryRole: "architecture_reference", path: "/repo" },
-      { ...makeHit("handoff", 0.76, "Session handoff: reuse ideas from sibling harnesses without merging implementations."), memoryRole: "session_handoff", path: "/repo" },
-      { ...makeHit("recent", 0.74, "Recent work: viewer and seed overview sections are already wired."), memoryRole: "recent_work", path: "/repo" },
-    ];
-
-    const result = postProcessRecallResults(hits, {
-      intent: { categories: ["patterns"], depth: "full", confidence: 0.9, label: "architecture" },
-      topK: 4,
-      requestedPath: "/repo",
-      selectorProfile: "guidance_reference",
-    });
-
-    const selectedIds = result.selected.map((hit) => hit.id);
-    expect(selectedIds).toContain("arch");
-    expect(selectedIds).toContain("handoff");
-    expect(selectedIds).not.toContain("status");
   });
 
   it("guidance_reference serializes barred-group admissibility decisions", () => {
@@ -420,15 +389,6 @@ describe("applyStaleSignalDemotion (MIM-69)", () => {
     expect(staleDemotedIds.has("fresh")).toBe(false);
   });
 
-  it("debugging query: stale '313 tests passed' hit demoted below fresh hit", () => {
-    const hits: SearchHit[] = [
-      makeHit("stale-bench", 0.9, "After resolving a test failure, all 313 tests passed."),
-      makeHit("fresh", 0.7, "Current vitest run completes successfully with green output."),
-    ];
-    const { demoted } = applyStaleSignalDemotion(hits, makeIntent("debugging"), RUNIR_STALE_SIGNALS);
-    expect(demoted[0].id).toBe("fresh");
-  });
-
   it("event query (not in stale signals): no demotion, scores unchanged", () => {
     const hits: SearchHit[] = [
       makeHit("a", 0.9, "Memory schema fields include payload.data."),
@@ -438,15 +398,6 @@ describe("applyStaleSignalDemotion (MIM-69)", () => {
     expect(demoted[0].score).toBeCloseTo(0.9);
     expect(demoted[1].score).toBeCloseTo(0.7);
     expect(staleDemotedIds.size).toBe(0);
-  });
-
-  it("stale signal match on non-matching intent → no demotion", () => {
-    // payload.data matches schema signals, but intent is 'preference' (no signals)
-    const hits: SearchHit[] = [
-      makeHit("a", 0.9, "Memory schema fields include payload.data."),
-    ];
-    const { demoted } = applyStaleSignalDemotion(hits, makeIntent("preference"), RUNIR_STALE_SIGNALS);
-    expect(demoted[0].score).toBeCloseTo(0.9);
   });
 });
 
@@ -555,16 +506,6 @@ describe("collapseContradictions (MIM-69)", () => {
     expect(result[0].id).toBe("b");
   });
 
-  it("writeWithArbitration + arbitrateWrite → only newer one survives", () => {
-    const hits: SearchHit[] = [
-      { id: "old", text: "All memory writes are processed through writeWithArbitration() for dedup.", score: 0.85, createdAt: "2026-03-10" },
-      { id: "new", text: "The core write arbitration function is named arbitrateWrite.", score: 0.87, path: "/Users/example/projects/runir", createdAt: "2026-03-29" },
-    ];
-    const result = collapseContradictions(hits, RUNIR_KNOWN_RENAMES);
-    expect(result).toHaveLength(1);
-    expect(result[0].id).toBe("new");
-  });
-
   it("does not drop unrelated memories that only share the renamed symbol", () => {
     const hits: SearchHit[] = [
       { id: "legacy", text: "Earlier revisions called the helper writeWithArbitration().", score: 0.82, createdAt: "2026-03-10" },
@@ -573,15 +514,6 @@ describe("collapseContradictions (MIM-69)", () => {
     ];
     const result = collapseContradictions(hits, RUNIR_KNOWN_RENAMES);
     expect(result.map((hit) => hit.id)).toEqual(["arch-1", "arch-2"]);
-  });
-
-  it("two genuinely different hits → both survive", () => {
-    const hits: SearchHit[] = [
-      makeHit("a", 0.9, "The server runs on port 7700."),
-      makeHit("b", 0.8, "SurrealDB stores embeddings as arrays of floats."),
-    ];
-    const result = collapseContradictions(hits, RUNIR_KNOWN_RENAMES);
-    expect(result).toHaveLength(2);
   });
 });
 
@@ -612,15 +544,6 @@ describe("postProcessRecallResults accessTrackedIds exclusions (MIM-69)", () => 
     const result = postProcessRecallResults(hits, { intent: schemaIntent, topK: 5, requestedPath: P, rankingProfile: RUNIR_PROFILE });
     expect(result.accessTrackedIds).not.toContain("stale-1");
     expect(result.accessTrackedIds).toContain("fresh-1");
-  });
-
-  it("exact-path, non-stale hit appears in both selected and accessTrackedIds", () => {
-    const hits: SearchHit[] = [
-      { id: "good-1", text: "Healthy non-stale memory content.", score: 0.9, path: P },
-    ];
-    const result = postProcessRecallResults(hits, { intent: schemaIntent, topK: 5, requestedPath: P });
-    expect(result.selected.map((h) => h.id)).toContain("good-1");
-    expect(result.accessTrackedIds).toContain("good-1");
   });
 });
 

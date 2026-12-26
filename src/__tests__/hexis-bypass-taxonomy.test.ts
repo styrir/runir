@@ -77,12 +77,6 @@ describe("hexis bypass taxonomy", () => {
   });
 
   describe("mode 0 — normal (gate>0, signal present, no env disable)", () => {
-    it("emits all six scalar audit fields on every hit", () => {
-      // At this gap some hits fall outside the reorder window.
-      const hits = makeHits(10, 1.0, 0.001);
-      assertAudit(hits, applyHexisToHits(hits, makeHexis(), { gateEpsilon: 0.001 }));
-    });
-
     it("postHexisScore = preHexisScore + boost (boost > 0 for matching hit)", () => {
       const hits = makeHits(10, 1.0, 0.0005);
       const result = applyHexisToHits(hits, makeHexis(), { gateEpsilon: 0.001 });

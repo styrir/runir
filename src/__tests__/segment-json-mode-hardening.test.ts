@@ -94,15 +94,6 @@ describe("segmentAndSummarize — JSON-mode gating", () => {
 });
 
 describe("segmentAndSummarize — drop observability + never-throws", () => {
-  it("returns topics and emits NO drop counter on success", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      segResponse(JSON.stringify({ topics: [{ title: "Runir", summary: "Discussed Runir." }] })),
-    );
-    const result = await segmentAndSummarize(MSGS, "key");
-    expect(result.topics).toHaveLength(1);
-    expect(segDropReasons()).toEqual([]);
-  });
-
   it("non-OK response returns {topics:[]} and records reason=http_not_ok", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: false,

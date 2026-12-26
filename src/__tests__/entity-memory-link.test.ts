@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { RecordId } from "surrealdb";
 import {
   linkEntityToMemory,
-  getSupportingMemoryIds,
   getEntityByMemory,
 } from "../entities/entity-store.js";
 
@@ -55,15 +54,6 @@ describe("entity-to-memory linking", () => {
     const updateSql = mockDb.query.mock.calls[1][0];
     expect(updateSql).toContain("UPDATE");
     expect(updateSql).toContain("mentioned_in");
-  });
-
-  it("getSupportingMemoryIds: returns correct memory ID array", async () => {
-    mockDb.query.mockResolvedValueOnce([
-      [{ outs: ["memories:m1", "memories:m2", "memories:m3"] }],
-    ]);
-
-    const ids = await getSupportingMemoryIds(mockDb, "ent-1");
-    expect(ids).toEqual(["memories:m1", "memories:m2", "memories:m3"]);
   });
 
   it("getEntityByMemory: returns correct entity array", async () => {

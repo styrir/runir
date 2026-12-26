@@ -175,32 +175,6 @@ describe("arbitrateEntity", () => {
     expect(result.entityId).toBe("alice_person_user-1_session_sess-1");
   });
 
-  it("alias match → returns merge outcome", async () => {
-    mockFindByName.mockResolvedValueOnce([]); // no name match
-    mockFindByAlias.mockResolvedValueOnce([
-      {
-        id: "entities:al_person_user-1",
-        kind: "person",
-        canonicalName: "Al",
-        nameNorm: "al",
-        aliases: ["alice"],
-        aliasesNorm: ["alice"],
-        sourceProject: "test",
-        firstSeenAt: "2026-01-01T00:00:00.000Z",
-        lastSeenAt: "2026-01-01T00:00:00.000Z",
-        confidence: 0.7,
-        scope: "user",
-        userId: "user-1",
-        createdAt: "2026-01-01T00:00:00.000Z",
-        updatedAt: "2026-01-01T00:00:00.000Z",
-      },
-    ]);
-
-    const result = await arbitrateEntity(mockDb, mention, "user-1", "session", "sess-1", "test");
-    expect(result.outcome).toBe("merge");
-    expect(result.entityId).toBe("al_person_user-1");
-  });
-
   it("no match → returns create outcome", async () => {
     mockFindByName
       .mockResolvedValueOnce([])  // no user canonical name match

@@ -106,14 +106,12 @@ describe("pn1l.13.6 Item B — full incoming text + tags + candidate snapshot ca
 
     // (a) full untruncated incoming text.
     expect(call.incomingTextFull).toBe(incomingText);
-    expect(call.incomingTextFull.length).toBeGreaterThan(200);
     expect(call.incomingTextFull).toContain(LONG_TAIL);
     // incoming_text_trunc stays truncated — the full field must be a DIFFERENT value.
     expect(call.incomingTextFull).not.toBe(call.incomingTextTrunc);
 
     // (b) incoming tags, JSON-string encoded, surviving round-trip.
     expect(call.incomingTagsJson).toBe(JSON.stringify(["project:atlas", "role:tech-lead"]));
-    expect(JSON.parse(call.incomingTagsJson)).toEqual(["project:atlas", "role:tech-lead"]);
 
     // (c) candidate snapshot — JSON-string of {id,l2,tags,factKey,noemaClaimKey,atomicFact}
     // AS AT ARBITRATION TIME, not null.

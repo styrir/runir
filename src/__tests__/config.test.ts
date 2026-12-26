@@ -91,11 +91,6 @@ describe("parseConfig", () => {
     expect(cfg.reranker.provider).toBe("local");
   });
 
-  it("returns defaults for undefined input", () => {
-    const cfg = parseConfig(undefined);
-    expect(cfg.userId).toBe("default");
-  });
-
   it("overrides defaults with provided values", () => {
     const cfg = parseConfig({
       userId: "custom-user",

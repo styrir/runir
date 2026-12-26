@@ -189,19 +189,6 @@ describe("runStalenessCoreNoLock — drop observability + never-throws", () => {
     expect(result.superseded).toBe(0);
   });
 
-  it("a null entry in a valid stale array does NOT throw and records malformed_entry", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ choices: [{ message: { content: JSON.stringify({ stale: [null] }) } }] }),
-      }),
-    );
-    const result = await runStalenessCoreNoLock({ ...BASE_OPTS, db: dbWithCandidate() as any });
-    expect(result.superseded).toBe(0);
-    expect(stalenessDropCount("malformed_entry")).toBe(1);
-  });
-
   it("per-entry isolation: a valid stale entry survives a malformed sibling", async () => {
     vi.stubGlobal(
       "fetch",

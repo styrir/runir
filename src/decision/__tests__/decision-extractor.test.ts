@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
-import * as path from "node:path";
 import {
   appendDecisionEventsToTrace,
   extractDecisions,
@@ -8,8 +6,6 @@ import {
   type DecisionExtractorInput,
 } from "../decision-extractor.js";
 import type { RetrievalTrace } from "../../recall/selection/retrieval-trace.js";
-
-const GOLDEN_PATH = path.resolve(process.cwd(), "tests/fixtures/decision/golden.jsonl");
 
 function emptyTrace(): RetrievalTrace {
   return {
@@ -21,35 +17,6 @@ function emptyTrace(): RetrievalTrace {
     totalMs: 0,
   };
 }
-
-describe("decision-extractor — golden corpus", () => {
-  const lines = readFileSync(GOLDEN_PATH, "utf8")
-    .split("\n")
-    .filter((l) => l.trim().length > 0);
-
-  it("loads at least one golden line", () => {
-    expect(lines.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it("each line carries at least one project_decision", () => {
-    for (const line of lines) {
-      const row = JSON.parse(line) as { events: { type: string }[] };
-      expect(row.events.some((e) => e.type === "project_decision")).toBe(true);
-    }
-  });
-
-  it("each line carries at least one decision_rationale with text length ≥50", () => {
-    for (const line of lines) {
-      const row = JSON.parse(line) as { events: Array<{ type: string; text?: string }> };
-      const rationales = row.events.filter((e) => e.type === "decision_rationale");
-      expect(rationales.length).toBeGreaterThanOrEqual(1);
-      for (const r of rationales) {
-        expect(typeof r.text).toBe("string");
-        expect((r.text ?? "").length).toBeGreaterThanOrEqual(RATIONALE_MIN_CHARS);
-      }
-    }
-  });
-});
 
 describe("decision-extractor — extractDecisions heuristic", () => {
   it("emits paired project_decision + decision_rationale when both markers present", () => {

@@ -101,12 +101,6 @@ describe("buildFenceWrappedCodeExcerpt", () => {
       expect((twice.match(/```/g) ?? []).length).toBe(2);
     });
 
-    it("returns balanced input unchanged (no double-wrap)", () => {
-      const input = "Already fenced:\n```\nconst x = 1;\n```\nDone.";
-      const out = buildFenceWrappedCodeExcerpt(input);
-      expect(out).toBe(input);
-    });
-
     it("returns prose unchanged when no code markers present", () => {
       const input = "Just plain prose with no code markers anywhere.";
       const out = buildFenceWrappedCodeExcerpt(input);

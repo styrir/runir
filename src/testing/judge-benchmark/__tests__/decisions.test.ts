@@ -42,7 +42,6 @@ describe("lane decision functions", () => {
     expect(JEV_NOUL_V2_INSTRUCTIONS.startsWith("The state contains OLD, an earlier stored memory")).toBe(true);
     const hashes = ["jev-noul-v1", "jev-noul-v2", "jev-noul-v3"].map((id) => candidateById(id).candidateConfigHash);
     expect(new Set(hashes).size).toBe(3);
-    expect(candidateById("jev-noul-v1").candidateConfigHash).toBe(noul.candidateConfigHash);
   });
 
   it("applies the judge floor, noul probability, and choice argmax rules", () => {

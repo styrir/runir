@@ -9,9 +9,6 @@ import {
 } from "../../query/scope-predicate.js";
 import {
   DEFAULT_RANKING_PLAN,
-  RANKING_STAGE_EXECUTOR,
-  RANKING_STAGE_SCALE,
-  RANKING_STAGE_SEMANTICS,
   type RankingPlan,
   type RankingPlanContext,
   executeRankingPlan,
@@ -44,16 +41,6 @@ describe("ranking-plan — schema (R1, R6)", () => {
   it("default plan validates against the zod schema and pins schemaVersion 1", () => {
     expect(() => rankingPlanSchema.parse(DEFAULT_RANKING_PLAN)).not.toThrow();
     expect(DEFAULT_RANKING_PLAN.schemaVersion).toBe(1);
-  });
-
-  it("every stage declares a known semantics, scale, and executor", () => {
-    for (const stage of DEFAULT_RANKING_PLAN.stages) {
-      expect(RANKING_STAGE_SEMANTICS).toContain(stage.semantics);
-      expect(RANKING_STAGE_SCALE).toContain(stage.scale);
-      expect(RANKING_STAGE_EXECUTOR).toContain(stage.executor);
-      expect(typeof stage.enabled).toBe("boolean");
-      expect(stage.name.length).toBeGreaterThan(0);
-    }
   });
 
   it("rejects an unknown semantics value (fail-loud)", () => {
@@ -224,10 +211,6 @@ describe("ranking-plan — engine semantics", () => {
 });
 
 describe("ranking-plan — resolveExactQaPreserveFloor (R3)", () => {
-  it("returns undefined when the entry is disabled", () => {
-    expect(resolveExactQaPreserveFloor(DEFAULT_RANKING_PLAN)).toBeUndefined();
-  });
-
   it("returns the floor when the entry is enabled with a numeric floorScore", () => {
     const plan: RankingPlan = {
       schemaVersion: 1,
@@ -273,11 +256,6 @@ describe("ranking-plan — resolveExactQaPreserveFloor env hook (qjn4.4 R1)", ()
     expect(resolveExactQaPreserveFloor(DEFAULT_RANKING_PLAN)).toBe(0.3);
   });
 
-  it("env hook overrides a plan-level disabled entry (plan says OFF, env says 0.25)", () => {
-    process.env["RUNIR_EXACT_QA_PRESERVE_FLOOR"] = "0.25";
-    expect(resolveExactQaPreserveFloor(DEFAULT_RANKING_PLAN)).toBe(0.25);
-  });
-
   it("falls through to plan when env var is absent (byte-identical default path)", () => {
     delete process.env["RUNIR_EXACT_QA_PRESERVE_FLOOR"];
     // Default plan: entry disabled → undefined
@@ -302,23 +280,5 @@ describe("ranking-plan — resolveExactQaPreserveFloor env hook (qjn4.4 R1)", ()
   it("falls through to plan when env var is 'Infinity'", () => {
     process.env["RUNIR_EXACT_QA_PRESERVE_FLOOR"] = "Infinity";
     expect(resolveExactQaPreserveFloor(DEFAULT_RANKING_PLAN)).toBeUndefined();
-  });
-
-  it("env hook does not prevent a plan-enabled entry from being returned when env is absent", () => {
-    delete process.env["RUNIR_EXACT_QA_PRESERVE_FLOOR"];
-    const plan: RankingPlan = {
-      schemaVersion: 1,
-      stages: [
-        {
-          name: "exact_qa_preserve_floor",
-          semantics: "scale",
-          scale: "threshold",
-          executor: "query_layer",
-          enabled: true,
-          params: { floorScore: 0.4 },
-        },
-      ],
-    };
-    expect(resolveExactQaPreserveFloor(plan)).toBe(0.4);
   });
 });

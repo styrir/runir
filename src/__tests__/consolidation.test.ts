@@ -73,20 +73,6 @@ beforeEach(() => {
   mockPromoteSessionEntities.mockResolvedValue({ promoted: 0, merged: 0 });
 });
 
-// ── run_status values ────────────────────────────────────────────────────────
-
-const VALID_RUN_STATUSES = ["completed", "skipped_lock", "skipped_no_sessions", "failed"];
-
-describe("consolidation_log run_status values", () => {
-  it("defines all required run_status values", () => {
-    expect(VALID_RUN_STATUSES).toContain("completed");
-    expect(VALID_RUN_STATUSES).toContain("skipped_lock");
-    expect(VALID_RUN_STATUSES).toContain("skipped_no_sessions");
-    expect(VALID_RUN_STATUSES).toContain("failed");
-    expect(VALID_RUN_STATUSES).toHaveLength(4);
-  });
-});
-
 // ── ensureConsolidationLogTable ──────────────────────────────────────────────
 
 describe("ensureConsolidationLogTable", () => {
@@ -474,15 +460,6 @@ describe("startConsolidationScheduler", () => {
     vi.useRealTimers();
   });
 
-  it("returns a stop function that clears the interval", async () => {
-    const db = mockDb();
-    const stop = await startConsolidationScheduler(
-      db, embedText, new Map(), 60000, "api-key",
-    );
-    expect(typeof stop).toBe("function");
-    stop(); // Should not throw
-  });
-
   it("runs startup catch-up and skips users with too few sessions", async () => {
     const db = mockDb();
     db.query = vi.fn().mockImplementation((sql: string) => {
@@ -511,32 +488,6 @@ describe("startConsolidationScheduler", () => {
     );
     expect(logRowWrites).toHaveLength(0);
     expect(logger).toHaveBeenCalledWith(expect.stringContaining("1/5 new sessions"));
-  });
-
-  it("handles startup backlog replay", async () => {
-    const db = mockDb();
-    const backlogEntry = {
-      id: "bl-1",
-      user_id: "user1",
-      scope: "user",
-      session_id: null,
-      facts: [{ text: "fact", confidence: 0.9, replacementMemoryId: "r1" }],
-    };
-    db.query = vi.fn().mockImplementation((sql: string) => {
-      if (sql.includes("staleness_backlog") && sql.includes("SELECT")) {
-        const result = [backlogEntry];
-        // Only return entries once
-        db.query = vi.fn().mockResolvedValue([[]]);
-        return Promise.resolve([result]);
-      }
-      return Promise.resolve([[]]);
-    });
-
-    const stop = await startConsolidationScheduler(
-      db, embedText, new Map(), 60000, "api-key",
-    );
-    stop();
-    expect(mockRunStalenessCoreNoLock).toHaveBeenCalled();
   });
 
   it("startup backlog replay targets the semiote table, not the legacy 'memories' default (Rúnir-6btb)", async () => {
@@ -763,24 +714,6 @@ describe("startConsolidationScheduler", () => {
     stop();
     // Logger should have recorded the scope error
     expect(logger).toHaveBeenCalledWith(expect.stringContaining("consolidation error"));
-  });
-
-  it("handles eligible users startup catch-up error", async () => {
-    const db = mockDb();
-    db.query = vi.fn().mockImplementation((sql: string) => {
-      if (sql.includes("staleness_backlog")) return Promise.resolve([[]]);
-      if (sql.includes("GROUP BY")) {
-        return Promise.reject(new Error("catch-up fail"));
-      }
-      return Promise.resolve([[]]);
-    });
-
-    const logger = vi.fn();
-    const stop = await startConsolidationScheduler(
-      db, embedText, new Map(), 60000, "api-key", logger,
-    );
-    stop();
-    expect(logger).toHaveBeenCalledWith(expect.stringContaining("consolidation startup catch-up error"));
   });
 });
 

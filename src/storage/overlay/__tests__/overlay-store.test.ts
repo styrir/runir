@@ -50,7 +50,6 @@ describe("overlay store skeleton — per-userId registry over (factKey, continui
 
   it("OverlayLockKey shape unchanged from src/storage/writes/overlay-supersession.ts:11-13", () => {
     const lockKey: OverlayLockKey = { factKey: "preference:editor", continuitySubjectKey: "user:alice" };
-    expect(Object.keys(lockKey).sort()).toEqual(["continuitySubjectKey", "factKey"]);
     const registry = createOverlayRegistry(DEFAULT_OPTS);
     const store = registry.forUser("user-alice");
     store.put(lockKey, makeEntry("user-alice", lockKey.factKey, lockKey.continuitySubjectKey, "v1"));

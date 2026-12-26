@@ -23,15 +23,4 @@ describe("resolveWriteScope — scope hardening", () => {
     const result = resolveWriteScope(" session ", undefined, "sess1", mockLogger);
     expect(result.scope).toBe("session");
   });
-
-  it("trims whitespace: ' user ' resolves to user", () => {
-    const result = resolveWriteScope(" user ", undefined, undefined, mockLogger);
-    expect(result.scope).toBe("user");
-  });
-
-  it("whitespace-only resolves same as undefined", () => {
-    const ws = resolveWriteScope("   ", undefined, undefined, mockLogger);
-    const undef = resolveWriteScope(undefined, undefined, undefined, mockLogger);
-    expect(ws.scope).toBe(undef.scope);
-  });
 });

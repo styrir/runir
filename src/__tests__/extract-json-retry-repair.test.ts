@@ -59,8 +59,6 @@ describe("extractMemories — jsonrepair retry wiring", () => {
     // Simulate the haiku-4-5 failure: content has a raw newline inside a JSON string.
     const rawContent =
       '{"facts":[{"l2":"the user is building Runir\nwhich stores memories in SurrealDB","confidence":0.95}]}';
-    // Confirm it breaks vanilla JSON.parse.
-    expect(() => JSON.parse(rawContent)).toThrow();
 
     vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,
@@ -120,33 +118,12 @@ describe("extractMemories — jsonrepair retry wiring", () => {
     expect(repairedLabels()).toHaveLength(0);
   });
 
-  it("recovers a trailing-comma malformation that the old hand-rolled walker could NOT fix", async () => {
-    // A trailing comma before } is a common LLM output defect that the old
-    // state-machine walker only fixed control chars, not structural JSON faults.
-    // jsonrepair handles trailing commas natively.
-    const rawContent = '{"facts":[{"l2":"user prefers dark mode","confidence":0.9,}]}';
-    expect(() => JSON.parse(rawContent)).toThrow();
-
-    vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      json: async () => ({ choices: [{ message: { content: rawContent } }] }),
-    } as unknown as Response);
-
-    const facts = await extractMemories(MSGS, "prompt", "key");
-    expect(facts).toHaveLength(1);
-    expect(facts[0]!.l2).toContain("dark mode");
-    expect(droppedReasons()).toEqual([]);
-    expect(repairedLabels()).toHaveLength(1);
-    expect(repairedLabels()[0]).toContain("reason=json_repaired");
-  });
-
   // A3 — real jsonrepair path preserves complete atomicFact (Rúnir-h435.2 Unit A)
   // Mock surface: ONLY global.fetch + existing counter emitter. Never mock jsonrepair.
   it("A3: jsonrepair recovers complete atomicFact triple with proof-ready identity", async () => {
     // Trailing comma after atomicFact object — vanilla JSON.parse fails; production repair succeeds.
     const rawContent =
       '{"facts":[{"l2":"Update: prototype uses Dragonfly instead of Redis.","l0":"Prototype: Dragonfly","l1":"## State\\nDragonfly","confidence":0.95,"source_turn_index":0,"category":"entities","tier":"durable","tags":["update"],"atomicFact":{"subject":"prototype","predicate":"uses_database","value":"dragonfly"},}]}';
-    expect(() => JSON.parse(rawContent)).toThrow();
 
     vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,

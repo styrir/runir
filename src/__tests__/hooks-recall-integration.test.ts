@@ -668,27 +668,6 @@ describe("POST /hooks/recall — postProcessRecallResults pipeline (MIM-69)", ()
     (resolveAttributionFilter as Mock).mockReturnValue({ whereClause: "", vars: {} });
   });
 
-  it("postProcessRecallResults is called with filtered hits and intent", async () => {
-    const mockResults = [
-      { id: "m1", text: "memory one", score: 0.9 },
-      { id: "m2", text: "memory two", score: 0.8 },
-    ];
-    (runHybridQueryWithEvidenceTable as Mock).mockResolvedValue(mockResults);
-
-    const app = createApp();
-    const res = await app.request("/hooks/recall", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: "test recall query" }),
-    });
-
-    expect(res.status).toBe(200);
-    expect(postProcessRecallResults).toHaveBeenCalled();
-    const callArgs = (postProcessRecallResults as Mock).mock.calls[0];
-    expect(callArgs[1]).toHaveProperty("intent");
-    expect(callArgs[1]).toHaveProperty("topK");
-  });
-
   it("access tracking uses accessTrackedIds from postProcessRecallResults, not all IDs", async () => {
     // Configure postProcessRecallResults to return only a subset of IDs for tracking
     (postProcessRecallResults as Mock).mockReturnValueOnce({

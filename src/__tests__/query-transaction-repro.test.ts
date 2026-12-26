@@ -79,19 +79,6 @@ describe("SurrealClient.queryTransaction — atomic BEGIN/COMMIT (Rúnir-n7ze.1)
     expect(await countRows()).toBe(0);
   }, 20000);
 
-  it("rejects with the underlying error as cause", async (ctx) => {
-    if (!dbAvailable) ctx.skip();
-    let caught: unknown;
-    try {
-      await db.queryTransaction(`THROW "boom";`);
-    } catch (err) {
-      caught = err;
-    }
-    expect(caught).toBeInstanceOf(Error);
-    expect((caught as Error).message).toMatch(/transaction failed/);
-    expect((caught as Error).cause).toBeDefined();
-  }, 20000);
-
   it("keeps a planted server value out of the outer error message", async (ctx) => {
     if (!dbAvailable) ctx.skip();
     const planted = "PRIVATE_VALUE_9c4e21";

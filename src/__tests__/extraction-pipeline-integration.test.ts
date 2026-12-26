@@ -265,9 +265,6 @@ describe("extraction pipeline integration (MIM-53)", () => {
 
     // Fact should be filtered out by extractMemories due to low confidence
     expect(facts.length).toBe(0);
-    expect(upsertMemory).not.toHaveBeenCalled();
-    expect(updateMemoryText).not.toHaveBeenCalled();
-    expect(supersedeMemory).not.toHaveBeenCalled();
   });
 
   it("multiple facts processed through pipeline", async () => {

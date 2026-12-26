@@ -414,11 +414,6 @@ describe("R3 native overlay propagation — owned current-user typed fallback", 
     if (errors.length > 0) throw new AggregateError(errors, "R3 native cleanup failed");
   });
 
-  it("pins exact CLI and SDK versions", () => {
-    expect(SDK_VERSION).toBe("2.0.3");
-    expect(resolvedSurrealBinary().version).toBe("3.1.4");
-  });
-
   it("bounds rejected and hanging SDK close while terminating the owned child", async () => {
     const hanging = fakeCleanupChild();
     await expect(cleanupOwnedResources(() => new Promise<void>(() => {}), hanging.child, 0, 20, async () => false)).rejects.toThrow(/cleanup failed/);

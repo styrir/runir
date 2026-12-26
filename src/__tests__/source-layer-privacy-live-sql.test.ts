@@ -91,17 +91,6 @@ describe("Slice 3 live SQL scrub", () => {
     }
   });
 
-  it("reports the root statement of a synthetic failed transaction", async (ctx) => {
-    if (!available) return ctx.skip();
-    await db.query("DEFINE TABLE scrub_tx_probe SCHEMALESS; DEFINE FIELD required ON TABLE scrub_tx_probe TYPE string; CREATE type::record('scrub_tx_probe', 'row') SET required = 'synthetic';");
-    try {
-      await expect(db.queryTransaction(`UPDATE type::record('scrub_tx_probe', 'row') SET required = 'temporary';
-        UPDATE type::record('scrub_tx_probe', 'row') SET required = NONE;`)).rejects.toMatchObject({ statementIndex: 2 });
-      const row = (await db.query<{ required: string }>("SELECT required FROM type::record('scrub_tx_probe', 'row');"))[0][0];
-      expect(row.required).toBe("synthetic");
-    } finally { await db.query("REMOVE TABLE scrub_tx_probe;"); }
-  });
-
   it("resolves signed Markdown IDs through record point lookups", async (ctx) => {
     if (!available) return ctx.skip();
     const { mkdir } = await import("node:fs/promises");

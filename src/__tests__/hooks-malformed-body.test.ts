@@ -327,7 +327,6 @@ describe("/hooks/recall, /hooks/feedback, /hooks/capture malformed-body resilien
         headers: { "Content-Type": "application/json" },
         body: raw,
       });
-      expect(res.status).not.toBe(500);
       expect(res.status).toBe(200);
       expect(await res.json()).toMatchObject({ skipped: true, reason: "adaptive" });
       // The degrade path must short-circuit before retrieval runs.
@@ -341,7 +340,6 @@ describe("/hooks/recall, /hooks/feedback, /hooks/capture malformed-body resilien
         headers: { "Content-Type": "application/json" },
         body: raw,
       });
-      expect(res.status).not.toBe(500);
       expect(res.status).toBe(400);
       expect(await res.json()).toMatchObject({ error: "retrievalTraceId and answer are required" });
       // The degrade path must short-circuit before any trace lookup.
@@ -355,7 +353,6 @@ describe("/hooks/recall, /hooks/feedback, /hooks/capture malformed-body resilien
         headers: { "Content-Type": "application/json" },
         body: raw,
       });
-      expect(res.status).not.toBe(500);
       expect(res.status).toBe(200);
       expect(await res.json()).toMatchObject({ skipped: true, reason: "no messages" });
       // The degrade path must short-circuit before extraction runs.

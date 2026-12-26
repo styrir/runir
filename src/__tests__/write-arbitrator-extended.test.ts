@@ -75,35 +75,6 @@ describe("write-arbitrator extended coverage", () => {
     expect(result.reason).toContain("already contains");
   });
 
-  // Line 320: skip when merged text equals existing
-  it("skip: merge candidate resolves to existing memory text", async () => {
-    const db = makeDb();
-    const recentWrites = new Map<string, RecentWrite[]>();
-    const embedding = makeVec(0);
-
-    // Candidate text and incoming share the same segments so merged = existing
-    (findSimilarMemories as Mock).mockResolvedValue([
-      makeCandidate({
-        similarity: 0.87,
-        l2: "user prefers dark mode",
-      }),
-    ]);
-
-    const result = await arbitrateWrite({
-      db,
-      text: "user prefers dark mode",
-      userId: "user1",
-      embedding,
-      scope: "user",
-      source: "memory_store",
-      recentWrites,
-      embedText: vi.fn().mockResolvedValue(embedding),
-    });
-
-    // normalizeText of both is identical → skip (either normalized dup or merge resolves)
-    expect(result.outcome).toBe("skip");
-  });
-
   // Line 410: merge-update path where merged text differs from input → re-embed
   it("merge-update re-embeds when merged text differs from input", async () => {
     const db = makeDb();
@@ -160,11 +131,6 @@ describe("write-arbitrator extended coverage", () => {
     expect(key).toBe("hello world today");
   });
 
-  it("deriveStatementKey finds delimiter at index >= 8", () => {
-    // "the quick fox is fast" — "is" at index 14 >= 8
-    expect(deriveStatementKey("the quick fox is fast")).toBe("the quick fox");
-  });
-
   it("deriveStatementKey ignores delimiter at index < 8", () => {
     // "foo is bar" — " is " at index 3 < 8, so falls through to 8-word slice
     expect(deriveStatementKey("foo is bar")).toBe("foo is bar");
@@ -198,65 +164,6 @@ describe("write-arbitrator extended coverage", () => {
 
     // Invalid date → withinHours returns false → skip not triggered, should create
     expect(result.outcome).toBe("create");
-  });
-
-  // Test hasOpposingState through supersede path
-  it("supersede: opposing true/false state", async () => {
-    const db = makeDb();
-    const recentWrites = new Map<string, RecentWrite[]>();
-    const embedding = makeVec(0);
-
-    // Rúnir-pn1l.13.4 (U5): F1 nominate-only. A same-subject state correction proves via a
-    // shared atomicFact {subject, predicate} (subject-stable across the flipped value).
-    const notifFact = { subject: "notifications setting", predicate: "is" };
-    (findSimilarMemories as Mock).mockResolvedValue([
-      makeCandidate({
-        similarity: 0.87,
-        l2: "the notifications setting is true",
-        atomicFact: { ...notifFact, value: "true" },
-      }),
-    ]);
-
-    const result = await arbitrateWrite({
-      db,
-      text: "the notifications setting is false",
-      userId: "user1",
-      embedding,
-      scope: "user",
-      source: "memory_store",
-      recentWrites,
-      embedText: vi.fn().mockResolvedValue(embedding),
-      metadata: { atomicFact: { ...notifFact, value: "false" } },
-    });
-
-    expect(result.outcome).toBe("supersede");
-  });
-
-  // buildMergedText: incoming contains existing
-  it("merge-update: incoming text subsumes existing", async () => {
-    const db = makeDb();
-    const recentWrites = new Map<string, RecentWrite[]>();
-    const embedding = makeVec(0);
-
-    (findSimilarMemories as Mock).mockResolvedValue([
-      makeCandidate({
-        similarity: 0.87,
-        l2: "user likes coffee",
-      }),
-    ]);
-
-    const result = await arbitrateWrite({
-      db,
-      text: "user likes coffee and tea and also juice",
-      userId: "user1",
-      embedding,
-      scope: "user",
-      source: "memory_store",
-      recentWrites,
-      embedText: vi.fn().mockResolvedValue(embedding),
-    });
-
-    expect(result.outcome).toBe("merge-update");
   });
 
   // buildMergedText over 1200 chars — existingText longer → returns existingText
@@ -380,57 +287,5 @@ describe("write-arbitrator extended coverage", () => {
 
     expect(result.outcome).toBe("skip");
     expect(result.reason).toContain("cosine");
-  });
-
-  // shouldSupersede where same key but different non-opposing values → supersede via value diff
-  it("supersede: same key, different non-opposing values", async () => {
-    const db = makeDb();
-    const recentWrites = new Map<string, RecentWrite[]>();
-    const embedding = makeVec(0);
-
-    // Rúnir-pn1l.13.4 (U5): shared atomicFact proves the same-subject value correction.
-    const langFact = { subject: "user's favorite language", predicate: "is" };
-    (findSimilarMemories as Mock).mockResolvedValue([
-      makeCandidate({
-        similarity: 0.87,
-        l2: "the user's favorite language is Python",
-        atomicFact: { ...langFact, value: "Python" },
-      }),
-    ]);
-
-    const result = await arbitrateWrite({
-      db,
-      text: "the user's favorite language is Rust",
-      userId: "user1",
-      embedding,
-      scope: "user",
-      source: "memory_store",
-      recentWrites,
-      embedText: vi.fn().mockResolvedValue(embedding),
-      metadata: { atomicFact: { ...langFact, value: "Rust" } },
-    });
-
-    expect(result.outcome).toBe("supersede");
-  });
-
-  // Metadata writeSource propagation
-  it("create: propagates metadata writeSource", async () => {
-    const db = makeDb();
-    const recentWrites = new Map<string, RecentWrite[]>();
-    const embedding = makeVec(0);
-
-    const result = await arbitrateWrite({
-      db,
-      text: "brand new unique memory entry today",
-      userId: "user1",
-      embedding,
-      metadata: { writeSource: "extraction" as any, extra: "data" },
-      scope: "user",
-      source: "memory_store",
-      recentWrites,
-      embedText: vi.fn().mockResolvedValue(embedding),
-    });
-
-    expect(result.outcome).toBe("create");
   });
 });

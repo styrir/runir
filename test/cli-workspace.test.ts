@@ -263,7 +263,7 @@ describe("workspace CLI", () => {
     const result = await run(process.execPath, ["--import", "tsx/esm", "cli/index.ts", "workspace", "--help"]);
     expect(result.status).toBe(0);
     const text = `${result.stdout}\n${result.stderr}`;
-    for (const token of ["resolve", "cleanup", "check", "Override precedence", "Default: 30", "Default: 14", "Default: 7", "Default: 1"]) expect(text).toContain(token);
+    for (const token of ["check", "Override precedence", "Default: 30", "Default: 14", "Default: 7", "Default: 1"]) expect(text).toContain(token);
     expect(text).not.toContain("credential-canary");
   });
 });

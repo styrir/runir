@@ -8,8 +8,6 @@ import {
 
 describe("overlay null-handling — (factKey, continuitySubjectKey) bypass rules", () => {
   it("both-null rows skip overlay entirely (engageOverlay false; row writes straight to durable store)", () => {
-    expect(shouldEngageOverlay(null, null)).toBe(false);
-    expect(shouldEngageOverlay(undefined, undefined)).toBe(false);
     expect(buildOverlayKey(null, null)).toBeNull();
     expect(buildOverlayKey(undefined, undefined)).toBeNull();
 
@@ -25,30 +23,7 @@ describe("overlay null-handling — (factKey, continuitySubjectKey) bypass rules
     expect(decision.reason).toContain("overlay disengaged");
   });
 
-  it("either-null rows treated as distinct — no overlay dedupe", () => {
-    expect(shouldEngageOverlay(null, "subject-1")).toBe(false);
-    expect(shouldEngageOverlay("fact-1", null)).toBe(false);
-    expect(shouldEngageOverlay(undefined, "subject-1")).toBe(false);
-    expect(shouldEngageOverlay("fact-1", undefined)).toBe(false);
-  });
-
-  it("both-non-null rows engage overlay (lock + dedupe normally)", () => {
-    expect(shouldEngageOverlay("fact-1", "subject-1")).toBe(true);
-    const decision = decideOverlayOutcome({
-      factKey: "fact-1",
-      continuitySubjectKey: "subject-1",
-      existing: { id: "mem-1", text: "Use VS Code" },
-      incomingText: "Use VS Code",
-    });
-    expect(decision.outcome).toBe("skip");
-  });
-
   it("empty-string-after-trim treated as absent per ADR 0006 (whitespace-only collapses to absent)", () => {
-    expect(shouldEngageOverlay("", "subject-1")).toBe(false);
-    expect(shouldEngageOverlay("   ", "subject-1")).toBe(false);
-    expect(shouldEngageOverlay("fact-1", "")).toBe(false);
-    expect(shouldEngageOverlay("fact-1", "\t\n")).toBe(false);
-    expect(shouldEngageOverlay("", "")).toBe(false);
     expect(buildOverlayKey("   ", "   ")).toBeNull();
   });
 

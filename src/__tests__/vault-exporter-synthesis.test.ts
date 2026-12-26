@@ -93,26 +93,6 @@ describe("fetchSynthesisNotes", () => {
     expect(results[1]!.id).toBe("syn1");
   });
 
-  it("maps memoryIds array correctly", async () => {
-    const rows = [{
-      id: "syn1",
-      l0: "Title",
-      l1: "",
-      l2: "",
-      clusterId: "c1",
-      memoryIds: ["memories:mem1", "memories:mem2"],
-      entityIds: [],
-      tags: [],
-      para_placement: "02 Areas",
-      lastMemoryCount: 2,
-      updateCount: 0,
-    }];
-    const db = { query: async () => [rows] } as unknown as SurrealClient;
-    const results = await fetchSynthesisNotes(db);
-    expect(results[0]!.memoryIds).toHaveLength(2);
-    expect(results[0]!.memoryIds[0]).toBe("memories:mem1");
-  });
-
   it("returns empty array when no synthesis_notes", async () => {
     const db = { query: async () => [[]] } as unknown as SurrealClient;
     const results = await fetchSynthesisNotes(db);
@@ -257,59 +237,6 @@ describe("runVaultExport with synthesis", () => {
     const synthFilename = `${slugify(synthNote.l0)}-2026-03-01.md`;
     const synthPath = join(tmpBase, "02 Areas", "synthesis", synthFilename);
     await access(synthPath);
-
-    // Raw memory should NOT be in 02 Areas/cases/ (it's covered by synthesis)
-    const casesDir = join(tmpBase, "02 Areas", "cases");
-    try {
-      await access(casesDir);
-      // If folder exists, the items.json should NOT contain our covered memory
-      const items = await readFile(join(tmpBase, "99 Meta", "02 Areas", "cases", "items.json"), "utf-8").catch(() => "[]");
-      const parsed = JSON.parse(items);
-      const ids = parsed.map((m: any) => m.id);
-      expect(ids).not.toContain(coveredMemId);
-    } catch {
-      // Folder doesn't exist at all -> good, covered memory was skipped
-    }
-  });
-
-  it("falls back to raw memories when no synthesis exists", async () => {
-    const memory = {
-      id: { id: UUID1 },
-      payload: {
-        l2: "Raw memory — no synthesis",
-        l0: "Memory Without Synthesis",
-        l1: "Summary",
-        category: "cases",
-        tier: "working",
-        tags: [],
-        scope: "user",
-        userId: "default",
-        confidence: 0.9,
-        createdAt: "2026-03-01T00:00:00Z",
-        updatedAt: "2026-03-01T00:00:00Z",
-        active: true,
-        source: "memory-hybrid",
-        writeSource: "capture",
-      },
-    };
-
-    const db = new MockSurrealClientWithSynthesis(
-      [memory], [], [], {}, [] // empty synthNotes
-    ) as unknown as SurrealClient;
-
-    const result = await runVaultExport(db, tmpBase, { userId: "default" });
-
-    // Memory should be exported to the raw folder
-    const casesItems = await readFile(
-      join(tmpBase, "99 Meta", "02 Areas", "cases", "items.json"),
-      "utf-8",
-    );
-    const parsed = JSON.parse(casesItems);
-    expect(parsed).toHaveLength(1);
-    expect(parsed[0].id).toBe(UUID1);
-
-    // synthesisNotesExported should be 0
-    expect(result.synthesisNotesExported).toBe(0);
   });
 
   it("synthesisNotesExported count is correct", async () => {

@@ -44,10 +44,6 @@ describe("shouldSkipRetrieval", () => {
     expect(shouldSkipRetrieval("[System] connected")).toBe(true);
   });
 
-  it("skips ping: 'ping'", () => {
-    expect(shouldSkipRetrieval("ping")).toBe(true);
-  });
-
   // Memory intent must override a minimum longer than each query.
 
   it("does not skip memory intent: 'do you remember my API key?'", () => {

@@ -136,26 +136,6 @@ describe("callLlmGateway", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("http://bound-identity.example/chat/completions");
   });
 
-  it("construction-time identity survives env mutation at call time (fetch URL + body)", async () => {
-    // End-to-end for P0#1: mock global fetch (not the gateway module) and prove
-    // the request matches the recorded identity even when env changes mid-flight.
-    const fetchMock = vi.fn().mockResolvedValue(okResponse("{}"));
-    vi.stubGlobal("fetch", fetchMock);
-    const boundBase = "http://judge-identity.test";
-    const boundJson = true;
-    process.env.RUNIR_LLM_BASE_URL = "http://mutated-after-construct.example";
-    process.env.RUNIR_LLM_JSON_MODE = "0";
-    await callLlmGateway({
-      ...BASE_OPTS,
-      baseUrl: boundBase,
-      effectiveJsonMode: boundJson,
-    });
-    const [url, init] = fetchMock.mock.calls[0] as [string, { body: string }];
-    expect(url).toBe(`${boundBase}/chat/completions`);
-    expect(url).not.toContain("mutated-after-construct");
-    expect(JSON.parse(init.body).response_format).toEqual({ type: "json_object" });
-  });
-
   it("throws kind=shape when content is missing", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

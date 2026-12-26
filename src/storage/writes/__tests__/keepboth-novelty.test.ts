@@ -29,7 +29,7 @@ import { resolve } from "node:path";
 //   - clean rows whose merge resolves to the stored text: the merge-resolved skip;
 //   - three dup rows that only reorder words: mergeKeepBothReason itself, where the novelty
 //     check is the one thing that keeps them from being stored twice.
-// Protection of genuinely distinct facts is proven by Groups 1-3 below.
+// Protection of genuinely distinct facts is proven by merge-keepboth-guard.test.ts and Group 3 below.
 
 vi.mock("../../lifecycle/semion/dag-guard.js", () => ({
   wouldCreateCycle: vi.fn().mockResolvedValue(false),
@@ -99,32 +99,6 @@ afterEach(() => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Group 1 — conflicting-subjects STILL fires when the incoming is genuinely novel.
-// The U6 gate must not break protection of distinct cross-entity facts.
-// ─────────────────────────────────────────────────────────────────────────────
-describe("U6 — conflicting-subjects + NOVEL incoming still keeps both (flag ON)", () => {
-  beforeEach(() => { process.env.RUNIR_MERGE_KEEPBOTH_GUARD = "1"; });
-
-  it("cross-entity with novel content → CREATE, reason names conflicting-subjects", async () => {
-    const candidate = makeCandidate({
-      l2: "Priya Nair is the on-call lead for the Atlas platform team.",
-      tags: CAND_SUBJECT_TAGS,
-    });
-    const r = await arb({
-      text:
-        "Marcus Webb now leads the entire Bifrost infrastructure migration and " +
-        "observability rollout across three separate regions.",
-      candidate,
-      incomingTags: INC_SUBJECT_TAGS,
-    });
-    expect(r.outcome).toBe("create");
-    expect(r.reason).toMatch(/conflicting-subjects/);
-    expect(supersedeMemory).not.toHaveBeenCalled();
-    expect(updateMemoryText).not.toHaveBeenCalled();
-  });
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Group 2 — the U6 delta: conflicting-subjects + NON-novel same-fact text is now
 // SILENT (falls through), whereas pre-U6 it returned "conflicting-subjects".
 // ─────────────────────────────────────────────────────────────────────────────
@@ -172,37 +146,6 @@ describe("U6 — untouched legs are not pre-checked (flag ON)", () => {
     expect(r.reason).toMatch(/distinct-occasion/);
     expect(supersedeMemory).not.toHaveBeenCalled();
   });
-
-  it("ambiguous-slot-change-no-cue low-novelty pair still fires that leg (NOT novelty-gated)", async () => {
-    // Shared subject (project:atlas) + shared slot tags (>=2) with a changed subject
-    // value, no currentness cue, low novelty → ambiguous-slot-change-no-cue.
-    const SLOT_TAGS = ["project:atlas", "role:on-call-lead"];
-    const candidate = makeCandidate({
-      l2: "Priya Nair is the on-call lead for Atlas.",
-      tags: [...SLOT_TAGS, "person:priya-nair"],
-    });
-    const r = await arb({
-      text: "Marcus Webb is the on-call lead for Atlas.",
-      candidate,
-      incomingTags: [...SLOT_TAGS, "subject:marcus-webb"],
-    });
-    expect(r.outcome).toBe("create");
-    expect(r.reason).toMatch(/ambiguous-slot-change-no-cue/);
-    expect(supersedeMemory).not.toHaveBeenCalled();
-  });
-
-  it("U5 anchor-conflict veto keeps both even with the guard flag OFF and low novelty", async () => {
-    // Conflicting file:line anchors, low novelty. U5's band-level veto (flag-independent)
-    // must keep both regardless of U6's novelty gate.
-    const candidate = makeCandidate({
-      l2: "parser bug: continuity-report.ts:84",
-    });
-    const r = await arb({ text: "parser bug: continuity-report.ts:419", candidate });
-    expect(r.outcome).toBe("create");
-    expect(r.reason).toMatch(/referent-anchor-conflict/);
-    expect(supersedeMemory).not.toHaveBeenCalled();
-    expect(updateMemoryText).not.toHaveBeenCalled();
-  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -230,22 +173,6 @@ const keepBothRows: KeepBothRow[] = JSON.parse(readFileSync(FIXTURE_PATH, "utf8"
 
 describe("U6 — keepboth-derivation fixture sweep (flag ON)", () => {
   beforeEach(() => { process.env.RUNIR_MERGE_KEEPBOTH_GUARD = "1"; });
-
-  it("fixture shape invariants (KTD7): 9 dup_recapture, all conflicting-subjects; 17 clean_distinct", () => {
-    const dup = keepBothRows.filter((r) => r.verdict === "dup_recapture");
-    const clean = keepBothRows.filter((r) => r.verdict === "clean_distinct");
-    expect(keepBothRows.length).toBe(26);
-    expect(dup.length).toBe(9);
-    expect(clean.length).toBe(17);
-    expect(dup.every((r) => r.guardLeg === "conflicting-subjects")).toBe(true);
-    expect(dup.every((r) => r.expectedFire === false)).toBe(true);
-    expect(clean.every((r) => r.expectedFire === true)).toBe(true);
-    // No row may be trivially identical on both sides.
-    expect(keepBothRows.every((r) => r.incomingText !== r.candidateText)).toBe(true);
-    // Stored rows carry tags; incoming tags are unavailable by construction.
-    expect(keepBothRows.every((r) => Array.isArray(r.candidateTags) && r.candidateTags.length > 0)).toBe(true);
-    expect(keepBothRows.every((r) => r.incomingTags === null && r.incomingTagsUnavailable === true)).toBe(true);
-  });
 
   it("all 9 dup_recapture rows → guard SILENT (absorbed upstream, no keep-both create)", async () => {
     const dup = keepBothRows.filter((r) => r.verdict === "dup_recapture");

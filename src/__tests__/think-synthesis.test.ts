@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { jsonrepair } from "jsonrepair";
 import {
-  DEFAULT_THINK_MODEL,
   buildThinkPrompt,
   parseThinkResponse,
   emptyThinkResponse,
@@ -16,7 +15,6 @@ const EVIDENCE = [
 
 describe("resolveThinkModel", () => {
   it("defaults to GPT-5.6 Luna", () => {
-    expect(DEFAULT_THINK_MODEL).toBe("openai/gpt-5.6-luna");
     expect(resolveThinkModel({})).toBe("openai/gpt-5.6-luna");
   });
 

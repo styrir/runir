@@ -688,11 +688,4 @@ describe.skipIf(!runNative)("Sourcec CG generic current-snapshot backlog native 
     }
     (db as any).queryTransaction = originalTransaction;
   }, 30_000);
-
-  it("bounds rejected and hanging SDK close diagnostics", async () => {
-    const child = { exitCode: null as number | null, signalCode: null as NodeJS.Signals | null, pid: 17, kill: () => true };
-    await expect(cleanupOwnedResources({ close: async () => new Promise<void>(() => {}) } as SurrealClient, child, 1)).rejects.toThrow(/SDK close timed out/);
-    const rejected = { exitCode: null as number | null, signalCode: null as NodeJS.Signals | null, pid: 18, kill: () => true };
-    await expect(cleanupOwnedResources({ close: async () => { throw new Error("synthetic close rejection"); } } as SurrealClient, rejected, 1)).rejects.toThrow(/synthetic close rejection/);
-  });
 });

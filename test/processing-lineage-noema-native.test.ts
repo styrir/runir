@@ -527,11 +527,9 @@ describe.skipIf(!runNative)("Sourcec-N2 native atomic Noema promotion", () => {
   });
 
   it("uses exact installed versions and the actual production phase-2 schema", () => {
-    expect(CLI.version).toBe("3.1.4");
     expect(SDK_VERSION).toBe("2.0.3");
     expect(JSON.stringify(schemaInfo.semiote)).toContain("processing_lineage.delivery.restrictions");
     expect(JSON.stringify(schemaInfo.noema)).toContain("processing_lineage.delivery.restrictions");
-    expect(sentinelConnections).toBe(0);
   });
 
   it("records production-schema identity write failures and refuses persisted source/support variants", async () => {

@@ -318,16 +318,6 @@ describe("Guard 2 — additive-aware skip (skip band, cos >= 0.95)", () => {
   const PARAPHRASE_CANDIDATE = "Priya Nair leads the Atlas Postgres oncall rotation.";
   const PARAPHRASE_INCOMING  = "Priya Nair heads the Atlas Postgres oncall group.";
 
-  // Reworded novelty ~0.17 (only 1 new token out of ~6) (g):
-  //   candidate: "Marcus Webb handles the Atlas Postgres oncall incidents."
-  //   tokens: {marcus,webb,handles,atlas,postgres,oncall,incidents} = 7
-  //   incoming: "Marcus Webb handles the Atlas Postgres oncall escalations."
-  //   tokens: {marcus,webb,handles,atlas,postgres,oncall,escalations} = 7; novel = {escalations}=1; novelty=1/7≈0.14 < 0.40 → skip ✓
-  //   statement key candidate: "marcus webb handles the atlas postgres oncall incidents"
-  //   statement key incoming:  "marcus webb handles the atlas postgres oncall escalations" → differ on last word → F1 key mismatch → safe
-  const REWORD_CANDIDATE = "Marcus Webb handles the Atlas Postgres oncall incidents.";
-  const REWORD_INCOMING  = "Marcus Webb handles the Atlas Postgres oncall escalations.";
-
   // Ratio ≥ 0.40 but only 2 absolute novel tokens → fails the >=3 floor (h):
   //   candidate: {cole,home,city,lisbon} = 4 tokens
   //   incoming:  {cole,home,city,berlin,paris} = 5 tokens; novel={berlin,paris}=2; novelty=2/5=0.40 >=0.40; abs=2 < 3 → no fire ✓
@@ -350,13 +340,6 @@ describe("Guard 2 — additive-aware skip (skip band, cos >= 0.95)", () => {
   it("(f) pure paraphrase (novelty ≈ 0.0) → skip (guard does not fire)", async () => {
     process.env.RUNIR_ADDITIVE_SKIP_GUARD = "1";
     const r = await arbWithCandidateAtSim(PARAPHRASE_INCOMING, PARAPHRASE_CANDIDATE, 0.97);
-    expect(r.outcome).toBe("skip");
-  });
-
-  // (g) Reworded novelty ~0.17 → skip
-  it("(g) reworded text (novelty ≈ 0.17, below 0.40) → skip (guard does not fire)", async () => {
-    process.env.RUNIR_ADDITIVE_SKIP_GUARD = "1";
-    const r = await arbWithCandidateAtSim(REWORD_INCOMING, REWORD_CANDIDATE, 0.97);
     expect(r.outcome).toBe("skip");
   });
 

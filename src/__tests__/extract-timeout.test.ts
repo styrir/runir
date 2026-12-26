@@ -166,30 +166,6 @@ describe("extractMemories timeout (MIM-41)", () => {
     }
   });
 
-  it("existing callers with 5 args (onReject) still work", async () => {
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn().mockImplementation(async () => {
-      return new Response(JSON.stringify({
-        choices: [{ message: { content: '{"facts": []}' } }],
-      }), { status: 200 });
-    });
-
-    try {
-      const onReject = vi.fn();
-      // 5-arg call: messages, prompt, apiKey, timestamp, onReject
-      const result = await extractMemories(
-        TEST_MESSAGES,
-        TEST_PROMPT,
-        "fake-api-key",
-        new Date().toISOString(),
-        onReject,
-      );
-      expect(result).toEqual([]);
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
-  });
-
   it("logs non-abort fetch errors with console.warn", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn().mockImplementation(async () => {

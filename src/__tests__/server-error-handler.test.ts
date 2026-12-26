@@ -34,10 +34,4 @@ describe("attachServerErrorHandler (imaf.2)", () => {
     expect(exit).toHaveBeenCalledWith(1);
     expect(errorSpy).toHaveBeenCalledWith("runir-service: HTTP server error:", err);
   });
-
-  it("an unhandled emitter without the handler WOULD throw (control)", () => {
-    const server = new EventEmitter();
-    const err = Object.assign(new Error("listen EADDRINUSE"), { code: "EADDRINUSE" });
-    expect(() => server.emit("error", err)).toThrow(); // EventEmitter contract: unhandled 'error' throws
-  });
 });

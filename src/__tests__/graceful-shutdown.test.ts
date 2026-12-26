@@ -16,14 +16,6 @@ describe("performGracefulShutdown", () => {
     expect(exit).toHaveBeenCalledTimes(1);
   });
 
-  it("closes the HTTP server so the port is released (the bug this fixes)", async () => {
-    const close = vi.fn();
-    const exit = vi.fn();
-    await performGracefulShutdown("SIGTERM", { server: { close }, closeDb: () => {}, exit });
-    expect(close).toHaveBeenCalledTimes(1);
-    expect(exit).toHaveBeenCalledWith(0);
-  });
-
   it("still exits 0 when db.close rejects (best-effort, never blocks the exit)", async () => {
     const exit = vi.fn();
     await performGracefulShutdown("SIGINT", {

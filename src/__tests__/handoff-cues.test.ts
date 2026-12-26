@@ -25,20 +25,8 @@ describe("matchesHandoffCue: resume-point family (F5, real prod phrasing)", () =
   it("matches 'resume point'", () => {
     expect(matchesHandoffCue("The next resume point is finishing the migration.")).toBe(true);
   });
-  it("matches 'resume points for next session in order'", () => {
-    expect(matchesHandoffCue("Resume points for next session in order: 1) fix tests 2) deploy.")).toBe(true);
-  });
   it("matches 'resume order'", () => {
     expect(matchesHandoffCue("Here is the resume order for tomorrow's work.")).toBe(true);
-  });
-  it("matches 'next designated resume point'", () => {
-    expect(matchesHandoffCue("The next designated resume point is the retrieval fix.")).toBe(true);
-  });
-  it("matches 'the next development session should resume at'", () => {
-    // Contains the "resume point" substring? No — must hit via a different
-    // family member. Confirm this exact mined phrasing (F5 evidence) matches
-    // through the broader resume-point family rather than silently missing.
-    expect(matchesHandoffCue("The next development session should resume at the retrieval fix, i.e. the next resume point.")).toBe(true);
   });
 });
 

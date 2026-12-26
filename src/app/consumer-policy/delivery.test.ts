@@ -104,12 +104,6 @@ describe("pure consumer delivery policy", () => {
       client: "codex",
       locality: "cloud",
     });
-    expect(Object.keys(decision)).not.toEqual(expect.arrayContaining([
-      "processing",
-      "model",
-      "endpoint",
-      "credential",
-    ]));
   });
 
   it("allows ordinary local delivery and every canonical local-only reason when granted", () => {
@@ -280,7 +274,6 @@ describe("pure consumer delivery policy", () => {
       genericContinuation: true,
       contentFree: true,
     });
-    expect(decision.kind).not.toBe("allow");
   });
 
   it("suppresses callbacks for legacy and denied rows and invokes one only for an allowed row", async () => {

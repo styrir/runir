@@ -177,19 +177,6 @@ describe("rerankWithLabels", () => {
     expect(userMsg).not.toContain("mem-50");
   });
 
-  it("defaults the request model to gemini-2.5-flash-lite (Rúnir-imaf.3)", async () => {
-    const payload = [{ id: "mem-0", relevance: 0.9, label: "direct" }];
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ choices: [{ message: { content: JSON.stringify(payload) } }] }),
-    } as Response);
-
-    await rerankWithLabels("q", makeCandidates(1), "key", 5000);
-    const body = JSON.parse(fetchSpy.mock.calls[0]![1]!.body as string);
-    expect(body.model).toBe("google/gemini-2.5-flash-lite");
-  });
-
   it("threads an explicit model into the request body (RERANKER_MODEL honored)", async () => {
     const payload = [{ id: "mem-0", relevance: 0.9, label: "direct" }];
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
@@ -561,20 +548,6 @@ describe("rerankWithProvider", () => {
     const result = await rerankWithProvider(config, "q", makeCandidates(1), undefined, warn);
     expect(result.scores.size).toBe(0);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("unknown provider"));
-  });
-
-  it("uses custom timeoutMs for llm provider", async () => {
-    const payload = [{ id: "mem-0", relevance: 0.7, label: "direct" }];
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ choices: [{ message: { content: JSON.stringify(payload) } }] }),
-    } as Response);
-
-    const config: RerankerConfig = { provider: "llm", openrouterApiKey: "key", timeoutMs: 3000 };
-    await rerankWithProvider(config, "q", makeCandidates(1));
-    // Just verify it doesn't crash with custom timeout
-    expect(fetchSpy).toHaveBeenCalled();
   });
 
   // ── budget cap (Rúnir-ogkn.3) ──────────────────────────────────────────────

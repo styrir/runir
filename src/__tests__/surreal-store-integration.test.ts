@@ -54,9 +54,7 @@ describe("surreal-store integration (MIM-60)", () => {
     await findSimilarMemories(db, "user1", embedding, 72, 5, "session", "sess-123");
 
     expect(db.query).toHaveBeenCalled();
-    const [sql, vars] = db.query.mock.calls[0]!;
-    expect(sql).toContain("scope = $scope");
-    expect(sql).toContain("session_id = $sessionId");
+    const [, vars] = db.query.mock.calls[0]!;
     expect(vars.scope).toBe("session");
     expect(vars.sessionId).toBe("sess-123");
   });

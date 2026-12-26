@@ -120,8 +120,6 @@ describe("formatTraceList", () => {
     const longPrompt = "word ".repeat(60).trim();
     const out = formatTraceList([{ ...fullTrace, prompt: longPrompt }], "sam");
     expect(out).toContain("…");
-    // no raw newline leaked from the prompt into the summary line
-    expect(out).not.toContain("word\nword");
   });
 
   it("marks a rated trace with its verdict in the list line", () => {

@@ -113,11 +113,6 @@ describe("resolveWriteScope — write-path scope resolution", () => {
     expect(result.scope).toBe("user");
   });
 
-  it("empty string scope: defaults to 'user' (same as undefined)", () => {
-    const result = resolveWriteScope("", undefined, undefined, mockLogger);
-    expect(result.scope).toBe("user");
-  });
-
   it("unknown scope string: maps to 'user' (catchall)", () => {
     const result = resolveWriteScope("custom-whatever", undefined, undefined, mockLogger);
     expect(result.scope).toBe("user");

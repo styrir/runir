@@ -34,14 +34,7 @@ describe("ensureEntityTables", () => {
     const calls = mockQuery.mock.calls.map((c: any[]) => c[0] as string);
     expect(calls.filter((s) => s.includes("DEFINE TABLE"))).toHaveLength(2);
     expect(calls.some((s) => s.includes("DEFINE TABLE OVERWRITE entity_edges TYPE RELATION FROM entities TO entities | memories | semiote"))).toBe(true);
-    expect(calls.filter((s) => s.includes("DEFINE FIELD"))).toHaveLength(
-      calls.filter((s) => s.includes("DEFINE FIELD")).length,
-    );
-    expect(calls.filter((s) => s.includes("DEFINE INDEX"))).toHaveLength(
-      calls.filter((s) => s.includes("DEFINE INDEX")).length,
-    );
     // Check specific important fields
-    expect(calls.some((s) => s.includes("entity_edges"))).toBe(true);
     expect(calls.some((s) => s.includes("provenance"))).toBe(true);
     expect(calls.some((s) => s.includes("idx_ee_unique"))).toBe(true);
     // aliases_enriched_at: written by entity-alias-enricher; the SCHEMAFULL

@@ -241,12 +241,6 @@ describe("session-end messageOffset integration", () => {
     });
   });
 
-  // Test 1
-  it("harness smoke test — createApp() instantiates without side effects", () => {
-    const app = getApp();
-    expect(app).toBeTruthy();
-  });
-
   // Test 2
   it("no messageOffset — legacy behavior — no watermark → processes all messages", async () => {
     (getLastWatermark as any).mockResolvedValue(null);

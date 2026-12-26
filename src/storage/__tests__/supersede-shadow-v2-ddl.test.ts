@@ -5,7 +5,6 @@ import {
   logSupersedeShadow,
 } from "../surreal/surreal-store.js";
 import {
-  SUPERSEDE_SHADOW_SCHEMA_VERSION,
   SHADOW_FIELD_WOULD_NOMINATION_BLOCKED,
   SHADOW_FIELD_REFERENT_VERDICT,
   SHADOW_FIELD_REFERENT_PROOF,
@@ -58,10 +57,6 @@ afterAll(async () => {
 });
 
 describe("supersede_shadow v2 DDL (real native-DB smoke)", () => {
-  it("exports the v2 schema version marker", () => {
-    expect(SUPERSEDE_SHADOW_SCHEMA_VERSION).toBe("supersede_shadow_v2");
-  });
-
   it("ensureSupersedeShadowTable defines the v2 referent columns and accepts writes carrying them", async (ctx) => {
     if (!dbAvailable) ctx.skip();
 

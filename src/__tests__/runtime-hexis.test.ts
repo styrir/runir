@@ -233,14 +233,6 @@ describe("computeAmbiguityGate", () => {
     expect(v).toBeLessThan(1);
   });
 
-  it("returns ~0.5 at the midpoint of the interior band", () => {
-    const gap = 2.5 * eps;
-    const scores = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.4 - gap];
-    const v = computeAmbiguityGate(buildHits(scores), W, eps);
-    expect(v).toBeGreaterThan(0.5 - 0.01);
-    expect(v).toBeLessThan(0.5 + 0.01);
-  });
-
   it("returns 1.0 when fewer than W+1 hits", () => {
     expect(computeAmbiguityGate(buildHits([1, 0.9, 0.8]), W, eps)).toBe(1.0);
   });

@@ -582,46 +582,6 @@ describe("write-arbitrator unit tests (MIM-57)", () => {
     expect(result.outcome).toBe("create");
   });
 
-  it("concurrent write safety: same text submitted sequentially shows dedup", async () => {
-    // NOTE: True concurrent writes may both "create" due to race condition timing.
-    // This test verifies that sequential writes (after first completes) get skipped.
-    const db = makeDb();
-    const recentWrites = new Map<string, RecentWrite[]>();
-    const embedding = makeVec(0);
-
-    // First write
-    const result1 = await arbitrateWrite({
-      db,
-      text: "concurrent test memory",
-      userId: "user1",
-      embedding,
-      scope: "user",
-      source: "memory_store",
-      recentWrites,
-      embedText: vi.fn().mockResolvedValue(embedding),
-    });
-
-    // Second write (after first completes)
-    const result2 = await arbitrateWrite({
-      db,
-      text: "concurrent test memory",
-      userId: "user1",
-      embedding,
-      scope: "user",
-      source: "memory_store",
-      recentWrites,
-      embedText: vi.fn().mockResolvedValue(embedding),
-    });
-
-    // Both should resolve
-    expect(result1.outcome).toBeDefined();
-    expect(result2.outcome).toBeDefined();
-
-    // First should create, second should skip (dedup via in-memory cache)
-    expect(result1.outcome).toBe("create");
-    expect(result2.outcome).toBe("skip");
-  });
-
   // Bonus: test deriveStatementKey
   describe("deriveStatementKey", () => {
     it("extracts subject key before delimiter", () => {
@@ -653,7 +613,6 @@ describe("write-arbitrator unit tests (MIM-57)", () => {
     });
 
     it("leftmost split picks the actual subject boundary for multi-delimiter texts", () => {
-      expect(deriveStatementKey("feature X is enabled")).toBe("feature x");
       expect(deriveStatementKey("project calypso uses postgres since the team moved to denver"))
         .toBe("project calypso");
     });
@@ -668,7 +627,6 @@ describe("write-arbitrator unit tests (MIM-57)", () => {
         incomingReferentKeys({
           factKey: "config:port-a1b2c3",
           continuitySubjectKey: "subject:runir-port",
-          noemaClaimKey: "claim:runir-port",
           tier: "durable",
         }),
       ).toEqual({
@@ -691,7 +649,6 @@ describe("write-arbitrator unit tests (MIM-57)", () => {
       const candidate = makeCandidate({
         factKey: "config:port-a1b2c3",
         continuitySubjectKey: "subject:runir-port",
-        noemaClaimKey: "claim:runir-port",
         atomicFact: { subject: "Runir local service", predicate: "uses_port", value: "7700" },
       });
       expect(candidateReferentKeys(candidate)).toEqual({

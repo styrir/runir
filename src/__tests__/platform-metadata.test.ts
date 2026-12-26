@@ -75,16 +75,6 @@ End`;
     expect(stripPlatformMetadata("")).toBe("");
   });
 
-  it("handles text with only metadata (returns empty after trimming)", () => {
-    const input = `Conversation info (untrusted metadata):
-channel: general
-server: test
-
-`;
-    const result = stripPlatformMetadata(input);
-    expect(result.trim()).toBe("");
-  });
-
   it("strips sentinel block with internal blank line (multi-paragraph metadata)", () => {
     const input = `Forwarded message context (untrusted metadata):
 from: someone

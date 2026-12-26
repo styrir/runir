@@ -120,8 +120,6 @@ describe("health routes", () => {
     expect(after.ledger_write_failures).toBe(before.ledger_write_failures + 1);
     // Sanity: module counter agrees with /health surface.
     expect(getLedgerWriteFailures()).toBe(after.ledger_write_failures);
-    // Not hard-coded zeros after real activity.
-    expect(after.verdict + after.transport_error + after.confirmed + after.ledger_write_failures).toBeGreaterThan(0);
   });
 
   it("/ready returns 200 when bootstrap and db checks are ready", async () => {

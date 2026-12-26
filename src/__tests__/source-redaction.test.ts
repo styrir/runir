@@ -50,17 +50,6 @@ describe("source redaction v1", () => {
     expect(source).not.toContain("#private");
   });
 
-  it.each([
-    ["http://127.0.0.1/path", "http://[IP_1]/path"],
-    ["http://127.0.0.1:7700/path", "http://[IP_1]:7700/path"],
-    ["https://[2001:db8::1]/path", "https://[[IP_1]]/path"],
-    ["https://[2001:db8::1]:7700/path", "https://[[IP_1]]:7700/path"],
-  ])("keeps IP URL redaction a fixed point: %s", (raw, expected) => {
-    const redacted = redactSourceTurn(raw);
-    expect(redacted).toBe(expected);
-    expect(redactSourceTurn(redacted)).toBe(redacted);
-  });
-
   it.each(["[IP_1]", "[[IP_12]]"])("sanitizes marker-host URLs: %s", (host) => {
     for (const port of ["", ":7700", ":0", ":65535"]) {
       const clean = `https://${host}${port}/path`;

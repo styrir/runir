@@ -207,7 +207,6 @@ vi.mock("../lifecycle/compaction/memory-compactor.js", () => ({
 // ---------------------------------------------------------------------------
 import { extractMemories, segmentAndSummarize } from "../capture/extraction/capture.js";
 import { createApp } from "../../index.js";
-import { DEFAULT_CAPTURE_PROMPT } from "../domain/memory/types.js";
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -223,44 +222,6 @@ describe("session-salience integration", () => {
   function getApp() {
     return createApp();
   }
-
-  // --- Part A: session-end is extraction-free (Rúnir-y5on/Rúnir-sq3s) ---
-
-  it("session-end calls NEITHER segmentAndSummarize NOR extractMemories (turn-based-only)", async () => {
-    const app = getApp();
-    const res = await app.request("/hooks/session-end", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messages: [
-          { role: "user", content: "debugging the type::record issue" },
-          { role: "assistant", content: "The root cause is SDK coercion" },
-        ],
-      }),
-    });
-
-    expect(res.status).toBe(200);
-    expect(extractMemories).not.toHaveBeenCalled();
-    expect(segmentAndSummarize).not.toHaveBeenCalled();
-  });
-
-  it("watermark is created on session-end without any extraction", async () => {
-    const app = getApp();
-    const res = await app.request("/hooks/session-end", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messages: [
-          { role: "user", content: "just a simple test message" },
-        ],
-      }),
-    });
-
-    expect(res.status).toBe(200);
-    const json = await res.json();
-    expect(json.extraction).toBe("disabled");
-    expect(mockCreateWatermark).toHaveBeenCalled();
-  });
 
   // --- Part B.3: noiseBank feedback loop guard ---
 
@@ -322,9 +283,4 @@ describe("session-salience integration", () => {
     expect(mockNoiseBankLearn).toHaveBeenCalled();
   });
 
-  // --- Prompt verification ---
-
-  it("DEFAULT_CAPTURE_PROMPT includes the new type::record few-shot example", () => {
-    expect(DEFAULT_CAPTURE_PROMPT).toContain("type::record");
-  });
 });

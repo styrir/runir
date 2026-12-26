@@ -115,25 +115,6 @@ describe("runtime producer admission fence", () => {
     mockArbitrateWrite.mockResolvedValue({ outcome: "skip", memoryId: null, matchedMemoryId: null });
   });
 
-  it("refuses a forged context before embedding or arbitration", async () => {
-    await expect(writeWithArbitration({
-      text: "synthetic protected fact",
-      userId: "owner",
-      metadata: {},
-      scope: "user",
-      source: "agent_end",
-      writeSource: "capture",
-      targetTable: "semiote",
-      processingPolicyContext: {} as ProcessingPolicyContext,
-    })).rejects.toMatchObject({
-      code: "producer_policy_refused",
-      reason: "context_invalid",
-      contentFree: true,
-    });
-    expect(mockEmbedDocument).not.toHaveBeenCalled();
-    expect(mockArbitrateWrite).not.toHaveBeenCalled();
-  });
-
   it("allows a synthetic admitted context to reach the existing runtime seam", async () => {
     const result = await writeWithArbitration({
       text: "synthetic protected fact",

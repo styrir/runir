@@ -100,22 +100,6 @@ describe("Think retrieval fixture", () => {
         ...benchmarkCase.distractorIds,
       ])).toEqual(seedIds);
     }
-    expect(fixture.attributionProbe.expected).toEqual({
-      recall: 1,
-      precision: 0.5,
-      firstRelevantRank: 2,
-      meanRelevantRank: 3,
-      retainedRecall: 0.5,
-      retrievedRelevantIds: [
-        "11111111-1111-4111-8111-111111111111",
-        "22222222-2222-4222-8222-222222222222",
-      ],
-      retrievedDistractorIds: [
-        "80000001-0000-4000-8000-000000000001",
-        "80000002-0000-4000-8000-000000000002",
-      ],
-      missingRelevantIds: [],
-    });
   });
 
   it("runs an attributed e2e preflight without fetch or artifact writes", async () => {

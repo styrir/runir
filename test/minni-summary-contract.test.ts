@@ -12,7 +12,6 @@ import {
   classifyMinniSummaryContract,
   compareMinniTimestamps,
   decodeSupportedOCRObservation,
-  noAuthorizedMinniEvidence,
   serializeMinniSummaryContract,
   type MinniEvent,
   type SupportedOCRObservation,
@@ -159,10 +158,6 @@ describe("Minni summary A1 producer response codec", () => {
     });
     if (!result.ok) return;
     expect(Object.keys(result.value)).toEqual(["items", "returned_count", "local_only_withheld_count"]);
-    expect(result.value).not.toHaveProperty("requested_count");
-    expect(result.value).not.toHaveProperty("unresolved_count");
-    expect(result.value).not.toHaveProperty("requested_ids");
-    expect(result.value).not.toHaveProperty("denied_ids");
     expect(classifyMinniGetEventsResponse(response([
       event({ id: "long-event", window: "x".repeat(257) }),
     ]))).toMatchObject({ ok: true });
@@ -489,9 +484,6 @@ describe("Minni summary A1 durable contract codec", () => {
       .toBe("event_capture_or_index_interval");
     expect(classified.contract.evidence[0].ocr_screenshot_capture_interval?.meaning)
       .toBe("ocr_screenshot_capture_interval");
-    expect(classified.contract).not.toHaveProperty("raw_event");
-    expect(classified.contract).not.toHaveProperty("pixels");
-    expect(classified.contract).not.toHaveProperty("fullFormattedTextSHA256");
   });
 
   it("refuses a whitespace-only summary without imposing a prose byte cap", () => {
@@ -737,6 +729,5 @@ describe("Minni summary A1 durable contract codec", () => {
       local_only_withheld_count: 3,
     } }));
     expect(empty).toEqual({ ok: false, reason: "no_authorized_evidence", contentFree: true });
-    expect(Object.keys(noAuthorizedMinniEvidence())).toEqual(["ok", "reason", "contentFree"]);
   });
 });

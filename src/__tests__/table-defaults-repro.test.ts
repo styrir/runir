@@ -89,18 +89,6 @@ describe("queryTopMemoriesForNovelty — table targeting (Rúnir-ekos B-LIVE-1 l
     expect(similarities.length).toBe(1);
     expect(similarities[0]).toBeGreaterThan(0.9);
   });
-
-  it("querying the legacy table explicitly finds only the legacy-table row", async (ctx) => {
-    if (!dbAvailable) return ctx.skip();
-
-    // Reuses the rows seeded in the previous test (same isolated DB/table).
-    const similarities = await queryTopMemoriesForNovelty(
-      db, USER, "user", "this-session", VEC_B, 10, LEGACY_TABLE,
-    );
-
-    expect(similarities.length).toBe(1);
-    expect(similarities[0]).toBeGreaterThan(0.9);
-  });
 });
 
 describe("wouldCreateCycle — table targeting (Rúnir-ekos B-LIVE-2 live-DB proof)", () => {

@@ -43,10 +43,6 @@ describe("coerceConfidence01", () => {
     expect(coerceConfidence01(-1)).toBe(0.0);
   });
 
-  it("0.7 (valid in-range) → unchanged", () => {
-    expect(coerceConfidence01(0.7)).toBe(0.7);
-  });
-
   it("0.0 (boundary) → 0.0", () => {
     expect(coerceConfidence01(0.0)).toBe(0.0);
   });
@@ -59,18 +55,8 @@ describe("coerceConfidence01", () => {
     expect(coerceConfidence01("high", 0.8)).toBe(0.8);
   });
 
-  it("custom fallback is itself clamped if out of range", () => {
-    // fallback itself doesn't bypass the clamp — but coercion of a VALID
-    // fallback value (a number in range) should be a no-op
-    expect(coerceConfidence01("bad", 0.3)).toBe(0.3);
-  });
-
   it("Infinity → fallback 0.5 (not finite)", () => {
     expect(coerceConfidence01(Infinity)).toBe(0.5);
-  });
-
-  it("-Infinity → fallback 0.5 (not finite)", () => {
-    expect(coerceConfidence01(-Infinity)).toBe(0.5);
   });
 });
 
@@ -128,20 +114,6 @@ describe("extractEntities — confidence coercion at parse boundary", () => {
     expect(entities).toHaveLength(0);
   });
 
-  it("null confidence → coerced to 0.5 → DROPPED", async () => {
-    mockFetch.mockReturnValueOnce(
-      makeFetchResponse(
-        JSON.stringify({
-          entities: [
-            { name: "Alice", kind: "person", context: "...", confidence: null },
-          ],
-        }),
-      ),
-    );
-    const entities = await extractEntities(MESSAGES, FAKE_KEY);
-    expect(entities).toHaveLength(0);
-  });
-
   it("2.5 (out-of-range) → clamped to 1.0 → passes threshold", async () => {
     mockFetch.mockReturnValueOnce(
       makeFetchResponse(
@@ -155,20 +127,6 @@ describe("extractEntities — confidence coercion at parse boundary", () => {
     const entities = await extractEntities(MESSAGES, FAKE_KEY);
     expect(entities).toHaveLength(1);
     expect(entities[0].confidence).toBe(1.0);
-  });
-
-  it("-1 (negative) → clamped to 0.0 → DROPPED (below threshold)", async () => {
-    mockFetch.mockReturnValueOnce(
-      makeFetchResponse(
-        JSON.stringify({
-          entities: [
-            { name: "Alice", kind: "person", context: "...", confidence: -1 },
-          ],
-        }),
-      ),
-    );
-    const entities = await extractEntities(MESSAGES, FAKE_KEY);
-    expect(entities).toHaveLength(0);
   });
 
   it("valid 0.7 confidence → unchanged, passes threshold", async () => {

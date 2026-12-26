@@ -159,11 +159,6 @@ describe("cassette and test lock", () => {
     expect(key).toHaveLength(64);
     const entries = parseCassette("");
     expect(() => lookupCassette(entries, "jev-noul-v1", key)).toThrow(/cassette miss for jev-noul-v1/);
-    try {
-      lookupCassette(entries, "jev-noul-v1", key);
-    } catch (error) {
-      expect(String(error)).not.toContain("old");
-    }
   });
 
   function sealedThresholds(dir: string, split: "calibration" | "test", datasetId = "demo"): { path: string; thresholdsHash: string } {

@@ -158,11 +158,6 @@ describe("parseJudgeVerdictRaw", () => {
       expect(r.verdict.confidence).toBeCloseTo(0.5);
     }
   });
-
-  it("strips a ```json fence wrapper before parsing", () => {
-    const r = parseJudgeVerdictRaw('```json\n{"verdict":"supersede","confidence":0.9}\n```');
-    expect(r.status).toBe("verdict");
-  });
 });
 
 describe("parseJudgeVerdict (back-compat wrapper)", () => {

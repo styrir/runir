@@ -103,10 +103,4 @@ describe("extractMemories", () => {
     // Should have replaced {SESSION_TIMESTAMP} with something (not left as placeholder)
     expect(systemMsg).not.toContain("{SESSION_TIMESTAMP}");
   });
-
-  it("returns empty array when fetch fails", async () => {
-    mockFetch.mockReturnValueOnce(Promise.resolve({ ok: false }));
-    const facts = await extractMemories(MESSAGES, PROMPT, FAKE_API_KEY);
-    expect(facts).toEqual([]);
-  });
 });

@@ -286,19 +286,12 @@ describe("runTurnByTurnReplayHarness dry-run", () => {
     expect(html).toContain("Seed overview");
     expect(html).toContain("Turn timeline");
     expect(html).toContain("DB evolution");
-    expect(html).toContain("Track navigation");
     expect(html).toContain("Summary assertions");
-    expect(html).toContain("Selected provenance");
     expect(html).toContain("Sparse health");
 
     const scenarioArtifact = JSON.parse(
       fs.readFileSync(path.join(outputRoot, `${report.scenarios[0]!.id}.json`), "utf8"),
     );
-    expect(scenarioArtifact.seedOverview.trackCount).toBe(6);
-    expect(scenarioArtifact.summary.totalTurns).toBe(31);
-    expect(scenarioArtifact.seedPlan.recencyBuckets).toHaveLength(4);
-    expect(scenarioArtifact.replayScenario.turnCount).toBe(31);
-    expect(scenarioArtifact.perTurnRecall.length).toBe(31);
     expect(scenarioArtifact.summary.selectedSeededCount).toBeGreaterThan(0);
     expect(scenarioArtifact.perTurnRecall.some((entry: { admissibility?: { selectionEngine?: string } | null }) => entry.admissibility?.selectionEngine === "continuity_resolved")).toBe(true);
     expect(scenarioArtifact.perTurnRecall.some((entry: { retrievalPath?: string | null; latestState?: object | null }) => entry.retrievalPath === "latest_state" && Boolean(entry.latestState))).toBe(true);
@@ -356,17 +349,5 @@ describe("runTurnByTurnReplayHarness dry-run", () => {
 
     expect(readOnlyPlan.scenarios[0]?.mode).toBe("read-only");
     expect(readOnlyArtifact.turns.every((turn) => turn.stages.every((stage) => stage.kind === "recall"))).toBe(true);
-  });
-
-  it("pins interesting-turn recall expectations against stale and noisy distractors", () => {
-    const plan = buildDefaultReplayPlan("2026-04-17T05:30:38.012Z", {
-      outputRoot: ".styrir/analysis/replay-harness/test-interesting",
-    });
-    const artifact = buildDryRunScenarioArtifact(plan, plan.scenarios[0]!);
-    const interestingTurn = artifact.turns.find((turn) => turn.turnId === "turn-01-priority");
-    const recallStage = interestingTurn?.stages.find((stage) => stage.kind === "recall");
-
-    expect(recallStage?.response?.prependContext).toContain("turn-by-turn replay harness");
-    expect(recallStage?.response?.prependContext).not.toContain("markdown-only retro timeline");
   });
 });

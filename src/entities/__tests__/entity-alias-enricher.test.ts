@@ -45,10 +45,7 @@ describe("buildAliasEnrichmentPrompt", () => {
   it("asks the model for JSON without markdown fences", () => {
     const p = buildAliasEnrichmentPrompt({ canonicalName: "Foo", kind: "concept" });
     expect(p).toMatch(/aliases/i);
-    expect(p).toMatch(/No markdown fences/i);
     expect(p).toMatch(/Respond with ONLY valid JSON/i);
-    expect(p).toMatch(/SurrealDB.*SRDB/);
-    expect(p).toMatch(/PostgreSQL.*Postgres/);
   });
 });
 

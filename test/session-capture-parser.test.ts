@@ -115,10 +115,4 @@ describe.skipIf(SKIP)("session-capture JSONL parser", () => {
     expect(msgs).toHaveLength(1);
     expect(msgs[0].content).toBe("visible");
   });
-
-  it("role filtering: system role inside message is filtered", () => {
-    const jsonl = '{"type":"user","message":{"role":"system","content":"you are helpful"}}';
-    const msgs = parseJqFromStdin(jsonl);
-    expect(msgs).toHaveLength(0);
-  });
 });

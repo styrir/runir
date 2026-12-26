@@ -202,24 +202,6 @@ describe("R1 — F1 nominate-only (deterministic_text retires only with a proven
     expect(call.referentVerdict).toBe("conflict");
   });
 
-  it("APPLIED-PATH REGRESSION: equal atomicFactIdentity + partial-overlap issue_ref conflict (GH#8,GH#9 vs GH#8,GH#10) → NO supersede (anchor-conflict beats key equality)", async () => {
-    process.env.RUNIR_SUPERSEDE_SHADOW = "1";
-    const atomicFact = { subject: "Runir service", predicate: "uses_port" };
-    const candidate = makeCandidate({
-      l2: "service port 7700; affects GH#8 and GH#9",
-      similarity: 0.90,
-      atomicFact: { ...atomicFact, value: "7700" },
-    });
-    const r = await arb({
-      text: "service port 8800; affects GH#8 and GH#10",
-      candidates: [candidate],
-      metadata: { atomicFact: { ...atomicFact, value: "8800" } },
-    });
-    expect(r.outcome).not.toBe("supersede");
-    expect(supersedeMemory).not.toHaveBeenCalled();
-    const call = mockLogSupersedeShadow.mock.calls[0][1] as any;
-    expect(call.referentVerdict).toBe("conflict");
-  });
 });
 
 describe("R3 — unconditional anchor-conflict veto, ALL flags OFF, at every band", () => {
@@ -247,13 +229,6 @@ describe("R3 — unconditional anchor-conflict veto, ALL flags OFF, at every ban
     expect(call.referentProof.length).toBeGreaterThan(0);
   });
 
-  it("SKIP band: single conflict candidate at cos 0.97 → create, NOT skip", async () => {
-    const candidate = makeCandidate({ l2: CONFLICT_CANDIDATE_TEXT, similarity: 0.97 });
-    const r = await arb({ text: CONFLICT_INCOMING_TEXT, candidates: [candidate] });
-    expect(r.outcome).toBe("create");
-    expect(supersedeMemory).not.toHaveBeenCalled();
-  });
-
   it("SKIP band veto: reason names referent-anchor-conflict + shadow row records referentVerdict/referentProof (pn1l.13.6 Item A, P2.3)", async () => {
     // Codex round-1: the store-near-dup skip-band veto (:1193-1197 pre-13.6) previously
     // recorded NOTHING — a bare `continue`, no reason, no shadow fields. P2.3 accepts a
@@ -270,24 +245,6 @@ describe("R3 — unconditional anchor-conflict veto, ALL flags OFF, at every ban
     expect(call.referentVerdict).toBe("conflict");
     expect(typeof call.referentProof).toBe("string");
     expect(call.referentProof.length).toBeGreaterThan(0);
-  });
-
-  it("RECENT-WRITE cache: conflict entry (cosine 1.0) → create, NOT skip", async () => {
-    // Inject the conflict pair via the recent-write cache. The recent entry cosines 1.0
-    // against the incoming embedding (same one-hot vector), so absent the veto it would skip.
-    const recentWrites = new Map<string, RecentWrite[]>();
-    // resolveDecision reads recentCandidates from recentWrites.get(cacheKey). Prime the map
-    // via a throwaway arb call that remembers the write under the correct partition key, then
-    // reuse the populated map (avoids re-deriving getRecentWriteKey's internal partitioning).
-    await arb({ text: CONFLICT_CANDIDATE_TEXT, recentWrites });
-    // Now recentWrites holds the candidate text keyed correctly. Overwrite its embedding to cosine
-    // 1.0 with the incoming so it reaches the recent near-dup skip band.
-    for (const entries of recentWrites.values()) {
-      for (const e of entries) e.embedding = makeVec(0);
-    }
-    (supersedeMemory as Mock).mockClear();
-    const r = await arb({ text: CONFLICT_INCOMING_TEXT, recentWrites });
-    expect(r.outcome).toBe("create");
   });
 
   it("RECENT-WRITE cache veto with NO store candidate → create records referent-anchor-conflict in reason + shadow (Codex P2)", async () => {

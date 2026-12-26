@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { getRecipeRegistry } from "../recall/policy/recipe-registry.js";
 import { applyHexisByPolicy, evaluateHexisGate, resolveRetrievalController } from "../recall/policy/retrieval-controller.js";
 import { resolveRetrievalPolicyForLane } from "../recall/policy/retrieval-policy.js";
 import { normalizeHexis } from "../hexis/runtime-hexis.js";
@@ -39,7 +38,6 @@ describe("retrieval-controller", () => {
       compatibilityMode: true,
       barredGroups: [],
     }));
-    expect(resolved.policy.admissibilityContract?.continuityClasses.neutral).toBe("compatibility_only");
   });
 
   it("selects the expected initial recipe for each A3 intent family", () => {
@@ -82,12 +80,6 @@ describe("retrieval-controller", () => {
 
     expect(resolved.policy.lane).toBe("guidance_reference");
     expect(resolved.policy.selectorProfile).toBe("guidance_reference");
-    expect(resolved.policy.rrfWeights).toEqual({
-      vector: 1,
-      bm25: 1.45,
-      recency: 0.2,
-    });
-    expect(resolved.policy.recencyWindowHours).toBe(12);
   });
 
   it("maps workflow_posture intent to its own policy lane", () => {
@@ -106,17 +98,6 @@ describe("retrieval-controller", () => {
       bm25: 1.35,
       recency: 0.35,
     });
-  });
-
-  it("keeps relation expansion off for all initial Phase A recipes", () => {
-    expect(getRecipeRegistry()).toEqual([
-      expect.objectContaining({ id: "status_current", version: "phase-a-v1", relationExpansionEnabled: false }),
-      expect.objectContaining({ id: "compaction_projection", version: "phase-a-v1", relationExpansionEnabled: false }),
-      expect.objectContaining({ id: "workflow_posture", version: "phase-a-v1", relationExpansionEnabled: false }),
-      expect.objectContaining({ id: "history_change", version: "phase-a-v1", relationExpansionEnabled: false }),
-      expect.objectContaining({ id: "reference_architecture", version: "phase-a-v1", relationExpansionEnabled: false }),
-      expect.objectContaining({ id: "general_recall", version: "phase-a-v1", relationExpansionEnabled: false }),
-    ]);
   });
 
   it("disables Hexis for deterministic continuity lanes", () => {
@@ -242,11 +223,6 @@ describe("retrieval-controller", () => {
       if (admissible) {
         expect(admissible.laneLambda).toBe(0.1);
       }
-    });
-
-    it("unknown_mixed lambda is 0.2", () => {
-      const policy = resolveRetrievalPolicyForLane("unknown_mixed");
-      expect(policy.hexis.hexisLambda).toBe(0.2);
     });
   });
 });

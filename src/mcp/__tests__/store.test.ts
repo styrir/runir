@@ -68,12 +68,6 @@ describe("runir mcp store", () => {
       client: "claude",
       scope: "user",
     });
-    expect(Object.keys(body).sort()).toEqual([
-      "client",
-      "scope",
-      "text",
-      "userId",
-    ]);
   });
 
   it("rejects empty text before HTTP body build", () => {

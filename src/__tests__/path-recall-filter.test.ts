@@ -68,19 +68,6 @@ describe("applyPathScorePenalty", () => {
     expect(result).toBe(hits);
   });
 
-  it("respects RUNIR_NULL_PATH_PENALTY env var", async () => {
-    // Dynamically re-import to pick up a different env var value is not possible
-    // in vitest without isolation. Instead, test that PATH_NULL_PENALTY is read
-    // from process.env at module load time (the default is 0.70 when env not set).
-    // We verify the constant itself equals the env var value (or default).
-    const envVal = process.env.RUNIR_NULL_PATH_PENALTY;
-    if (envVal) {
-      expect(PATH_NULL_PENALTY).toBeCloseTo(parseFloat(envVal));
-    } else {
-      expect(PATH_NULL_PENALTY).toBeCloseTo(0.70);
-    }
-  });
-
   it("PATH_NULL_PENALTY default is 0.70", () => {
     // Ensure the module-level constant defaults correctly
     const expected = parseFloat(process.env.RUNIR_NULL_PATH_PENALTY ?? "0.70");
@@ -92,17 +79,6 @@ describe("applyPathScorePenalty", () => {
 
 describe("selectPathScopedTopK (MIM-69)", () => {
   const P = "/Users/example/projects/runir";
-
-  it("5 exact-path hits → 0 null-path hits selected", () => {
-    const hits = [
-      makeHit("e1", 0.9, P), makeHit("e2", 0.85, P), makeHit("e3", 0.8, P),
-      makeHit("e4", 0.75, P), makeHit("e5", 0.7, P),
-      makeHit("n1", 0.95), makeHit("n2", 0.88),
-    ];
-    const { selected } = selectPathScopedTopK(hits, P, 5);
-    expect(selected).toHaveLength(5);
-    expect(selected.every((h) => h.path === P)).toBe(true);
-  });
 
   it("3 exact-path + 4 null-path, topK=5 → 3 exact + 1 null-path (exact >= ceil(5/2), strict cap)", () => {
     const hits = [

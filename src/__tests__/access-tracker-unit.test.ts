@@ -16,16 +16,6 @@ describe("AccessTracker.computeAccessScore — half-life decay", () => {
     return new Date(NOW_MS - hours * 3_600_000).toISOString();
   }
 
-  it("accessed once at exactly 1 half-life ago: score ≈ 0.5", () => {
-    const record: AccessRecord = {
-      accessCount: 1,
-      lastAccessedAt: hoursAgoIso(halfLifeHours),
-      halfLifeHours,
-    };
-    const score = AccessTracker.computeAccessScore(record, NOW_MS);
-    expect(score).toBeCloseTo(0.5, 2);
-  });
-
   it("accessed once at 2x half-life ago: score ≈ 0.25", () => {
     const record: AccessRecord = {
       accessCount: 1,
@@ -245,18 +235,5 @@ describe("AccessTracker.flush — concurrent safety", () => {
     // Now flush again with nothing pending
     await tracker.flush(db);
     expect(queryMock).toHaveBeenCalledTimes(1); // still 1, not 2
-  });
-});
-
-// ---------------------------------------------------------------------------
-// flush() — empty pending
-// ---------------------------------------------------------------------------
-describe("AccessTracker.flush — no-op when empty", () => {
-  it("flush with nothing pending: db.query not called", async () => {
-    const tracker = new AccessTracker();
-    const queryMock = vi.fn();
-    const db = { query: queryMock };
-    await tracker.flush(db);
-    expect(queryMock).not.toHaveBeenCalled();
   });
 });

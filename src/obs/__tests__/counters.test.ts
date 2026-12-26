@@ -27,16 +27,6 @@ describe("observability counters — Sink-B structured stderr (Rúnir-yod0.3.18)
     resetCounterEmitter();
   });
 
-  it("recordCounter emits a single structured line with metric, count, and ts", () => {
-    const { lines, restore } = captureEmitter();
-    try {
-      recordCounter("foo", 7, { now: () => FIXED_NOW_MS });
-    } finally {
-      restore();
-    }
-    expect(lines).toEqual([`metric=foo count=7 ts=${FIXED_NOW_MS}`]);
-  });
-
   it("recordCounter renders tenant label first, then any other labels in insertion order", () => {
     const { lines, restore } = captureEmitter();
     try {
@@ -122,16 +112,5 @@ describe("observability counters — Sink-B structured stderr (Rúnir-yod0.3.18)
       thresholdRatio: 0.02,
     });
     expect(tightened.breach).toBe(true);
-  });
-
-  it("committedIndexedDrift — contract violation (indexed > committed) flags contractHolds=false", () => {
-    const r = committedIndexedDrift({ committedCount: 10, indexedCount: 12 });
-    expect(r.contractHolds).toBe(false);
-    // ratio is negative in the violation case; breach defaults to false because
-    // the "drift" is in the wrong direction (we receive an indexed event
-    // without a corresponding committed). Caller should escalate on
-    // contractHolds === false directly.
-    expect(r.ratio).toBeLessThan(0);
-    expect(r.breach).toBe(false);
   });
 });

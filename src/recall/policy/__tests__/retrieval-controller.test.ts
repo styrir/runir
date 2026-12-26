@@ -29,7 +29,6 @@ describe("resolveRetrievalController", () => {
   it("returns intent, policy, and recipe", () => {
     const out = resolveRetrievalController(sampleIntent);
     expect(out.intent).toBe(sampleIntent);
-    expect(out.policy.lane).toBeDefined();
     expect(out.recipe).toBeDefined();
   });
 

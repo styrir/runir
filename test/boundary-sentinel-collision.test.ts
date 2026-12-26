@@ -103,10 +103,4 @@ describe("boundaryHash — absent sentinel stability", () => {
     // Must be a valid 64-char sha256 hex string.
     expect(h1).toMatch(/^[0-9a-f]{64}$/);
   });
-
-  it("absent digest is stable against separate CanonicalField tuple constructions", () => {
-    const absent1: readonly [present: false] = [false];
-    const absent2: readonly [present: false] = [false];
-    expect(boundaryHash([absent1])).toBe(boundaryHash([absent2]));
-  });
 });

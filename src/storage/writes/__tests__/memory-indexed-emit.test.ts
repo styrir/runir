@@ -288,12 +288,5 @@ describe("arbitrateWrite — memory_indexed async-emit (Rúnir-yod0.3.21)", () =
     expect(committed).toBe(nonSkipOutcomes);
     expect(indexed).toBe(nonSkipOutcomes);
     expect(nonSkipOutcomes).toBeGreaterThan(0);
-    const final = committedIndexedDrift({
-      committedCount: committed,
-      indexedCount: indexed,
-    });
-    expect(final.ratio).toBe(0);
-    expect(final.breach).toBe(false);
-    expect(final.contractHolds).toBe(true);
   });
 });

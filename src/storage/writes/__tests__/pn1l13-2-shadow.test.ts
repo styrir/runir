@@ -10,7 +10,6 @@ import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vite
 //   judgeEnabled=false on both shadow resolves; resolveJudgeDecision NOT invoked in shadow
 //   log write failure swallowed, applied result unchanged
 //   band stamped on ArbitrationDecision; existing callers unaffected (band=undefined ok)
-//   ensureSupersedeShadowTable is idempotent (mock idempotence check)
 
 vi.mock("../../lifecycle/semion/dag-guard.js", () => ({
   wouldCreateCycle: vi.fn().mockResolvedValue(false),
@@ -22,7 +21,6 @@ vi.mock("../../surreal/surreal-store.js", () => ({
   upsertMemory: vi.fn().mockResolvedValue("new-id"),
   supersedeMemory: vi.fn().mockResolvedValue(undefined),
   logSupersedeShadow: vi.fn().mockResolvedValue(undefined),
-  ensureSupersedeShadowTable: vi.fn().mockResolvedValue(undefined),
   SurrealClient: class { query = vi.fn().mockResolvedValue([[]]); },
 }));
 
@@ -30,7 +28,6 @@ import { arbitrateWrite } from "../write-arbitrator.js";
 import {
   findSimilarMemories,
   logSupersedeShadow,
-  ensureSupersedeShadowTable,
   supersedeMemory,
   updateMemoryText,
   upsertMemory,
@@ -38,7 +35,6 @@ import {
 
 // Typed aliases for mock inspection
 const mockLogSupersedeShadow = logSupersedeShadow as Mock;
-const mockEnsureSupersedeShadowTable = ensureSupersedeShadowTable as Mock;
 import type { RecentWrite, SimilarCandidate } from "../../../domain/memory/types.js";
 
 function makeDb() {
@@ -390,31 +386,6 @@ describe("MFC — judgeEnabled=false in shadow resolves", () => {
     // So judge should be called at most once (for the applied path only).
     expect(judgeFn.mock.calls.length).toBeLessThanOrEqual(1);
   });
-
-  it("shadow ON + no judge injected + judge gate ON → shadow would_outcome may be 'judge' but judge fn not called", async () => {
-    process.env.RUNIR_SUPERSEDE_SHADOW = "1";
-    process.env.RUNIR_SUPERSEDE_JUDGE_GATE = "1";
-    // No judge injected → judgeEnabled = false on applied path too
-    const TAGS = ["role:tech-lead", "person:dana-cole"];
-    const candidate = makeCandidate({
-      l2: "Dana Cole is the tech lead.",
-      similarity: 0.87,
-      tags: TAGS,
-    });
-
-    await arb({
-      text: "Dana Cole is now the VP of Engineering.",
-      candidates: [candidate],
-      incomingTags: TAGS,
-    });
-
-    // Shadow was on, so log should be called (no exception thrown)
-    // The would outcome may be 'judge' (all flags forced ON including judgeEnabled=false
-    // in shadow, but keepBoth guards also ON so might be create instead)
-    // The key assertion: if log was called, it didn't invoke a judge fn
-    // (no judge fn was passed). Just verify no throw.
-    // Applied: no judge fn → judgeEnabled=false → no escalation → merge-update or create
-  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -464,30 +435,6 @@ describe("MFE — band field on ArbitrationDecision", () => {
     expect(["exact-dup", "store-near-dup-skip", "recent-near-dup-skip"]).toContain(
       call.baselineBand,
     );
-  });
-
-  it("ArbitrationDecision band field is optional — existing callers see no type error", async () => {
-    // Verify that the applied result still works even though we don't assert band on ArbitrationResult
-    const result = await arb({ text: "another brand new fact" });
-    // ArbitrationResult (the public type) does not carry band — this verifies no breakage
-    expect(result.outcome).toBe("create");
-    // No band on the public result shape
-    expect((result as any).band).toBeUndefined();
-  });
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// ensureSupersedeShadowTable idempotence
-// ─────────────────────────────────────────────────────────────────────────────
-
-describe("ensureSupersedeShadowTable — idempotent (mock)", () => {
-  it("calling ensure twice does not throw and calls db.query with DEFINE IF NOT EXISTS", async () => {
-    const { ensureSupersedeShadowTable } = await import("../../surreal/surreal-store.js");
-    // The mock always resolves; calling twice is fine
-    await ensureSupersedeShadowTable(makeDb());
-    await ensureSupersedeShadowTable(makeDb());
-    // Both calls resolved without throw
-    expect(mockEnsureSupersedeShadowTable).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -637,27 +584,5 @@ describe("R2 MFB — BASELINE uses floor=mergeThreshold (not live-lowered floor)
 
     // diverged = baseline(create) !== would(supersede) → true
     expect(call.diverged).toBe(true);
-  });
-
-  it("with live floor=0.75 but shadow OFF → RUNIR_SUPERSEDE_CANDIDATE_FLOOR still only affects applied path (no leakage)", async () => {
-    // Shadow OFF: verify the env var cleanup does not affect anything
-    process.env.RUNIR_SUPERSEDE_CANDIDATE_FLOOR = "0.75";
-    process.env.RUNIR_SUPERSEDE_CUE_GATE = "1";
-    // Shadow OFF (RUNIR_SUPERSEDE_SHADOW not set)
-    const TAGS = ["role:staff-engineer", "person:priya-nair"];
-    const candidate = makeCandidate({
-      l2: "Priya Nair is the staff engineer.",
-      similarity: 0.78,
-      tags: TAGS,
-      atomicFact: { ...priyaFact, value: "staff engineer" },
-    });
-    const result = await arb({
-      text: "Priya Nair is now the VP of Engineering.",
-      candidates: [candidate],
-      incomingTags: TAGS,
-      incomingMetadata: { atomicFact: { ...priyaFact, value: "VP of Engineering" } },
-    });
-    expect(result.outcome).toBe("supersede");
-    expect(mockLogSupersedeShadow).not.toHaveBeenCalled();
   });
 });

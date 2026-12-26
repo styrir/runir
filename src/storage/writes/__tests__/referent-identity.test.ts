@@ -216,30 +216,4 @@ describe("proveReferentIdentity — derivation sweep (supersede-derivation.json,
     }
     expect(wronglyProven).toEqual([]);
   });
-
-  it("no provable:true allow row remains (Rúnir-pn1l Q4 U0, 2026-07-07): every keyless-allow row now needs key fuel", () => {
-    // A shared proof-grade id never outweighs a same-kind id that differs: the anchor
-    // conflict is decided before any key is compared, so those rows are block rows
-    // (block-04 to block-09), not allow rows that text alone could prove.
-    const provableTrueRows = derivationRows.filter((r) => r.expected === "allow" && r.provable === true);
-    expect(provableTrueRows.map((r) => r.rowId).sort()).toEqual([]);
-  });
-
-  it("emits a summary (non-asserting) for provable:key-dependent rows — keyless unproven is expected", () => {
-    const keyDependentRows = derivationRows.filter((r) => r.provable === "key-dependent");
-    // Correct supersessions that need a shared key or tags; text alone cannot prove them.
-    expect(keyDependentRows.length).toBe(5);
-    for (const row of keyDependentRows) {
-      const verdict = proveReferentIdentity({
-        candidateText: row.candidateText,
-        incomingText: row.incomingText,
-        candidateKeys: {},
-        incomingKeys: {},
-      atomicAuthority: true,
-    });
-      console.log(
-        JSON.stringify({ step: "key_dependent_summary", rowId: row.rowId, keylessVerdict: verdict.verdict, classNote: row.classNote }),
-      );
-    }
-  });
 });

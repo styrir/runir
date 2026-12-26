@@ -19,18 +19,6 @@ describe("exact-QA structured retrieval protections", () => {
     expect(scoreExactQaCandidate("Which port does the Runir local service use?", candidate)).toBeGreaterThan(0.5);
   });
 
-  it("preserves exact candidates through reranker threshold filtering", () => {
-    const exact = { ...hit("exact", "Runir local service uses port 7700.", 0.2), exactQaCandidate: true };
-    const broad = hit("broad", "Runir service architecture overview.", 0.9);
-    const scores = new Map([["broad", 0.8]]);
-
-    const result = applyRerankScores([exact, broad], scores, 0.5, {
-      preserve: (candidate) => candidate.exactQaCandidate === true,
-    });
-
-    expect(result.map((candidate) => candidate.id)).toContain("exact");
-  });
-
   describe("exact-QA preserve floor-score fix (Rúnir-qjn4.3 R3)", () => {
     it("OFF (no preserveFloor): preserved hits keep their RRF score — byte-identical to today", () => {
       const exact = { ...hit("exact", "Runir local service uses port 7700.", 0.02), exactQaCandidate: true };

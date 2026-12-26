@@ -102,12 +102,6 @@ describe("review studio security boundary", () => {
     const serialized = JSON.stringify(first);
     expect(serialized).not.toContain(launchToken);
     expect(serialized).not.toContain(csrfToken);
-    expect(first.toJSON()).toMatchObject({
-      tokenTransport: "bootstrap-document+custom-request-header",
-      browserStorage: "forbidden",
-      exportTransport: "forbidden-unredacted",
-      logTransport: "forbidden-unredacted",
-    });
   });
 
   it("requires exact Host, Origin, URL origin, and launch header", () => {

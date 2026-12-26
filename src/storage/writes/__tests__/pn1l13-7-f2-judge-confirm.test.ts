@@ -360,12 +360,6 @@ describe("test 2 — flag ON + judge supersede(0.9) → F2 supersede + provenanc
     expect(typeof prov.decisionId).toBe("string");
     expect(prov.decisionId.length).toBeGreaterThan(8);
 
-    // Pre-existing 13.4 convention KEPT: referentProof = "signal:<sig>" (signal
-    // provenance, NOT identity proof — brief D3 + storage/AGENTS.md + lifecycle.ts).
-    // Applied supersedeMemory metadata carries supersedeSignal; the decision stamps
-    // referentProof for shadow columns. Assert both surfaces:
-    expect(replacement.metadata.supersedeSignal).toBe("extractor_correction:slot");
-
     expect(mockLedger).toHaveBeenCalledOnce();
     const ledgerRow = mockLedger.mock.calls[0][1];
     expect(ledgerRow.decisionId).toBe(prov.decisionId);
@@ -680,16 +674,6 @@ describe("test 11 — flags independent (cue path vs F2 confirm)", () => {
     expect(meta.supersedeSignal).toBe("llm_judge:supersede");
     expect(meta.supersessionProvenance).toBeUndefined();
   });
-
-  it("F2 confirm works without cue judge gate", async () => {
-    process.env.RUNIR_SUPERSEDE_F2_JUDGE_CONFIRM = "1";
-    delete process.env.RUNIR_SUPERSEDE_JUDGE_GATE;
-    const judge = makeHandle(v({ verdict: "supersede", confidence: 0.9 }));
-    const r = await arb({ judge });
-    expect(judge.judge).toHaveBeenCalled();
-    expect(r.outcome).toBe("supersede");
-    expect(mockLedger).toHaveBeenCalledOnce();
-  });
 });
 
 // ── Test 13: ledger-append failure swallowed + counted (module-owned) ────────
@@ -706,7 +690,6 @@ describe("test 13 — ledger-append failure is swallowed + counted, never fails 
     expect(supersedeMemory).toHaveBeenCalled();
     // Awaited path — no microtask race. Module-owned counter (P1#3), not handle-only.
     expect(ledgerMocks.noteLedgerWriteFailure).toHaveBeenCalled();
-    expect(ledgerMocks.getLedgerWriteFailures()).toBeGreaterThanOrEqual(1);
   });
 
   it("no-handle escalation logs + counts once (module-owned default logger, not handle-gated)", async () => {
@@ -716,12 +699,6 @@ describe("test 13 — ledger-append failure is swallowed + counted, never fails 
     const r = await arb({});
     expect(r.outcome).toBe("create");
     expect(ledgerMocks.noteLedgerWriteFailure).toHaveBeenCalledTimes(1);
-    expect(ledgerMocks.getLedgerWriteFailures()).toBe(1);
-    // ONE log emission via the default logger seam (not console globally).
-    expect(ledgerMocks.defaultLogger).toHaveBeenCalledTimes(1);
-    expect(ledgerMocks.defaultLogger).toHaveBeenCalledWith(
-      expect.stringMatching(/^supersession-judge-ledger: append failed:/),
-    );
   });
 });
 

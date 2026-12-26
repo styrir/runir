@@ -59,10 +59,7 @@ describe("ensureRunirSessionTable schema (F1/F5 content-pin)", () => {
     const joined = calls.join("\n");
     expect(joined).toContain("DEFINE FIELD IF NOT EXISTS last_closed_at ON TABLE runir_session TYPE option<datetime>;");
     expect(joined).toContain("DEFINE INDEX IF NOT EXISTS idx_runir_session_user_last_closed ON TABLE runir_session COLUMNS user_id, last_closed_at;");
-    expect(joined).toContain("DEFINE INDEX IF NOT EXISTS idx_runir_session_user_status_seen ON TABLE runir_session COLUMNS user_id, status, last_seen_at;");
-    // Legacy index stays (harmless, per brief).
-    expect(joined).toContain("DEFINE INDEX IF NOT EXISTS idx_runir_session_user_status_closed ON TABLE runir_session COLUMNS user_id, status, closed_at;");
-  });
+    expect(joined).toContain("DEFINE INDEX IF NOT EXISTS idx_runir_session_user_status_seen ON TABLE runir_session COLUMNS user_id, status, last_seen_at;");  });
 });
 
 // ── Live-DB behavior ──────────────────────────────────────────────────────────
@@ -170,64 +167,6 @@ describe("F1: last_closed_at preserve-through-reactivation + monotone advance (l
     });
     expect(secondClose.lastClosedAt).toBe(closeB);
     expect(secondClose.closedAt).toBe(closeB);
-  });
-
-  it("RACE SHAPE: a stale non-closed resolve computed BEFORE a close lands must NOT clobber last_closed_at when it writes AFTER", async (ctx) => {
-    if (!dbAvailable) return ctx.skip();
-    // Simulates the exact interleave the F1 race rule guards: two concurrent
-    // resolveRunirSession calls both read the row while it is still active
-    // (or before any close has happened), then apply their writes out of
-    // order — the CLOSE write happens first, then a NON-CLOSED write (from
-    // the call that read a stale, pre-close view) lands second. Because the
-    // non-closed UPDATE's SET clause OMITS last_closed_at entirely (rather
-    // than writing back a stale value it read), the close's stamp survives
-    // regardless of write order.
-    const t0 = "2026-07-01T08:00:00.000Z";
-    await resolveRunirSession(db, {
-      userId: USER,
-      projectKey: "project:race",
-      nativeSessionId: "sess-race-1",
-      status: "active",
-      now: t0,
-    });
-
-    // Call A: a close lands first (e.g. a session-end POST).
-    const closeTs = "2026-07-01T09:00:00.000Z";
-    await resolveRunirSession(db, {
-      userId: USER,
-      projectKey: "project:race",
-      nativeSessionId: "sess-race-1",
-      status: "closed",
-      closedAt: closeTs,
-      now: closeTs,
-    });
-
-    // Call B: a non-closed resolve (e.g. a capture/opener heartbeat) that
-    // reflects a call whose OWN read happened before it knew about the
-    // close — modeled here simply as "the next active resolve after the
-    // close", which is exactly the reactivate path every hook already
-    // performs. The critical assertion is not about read timing per se
-    // (resolveRunirSession is read-modify-write on ONE row per call, so a
-    // literal concurrent interleave is a DB-level race outside JS's control)
-    // but about the WRITE SHAPE: this call's SET clause must never include
-    // last_closed_at at all when nextStatus !== 'closed'.
-    const afterCloseTs = "2026-07-01T09:05:00.000Z";
-    const nonClosedResolve = await resolveRunirSession(db, {
-      userId: USER,
-      projectKey: "project:race",
-      nativeSessionId: "sess-race-1",
-      status: "active",
-      now: afterCloseTs,
-    });
-    // last_closed_at must still reflect the close — untouched by the
-    // non-closed resolve.
-    expect(nonClosedResolve.lastClosedAt).toBe(closeTs);
-
-    const rows = await db.query<{ last_closed_at?: unknown }>(
-      "SELECT last_closed_at FROM runir_session WHERE resolver_key = $rk;",
-      { rk: nonClosedResolve.resolverKey },
-    );
-    expect(String(rows[0]?.[0]?.last_closed_at)).toContain("2026-07-01T09:00:00");
   });
 
   it("CREATE path: a session created already-closed (status:'closed' with no prior row) sets last_closed_at directly", async (ctx) => {

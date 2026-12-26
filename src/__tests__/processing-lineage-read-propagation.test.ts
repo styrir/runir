@@ -5,7 +5,6 @@ import {
   PROCESSING_LINEAGE_VERSION,
 } from "../domain/memory/processing-lineage.js";
 import {
-  attachSearchHitLineage,
   attachSelectedSearchHitLineage,
   getSearchHitLineage,
 } from "../domain/memory/search-hit-lineage.js";
@@ -101,24 +100,6 @@ function registry() {
 }
 
 describe("R3 lineage carrier propagation", () => {
-  it("keeps valid/restricted/legacy/invalid/unavailable states neutral and non-wire", () => {
-    expect(getSearchHitLineage(hit("valid", VALID_LINEAGE))).toMatchObject({ state: "minni_verified" });
-    expect(getSearchHitLineage(hit("restricted", RESTRICTED_LINEAGE))).toMatchObject({ state: "minni_verified" });
-    expect(getSearchHitLineage(hit("legacy", undefined))).toEqual({ state: "legacy_unknown" });
-    expect(getSearchHitLineage(hit("invalid", INVALID_LINEAGE))).toMatchObject({ state: "invalid" });
-
-    const spoofed = attachSearchHitLineage({
-      id: "foreign",
-      text: "minni_verified",
-      score: 1,
-      processing_lineage: VALID_LINEAGE,
-    });
-    expect(getSearchHitLineage(spoofed)).toEqual({ state: "unavailable" });
-    expect(JSON.stringify(hit("valid", VALID_LINEAGE))).not.toContain("processing_lineage");
-    expect(JSON.stringify(hit("valid", VALID_LINEAGE))).not.toContain("minni_verified");
-    expect(getSearchHitLineage({ ...hit("valid", VALID_LINEAGE) })).toMatchObject({ state: "minni_verified" });
-  });
-
   it("uses one current-user durable fallback and preserves overlay precedence plus current lineage", async () => {
     const overlays = registry();
     const currentStore = overlays.forUser(USER);

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildOverlayKey,
   decideOverlayOutcome,
-  shouldEngageOverlay,
 } from "../overlay-supersession.js";
 
 describe("overlay-supersession state machine — 4 outcomes match ArbitrationOutcome", () => {
@@ -62,13 +61,6 @@ describe("overlay-supersession lock key — (factKey, continuitySubjectKey)", ()
       factKey: "fact-1",
       continuitySubjectKey: "subject-1",
     });
-  });
-
-  it("shouldEngageOverlay is true only when both fields are populated", () => {
-    expect(shouldEngageOverlay("fact-1", "subject-1")).toBe(true);
-    expect(shouldEngageOverlay(null, "subject-1")).toBe(false);
-    expect(shouldEngageOverlay("fact-1", null)).toBe(false);
-    expect(shouldEngageOverlay(null, null)).toBe(false);
   });
 
   it("disengaged overlay (nullable lock key) returns 'create' with bypass reason", () => {

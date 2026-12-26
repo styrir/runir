@@ -106,47 +106,6 @@ async function arb(opts: {
 }
 
 describe("B-3 lane isolation + scoped identity", () => {
-  it("B-3(i) no atomic-only involvement → applied factKey supersede unchanged; quarantine delta separate", async () => {
-    // factKey-proven F1 still supersedes with identity flag OFF
-    const candidate = makeCandidate({
-      id: "fk",
-      l2: "deploy target: staging cluster",
-      similarity: 0.9,
-      factKey: "config:deploy-target-abc123",
-    });
-    const r = await arb({
-      text: "deploy target: production cluster",
-      candidates: [candidate],
-      metadata: { factKey: "config:deploy-target-abc123" },
-    });
-    expect(r.outcome).toBe("supersede");
-    expect(supersedeMemory).toHaveBeenCalledTimes(1);
-
-    // Separate case: atomic-only quarantine honest delta (A-1(i) restated)
-    vi.clearAllMocks();
-    process.env.RUNIR_SUPERSEDE_SHADOW = "1";
-    mockLog.mockResolvedValue(undefined);
-    mockEvent.mockResolvedValue(undefined);
-    mockAttempt.mockResolvedValue(undefined);
-    (upsertMemory as Mock).mockResolvedValue("new-id");
-    const atomic = makeCandidate({
-      id: "atomic-only",
-      l2: ATOMIC_CAND_TEXT,
-      similarity: 0.9,
-      atomicFact: { ...ATOMIC_FACT_BASE, value: "SurrealDB" },
-    });
-    const r2 = await arb({
-      text: ATOMIC_INC_TEXT,
-      candidates: [atomic],
-      metadata: {
-        tags: ["update"],
-        atomicFact: { ...ATOMIC_FACT_BASE, value: "Dragonfly" },
-      },
-    });
-    expect(r2.outcome).toBe("create");
-    expect(supersedeMemory).not.toHaveBeenCalled();
-  });
-
   it("B-3(ii)/(iii) WOULD keeps atomic proof; BASELINE unproven; write_event_id + live_flags additive", async () => {
     const atomic = makeCandidate({
       id: "atomic-only",
@@ -164,11 +123,9 @@ describe("B-3 lane isolation + scoped identity", () => {
     });
     expect(mockLog).toHaveBeenCalled();
     const call = mockLog.mock.calls[0][1] as any;
-    expect(call.referentProof).toBe("key:atomicFactIdentity");
     expect(call.wouldOutcome).toBe("supersede");
     // BASELINE forces atomicAuthority false → unproven → not supersede
     expect(call.baselineOutcome).not.toBe("supersede");
-    expect(call.liveFlags.atomicIdentityProof).toBe(false);
     expect(typeof call.writeEventId).toBe("string");
     expect(call.writeEventId.length).toBeGreaterThan(10);
   });

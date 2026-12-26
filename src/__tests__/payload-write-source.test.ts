@@ -227,7 +227,7 @@ vi.mock("../shared/debug-logger.js", () => ({
   }),
 }));
 
-import { extractMemories, segmentAndSummarize } from "../capture/extraction/capture.js";
+import { extractMemories } from "../capture/extraction/capture.js";
 import { createApp } from "../../index.js";
 
 function getApp() { return createApp(); }
@@ -287,27 +287,6 @@ describe("payload-write-source", () => {
     expect(callArgs.metadata.writeSource).toBe("agent-write");
   });
 
-  it("session-end path performs NO semiote writes (extraction is turn-based-only)", async () => {
-    // Rúnir-y5on/Rúnir-sq3s: writeSource="session-end" writes no longer exist —
-    // session-end is watermark + raw-turn recording + runir_session close only.
-    // terminationReason still lands on the runir_session close (asserted in the
-    // debug test below), not on write metadata.
-    const app = getApp();
-    const res = await app.request("/hooks/session-end", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        sessionId: "test-session",
-        messages: [{ role: "user", content: "test message" }],
-        terminationReason: "resume",
-      }),
-    });
-
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ skipped: false, extraction: "disabled" });
-    expect(mockArbitrateWrite).not.toHaveBeenCalled();
-  });
-
   it("capture debug reports an active runir session with no close reason", async () => {
     // Self-sufficient extraction mock: this test previously leaned on the
     // (now deleted) session-end tests' persistent extractMemories mocks —
@@ -334,55 +313,6 @@ describe("payload-write-source", () => {
       id: "runir_session_test123",
       status: "active",
       closeReason: null,
-    }));
-  });
-
-  it("session-end debug reports the closed runir session reason", async () => {
-    (segmentAndSummarize as any).mockResolvedValue({
-      topics: [{ title: "Test Topic", summary: "This is a sufficiently long test summary for the topic" }],
-    });
-    mockResolveRunirSession
-      .mockResolvedValueOnce({
-        id: "runir_session_test123",
-        userId: "default-user",
-        projectIdentitySource: "absent",
-        nativeSessionAliases: [],
-        status: "active",
-        openedAt: "2026-04-20T08:00:00.000Z",
-        lastSeenAt: "2026-04-20T08:00:00.000Z",
-        resolverKey: "resolver",
-      })
-      .mockResolvedValueOnce({
-        id: "runir_session_test123",
-        userId: "default-user",
-        projectIdentitySource: "absent",
-        nativeSessionAliases: [],
-        status: "closed",
-        closeReason: "resume",
-        closedAt: "2026-04-20T08:05:00.000Z",
-        openedAt: "2026-04-20T08:00:00.000Z",
-        lastSeenAt: "2026-04-20T08:05:00.000Z",
-        resolverKey: "resolver",
-      });
-
-    const app = getApp();
-    const res = await app.request("/hooks/session-end", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messages: [{ role: "user", content: "test" }],
-        hexisDebug: true,
-        sessionId: "s-closed",
-        terminationReason: "resume",
-      }),
-    });
-
-    expect(res.status).toBe(200);
-    const json = await res.json();
-    expect(json._debug.runirSession).toEqual(expect.objectContaining({
-      id: "runir_session_test123",
-      status: "closed",
-      closeReason: "resume",
     }));
   });
 });

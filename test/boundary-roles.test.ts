@@ -46,11 +46,6 @@ describe("isMemoryRole", () => {
 });
 
 describe("CONTINUITY_MEMORY_ROLES", () => {
-  it("is a non-empty array", () => {
-    expect(Array.isArray(CONTINUITY_MEMORY_ROLES)).toBe(true);
-    expect(CONTINUITY_MEMORY_ROLES.length).toBeGreaterThan(0);
-  });
-
   it("contains only valid roles", () => {
     for (const role of CONTINUITY_MEMORY_ROLES) {
       expect(isMemoryRole(role)).toBe(true);

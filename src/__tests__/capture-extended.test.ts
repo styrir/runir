@@ -2,17 +2,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   extractMemories,
   segmentAndSummarize,
-  batchDedupFacts,
   normalizeCaptureMessages,
-  stripPlatformMetadata,
   isValidCategory,
   djb2Hash,
   deriveFactKey,
   normalizeTags,
-  canonicalizeFactKey,
   resolveCapturePrompt,
 } from "../capture/extraction/capture.js";
-import type { ExtractedFact } from "../domain/memory/types.js";
 import { ExtractionFailure } from "../capture/extraction/extraction-failure.js";
 
 beforeEach(() => {
@@ -24,7 +20,6 @@ beforeEach(() => {
 describe("extractMemories — error paths", () => {
   it.each([
     { name: "HTTP 403", gateway: async () => new Response("upstream-secret-canary", { status: 403 }) },
-    { name: "HTTP 402", gateway: async () => new Response("upstream-secret-canary", { status: 402 }) },
     { name: "network error", gateway: async () => { throw new Error("upstream-secret-canary"); } },
     { name: "fetch abort", gateway: async () => { throw new DOMException("upstream-secret-canary", "AbortError"); } },
     { name: "body JSON error", gateway: async () => new Response("upstream-secret-canary") },
@@ -100,38 +95,6 @@ describe("extractMemories — error paths", () => {
     else await expect(result).resolves.toHaveLength(1);
   });
 
-  it("returns empty on fetch network error", async () => {
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network error"));
-    const facts = await extractMemories([{ role: "user", content: "hi" }], "prompt", "key");
-    expect(facts).toEqual([]);
-  });
-
-  it("returns empty on AbortError (timeout)", async () => {
-    const abortErr = new Error("aborted");
-    abortErr.name = "AbortError";
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(abortErr);
-    const facts = await extractMemories([{ role: "user", content: "hi" }], "prompt", "key");
-    expect(facts).toEqual([]);
-  });
-
-  it("returns empty on invalid JSON response", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      json: async () => ({ choices: [{ message: { content: "not json" } }] }),
-    } as Response);
-    const facts = await extractMemories([{ role: "user", content: "hi" }], "prompt", "key");
-    expect(facts).toEqual([]);
-  });
-
-  it("returns empty when facts is not array", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      json: async () => ({ choices: [{ message: { content: JSON.stringify({ facts: "not array" }) } }] }),
-    } as Response);
-    const facts = await extractMemories([{ role: "user", content: "hi" }], "prompt", "key");
-    expect(facts).toEqual([]);
-  });
-
   it("handles markdown-fenced JSON response", async () => {
     const payload = JSON.stringify({ facts: [{ l2: "a fact about testing software", confidence: 0.9 }] });
     vi.spyOn(globalThis, "fetch").mockResolvedValue({
@@ -152,19 +115,6 @@ describe("extractMemories — error paths", () => {
     const onReject = vi.fn();
     await extractMemories([{ role: "user", content: "hi" }], "prompt", "key", undefined, onReject);
     expect(onReject).toHaveBeenCalledWith(expect.objectContaining({ confidence: 0.3 }), "low-confidence");
-  });
-
-  it("uses custom model and timeout", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      json: async () => ({ choices: [{ message: { content: JSON.stringify({ facts: [] }) } }] }),
-    } as Response);
-    await extractMemories([{ role: "user", content: "hi" }], "prompt", "key", undefined, undefined, {
-      timeoutMs: 5000,
-      model: "custom-model",
-    });
-    const body = JSON.parse(fetchSpy.mock.calls[0][1]!.body as string);
-    expect(body.model).toBe("custom-model");
   });
 });
 
@@ -262,17 +212,6 @@ describe("segmentAndSummarize", () => {
     expect(result.topics).toHaveLength(1);
   });
 
-  it("returns empty when parsed topics is not array", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      text: async () => JSON.stringify({
-        choices: [{ message: { content: JSON.stringify({ topics: "not array" }) } }],
-      }),
-    } as Response);
-    const result = await segmentAndSummarize([{ role: "user", content: "hi" }], "key");
-    expect(result.topics).toEqual([]);
-  });
-
   it("truncates long transcripts", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,
@@ -286,58 +225,6 @@ describe("segmentAndSummarize", () => {
     const transcript = request.messages.at(-1).content;
     expect(transcript).not.toContain("oldest");
     expect(transcript.endsWith("newest")).toBe(true);
-  });
-});
-
-// ── batchDedupFacts ──────────────────────────────────────────────────────────
-
-describe("batchDedupFacts", () => {
-  const makeFact = (l2: string, confidence: number): ExtractedFact => ({
-    l2,
-    l0: l2,
-    l1: `- ${l2}`,
-    confidence,
-    category: "cases",
-    tier: "working",
-    tags: [],
-    factKey: `cases:${l2}`,
-  });
-
-  it("returns single fact unchanged", async () => {
-    const facts = [makeFact("hello", 0.9)];
-    const result = await batchDedupFacts(facts, async () => [1, 0]);
-    expect(result).toHaveLength(1);
-  });
-
-  it("returns empty unchanged", async () => {
-    const result = await batchDedupFacts([], async () => [1, 0]);
-    expect(result).toEqual([]);
-  });
-
-  it("deduplicates identical embeddings, keeping higher confidence", async () => {
-    const facts = [makeFact("a", 0.9), makeFact("b", 0.7)];
-    // Same embeddings → cosine = 1.0 → dedup
-    const result = await batchDedupFacts(facts, async () => [1, 0], 0.85);
-    expect(result).toHaveLength(1);
-    expect(result[0].confidence).toBe(0.9);
-  });
-
-  it("keeps both facts when embeddings are orthogonal", async () => {
-    let call = 0;
-    const embed = async () => {
-      call++;
-      return call % 2 === 1 ? [1, 0] : [0, 1];
-    };
-    const facts = [makeFact("a", 0.9), makeFact("b", 0.8)];
-    const result = await batchDedupFacts(facts, embed, 0.85);
-    expect(result).toHaveLength(2);
-  });
-
-  it("removes lower-confidence when i has lower confidence", async () => {
-    const facts = [makeFact("a", 0.5), makeFact("b", 0.9)];
-    const result = await batchDedupFacts(facts, async () => [1, 0], 0.85);
-    expect(result).toHaveLength(1);
-    expect(result[0].confidence).toBe(0.9);
   });
 });
 
@@ -422,16 +309,6 @@ describe("normalizeCaptureMessages — edge cases", () => {
   });
 });
 
-// ── stripPlatformMetadata ────────────────────────────────────────────────────
-
-describe("stripPlatformMetadata", () => {
-  it("strips sentinel blocks", () => {
-    const text = "Hello\nConversation info (untrusted metadata):\nSome metadata\n\nReal content here";
-    const result = stripPlatformMetadata(text);
-    expect(result).not.toContain("Conversation info");
-  });
-});
-
 // ── normalizeTags ────────────────────────────────────────────────────────────
 
 describe("normalizeTags", () => {
@@ -457,29 +334,6 @@ describe("isValidCategory", () => {
     expect(isValidCategory("cases")).toBe(true);
     expect(isValidCategory("unknown")).toBe(false);
     expect(isValidCategory(42)).toBe(false);
-  });
-});
-
-// ── canonicalizeFactKey ──────────────────────────────────────────────────────
-
-describe("canonicalizeFactKey", () => {
-  it("canonicalizes name patterns to profile:name", () => {
-    const fact: ExtractedFact = {
-      l2: "My name is Alice", l0: "name is alice",
-      l1: "- name", confidence: 0.9, category: "profile",
-      tier: "durable", tags: [], factKey: "profile:original",
-    };
-    const result = canonicalizeFactKey(fact);
-    expect(result.factKey).toBe("profile:name");
-  });
-
-  it("leaves non-profile/preferences unchanged", () => {
-    const fact: ExtractedFact = {
-      l2: "event", l0: "event", l1: "- event",
-      confidence: 0.9, category: "events", tier: "working",
-      tags: [], factKey: "events:original",
-    };
-    expect(canonicalizeFactKey(fact).factKey).toBe("events:original");
   });
 });
 

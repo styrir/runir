@@ -64,21 +64,6 @@ describe("ndcgAt5", () => {
   it("handles single item ranking", () => {
     expect(ndcgAt5([{ id: "a", relevance: 5 }])).toBeCloseTo(1, 10);
   });
-
-  it("computes correct DCG/IDCG ratio for known values", () => {
-    // Position 1: rel=3, gain = 3/log2(2) = 3
-    // Position 2: rel=1, gain = 1/log2(3) ≈ 0.631
-    // IDCG: pos1=3/log2(2)=3, pos2=1/log2(3)≈0.631 → same order → NDCG=1 only if perfectly sorted
-    // Use a case where order matters
-    const ranking = [
-      { id: "a", relevance: 1 },
-      { id: "b", relevance: 3 },
-    ];
-    // DCG: 1/log2(2) + 3/log2(3) = 1 + 1.893 = 2.893
-    // IDCG: 3/log2(2) + 1/log2(3) = 3 + 0.631 = 3.631
-    const expected = (1 / Math.log2(2) + 3 / Math.log2(3)) / (3 / Math.log2(2) + 1 / Math.log2(3));
-    expect(ndcgAt5(ranking)).toBeCloseTo(expected, 10);
-  });
 });
 
 describe("boundaryFlipRate", () => {

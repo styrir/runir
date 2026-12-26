@@ -164,12 +164,6 @@ describe("deriveContinuityBindingKeys (Rúnir-78sy.3)", () => {
     expect(deriveContinuityBindingKeys({ projectId: "x" })).toEqual({ projectIdKey: "project:x" });
     expect(deriveContinuityBindingKeys({})).toEqual({});
   });
-
-  it("candidate (1) git remote fingerprint is scheme/form invariant", () => {
-    const scp = deriveContinuityBindingKeys({ repoRemote: "git@github.com:Example-Org/runir.git" });
-    const https = deriveContinuityBindingKeys({ repoRemote: "https://github.com/Example-Org/runir.git" });
-    expect(scp.gitRemoteKey).toBe(https.gitRemoteKey);
-  });
 });
 
 describe("runContinuityBuildStep (Rúnir-78sy.3)", () => {

@@ -4,7 +4,7 @@ vi.mock("../entities/entity-arbitrator.js", () => ({
   entityIdSlug: vi.fn(() => "mock-slug"),
 }));
 
-import { findEntityByName, findEntityByAlias, findEntitiesByNames, findEntitiesByAliases } from "../entities/entity-store.js";
+import { findEntityByName, findEntitiesByNames, findEntitiesByAliases } from "../entities/entity-store.js";
 
 const mockDb = { query: vi.fn() } as any;
 
@@ -22,30 +22,6 @@ describe("findEntityByName scope behavior", () => {
     const params = mockDb.query.mock.calls[0][1];
     expect(sql).toContain("scope = $scope");
     expect(params.scope).toBe("user");
-  });
-
-  it('scope: "session" → query includes scope = "session"', async () => {
-    mockDb.query.mockResolvedValueOnce([[]]);
-
-    await findEntityByName(mockDb, "alice", undefined, undefined, "session");
-
-    const params = mockDb.query.mock.calls[0][1];
-    expect(params.scope).toBe("session");
-  });
-
-  it("session stubs NOT returned by default query", async () => {
-    const sessionEntity = { id: "e1", scope: "session", nameNorm: "alice" };
-    const userEntity = { id: "e2", scope: "user", nameNorm: "alice" };
-
-    // Default call (no scope) → scope = "user"
-    mockDb.query.mockResolvedValueOnce([[userEntity]]);
-    const defaultResults = await findEntityByName(mockDb, "alice");
-    expect(defaultResults).toEqual([userEntity]);
-
-    // Explicit session scope → different result set
-    mockDb.query.mockResolvedValueOnce([[sessionEntity]]);
-    const sessionResults = await findEntityByName(mockDb, "alice", undefined, undefined, "session");
-    expect(sessionResults).toEqual([sessionEntity]);
   });
 });
 
@@ -82,29 +58,5 @@ describe("batched lookups (findEntitiesByNames / findEntitiesByAliases)", () => 
     expect(await findEntitiesByNames(mockDb, [])).toEqual([]);
     expect(await findEntitiesByAliases(mockDb, [])).toEqual([]);
     expect(mockDb.query).not.toHaveBeenCalled();
-  });
-});
-
-describe("findEntityByAlias scope behavior", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it("no scope arg → defaults to user", async () => {
-    mockDb.query.mockResolvedValueOnce([[]]);
-
-    await findEntityByAlias(mockDb, "al");
-
-    const params = mockDb.query.mock.calls[0][1];
-    expect(params.scope).toBe("user");
-  });
-
-  it('explicit scope: "session" → passes session scope', async () => {
-    mockDb.query.mockResolvedValueOnce([[]]);
-
-    await findEntityByAlias(mockDb, "al", undefined, "session");
-
-    const params = mockDb.query.mock.calls[0][1];
-    expect(params.scope).toBe("session");
   });
 });

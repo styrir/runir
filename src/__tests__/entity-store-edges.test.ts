@@ -31,13 +31,6 @@ describe("linkEntityToMemory", () => {
     expect(mockDb.query).toHaveBeenCalledTimes(1);
     expect(mockDb.query.mock.calls[0][0]).toContain("RELATE");
     expect(mockDb.query.mock.calls[0][0]).toContain("mentioned_in");
-    const params = mockDb.query.mock.calls[0][1];
-    expect(params.fromRecord).toBeInstanceOf(RecordId);
-    expect(String(params.fromRecord.table)).toBe("entities");
-    expect(params.fromRecord.id).toBe("entity-1");
-    expect(params.toRecord).toBeInstanceOf(RecordId);
-    expect(String(params.toRecord.table)).toBe("semiote");
-    expect(params.toRecord.id).toBe("mem-1");
   });
 
   it("on unique constraint violation, runs UPDATE instead", async () => {

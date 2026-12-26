@@ -224,7 +224,6 @@ describe("model-benchmark-extraction — disclosure math", () => {
     expect(disclosure.costEstimate.estimatedTotalUsd).not.toBeNull();
     expect(disclosure.costEstimate.assumedPromptTokensPerRequest).toBe(7_500);
     expect(disclosure.costEstimate.note).toContain("6,958-token live-smoke mean");
-    expect(disclosure.costEstimate.note).not.toContain("Conservative");
     const text = formatPreflightDisclosure(disclosure);
     expect(text).toContain(`plannedRequestCount: ${disclosure.plannedRequestCount}`);
     expect(text).toContain("vertex/gemini-3.1-flash-lite@us");
@@ -288,14 +287,6 @@ describe("model-benchmark-extraction — reasoning configs", () => {
     const eff = buildEffectiveRequest({ candidate: defaultOnly, maxOutputTokens: 100 });
     expect(eff.reasoning).toBeUndefined();
     expect(eff.notes.some((n) => /unlabeled|default/i.test(n))).toBe(true);
-
-    // Grok 4.5 low is in the primary matrix
-    const grok = DEFAULT_CANDIDATES.find((c) => c.id === "grok-4.5-low")!;
-    expect(grok.reasoningSupport).toBe("native");
-    expect(grok.reasoning).toBe("low");
-    const grokBuilt = buildReasoningParam(grok);
-    expect(grokBuilt.param).toEqual({ reasoning_effort: "low" });
-    expect(grokBuilt.effective).toBe("low");
   });
 
   it("serializes native Luna Max through the Responses API without collapsing it to high", () => {

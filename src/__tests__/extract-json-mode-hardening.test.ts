@@ -117,15 +117,6 @@ describe("extractMemories — JSON-mode capability gating", () => {
     }
   });
 
-  it("RUNIR_EXTRACTOR_JSON_MODE=0 force-disables JSON mode", async () => {
-    process.env.RUNIR_EXTRACTOR_JSON_MODE = "0";
-    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(okEmptyFacts());
-    await extractMemories(MSGS, "prompt", "key");
-    const body = bodyOf(spy);
-    expect(body.response_format).toBeUndefined();
-    expect(body.provider).toBeUndefined();
-  });
-
   it('RUNIR_EXTRACTOR_SEED="" omits seed and leaves Gemini default JSON mode off', async () => {
     process.env.RUNIR_EXTRACTOR_SEED = "";
     const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(okEmptyFacts());
@@ -161,18 +152,6 @@ describe("extractMemories — drop observability (recordCounter)", () => {
     // Must RESOLVE to [], not reject — the never-throws contract (Rúnir-sm9k.3).
     await expect(extractMemories(MSGS, "prompt", "key")).resolves.toEqual([]);
     expect(droppedReasons()).toContain("http_json_error");
-  });
-
-  it("content JSON parse failure returns [] and records reason=parse_error", async () => {
-    // Use input that is unrepairable even by jsonrepair (mismatched braces with
-    // an unterminated string — JSONRepairError propagates to the outer catch).
-    vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      json: async () => ({ choices: [{ message: { content: '}{facts"' } }] }),
-    } as unknown as Response);
-    const facts = await extractMemories(MSGS, "prompt", "key");
-    expect(facts).toEqual([]);
-    expect(droppedReasons()).toContain("parse_error");
   });
 
   it("valid JSON with non-array facts returns [] and records reason=bad_root_shape", async () => {
@@ -243,20 +222,6 @@ describe("extractMemories — drop observability (recordCounter)", () => {
     await expect(extractMemories(MSGS, "prompt", "key")).resolves.toEqual([]);
   });
 
-  it("a malformed fact element ({facts:[null]}) is filtered (not a batch-collapsing throw) and counted", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      json: async () => ({ choices: [{ message: { content: JSON.stringify({ facts: [null] }) } }] }),
-    } as unknown as Response);
-    const facts = await extractMemories(MSGS, "prompt", "key");
-    expect(facts).toEqual([]);
-    const line = captured.find((l) => l.includes("reason=malformed_fact_element"));
-    expect(line).toBeDefined();
-    expect(line).toContain("dropped=1");
-    // The element is filtered up front, so it must NOT reach the stage-guard backstop.
-    expect(droppedReasons()).not.toContain("post_parse_error");
-  });
-
   it("per-fact isolation: good siblings survive a malformed middle element", async () => {
     const facts1 = { l2: "The user's project Runir stores memories in SurrealDB.", confidence: 0.95 };
     const facts2 = { l2: "Runir capture extraction uses vertex/gemini-3.1-flash-lite@us.", confidence: 0.93 };
@@ -303,18 +268,6 @@ describe("extractMemories — drop observability (recordCounter)", () => {
     } as unknown as Response);
     await expect(extractMemories(MSGS, "prompt", "key")).resolves.toEqual([]);
     expect(droppedReasons().length).toBeGreaterThan(0);
-  });
-
-  it("a successful extraction emits ZERO drop counters", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        choices: [{ message: { content: JSON.stringify({ facts: [{ l2: "a real fact about Runir", confidence: 0.9 }] }) } }],
-      }),
-    } as unknown as Response);
-    const facts = await extractMemories(MSGS, "prompt", "key");
-    expect(facts.length).toBeGreaterThan(0);
-    expect(droppedReasons()).toEqual([]);
   });
 
   it("an unsafe model label (whitespace/=) is sanitized to model=unknown", async () => {

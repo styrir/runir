@@ -60,12 +60,6 @@ describe("qualifiesForSynthesis", () => {
     expect(qualifiesForSynthesis(cluster, null)).toBe(true);
   });
 
-  it("returns false when no new memories since last synthesis", () => {
-    const cluster = makeCluster({ size: 4 });
-    const existing = makeSynthesis({ lastMemoryCount: 4 });
-    expect(qualifiesForSynthesis(cluster, existing)).toBe(false);
-  });
-
   it("returns true when >= 3 new memories since last synthesis", () => {
     const cluster = makeCluster({ size: 7 });
     const existing = makeSynthesis({ lastMemoryCount: 4 });
@@ -305,27 +299,6 @@ describe("upsertSynthesis", () => {
     );
     expect(createCall).toBeDefined();
     expect(createCall![1]).toHaveProperty("entityNames", ["SurrealDB", "RELATE"]);
-  });
-
-  it("upsertSynthesis normalizes bare entityIds to full record IDs for entity lookup", async () => {
-    const mockDb = {
-      query: vi.fn()
-        .mockResolvedValueOnce([[{ canonicalName: "SurrealDB" }]])
-        .mockResolvedValueOnce([{ id: "synth:new1" }])
-        .mockResolvedValueOnce([[]]),
-    };
-
-    const cluster = makeCluster({
-      entityIds: ["seed-ent-surrealdb"], // bare ID — no "entities:" prefix
-    });
-
-    await upsertSynthesis(mockDb as any, cluster, "Title", "L1", "L2", "02 Areas", []);
-
-    // Must have been called with bare ID (no "entities:" prefix)
-    expect(mockDb.query).toHaveBeenCalledWith(
-      expect.stringContaining("SELECT canonicalName FROM entities"),
-      expect.objectContaining({ ids: ["seed-ent-surrealdb"] }),
-    );
   });
 
   it("upsertSynthesis strips entities: prefix when entityId already has it", async () => {

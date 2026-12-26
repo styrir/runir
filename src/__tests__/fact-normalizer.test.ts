@@ -27,11 +27,6 @@ describe("normalizeExtractedFact", () => {
     expect(result.tags.every((t) => t === t.toLowerCase())).toBe(true);
   });
 
-  it("missing category defaults to 'cases'", () => {
-    const result = normalizeExtractedFact({ l2: "Fact", confidence: 0.8 });
-    expect(result.category).toBe("cases");
-  });
-
   it("invalid category defaults to 'cases'", () => {
     const result = normalizeExtractedFact({ l2: "Fact", confidence: 0.8, category: "bogus" });
     expect(result.category).toBe("cases");

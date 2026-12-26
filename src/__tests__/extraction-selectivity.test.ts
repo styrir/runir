@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { extractMemories, perCategoryThreshold } from "../capture/extraction/capture.js";
-import { CONFIDENCE_THRESHOLD } from "../domain/memory/types.js";
 import type { RawExtractedFact } from "../domain/memory/types.js";
 
 // ---------------------------------------------------------------------------
@@ -31,15 +30,6 @@ describe("perCategoryThreshold — floor values", () => {
 
   it("unrecognized string category floor is 0.95 (strict floor)", () => {
     expect(perCategoryThreshold("unknown")).toBe(0.95);
-  });
-
-  it("effective floor (after Math.max with CONFIDENCE_THRESHOLD) is never below 0.7", () => {
-    // undefined category returns 0 but Math.max(CONFIDENCE_THRESHOLD, 0) = CONFIDENCE_THRESHOLD
-    const allCategories = ["preferences", "profile", "entities", "patterns", "events", "cases", undefined, "unknown"];
-    for (const cat of allCategories) {
-      const floor = Math.max(CONFIDENCE_THRESHOLD, perCategoryThreshold(cat));
-      expect(floor).toBeGreaterThanOrEqual(CONFIDENCE_THRESHOLD);
-    }
   });
 });
 

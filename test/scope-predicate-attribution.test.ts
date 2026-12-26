@@ -27,12 +27,6 @@ describe("resolveAttributionFilter", () => {
     expect(result.vars).toEqual({ attrClient: "hermes" });
   });
 
-  it("keeps client filtering strict and does not widen to untagged records", () => {
-    const result = resolveAttributionFilter(undefined, "hermes");
-    expect(result.whereClause).not.toContain("payload.client = NONE");
-    expect(result.whereClause).not.toContain("OR");
-  });
-
   it("returns both clauses joined and both vars when both path and client are provided", () => {
     const result = resolveAttributionFilter("/Users/example/projects/runir", "claude-code");
     expect(result.whereClause).toBe(

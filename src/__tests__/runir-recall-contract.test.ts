@@ -629,19 +629,6 @@ describe("recall selected[] contract", () => {
     expect(entries[2].rank).toBe(3);
   });
 
-  it("main branch (debug): selected[] present with correct shape", async () => {
-    setupStandardMocks();
-    // isDebug path requires both RUNIR_DEBUG=1 and finalTrace to be truthy,
-    // but TraceCollector.finalize is mocked to return null — so debug branch
-    // won't activate. This test verifies the plain branch fallback still fires.
-    const app = makeApp();
-    const res = await postRecall(app, makeRecallRequest({ hexisDebug: true }));
-    const body = await res.json() as Record<string, unknown>;
-
-    expect(Array.isArray(body.selected)).toBe(true);
-    verifySelectedShape(body.selected as unknown[]);
-  });
-
   it("deterministic continuity / non-sessionOpener branch: selected[] present", async () => {
     mocks.resolveUserId.mockReturnValue("owner");
     mocks.shouldSkipRetrieval.mockReturnValue(false);

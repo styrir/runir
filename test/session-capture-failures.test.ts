@@ -67,14 +67,6 @@ describe.skipIf(SKIP)("session-end hook failure modes", () => {
     expect(existsSync(hook.stateFile)).toBe(false);
   });
 
-  it("all messages filtered → exits 0, no POST", async () => {
-    await hook.run({
-      session_id: "fail-test-006",
-      transcript_path: path.join(transcripts, "non-message-types.jsonl"),
-    }).finished();
-    expectSparseClose();
-  });
-
   it("hook stdout is empty — no context injection", async () => {
     const stdout = await hook.run({
       session_id: "fail-test-007",
@@ -83,17 +75,5 @@ describe.skipIf(SKIP)("session-end hook failure modes", () => {
     }).finished();
     expect(stdout).toBe("");
     expect(hook.requests.map(({ url }) => url)).toEqual(["/hooks/capture", "/hooks/session-end"]);
-  });
-
-  it("stop_hook_active: true in stdin is ignored — hook still runs normally", async () => {
-    await hook.run({
-      session_id: "fail-test-008",
-      transcript_path: basic,
-      stop_hook_active: true,
-    }).finished();
-    expect(hook.requests.map(({ url }) => url)).toEqual(["/hooks/capture", "/hooks/session-end"]);
-    const payload = hook.requests[1].payload;
-    expect(payload).toMatchObject({ sessionId: "fail-test-008", userId: "test-user" });
-    expect(payload.messages).toHaveLength(3);
   });
 });

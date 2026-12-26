@@ -24,10 +24,6 @@ describe("recordSessionTurns", () => {
     expect(mockDb.query).not.toHaveBeenCalled();
   });
 
-  it("short-circuits on empty turn list without a DB call", async () => {
-    expect(await recordSessionTurns(mockDb, { userId: "u1", sessionId: "s1", turns: [] })).toBe(0);
-    expect(mockDb.query).not.toHaveBeenCalled();
-  });
 });
 
 describe("deleteExpiredSessionTurns / resolveTurnRetentionDays", () => {

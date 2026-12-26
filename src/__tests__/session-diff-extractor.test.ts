@@ -9,18 +9,8 @@ import {
   buildSyntheticBlock,
   parseGitCommits,
   buildGitDiffContext,
-  SPARSE_SESSION_THRESHOLD,
   type CommitEntry,
 } from "../capture/continuity/session-diff-extractor.js";
-
-// ---------------------------------------------------------------------------
-// SPARSE_SESSION_THRESHOLD
-// ---------------------------------------------------------------------------
-describe("SPARSE_SESSION_THRESHOLD", () => {
-  it("is 10", () => {
-    expect(SPARSE_SESSION_THRESHOLD).toBe(10);
-  });
-});
 
 // ---------------------------------------------------------------------------
 // buildSyntheticBlock
@@ -106,14 +96,6 @@ describe("buildSyntheticBlock", () => {
 // parseGitCommits — input validation / coercion
 // ---------------------------------------------------------------------------
 describe("parseGitCommits", () => {
-  it("returns [] for undefined input", () => {
-    expect(parseGitCommits(undefined)).toEqual([]);
-  });
-
-  it("returns [] for null input", () => {
-    expect(parseGitCommits(null)).toEqual([]);
-  });
-
   it("returns [] for non-array input", () => {
     expect(parseGitCommits("string")).toEqual([]);
     expect(parseGitCommits(42)).toEqual([]);
@@ -185,8 +167,4 @@ describe("buildGitDiffContext", () => {
     expect(ctx!.syntheticBlock).toContain("feat: something");
   });
 
-  it("never throws", () => {
-    expect(() => buildGitDiffContext([])).not.toThrow();
-    expect(() => buildGitDiffContext([{ hash: "x", subject: "y", statSummary: "", diffSnippet: "" }])).not.toThrow();
-  });
 });

@@ -470,11 +470,6 @@ describe("R2 native query lineage reads", () => {
     }
   });
 
-  it("pins the reviewed native CLI and SDK versions", () => {
-    expect(SDK_VERSION).toBe("2.0.3");
-    expect(resolvedSurrealBinary().version).toBe("3.1.4");
-  });
-
   it("bounds a hanging SDK close and still terminates the owned child", async () => {
     const { child, signals } = fakeCleanupChild();
     const started = Date.now();

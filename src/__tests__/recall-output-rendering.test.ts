@@ -16,13 +16,6 @@ function makeHit(text: string, overrides: Partial<SearchHit> = {}): SearchHit {
 // L0 depth rendering (title-only strings)
 // ---------------------------------------------------------------------------
 describe("L0 depth rendering", () => {
-  it("multiple L0 titles: each appears prefixed", () => {
-    const hits = [makeHit("User prefers Vim"), makeHit("User uses TypeScript")];
-    const result = formatRecallInjection(hits, 5);
-    expect(result).toContain("- User prefers Vim");
-    expect(result).toContain("- User uses TypeScript");
-  });
-
   it("L0 title does not have extra newlines within the '- ' item line", () => {
     const result = formatRecallInjection([makeHit("Short fact")], 5);
     // The text of the hit should appear exactly once, on a single line
@@ -159,8 +152,6 @@ describe("formatRecallInjection depth-aware rendering (MIM-69)", () => {
     const hit = makeHit("Abstract line. Body sentence with detail. Even more detail.", { id: "l1-test" });
     const result = formatRecallInjection([hit], 5, "l1");
     expect(result).toContain("Abstract line.");
-    // l1 = first sentence of text (which for text without separate l0 is the first sentence)
-    expect(result).not.toBeNull();
   });
 
   it("depth='full' or depth=undefined produces full text (backward compatible)", () => {

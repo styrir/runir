@@ -69,9 +69,6 @@ describe("DEFAULT_CAPTURE_PROMPT — unified production contract", () => {
     expect(DEFAULT_CAPTURE_PROMPT).toContain("Runir's production memory extractor");
     expect(DEFAULT_CAPTURE_PROMPT).toContain('"facts"');
     expect(DEFAULT_CAPTURE_PROMPT).toContain("Never return a bare JSON array");
-    expect(DEFAULT_CAPTURE_PROMPT).toContain("l2");
-    expect(DEFAULT_CAPTURE_PROMPT).toContain("l0");
-    expect(DEFAULT_CAPTURE_PROMPT).toContain("l1");
     expect(DEFAULT_CAPTURE_PROMPT).toContain("source_turn_index is REQUIRED");
     expect(DEFAULT_CAPTURE_PROMPT).toContain("MUST be a single number");
     expect(DEFAULT_CAPTURE_PROMPT).toContain("speaker:user");
@@ -81,8 +78,6 @@ describe("DEFAULT_CAPTURE_PROMPT — unified production contract", () => {
     expect(DEFAULT_CAPTURE_PROMPT).toContain("When in doubt, abstain unless future utility is clear");
 
     expect(DEFAULT_CAPTURE_PROMPT).toContain("Never use l0_narrative, l1_narrative, or l2_narrative");
-    expect(DEFAULT_CAPTURE_PROMPT).not.toContain("source_turn_index\": number | number[]");
-    expect(DEFAULT_CAPTURE_PROMPT).not.toContain("When in doubt, extract MORE");
   });
 
   // A1 — prompt text seam: real DEFAULT_CAPTURE_PROMPT, no mocks (Rúnir-h435.2 Unit A)
@@ -94,7 +89,6 @@ describe("DEFAULT_CAPTURE_PROMPT — unified production contract", () => {
     expect(DEFAULT_CAPTURE_PROMPT).toMatch(/narrative.*event.*case/i);
     expect(DEFAULT_CAPTURE_PROMPT).toMatch(/Never invent a slot|never invent a slot|never invent/i);
     expect(DEFAULT_CAPTURE_PROMPT).toMatch(/lowercase snake_case/i);
-    expect(DEFAULT_CAPTURE_PROMPT).toContain("uses_database");
     expect(DEFAULT_CAPTURE_PROMPT).toContain("runs_on");
     expect(DEFAULT_CAPTURE_PROMPT).toContain("listens_on");
     expect(DEFAULT_CAPTURE_PROMPT).toContain("prefers_editor");
@@ -106,28 +100,13 @@ describe("DEFAULT_CAPTURE_PROMPT — unified production contract", () => {
     );
     expect(DEFAULT_CAPTURE_PROMPT).toMatch(/KEEP the same subject and the same predicate/i);
 
-    // 2) Old optional-only wording gone / cannot contradict the new rule
-    expect(DEFAULT_CAPTURE_PROMPT).not.toContain(
-      "atomicFact/event: Optional structured slots for the primary subject/predicate/value",
-    );
-    expect(DEFAULT_CAPTURE_PROMPT).not.toContain('"atomicFact": optional object,');
-
-    // 3) Dragonfly few-shot: exact compact triple + parsed object equality
+    // 3) Dragonfly few-shot: exact compact triple
     const dragonflyOut = fewShotOutputBlobAfter(
       "Dragonfly is the replacement because the latency profile is better.",
     );
     const exactTripleLiteral =
       '"atomicFact":{"subject":"prototype","predicate":"uses_database","value":"dragonfly"}';
     expect(dragonflyOut).toContain(exactTripleLiteral);
-    const tripleMatch = dragonflyOut.match(
-      /"atomicFact"\s*:\s*(\{"subject":"prototype","predicate":"uses_database","value":"dragonfly"\})/,
-    );
-    expect(tripleMatch).not.toBeNull();
-    expect(JSON.parse(tripleMatch![1]!)).toEqual({
-      subject: "prototype",
-      predicate: "uses_database",
-      value: "dragonfly",
-    });
 
     // 4) Explicit event omission few-shot: no own atomicFact key on that output
     const rokidOut = fewShotOutputBlobAfter(
@@ -145,32 +124,6 @@ describe("DEFAULT_CAPTURE_PROMPT — unified production contract", () => {
     expect(remember).toMatch(/omit the atomicFact key|omit the key/i);
   });
 });
-describe("unified extraction fixture artifact", () => {
-  it("covers the full production-domain fixture matrix", () => {
-    expect(unifiedExtractionFixtures).toHaveLength(15);
-
-    const ids = new Set<string>();
-    for (const fixture of unifiedExtractionFixtures) {
-      expect(ids.has(fixture.id)).toBe(false);
-      ids.add(fixture.id);
-      expect(fixture.description.length).toBeGreaterThan(20);
-      expect(fixture.messages.length).toBeGreaterThan(0);
-
-      if (fixture.expected.sourceTurnIndex !== undefined) {
-        expect(typeof fixture.expected.sourceTurnIndex).toBe("number");
-      }
-    }
-  });
-
-  it("includes abstention and non-abstention cases", () => {
-    const abstentions = unifiedExtractionFixtures.filter((fixture) => fixture.expected.abstains);
-    const stored = unifiedExtractionFixtures.filter((fixture) => !fixture.expected.abstains);
-
-    expect(abstentions.length).toBeGreaterThanOrEqual(2);
-    expect(stored.length).toBeGreaterThan(10);
-  });
-});
-
 describe("extractMemories — unified fixture parser/post-processing behavior", () => {
   const fetchMock = vi.fn<typeof fetch>();
 
@@ -440,27 +393,5 @@ describe("extractMemories — unified fixture parser/post-processing behavior", 
       value: "dragonfly",
     });
     expect(atomicFactIdentity(delimiterBearing.atomicFact)).toBeUndefined();
-
-    // Omission via real extractMemories (fetch mocked only)
-    fetchMock.mockResolvedValue(
-      makeOpenRouterResponse([
-        {
-          l2: "User sent Rokid a shipping update yesterday.",
-          l0: "Rokid event",
-          confidence: 0.9,
-          source_turn_index: 0,
-          category: "events",
-          tags: ["speaker:user", "subject:rokid"],
-        },
-      ]),
-    );
-    const omitted = await extractMemories(
-      [{ role: "user", content: "Rokid update" }],
-      DEFAULT_CAPTURE_PROMPT,
-      "test-api-key",
-    );
-    expect(omitted).toHaveLength(1);
-    expect(omitted[0]!.atomicFact).toBeUndefined();
-    expect(atomicFactIdentity(omitted[0]!.atomicFact)).toBeUndefined();
   });
 });

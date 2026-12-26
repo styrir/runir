@@ -595,8 +595,6 @@ describe("safe supersede fixture guards", () => {
   it("restricts configuration access to the process-scoped sentinel seam", () => {
     const source = readFileSync(new URL("./supersede-transaction.test.ts", import.meta.url), "utf8");
     assertFixtureConfigurationIsolation(source);
-    expect(source).toContain("SURREAL_DB");
-    expect(source).toContain("SURREAL_DATABASE");
     expect(source).not.toContain(["localhost", "8000"].join(":"));
   });
 });

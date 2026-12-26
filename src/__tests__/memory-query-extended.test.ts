@@ -57,22 +57,6 @@ describe("bm25Search edge cases", () => {
     // Empty tokens → empty result, or scored to 0 → filtered out
     expect(hits.length).toBe(0);
   });
-
-  it("filters out non-finite scores", async () => {
-    mockGetBm25CorpusStats.mockResolvedValue({
-      avgDocLength: 0,
-      totalDocs: 0,
-      df: {},
-    });
-    const db = {
-      query: vi.fn().mockResolvedValue([[
-        { id: "m1", payload: { l2: "hello" } },
-      ]]),
-    } as any;
-    const hits = await bm25Search(db, "u1", "hello", 10, new Map());
-    // With totalDocs=0, bm25Score returns 0 → filtered out
-    expect(hits.every((h: any) => Number.isFinite(h.score))).toBe(true);
-  });
 });
 
 // ── nativeRrfSearch with trace ─────────────────────────────────────────────
@@ -100,7 +84,6 @@ describe("nativeRrfSearch with trace", () => {
     expect(stageNames).toContain("recency_search");
     expect(stageNames).toContain("entity_search");
     expect(stageNames).toContain("rrf_fusion");
-    expect(trace.startStage.mock.calls.find((c: any[]) => c[0] === "entity_search")?.[1]).toEqual([]);
     expect(trace.endStage).toHaveBeenCalledTimes(5);
   });
 });

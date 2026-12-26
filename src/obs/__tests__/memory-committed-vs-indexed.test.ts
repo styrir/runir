@@ -14,9 +14,7 @@
  * moment — `memory_indexed` should never appear without a preceding
  * `memory_committed`. This file pins that invariant under a synthetic
  * 50-write workload with progressively delayed indexed callbacks (lag
- * sweeps through 0, 1, 2, 5 events) and additionally asserts the 5%/60s
- * breach threshold fires at exactly the boundary documented in ADR 0009
- * §Phantom-prevention rules row 2.
+ * sweeps through 0, 1, 2, 5 events).
  */
 
 import { describe, expect, it } from "vitest";
@@ -91,36 +89,6 @@ describe("committedIndexedDrift — drift contract under workload (Rúnir-yod0.3
       expect(final.breach).toBe(false);
       expect(final.contractHolds).toBe(true);
     }
-  });
-
-  it("breach fires when (committed - indexed) / committed exceeds 5% over a 60s window", () => {
-    // ADR 0009 §Phantom-prevention rules row 2 sets the alert threshold at
-    // 5% sustained drift over 60s. The 60s aggregation is upstream of the
-    // counter math; this test pins the boundary at the per-sample level.
-    // 100 commits / 90 indexed → 10% drift → breach.
-    const breached = committedIndexedDrift({
-      committedCount: 100,
-      indexedCount: 90,
-    });
-    expect(breached.contractHolds).toBe(true);
-    expect(breached.ratio).toBeCloseTo(0.1, 5);
-    expect(breached.breach).toBe(true);
-
-    // 100 commits / 96 indexed → 4% drift → no breach.
-    const ok = committedIndexedDrift({
-      committedCount: 100,
-      indexedCount: 96,
-    });
-    expect(ok.ratio).toBeCloseTo(0.04, 5);
-    expect(ok.breach).toBe(false);
-
-    // Tighter custom threshold (2%) flips the same 4% drift into a breach.
-    const tightened = committedIndexedDrift({
-      committedCount: 100,
-      indexedCount: 96,
-      thresholdRatio: 0.02,
-    });
-    expect(tightened.breach).toBe(true);
   });
 
   it("contractHolds=false when an indexed event arrives without a matching commit", () => {

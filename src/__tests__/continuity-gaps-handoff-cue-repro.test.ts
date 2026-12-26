@@ -171,10 +171,7 @@ const MATRIX: readonly MatrixRow[] = [
   //   what is ACTUALLY in text_norm (nothing) — matcherText intentionally
   //   defaults to "" (matchesHandoffCue("") === false) so this row proves the
   //   query is NONE-safe AND still honors the same equivalence bar as every
-  //   other row, rather than being a special-cased exception. The separate
-  //   "does not throw" test below independently re-confirms the no-error case
-  //   with a dedicated assertion (not just an equality check that could pass
-  //   vacuously if the query silently swallowed an error into `false`).
+  //   other row, rather than being a special-cased exception.
   {
     label: "text_norm = NONE: query must not error and must not match via the cue leg",
     sessionId: "sess-none-text-norm",
@@ -257,15 +254,5 @@ describe("Rúnir-78sy.7 Part A: sessionHasHandoff SQL ≡ matchesHandoffCue fixt
     // vacuously-passing empty loop.
     expect(ran).toBe(MATRIX.length);
     expect(ran).toBeGreaterThanOrEqual(18);
-  });
-
-  it("does not throw when text_norm is NONE (option<string> — the query must be NONE-safe)", async (ctx) => {
-    if (!dbAvailable) return ctx.skip();
-    // sess-none-text-norm was already created above with text_norm omitted
-    // (stays NONE per phase2-store.ts's `option<string>` field type). Calling
-    // sessionHasHandoff against it a second time, independently of the matrix
-    // loop's own assertion, pins that no exception is thrown — the specific
-    // failure mode Codex MAJOR-3 calls out.
-    await expect(sessionHasHandoff(db, USER, "sess-none-text-norm")).resolves.toBe(false);
   });
 });

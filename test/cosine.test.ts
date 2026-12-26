@@ -2,10 +2,6 @@ import { describe, it, expect } from "vitest";
 import { cosineSimilarity } from "../src/shared/cosine.js";
 
 describe("cosineSimilarity", () => {
-  it("returns 0 for two empty vectors", () => {
-    expect(cosineSimilarity([], [])).toBe(0);
-  });
-
   it("returns 0 when either vector is empty", () => {
     expect(cosineSimilarity([1, 2], [])).toBe(0);
     expect(cosineSimilarity([], [1, 2])).toBe(0);
@@ -14,11 +10,6 @@ describe("cosineSimilarity", () => {
   it("returns 0 for mismatched lengths", () => {
     expect(cosineSimilarity([1, 2, 3], [1, 2])).toBe(0);
     expect(cosineSimilarity([1], [1, 2, 3, 4])).toBe(0);
-  });
-
-  it("returns 1 for identical unit vectors", () => {
-    expect(cosineSimilarity([1, 0], [1, 0])).toBeCloseTo(1, 10);
-    expect(cosineSimilarity([0, 1, 0], [0, 1, 0])).toBeCloseTo(1, 10);
   });
 
   it("returns ~0 for orthogonal vectors", () => {

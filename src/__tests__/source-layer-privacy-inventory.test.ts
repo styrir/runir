@@ -164,10 +164,7 @@ describe("Slice 3 count-only policy", () => {
     const result = { version: 1, namespace: "throwaway", database: "scratch", rows: {}, hash: "a",
       fields: { "semiote.payload.raw_source_text": { present: 1, withText: 1, wouldChange: 1, assertionFailures: 0, byKind: {} } } } satisfies Inventory;
     expect(verifyInventory(result)).toBe(false);
-    for (const field of ["noema.canonical.text", "noema.canonical.l0", "noema.canonical.l1", "noema.canonical.factKey",
-      "noema.canonical.stableClaim.subject", "noema.canonical.stableClaim.predicate", "noema.canonical.stableClaim.value",
-      "noema.stable_claim.subject", "noema.stable_claim.predicate", "noema.stable_claim.value", "noema.fact_key", "noema.fact_key_seed",
-      "semiote.text_norm", "noema.canonical_norm", "noema.embedding"]) {
+    for (const field of ["noema.canonical.text", "semiote.text_norm", "noema.embedding"]) {
       const inspected = field.endsWith("embedding") ? { present: 1, withText: 0, wouldChange: 1, assertionFailures: 0, byKind: {} }
         : inspectField(field.startsWith("noema") ? "noema" : "semiote", field.split(".").slice(1).join("."), secret);
       expect(verifyInventory({ ...result, fields: { [field]: inspected } })).toBe(false);

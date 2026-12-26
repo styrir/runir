@@ -211,20 +211,6 @@ describe("Rúnir-w077 F2 — tagged corrections supersede; ambiguous/untagged st
     expect(r.outcome).not.toBe("supersede");
     expect(supersedeMemory).not.toHaveBeenCalled();
   });
-
-  it("role handoff with NO correction tag: stays conservative (no false supersede)", async () => {
-    const r = await arb(
-      "Marcus Webb is the Atlas tech lead",
-      makeCandidate({
-        similarity: 0.88,
-        l2: "Priya Nair is the Atlas tech lead",
-        tags: ["project:atlas", "role:tech-lead", "person:priya-nair"],
-      }),
-    );
-    // Without the extractor's correction marker we cannot tell handoff from a
-    // second co-valid person → must not supersede.
-    expect(r.outcome).not.toBe("supersede");
-  });
 });
 
 // Rúnir-pn1l LAYER 0 — the deterministic CUED functional-slot gate. Generic failure

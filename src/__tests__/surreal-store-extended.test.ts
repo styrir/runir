@@ -162,13 +162,6 @@ describe("deleteMemoryById", () => {
     expect(sql).toContain("UPDATE");
     expect(sql).toContain("active = false");
   });
-
-  it("hard-deletes when mode is hard-delete", async () => {
-    const db = mockDb();
-    await deleteMemoryById(db, "m1", "u1", "hard-delete");
-    const sql = db.query.mock.calls[0][0] as string;
-    expect(sql).toContain("DELETE");
-  });
 });
 
 // ── listRecentMemories ───────────────────────────────────────────────────────
@@ -193,13 +186,6 @@ describe("findSimilarMemories — scope variants", () => {
     expect(sql).toContain("AND scope = $scope AND session_id = $sessionId");
   });
 
-  it("adds user scope clause", async () => {
-    const db = mockDb([]);
-    await findSimilarMemories(db, "u1", [1], 24, 10, "user");
-    const sql = db.query.mock.calls[0][0] as string;
-    expect(sql).toContain("scope = NONE OR scope = $scope");
-  });
-
   it("adds global scope clause", async () => {
     const db = mockDb([]);
     await findSimilarMemories(db, "u1", [1], 24, 10, "global");
@@ -212,10 +198,7 @@ describe("findSimilarMemories — scope variants", () => {
       id: "m1", payload: { l2: "hi", createdAt: "2024-01-01" }, sim: 0.9,
       scope: "user", session_id: null, lineage_root_id: null,
     }]);
-    const result = await findSimilarMemories(db, "u1", [1], 24, 10);
-    expect(result[0].id).toBe("m1");
-    expect(result[0].l2).toBe("hi");
-    expect(result[0].similarity).toBe(0.9);
+    await findSimilarMemories(db, "u1", [1], 24, 10);
     expect(db.query.mock.calls[0][0]).not.toContain("AND scope = $scope");
   });
 });

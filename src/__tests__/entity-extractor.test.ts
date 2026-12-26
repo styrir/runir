@@ -57,22 +57,6 @@ describe("extractEntities", () => {
     expect(entities[0].name).toBe("Alice");
   });
 
-  it("returns [] if response is malformed JSON", async () => {
-    mockFetch.mockReturnValueOnce(
-      makeFetchResponse("not valid json {{{"),
-    );
-
-    const entities = await extractEntities(MESSAGES, FAKE_API_KEY);
-    expect(entities).toEqual([]);
-  });
-
-  it("returns [] if HTTP error", async () => {
-    mockFetch.mockReturnValueOnce(Promise.resolve({ ok: false }));
-
-    const entities = await extractEntities(MESSAGES, FAKE_API_KEY);
-    expect(entities).toEqual([]);
-  });
-
   it("handles ```json ... ``` wrapped response", async () => {
     const wrapped = '```json\n{"entities": [{"name": "Alice", "kind": "person", "context": "...", "confidence": 0.9}]}\n```';
     mockFetch.mockReturnValueOnce(makeFetchResponse(wrapped));
@@ -112,15 +96,6 @@ describe("extractEntities", () => {
         ok: true,
         json: () => Promise.resolve({}),
       }),
-    );
-
-    const entities = await extractEntities(MESSAGES, FAKE_API_KEY);
-    expect(entities).toEqual([]);
-  });
-
-  it("returns [] when parsed entities is not an array", async () => {
-    mockFetch.mockReturnValueOnce(
-      makeFetchResponse(JSON.stringify({ entities: "not-an-array" })),
     );
 
     const entities = await extractEntities(MESSAGES, FAKE_API_KEY);

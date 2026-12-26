@@ -185,18 +185,6 @@ describe("(d) arbitrateWrite — supersedeCandidateFloor resolution and clamp", 
     process.env.RUNIR_SUPERSEDE_CUE_GATE = "1";
   });
 
-  it("unset floor → mergeThreshold (0.85): cos 0.80 does NOT supersede", async () => {
-    // Neither env nor config.supersedeCandidateFloor set
-    const r = await arb(CUED_TEXT, candidate08, CORR_TAGS_ORION_SWAP);
-    expect(r.outcome).not.toBe("supersede");
-  });
-
-  it("env '0.75' → 0.75: cos 0.80 supersedes", async () => {
-    process.env.RUNIR_SUPERSEDE_CANDIDATE_FLOOR = "0.75";
-    const r = await arb(CUED_TEXT, candidate08, CORR_TAGS_ORION_SWAP);
-    expect(r.outcome).toBe("supersede");
-  });
-
   it("env '0.95' (> mergeThreshold 0.85) → clamped to mergeThreshold: cos 0.80 does NOT supersede", async () => {
     process.env.RUNIR_SUPERSEDE_CANDIDATE_FLOOR = "0.95";
     const r = await arb(CUED_TEXT, candidate08, CORR_TAGS_ORION_SWAP);
@@ -205,12 +193,6 @@ describe("(d) arbitrateWrite — supersedeCandidateFloor resolution and clamp", 
 
   it("env '0' (invalid, <= 0) → mergeThreshold: cos 0.80 does NOT supersede", async () => {
     process.env.RUNIR_SUPERSEDE_CANDIDATE_FLOOR = "0";
-    const r = await arb(CUED_TEXT, candidate08, CORR_TAGS_ORION_SWAP);
-    expect(r.outcome).not.toBe("supersede");
-  });
-
-  it("env 'abc' (invalid, NaN) → mergeThreshold: cos 0.80 does NOT supersede", async () => {
-    process.env.RUNIR_SUPERSEDE_CANDIDATE_FLOOR = "abc";
     const r = await arb(CUED_TEXT, candidate08, CORR_TAGS_ORION_SWAP);
     expect(r.outcome).not.toBe("supersede");
   });

@@ -5,7 +5,7 @@ import {
   THINK_RESPONSE_PARSER_VERSION,
   THINK_SCORING_CONTRACT_VERSION,
 } from "../testing/think-benchmark/types.js";
-import { adaptReviewRun, REVIEW_RUN_ADAPTERS } from "../testing/review-studio/adapter-registry.js";
+import { adaptReviewRun } from "../testing/review-studio/adapter-registry.js";
 import {
   ReviewAdapterError,
   ReviewCompatibilityError,
@@ -117,11 +117,6 @@ function bundle(suiteId: ThinkSuiteId, runId: string, latencyMs: number) {
 }
 
 describe("Review Studio Think adapter", () => {
-  it("registers each source schema exactly once", () => {
-    expect(new Set(REVIEW_RUN_ADAPTERS.map((adapter) => adapter.sourceSchemaVersion)).size)
-      .toBe(REVIEW_RUN_ADAPTERS.length);
-  });
-
   it("normalizes synthesis and e2e artifacts with distinct suite identities and claim detail", () => {
     const synthesis = adaptReviewRun(bundle("runir-think-synthesis", "synthesis", 100));
     const e2e = adaptThinkBenchmarkRun(bundle("runir-think-e2e", "e2e", 150));

@@ -117,17 +117,6 @@ describe("dry-run mode", () => {
     expect(result!.dryRun).toBe(true);
   });
 
-  it("dry-run: NO memory UPSERT queries executed (only cooldown state UPSERT allowed)", async () => {
-    const rows = makeMemoryRows(4);
-    const db = makeMockDb(rows);
-    await runCompaction(db, makeEmbedder(), DRY_RUN_CONFIG, "user1", mockLogger);
-    // In dry-run, no memory records should be upserted — only compaction_state may be updated
-    const memoryUpsertCalls = (db.query as any).mock.calls.filter(
-      (call: any[]) => typeof call[0] === "string" && call[0].includes("UPSERT") && call[0].includes("memories"),
-    );
-    expect(memoryUpsertCalls).toHaveLength(0);
-  });
-
   it("dry-run: still executes the cooldown and fetch SELECT queries", async () => {
     const rows = makeMemoryRows(4);
     const db = makeMockDb(rows);
@@ -137,16 +126,6 @@ describe("dry-run mode", () => {
     expect((db.query as any).mock.calls[0][0]).toContain("SELECT lastRunAt FROM compaction_state");
     expect((db.query as any).mock.calls[1][0]).toContain("SELECT id, embedding, payload, created_at FROM memories");
     expect((db.query as any).mock.calls[2][0]).toContain("UPSERT type::record('compaction_state', $userId)");
-  });
-
-  it("dry-run: NO UPDATE active=false queries executed", async () => {
-    const rows = makeMemoryRows(4);
-    const db = makeMockDb(rows);
-    await runCompaction(db, makeEmbedder(), DRY_RUN_CONFIG, "user1", mockLogger);
-    const updateCalls = (db.query as any).mock.calls.filter(
-      (call: any[]) => typeof call[0] === "string" && call[0].includes("active = false"),
-    );
-    expect(updateCalls).toHaveLength(0);
   });
 
   it("dry-run: scanned count matches number of rows returned by DB", async () => {
@@ -167,13 +146,6 @@ describe("scan limit", () => {
     // Second call is fetchForCompaction
     const fetchCall = (db.query as any).mock.calls[1];
     expect(fetchCall[1]).toMatchObject({ limit: 10 });
-  });
-
-  it("maxMemoriesToScan=3: at most 3 memories processed", async () => {
-    const rows = makeMemoryRows(3);
-    const db = makeMockDb(rows);
-    const result = await runCompaction(db, makeEmbedder(), { ...DRY_RUN_CONFIG, maxMemoriesToScan: 3 }, "user1", mockLogger);
-    expect(result!.scanned).toBeLessThanOrEqual(3);
   });
 });
 

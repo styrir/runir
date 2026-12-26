@@ -55,15 +55,6 @@ describe("formatAtDepth (MIM-56)", () => {
     expect(result).not.toContain("English");
   });
 
-  it("CJK l0: abstract from CJK text uses 。boundary", () => {
-    const entry = {
-      text: "人工智能很有趣。还有很多可以学习。",
-    };
-    const result = formatAtDepth(entry, "l0");
-    expect(result).toBe("人工智能很有趣。");
-    expect(result).not.toContain("还有很多");
-  });
-
   it("edge: empty string returns empty string", () => {
     const entry = { text: "" };
     const result = formatAtDepth(entry, "l0");
@@ -86,13 +77,6 @@ describe("formatAtDepth (MIM-56)", () => {
     const entry = { text: "no punctuation here" };
     const result = formatAtDepth(entry, "l0");
     expect(result).toBe("no punctuation here");
-  });
-
-  it("edge: null/undefined entry fields handled gracefully", () => {
-    const entry = { text: "valid text" } as any;
-    // Should not throw when abstract is undefined
-    const result = formatAtDepth(entry, "l0");
-    expect(result).toBe("valid text"); // Falls back to full text (no sentence boundary)
   });
 
   it("l0: handles exclamation and question marks as sentence boundaries", () => {

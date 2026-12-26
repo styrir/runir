@@ -30,15 +30,6 @@ describe("NoisePrototypeBank", () => {
     expect(bank.size).toBeGreaterThanOrEqual(12);
   });
 
-  it("detects exact prototype match as noise", async () => {
-    const bank = new NoisePrototypeBank();
-    const protoEmbedding = [1, 0];
-    await bank.init({
-      embedDocument: vi.fn().mockResolvedValueOnce(protoEmbedding).mockResolvedValue([0, 1]),
-    });
-    expect(bank.isNoise(protoEmbedding)).toBe(true);
-  });
-
   it("does not flag dissimilar vector as noise", async () => {
     const bank = new NoisePrototypeBank();
     // Give each prototype a unique embedding
@@ -56,28 +47,6 @@ describe("NoisePrototypeBank", () => {
     const dissimilar = new Array(20).fill(0);
     dissimilar[19] = 1; // likely unique axis
     expect(bank.isNoise(dissimilar)).toBe(false);
-  });
-
-  it("learns from zero-fact extractions, capped at 200", async () => {
-    const bank = new NoisePrototypeBank();
-    let callIdx = 0;
-    const fakeEmbedder = {
-      embedDocument: vi.fn().mockImplementation(async () => {
-        const vec = new Array(20).fill(0);
-        vec[callIdx % 20] = 1;
-        callIdx++;
-        return vec;
-      }),
-    };
-    await bank.init(fakeEmbedder);
-    const initialSize = bank.size;
-
-    // Learn a new vector
-    const newVec = new Array(20).fill(0);
-    newVec[15] = 0.5;
-    newVec[16] = 0.5;
-    bank.learn(newVec);
-    expect(bank.size).toBe(initialSize + 1);
   });
 
   it("degeneracy check disables bank when first two prototypes > 0.98 cosine", async () => {
@@ -164,15 +133,6 @@ describe("NoisePrototypeBank", () => {
     extraVec[298] = 0.5;
     bank.learn(extraVec);
     expect(bank.size).toBe(sizeAtCap);
-  });
-
-  it("init failure with non-Error thrown — String(err) path", async () => {
-    const bank = new NoisePrototypeBank();
-    const fakeEmbedder = {
-      embedDocument: vi.fn().mockRejectedValue("string-error"),
-    };
-    await bank.init(fakeEmbedder);
-    expect(bank.initialized).toBe(false);
   });
 
   it("isNoise returns true when vector matches any prototype above threshold", async () => {

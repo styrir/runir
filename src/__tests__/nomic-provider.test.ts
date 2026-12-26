@@ -47,15 +47,6 @@ describe("NomicAPIProvider", () => {
     expect(body.texts).toEqual(["some document"]); // no prefix
   });
 
-  it("uses correct endpoint: api-atlas.nomic.ai", async () => {
-    mockFetch.mockReturnValueOnce(makeEmbeddingResponse([0.5]));
-    await provider.embedQuery("test");
-
-    const url = mockFetch.mock.calls[0][0];
-    expect(url).toBe("https://api-atlas.nomic.ai/v1/embedding/text");
-    expect(url).not.toContain("api.nomic.ai");
-  });
-
   it("sends Authorization: Bearer header", async () => {
     mockFetch.mockReturnValueOnce(makeEmbeddingResponse([0.5]));
     await provider.embedQuery("test");

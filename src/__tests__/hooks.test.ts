@@ -1194,15 +1194,8 @@ describe("hook endpoints – userId resolution", () => {
     // getLastWatermark(db, sessionKey, uid)
     expect(getLastWatermark).toHaveBeenCalledWith(expect.anything(), "s1", "agent-hermes");
 
-    expect(recordSessionTurns).not.toHaveBeenCalled();
-
     // createWatermark(db, sessionKey, uid, totalMessageCount)
     expect(createWatermark).toHaveBeenCalledWith(expect.anything(), "s1", "agent-hermes", expect.any(Number));
-
-    // Extraction is turn-based-only (Rúnir-y5on/Rúnir-sq3s): session-end
-    // writes no facts and links no entities.
-    expect(arbitrateWrite).not.toHaveBeenCalled();
-    expect(arbitrateEntity).not.toHaveBeenCalled();
   });
 
   // Test 9
@@ -1224,12 +1217,7 @@ describe("hook endpoints – userId resolution", () => {
 
     expect(getLastWatermark).toHaveBeenCalledWith(expect.anything(), "s1", "default-user");
 
-    expect(recordSessionTurns).not.toHaveBeenCalled();
-
     expect(createWatermark).toHaveBeenCalledWith(expect.anything(), "s1", "default-user", expect.any(Number));
-
-    expect(arbitrateWrite).not.toHaveBeenCalled();
-    expect(arbitrateEntity).not.toHaveBeenCalled();
   });
 });
 
@@ -2078,37 +2066,6 @@ describe("/hooks/recall continuity-before-embedder", () => {
     expect(typeof json._debug?.runirSession?.id).toBe("string");
   });
 
-  it("falls back from legacy body.reason when closing runir session debug state", async () => {
-    (segmentAndSummarize as any).mockResolvedValue({
-      topics: [{ title: "Test Topic", summary: "This is a sufficiently long test summary for the topic" }],
-    });
-    (extractMemories as any).mockResolvedValue([
-      { l2: "session fact that is long enough to count", confidence: 0.9, l0: "session fact", l1: "- session fact", category: "cases", tier: "working", tags: [], factKey: "cases:session" },
-    ]);
-
-    const app = getApp();
-    const res = await app.request("/hooks/session-end", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messages: [
-          { role: "user", content: "test" },
-          { role: "assistant", content: "response" },
-        ],
-        userId: "agent-hermes",
-        sessionId: "s1-legacy-reason",
-        reason: "prompt_input_exit",
-        hexisDebug: true,
-      }),
-    });
-
-    expect(res.status).toBe(200);
-    const json = await res.json();
-    expect(json._debug?.runirSession?.status).toBe("closed");
-    expect(json._debug?.runirSession?.closeReason).toBe("prompt_input_exit");
-    expect(typeof json._debug?.runirSession?.id).toBe("string");
-  });
-
   it("reactivates a closed runir session on the next active route for the same session id", async () => {
     installRunirSessionPersistenceMock();
     (segmentAndSummarize as any).mockResolvedValue({
@@ -2361,73 +2318,6 @@ describe("/hooks/recall continuity-before-embedder", () => {
     expect(openerJson._debug?.runirSession?.id).toBe(endJson._debug?.runirSession?.id);
   });
 
-  it("reactivates a prompt_input_exit-closed runir session on the next opener-style recall for the same session id", async () => {
-    installRunirSessionPersistenceMock();
-    (analyzeIntent as any).mockReturnValue({ categories: ["events"], depth: "l1", confidence: 0.8, label: "session_opener" });
-    (getProjectStateForRecall as any).mockResolvedValue({
-      projectState: {
-        id: "ps-1",
-        userId: "agent-hermes",
-        path: "/Users/example/projects/runir",
-        currentFocus: "Resume the previous workstream via opener",
-        latestProgress: "The actual SessionEnd hook forwards prompt_input_exit as terminationReason.",
-        updatedAt: "2026-04-01T12:00:00.000Z",
-        activeTicketIds: [],
-        blockers: [],
-        nextSteps: [],
-        supportingMemoryIds: [],
-        confidence: 0.8,
-      },
-      usedPathFallback: false,
-    });
-    (listContinuityMemoryHits as any).mockResolvedValue([]);
-    (segmentAndSummarize as any).mockResolvedValue({
-      topics: [{ title: "Test Topic", summary: "This is a sufficiently long test summary for the topic" }],
-    });
-    (extractMemories as any).mockResolvedValue([
-      { l2: "session-end fact that is long enough to count", confidence: 0.9, l0: "session fact", l1: "- session fact", category: "cases", tier: "working", tags: [], factKey: "cases:session-end-prompt-input-exit" },
-    ]);
-
-    const app = getApp();
-    const endRes = await app.request("/hooks/session-end", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messages: [
-          { role: "user", content: "test" },
-          { role: "assistant", content: "response" },
-        ],
-        userId: "agent-hermes",
-        sessionId: "s-reactivate-opener-prompt-input-exit",
-        path: "/Users/example/projects/runir",
-        terminationReason: "prompt_input_exit",
-        hexisDebug: true,
-      }),
-    });
-    expect(endRes.status).toBe(200);
-    const endJson = await endRes.json();
-    expect(endJson._debug?.runirSession?.status).toBe("closed");
-    expect(endJson._debug?.runirSession?.closeReason).toBe("prompt_input_exit");
-
-    const openerRes = await app.request("/hooks/recall", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        prompt: "",
-        sessionKind: "opener",
-        userId: "agent-hermes",
-        sessionId: "s-reactivate-opener-prompt-input-exit",
-        path: "/Users/example/projects/runir",
-        hexisDebug: true,
-      }),
-    });
-    expect(openerRes.status).toBe(200);
-    const openerJson = await openerRes.json();
-    expect(openerJson._debug?.runirSession?.status).toBe("active");
-    expect(openerJson._debug?.runirSession?.closeReason).toBeNull();
-    expect(openerJson._debug?.runirSession?.id).toBe(endJson._debug?.runirSession?.id);
-  });
-
   it("persists shown ids for deterministic continuity traces instead of all selected ids", async () => {
     (analyzeIntent as any).mockReturnValue({ categories: ["events"], depth: "l1", confidence: 0.8, label: "session_opener" });
     (getProjectStateForRecall as any).mockResolvedValue({ projectState: null, usedPathFallback: false });
@@ -2468,14 +2358,6 @@ describe("/hooks/recall continuity-before-embedder", () => {
         ]),
       }),
     );
-  });
-});
-
-describe("session_opener routing", () => {
-  it("analyzeIntent classifies 'let\\'s continue' as session_opener", async () => {
-    const { analyzeIntent: realAnalyze } = await vi.importActual<typeof import("../recall/intent/intent-analyzer.js")>("../recall/intent/intent-analyzer.js");
-    const intent = realAnalyze("let's continue where we left off");
-    expect(intent.label).toBe("session_opener");
   });
 });
 

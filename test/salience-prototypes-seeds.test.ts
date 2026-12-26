@@ -7,10 +7,6 @@ import {
 } from "../src/capture/continuity/salience-prototypes.js";
 
 describe("SEED_PROTOTYPES", () => {
-  it("is a non-empty array", () => {
-    expect(SEED_PROTOTYPES.length).toBeGreaterThan(0);
-  });
-
   it("has positive seeds with a defined salience_type", () => {
     const positives = SEED_PROTOTYPES.filter((s) => s.polarity === "positive");
     expect(positives.length).toBeGreaterThan(0);
@@ -171,9 +167,7 @@ describe("deriveCentroids", () => {
   });
 
   it("upserts a centroid when active prototypes exist for a type", async () => {
-    let callIdx = 0;
     const dbQuery = vi.fn(async (sql: string) => {
-      callIdx++;
       if (sql.startsWith("SELECT id, embedding, updated_at")) {
         return [
           [
@@ -199,6 +193,5 @@ describe("deriveCentroids", () => {
       .map((c) => String(c[0]))
       .filter((q) => q.includes("UPSERT type::record('salience_centroids'"));
     expect(upsertCalls.length).toBeGreaterThan(0);
-    expect(callIdx).toBeGreaterThan(0);
   });
 });

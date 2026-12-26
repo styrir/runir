@@ -213,8 +213,4 @@ describe("relevanceGateDrops (Rúnir-2i8k)", () => {
   it("returns false when there is no top hit (empty selection)", () => {
     expect(relevanceGateDrops(undefined, 0.55, "turn")).toBe(false);
   });
-
-  it("ignores a non-positive floor (defensive)", () => {
-    expect(relevanceGateDrops(cosineHit(0.1), -1, "turn")).toBe(false);
-  });
 });

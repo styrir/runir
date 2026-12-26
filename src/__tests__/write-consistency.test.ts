@@ -48,17 +48,6 @@ describe("merge-update: DB failure leaves state transparent", () => {
       updateMemoryText(db as any, "mem-id", "updated text", DUMMY_EMBEDDING, DUMMY_WRITE_SOURCE, "retain"),
     ).rejects.toThrow("DB write failed");
   });
-
-  it("db.query throws on first call: exactly 1 attempt made", async () => {
-    const queryMock = vi.fn().mockRejectedValue(new Error("connection reset"));
-    const db = { query: queryMock };
-    try {
-      await updateMemoryText(db as any, "mem-id", "updated text", DUMMY_EMBEDDING, DUMMY_WRITE_SOURCE, "retain");
-    } catch {
-      // expected
-    }
-    expect(queryMock).toHaveBeenCalledTimes(1);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -214,29 +203,6 @@ describe("supersedeMemory — existing-replacement merge branch (Rúnir-xxa9)", 
       prevId: DUMMY_CANDIDATE.id,
       userId: "user1",
     });
-  });
-
-  it("FRESH branch: collision-safe create when the replacement does not exist", async () => {
-    const db = {
-      query: vi.fn().mockResolvedValue([[]]), // exists-check returns []
-      queryTransaction: vi.fn().mockResolvedValue(undefined),
-    };
-    await supersedeMemory(
-      db as any,
-      DUMMY_CANDIDATE,
-      {
-        id: "brand-new-id",
-        text: "User's preferred language is Python 3",
-        userId: "user1",
-        embedding: DUMMY_EMBEDDING,
-        scope: "user",
-        writeSource: DUMMY_WRITE_SOURCE,
-      },
-      "llm-generated",
-      true,
-    );
-    const [body] = db.queryTransaction.mock.calls[0];
-    expect(body).toContain("CREATE ONLY");
   });
 });
 

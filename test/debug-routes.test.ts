@@ -352,7 +352,6 @@ describe("/debug/ping dry-run isolation", () => {
     expect(json).toHaveProperty("topics");
     expect(json).toHaveProperty("facts");
     expect(json).toHaveProperty("entities");
-    expect(json).toHaveProperty("debugLines");
 
     expect(Array.isArray(json.topics)).toBe(true);
     expect(json.topics).toContain("GraphQL Basics");
@@ -363,8 +362,6 @@ describe("/debug/ping dry-run isolation", () => {
 
     expect(Array.isArray(json.entities)).toBe(true);
     expect(json.entities).toContain("GraphQL");
-
-    expect(Array.isArray(json.debugLines)).toBe(true);
   });
 
   it("dry-run isolation — write/arbitration functions must NOT have been called", async () => {

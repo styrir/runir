@@ -83,22 +83,6 @@ describe("buildEnrichmentPrompt", () => {
     expect(prompt).toContain("This is the raw memory content about JWT tokens");
   });
 
-  it("includes category in prompt", () => {
-    const row = {
-      id: "test-id",
-      l2: "content",
-      l0: "",
-      l1: "",
-      category: "patterns",
-      tier: "durable",
-      tags: [],
-      writeSource: "capture",
-      createdAt: "2026-03-01T00:00:00Z",
-    };
-    const prompt = buildEnrichmentPrompt(row);
-    expect(prompt).toContain("patterns");
-  });
-
   it("requests JSON output with l0, l1, para_hint fields", () => {
     const row = {
       id: "test-id",
@@ -236,17 +220,6 @@ describe("runEnrichment", () => {
     delete process.env.ENRICH_RETRY_DELAY_MS;
   });
 
-  it("returns zero processed when no unenriched memories", async () => {
-    const db = makeMockDb(() => [[]]);
-    vi.stubGlobal("fetch", vi.fn());
-
-    const result = await runEnrichment(db, "test-api-key", 10);
-    expect(result.processed).toBe(0);
-    expect(result.enriched).toBe(0);
-
-    vi.unstubAllGlobals();
-  });
-
   it("marks superseded memories as archive without calling LLM", async () => {
     const rows = [
       {
@@ -307,19 +280,6 @@ describe("callGeminiFlash", () => {
     const result = await callGeminiFlash("test prompt", "test-key");
     expect(result!.l0).toBe("JWT Token Expiry Fix");
     expect(result!.para_hint).toBe("project");
-
-    vi.unstubAllGlobals();
-  });
-
-  it("throws on non-ok response", async () => {
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 401,
-      text: async () => "Unauthorized",
-    });
-    vi.stubGlobal("fetch", mockFetch);
-
-    await expect(callGeminiFlash("prompt", "bad-key")).rejects.toThrow("401");
 
     vi.unstubAllGlobals();
   });

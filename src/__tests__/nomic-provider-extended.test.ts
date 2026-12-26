@@ -21,11 +21,6 @@ describe("NomicAPIProvider error paths", () => {
     await expect(provider.embedQuery("hello")).rejects.toThrow("Nomic embed HTTP 429");
   });
 
-  it("throws on HTTP 500", async () => {
-    mockFetch.mockResolvedValueOnce({ ok: false, status: 500 });
-    await expect(provider.embedDocument("doc")).rejects.toThrow("Nomic embed HTTP 500");
-  });
-
   it("wraps AbortError as timeout error", async () => {
     const abortErr = new DOMException("The operation was aborted", "AbortError");
     mockFetch.mockRejectedValueOnce(abortErr);

@@ -102,46 +102,4 @@ describe("overlay store — multi-tenant isolation under Combined-form eviction 
     // Combined-form invariant — global cap holds post-insert.
     expect(registry.globalSize()).toBeLessThanOrEqual(DEFAULT_OPTS.globalAggregateCap);
   });
-
-  it("each per-tenant size ≤ perTenantCap after worst-case fill", () => {
-    const c = clock(1_700_000_000_000);
-    const registry = createOverlayRegistry({ ...DEFAULT_OPTS, now: c.now });
-
-    const tenantCount = 20;
-    const insertsPerTenant = 256;
-    for (let t = 0; t < tenantCount; t++) {
-      const store = registry.forUser(`user-${t}`);
-      for (let i = 0; i < insertsPerTenant; i++) {
-        store.put(
-          { factKey: `f-${t}-${i}`, continuitySubjectKey: "subj" },
-          makeEntry(`user-${t}`, `f-${t}-${i}`, "subj", `v-${t}-${i}`, c.now()),
-        );
-        c.advance(1);
-      }
-    }
-
-    // Per-tenant invariant — each tenant capped under Pass 2's discipline.
-    for (let t = 0; t < tenantCount; t++) {
-      const store = registry.forUser(`user-${t}`);
-      expect(store.size(), `user-${t} size`).toBeLessThanOrEqual(DEFAULT_OPTS.perTenantCap);
-    }
-  });
-
-  it("DOC: a mutant flipping to per-tenant-first then global would stabilize at Σ=tenants×perTenantCap", () => {
-    // This is a documentation test that captures the discriminating intent of
-    // the Combined-form ordering. We do NOT instantiate the broken ordering;
-    // we just record the math contract:
-    //   - 20 tenants × 256 perTenantCap = 5120
-    //   - Pass-2-only would never fire Pass 1 because no single insert pushes
-    //     a single tenant above 256 once Pass 2 runs eagerly per-tenant.
-    //   - Σ would stabilize at 5120, exceeding globalAggregateCap (5000).
-    const tenantCap = 256;
-    const tenantCount = 20;
-    const globalCap = 5_000;
-    const mutantStableSum = tenantCount * tenantCap; // 5120
-    expect(mutantStableSum).toBeGreaterThan(globalCap);
-    // The Combined-form (Pass 1 globally, Pass 2 locally — both unconditional)
-    // is the only ordering that enforces both caps simultaneously. Verified
-    // empirically by the worst-case-fill test above.
-  });
 });

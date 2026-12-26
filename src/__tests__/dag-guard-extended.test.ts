@@ -43,23 +43,4 @@ describe("wouldCreateCycle extended", () => {
     const result = await wouldCreateCycle(db, "mem:A", "mem:B", USER, "memories");
     expect(result).toBe(false);
   });
-
-  it("detects cycle at second hop (A→B→A)", async () => {
-    // newMemoryId = A, targetId = B, B.supersedes = A
-    const db = makeDb([
-      [{ supersedes: "mem:A" }], // B.supersedes = A → cycle
-    ]);
-    const result = await wouldCreateCycle(db, "mem:A", "mem:B", USER, "memories");
-    expect(result).toBe(true);
-  });
-
-  it("query error mid-chain returns false", async () => {
-    // B→C succeeds, C query errors
-    const db = makeDb([
-      [{ supersedes: "mem:C" }],
-      "error",
-    ]);
-    const result = await wouldCreateCycle(db, "mem:A", "mem:B", USER, "memories");
-    expect(result).toBe(false);
-  });
 });

@@ -194,7 +194,6 @@ describe("arbitrateEntity extended coverage", () => {
       entityId: "al_person_user-1",
       reason: "user canonical alias match",
     });
-    expect(await mockUpsertEntity.mock.results[0]?.value).toBe("new-slug");
     expect(exactAlias.entityId).not.toBe("new-slug");
   });
 

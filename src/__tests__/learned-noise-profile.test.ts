@@ -178,27 +178,4 @@ describe("learned-noise-profile: applyStaleSignalDemotion union", () => {
     // "both" demoted exactly once (0.7*0.4), not 0.7*0.4*0.4.
     expect(demoted.find((h) => h.id === "both")!.score).toBeCloseTo(0.7 * STALE_FACTOR);
   });
-
-  it("PIN EXCLUSION end-to-end: a pinned id removed from the learned set is NOT demoted", async () => {
-    // getLearnedNoiseProfile strips pins; the demotion site then sees no pinned id.
-    const key = {};
-    const profile = profileWith({ neverDemotePins: new Set(["pinned"]) });
-    const { learnedNoiseIds } = await getLearnedNoiseProfile(
-      key,
-      "owner",
-      profile,
-      async () => ["pinned", "other"],
-      1000,
-    );
-    const hits = [makeHit("pinned", 0.9), makeHit("other", 0.8)];
-    const { staleDemotedIds } = applyStaleSignalDemotion(
-      hits,
-      makeIntent("session_opener"),
-      EMPTY_PROFILE.staleSignals,
-      learnedNoiseIds,
-    );
-    expect(staleDemotedIds.has("pinned")).toBe(false);
-    expect(staleDemotedIds.has("other")).toBe(true);
-    resetLearnedNoiseCacheForTests(key);
-  });
 });

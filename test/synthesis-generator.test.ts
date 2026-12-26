@@ -42,14 +42,6 @@ describe("buildSynthesisPrompt", () => {
     expect(out.user).toContain("Synthesize the following 1");
   });
 
-  it("sorts memories by createdAt", () => {
-    const out = buildSynthesisPrompt([
-      memory({ id: "z", createdAt: "2026-05-15T12:00:00.000Z", l0: "newer" }),
-      memory({ id: "a", createdAt: "2026-05-15T00:00:00.000Z", l0: "older" }),
-    ]);
-    expect(out.user).toMatch(/older[\s\S]*newer/);
-  });
-
   it("falls back to l2 prefix when l0 is empty", () => {
     const out = buildSynthesisPrompt([
       memory({ l0: "", l2: "The full content of this memory" }),

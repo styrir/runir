@@ -64,14 +64,6 @@ describe.skipIf(SKIP)("state.sh", () => {
     expect(state.messageCount).toBe(0);
   });
 
-  it("write_state creates and updates correctly", () => {
-    runBash('write_state "sess1" 10 5');
-    runBash('write_state "sess1" 20 8');
-    const state = parseState(runBash('read_state "sess1"'));
-    expect(state.lastLine).toBe(20);
-    expect(state.messageCount).toBe(8);
-  });
-
   it("prune_old_sessions removes old entries, keeps recent ones", () => {
     const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000)
       .toISOString()

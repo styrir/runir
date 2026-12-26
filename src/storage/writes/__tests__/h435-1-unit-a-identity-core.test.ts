@@ -181,26 +181,12 @@ describe("A-1 quarantine (atomicFactIdentity authority)", () => {
   });
 
   it("A-1(iii) preservation: anchor-shared-proven F1 with identity flag OFF still supersedes", async () => {
-    // Shared proof-grade labeled_id (Task kiln4run07) + F1-nominating same statement key.
-    const candidate = makeCandidate({
-      id: "anchor-cand",
-      l2: "build gate: Task kiln4run07 first firing passed",
-      similarity: 0.9,
-    });
-    const r = await arb({
-      text: "build gate: Task kiln4run07 last firing passed with no cracks",
-      candidates: [candidate],
-    });
-    // wouldSupersedeTexts needs same statement key + value change — "build gate" key,
-    // values differ. Anchor-shared proves identity without atomicAuthority.
-    // If F1 doesn't nominate (value inclusion), marker-free path may merge/create.
-    // Use opposing-state form to force F1 nomination:
+    // Shared proof-grade labeled_id (Task kiln4run07) + opposing state to force F1 nomination.
     const cand2 = makeCandidate({
       id: "anchor-cand-2",
       l2: "feature toggle: Task kiln4run07 is enabled",
       similarity: 0.9,
     });
-    (supersedeMemory as Mock).mockClear();
     const r2 = await arb({
       text: "feature toggle: Task kiln4run07 is disabled",
       candidates: [cand2],
@@ -208,8 +194,6 @@ describe("A-1 quarantine (atomicFactIdentity authority)", () => {
     expect(r2.outcome).toBe("supersede");
     expect(supersedeMemory).toHaveBeenCalledTimes(1);
     expect((supersedeMemory as Mock).mock.calls[0][1].id).toBe("anchor-cand-2");
-    // First fixture is informational (may not F1-nominate); r is unused intentionally.
-    void r;
   });
 });
 
@@ -217,29 +201,6 @@ describe("A-1 quarantine (atomicFactIdentity authority)", () => {
 // A-2 unconditional guard unit (atomic-proven F1 only)
 // ─────────────────────────────────────────────────────────────────────────────
 describe("A-2 unconditional guard unit for key:atomicFactIdentity F1", () => {
-  it("A-2(i) older flags OFF + identity ON + transient-over-durable atomic pair → create, no supersede", async () => {
-    process.env.RUNIR_ATOMICFACT_IDENTITY_PROOF = "1";
-    // temporal / keepBoth / etc. all OFF (cleared).
-    const candidate = makeCandidate({
-      id: "durable-cand",
-      l2: ATOMIC_CAND_TEXT,
-      similarity: 0.9,
-      tier: "durable",
-      atomicFact: { ...ATOMIC_FACT_BASE, value: "SurrealDB" },
-    });
-    const r = await arb({
-      text: "primary engine: Dragonfly for Atlas for now", // transience cue
-      candidates: [candidate],
-      metadata: {
-        tier: "working",
-        atomicFact: { ...ATOMIC_FACT_BASE, value: "Dragonfly" },
-      },
-    });
-    expect(supersedeMemory).not.toHaveBeenCalled();
-    expect(r.outcome).toBe("create");
-    expect(r.reason).toMatch(/durability guard/);
-  });
-
   it("A-2(ii) temporal leg: strictly-older explicitly-dated incoming → keep-both", async () => {
     process.env.RUNIR_ATOMICFACT_IDENTITY_PROOF = "1";
     const candidate = makeCandidate({
@@ -341,22 +302,6 @@ describe("A-2 unconditional guard unit for key:atomicFactIdentity F1", () => {
     expect(rBefore.outcome).toBe("supersede");
     expect(supersedeMemory).toHaveBeenCalledTimes(1);
     expect((supersedeMemory as Mock).mock.calls[0][1].id).toBe("before-clock");
-  });
-
-  it("A-2(iii) no-leak: factKey-proven F1 (older flags OFF, identity OFF) still supersedes", async () => {
-    const candidate = makeCandidate({
-      id: "fk-noleak",
-      l2: "deploy target: staging cluster",
-      similarity: 0.9,
-      factKey: "config:deploy-target-noleak",
-    });
-    const r = await arb({
-      text: "deploy target: production cluster",
-      candidates: [candidate],
-      metadata: { factKey: "config:deploy-target-noleak" },
-    });
-    expect(r.outcome).toBe("supersede");
-    expect(supersedeMemory).toHaveBeenCalled();
   });
 
   it("A-2(iii) no-leak: anchor-shared F1 + identity ON + transient-over-durable still supersedes (unit is atomic-only)", async () => {

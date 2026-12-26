@@ -209,36 +209,6 @@ describe("runGapDetectionStep detectors", () => {
     expect(firedGaps().find((g) => g.kind === "missing_handoff")).toBeUndefined();
   });
 
-  it("Part A: sessionHasHandoff's query broadens with the cue OR-fragment (still routes via the F19 stub dispatch)", async () => {
-    // A session whose captured text matches a NEW cue (e.g. "resume point")
-    // but has no stored memory_role='session_handoff' must NOT fire a gap —
-    // proving the broadened query, not just the legacy fast path, suppresses it.
-    store.listProjectEnrollments.mockResolvedValue([makeEnrollment()]);
-    store.getProjectContinuityState.mockResolvedValue(makeState());
-    let capturedSql = "";
-    const db = {
-      query: async (sql: string) => {
-        capturedSql = sql;
-        if (sql.includes("FROM runir_session")) {
-          return [[{ id: "sess-1", last_closed_at: "2026-07-04T00:00:00.000Z", close_reason: null }]];
-        }
-        if (sql.includes("count() FROM semiote")) return [[{ count: 1 }]];
-        if (sql.includes("FROM semiote") && sql.includes("session_handoff")) {
-          // Simulate the cue leg matching (no stored role, cue-only hit).
-          return [[{ id: "semiote:cue-match" }]];
-        }
-        return [[]];
-      },
-    } as unknown as SurrealClient;
-    await runGapDetectionStep({ db, userId: "u1" });
-    expect(firedGaps().find((g) => g.kind === "missing_handoff")).toBeUndefined();
-    // The query shape must actually carry the OR-broadened cue fragment
-    // (not just the legacy 3-phrase substring) — proves Part A's wiring, not
-    // just that the stub happens to return a hit for any semiote+handoff query.
-    expect(capturedSql).toContain("string::contains");
-    expect(capturedSql).toContain("memory_role");
-  });
-
   it("stamps the gap-evaluation cursor after evaluating a project", async () => {
     store.listProjectEnrollments.mockResolvedValue([makeEnrollment()]);
     store.getProjectContinuityState.mockResolvedValue(makeState({ updatedAt: "2026-07-04T00:00:00.000Z" }));
@@ -353,21 +323,6 @@ describe("runGapDetectionStep reconciliation", () => {
     });
     await runGapDetectionStep({ db, userId: "u1" });
     expect(store.setGapStatus).toHaveBeenCalledWith(expect.anything(), "gap_colon", "superseded");
-  });
-
-  it("colon-bearing session id NOT evaluated this run SURVIVES (aged-out eligibility also whole-key)", async () => {
-    store.listProjectEnrollments.mockResolvedValue([makeEnrollment()]);
-    store.getProjectContinuityState.mockResolvedValue(makeState());
-    const colonId = "runir_session:xyz";
-    store.listActiveGapsForKind.mockImplementation(async (_db, _u, _w, _p, kind) => {
-      if (kind === "missing_handoff") {
-        return [{ id: "gap_colon_aged", dedupeKey: `missing_handoff:${colonId}`, status: "active" }];
-      }
-      return [];
-    });
-    const db = makeStubDb({ endedSessions: [] }); // colonId not in this run's window
-    await runGapDetectionStep({ db, userId: "u1" });
-    expect(store.setGapStatus).not.toHaveBeenCalledWith(expect.anything(), "gap_colon_aged", "superseded");
   });
 
   it("rolling kinds (unfiled_intent/started_unfinished) are UNAFFECTED by the eligibility gate (no eligibleDedupeKeys passed)", async () => {

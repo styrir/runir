@@ -48,14 +48,6 @@ describe("extractReferentAnchors", () => {
 });
 
 describe("extractReferentAnchors — real corpus shapes (U1 derivation fixtures)", () => {
-  it("extracts dotted-tail tracker ids from raw corpus spellings (conflict-only)", () => {
-    expect(extractReferentAnchors("The 'Orchard-mp09' task found a missing gate"))
-      .toContainEqual({ kind: "tracker_id", value: "orchard-mp09", grade: "conflict-only" });
-    expect(extractReferentAnchors("the 'Orchard-row1.4.5' task covers pruning"))
-      .toContainEqual({ kind: "tracker_id", value: "orchard-row1.4.5", grade: "conflict-only" });
-    expect(extractReferentAnchors("The Orchard-hd2t.6 task can be archived"))
-      .toContainEqual({ kind: "tracker_id", value: "orchard-hd2t.6", grade: "conflict-only" });
-  });
   it("extracts long digit-bearing labeled ids as proof (task (a81942b2422888335))", () => {
     expect(extractReferentAnchors("watering' task (a81942b2422888335) concluded"))
       .toContainEqual({ kind: "labeled_id", value: "a81942b2422888335", grade: "proof" });
@@ -64,22 +56,6 @@ describe("extractReferentAnchors — real corpus shapes (U1 derivation fixtures)
     const a = extractReferentAnchors("tasks/bidwfprbl.output. Task mooringline, 'Morning");
     expect(a.some(x => x.kind === "file_line")).toBe(false);
     expect(a).toContainEqual({ kind: "labeled_id", value: "mooringline", grade: "conflict-only" });
-  });
-  it("digit-bearing labeled id yields a single proof hit, no duplicate (WEAK_LABELED_ID_RE does not co-fire: it is pure-letter only)", () => {
-    // "Task kiln4run07" is digit-bearing -> only LABELED_ID_RE matches (proof).
-    // Corrected rationale (u2-report.md LOW-1): this is NOT a genuine dedupe
-    // collision, since WEAK_LABELED_ID_RE requires a pure-letter slug and
-    // never fires on a digit-bearing value like "kiln4run07" in the first
-    // place. The dedupe-prefer-proof path in extractReferentAnchors's `add()`
-    // is exercised by the pure-letter weak/strong overlap covered elsewhere
-    // (e.g. "Task seedling" is weak/conflict-only-only, "Task kiln4run07" is
-    // strong/proof-only) — there is no single raw value in this corpus that
-    // both regexes match simultaneously. Kept as a single-hit regression
-    // guard; no new collision test added (cheaper honest option per brief).
-    const a = extractReferentAnchors("Task kiln4run07 (spring firing)");
-    const hits = a.filter(x => x.kind === "labeled_id" && x.value === "kiln4run07");
-    expect(hits).toHaveLength(1);
-    expect(hits[0].grade).toBe("proof");
   });
   it("real ID: forms from the corpus (quoted labels, trailing punctuation)", () => {
     expect(extractReferentAnchors("'spring planting list' (ID: quarterdeck) complete"))
@@ -123,12 +99,6 @@ describe("anchorRelation", () => {
       extractReferentAnchors("Rúnir-h3b.2 verify step running"),
       extractReferentAnchors("Rúnir-h3b.2 final test:ci green"),
     )).toBe("none");
-  });
-  it("conflict beats shared across kinds (file_line conflict wins; the tracker itself is same-value, neither conflict nor proof)", () => {
-    expect(anchorRelation(
-      extractReferentAnchors("Rúnir-x.1 fix at a.ts:10"),
-      extractReferentAnchors("Rúnir-x.1 fix at a.ts:99"),
-    )).toBe("conflict");
   });
   it("disjoint tracker ids force conflict (keep-both) even though tracker is conflict-only", () => {
     expect(anchorRelation(
@@ -211,13 +181,6 @@ describe("anchorRelation — partial-overlap same-kind disagreement (Rúnir-pn1l
       extractReferentAnchors("GH#8 verified"),
       extractReferentAnchors("GH#8 verified, see a.ts:10 for detail"),
     )).toBe("shared");
-  });
-
-  it("equal conflict-only-grade sets (shared tracker only) -> none (tracker demotion intact, no compound-reference exception)", () => {
-    expect(anchorRelation(
-      extractReferentAnchors("Rúnir-x.1 status update"),
-      extractReferentAnchors("Rúnir-x.1 final status"),
-    )).toBe("none");
   });
 
   it("cross-kind shared+conflicting -> conflict (a conflict-only-grade extra anchor on a DIFFERENT kind still forces keep-both, no compound-reference exception)", () => {

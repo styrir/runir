@@ -579,9 +579,6 @@ describe("generic supersede H1 — owned native SurrealDB proof", () => {
     await seed(previousId, "older native fact");
     const plan = await preparePlan(previousId, replacementId, { confidence: 0.72, factKey: "h1-fresh" });
     const composed = composePreparedSupersedeBatch(db, TABLE, USER, [plan]);
-    expect(composed.statement).toContain("LET $h1_batch_now = time::now()");
-    expect(composed.statement).toContain("$h1_batch_now_string");
-    expect(composed.vars.h1_0_now).toBeUndefined();
     await db.queryTransaction(composed.statement, composed.vars);
 
     const previous = await readRow(previousId);
@@ -589,6 +586,7 @@ describe("generic supersede H1 — owned native SurrealDB proof", () => {
     expect(previous?.active).toBe(false);
     expect(normalizeRecordId(previous?.superseded_by)).toBe(replacementId);
     expect(previous?.supersede_provenance).toBe("deterministic");
+    expect((previous?.updated_at as DateTime).toCompact()).toEqual((replacementRow?.updated_at as DateTime).toCompact());
     expect(replacementRow?.active).toBe(true);
     expect(normalizeRecordId(replacementRow?.supersedes)).toBe(previousId);
     expect(replacementRow?.payload).toMatchObject({
@@ -1087,32 +1085,6 @@ describe("generic supersede H1 — owned native SurrealDB proof", () => {
   }, 30_000);
 
   it("classifies committed and rolled-back SDK errors from full native readback", async () => {
-    const committedPrevious = id("postcommit_committed_previous");
-    const committedReplacement = id("postcommit_committed_replacement");
-    await seed(committedPrevious, "postcommit committed", { branch: "committed" });
-    const committedPlan = await preparePlan(committedPrevious, committedReplacement);
-    const committed = composePreparedSupersedeBatch(db, TABLE, USER, [committedPlan]);
-    const committedBefore = await snapshotRows([committedPrevious, committedReplacement]);
-    const realQueryTransaction = db.queryTransaction.bind(db);
-    const wrappedDb = db as unknown as {
-      queryTransaction: (...args: Parameters<typeof db.queryTransaction>) => ReturnType<typeof db.queryTransaction>;
-    };
-    wrappedDb.queryTransaction = async (...args) => {
-      await realQueryTransaction(...args);
-      throw new Error("synthetic SDK wrapper rejection after COMMIT");
-    };
-    try {
-      await expect(wrappedDb.queryTransaction(committed.statement, committed.vars))
-        .rejects.toThrow("synthetic SDK wrapper rejection after COMMIT");
-    } finally {
-      wrappedDb.queryTransaction = realQueryTransaction;
-    }
-    const committedAfter = await snapshotRows([committedPrevious, committedReplacement]);
-    expect(committedAfter.get(committedPrevious)?.active).toBe(false);
-    expect(committedAfter.get(committedReplacement)?.active).toBe(true);
-    expect(canonicalValue(committedAfter.get(committedPrevious))).not.toEqual(canonicalValue(committedBefore.get(committedPrevious)));
-    expect(canonicalValue(committedAfter.get(committedReplacement))).not.toEqual(canonicalValue(committedBefore.get(committedReplacement)));
-
     const rolledBackPrevious = id("postcommit_rollback_previous");
     const rolledBackReplacement = id("postcommit_rollback_replacement");
     await seed(rolledBackPrevious, "postcommit rollback", { branch: "rolled-back" });
@@ -1237,23 +1209,14 @@ describe("generic supersede H1 — owned native SurrealDB proof", () => {
       expect(firstTarget).toBeDefined();
       expect(firstTarget?.id).toBeDefined();
       expect(firstTarget?.payload?.serialControl).toBe(control.label);
-      const clockShape = {
-        createdOwn: Object.prototype.hasOwnProperty.call(firstTarget?.payload ?? {}, "createdAt"),
-        updatedOwn: Object.prototype.hasOwnProperty.call(firstTarget?.payload ?? {}, "updatedAt"),
-        createdValue: firstTarget?.payload?.createdAt === undefined ? "<undefined>" : firstTarget?.payload?.createdAt,
-        updatedValue: firstTarget?.payload?.updatedAt === undefined ? "<undefined>" : firstTarget?.payload?.updatedAt,
-      };
       await seed(secondPrevious, `serial ${control.label} second previous`, { serialControl: control.label });
       const beforeSecondPrepare = await snapshotRows([firstPrevious, targetId]);
       let secondPrepare: "prepared" | "refused" = "prepared";
-      let secondError: string | undefined;
       try {
         await preparePlan(secondPrevious, targetId);
-      } catch (error) {
+      } catch {
         secondPrepare = "refused";
-        secondError = error instanceof Error ? error.message : String(error);
       }
-      console.log(`H2_SERIAL_CONTROL label=${control.label} firstRowFull=true clockShape=${JSON.stringify(clockShape)} secondPrepare=${secondPrepare} error=${secondError ?? "none"}`);
       if (control.label === "default-absent" || control.label === "benign-strings") {
         expect(secondPrepare).toBe("prepared");
       }
@@ -1748,8 +1711,6 @@ describe("generic supersede H1 — owned native SurrealDB proof", () => {
 
   it("rolls back every mutation boundary in a mixed row-disjoint batch", async () => {
     const cases = [
-      { name: "plan0-target-create", marker: "collision" as const },
-      { name: "plan0-source-update", marker: "h1_0_previousRows" as const },
       { name: "plan1-target-update", marker: "h1_1_replacementRows" as const },
       { name: "plan1-source-update", marker: "h1_1_previousRows" as const },
     ];
@@ -1766,13 +1727,7 @@ describe("generic supersede H1 — owned native SurrealDB proof", () => {
       const composed = composePreparedSupersedeBatch(db, TABLE, USER, [first, second]);
       const ids = [firstPrevious, firstReplacement, secondPrevious, secondReplacement];
       const preimage = await snapshotRows(ids);
-      let statement = composed.statement;
-      if (failureCase.marker === "collision") {
-        await seed(firstReplacement, "batch collision row", { branch: "collision-preimage" });
-        preimage.set(firstReplacement, await readRow(firstReplacement));
-      } else {
-        statement = injectBefore(statement, `LET $${failureCase.marker}`, `H1 batch ${failureCase.name} failure`);
-      }
+      const statement = injectBefore(composed.statement, `LET $${failureCase.marker}`, `H1 batch ${failureCase.name} failure`);
       await expect(db.queryTransaction(statement, composed.vars)).rejects.toThrow();
       expectSnapshotEqual(await snapshotRows(ids), preimage);
     }

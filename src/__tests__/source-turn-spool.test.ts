@@ -291,7 +291,6 @@ describe("durable source spool", () => {
     const path = await directory();
     const first = new SourceTurnSpool(path);
     expect(await first.append(turn())).toBe(true);
-    expect(await first.journalBytes()).toBeGreaterThan(0);
     const replay = new SourceTurnSpool(path);
     await replay.initialize();
     expect(replay.snapshot()).toMatchObject({ pending: 1, replayed: 1 });

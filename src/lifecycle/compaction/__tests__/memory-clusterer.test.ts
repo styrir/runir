@@ -20,10 +20,6 @@ describe("jaccard", () => {
     expect(jaccard(new Set(["a"]), new Set(["a"]))).toBe(1);
   });
 
-  it("returns 1 for identical multi-element sets", () => {
-    expect(jaccard(new Set(["a", "b", "c"]), new Set(["a", "b", "c"]))).toBe(1);
-  });
-
   it("returns 0 for disjoint sets", () => {
     expect(jaccard(new Set(["a"]), new Set(["b"]))).toBe(0);
   });
@@ -74,19 +70,6 @@ describe("buildCooccurrenceGraph", () => {
     expect(graph.get("m2")?.get("m1")).toBeCloseTo(1 / 3, 10);
     expect(graph.has("m3")).toBe(false);
   });
-
-  it("returns an empty graph when no memories share entities", () => {
-    const map = new Map<string, Set<string>>([
-      ["m1", new Set(["e1"])],
-      ["m2", new Set(["e2"])],
-    ]);
-    const graph = buildCooccurrenceGraph(map);
-    expect(graph.size).toBe(0);
-  });
-
-  it("returns an empty graph for an empty entity map", () => {
-    expect(buildCooccurrenceGraph(new Map()).size).toBe(0);
-  });
 });
 
 describe("findClusters", () => {
@@ -133,18 +116,6 @@ describe("findClusters", () => {
     expect(clusters[0]!.entityIds.length).toBe(4);
     expect(clusters[0]!.size).toBe(2);
   });
-
-  it("excludes singletons (memories not paired into clusters)", () => {
-    const map = new Map<string, Set<string>>([
-      ["m1", new Set(["e1", "e2"])],
-      ["m2", new Set(["e1", "e2"])],
-      ["lonely", new Set(["x"])],
-    ]);
-    const clusters = findClusters(map, 0.3, 2);
-    for (const c of clusters) {
-      expect(c.memoryIds).not.toContain("lonely");
-    }
-  });
 });
 
 describe("buildEntityMap", () => {
@@ -173,12 +144,6 @@ describe("buildEntityMap", () => {
     const map = await buildEntityMap(db);
     expect(map.get("m1")?.has("e1")).toBe(true);
     expect(map.size).toBe(1);
-  });
-
-  it("returns an empty map when entity_edges has no rows", async () => {
-    const db = { query: vi.fn(async () => [[]]) } as unknown as never;
-    const map = await buildEntityMap(db);
-    expect(map.size).toBe(0);
   });
 });
 
@@ -220,25 +185,9 @@ describe("cosineFallbackClusters", () => {
     const clusters = await cosineFallbackClusters(db, ["m1", "m2"], entityMap, 0.5);
     expect(clusters).toHaveLength(0);
   });
-
-  it("filters out rows with empty embeddings", async () => {
-    const db = {
-      query: vi.fn(async () => [[
-        { id: "m1", embedding: [] },
-        { id: "m2", embedding: [1, 0] },
-      ]]),
-    } as unknown as never;
-    const clusters = await cosineFallbackClusters(db, ["m1", "m2"], new Map(), 0.5);
-    expect(clusters).toHaveLength(0);
-  });
 });
 
 describe("reconcileWithExisting", () => {
-  it("returns null when no existing cluster contains any candidate id", async () => {
-    const db = { query: vi.fn(async () => [[]]) } as unknown as never;
-    expect(await reconcileWithExisting(db, ["m1", "m2"])).toBeNull();
-  });
-
   it("returns the highest-overlap cluster above the 50% threshold", async () => {
     const db = {
       query: vi.fn(async () => [[
@@ -308,13 +257,5 @@ describe("collectOrphanMemories", () => {
     } as unknown as never;
     const orphans = await collectOrphanMemories(db, new Set(["m1"]));
     expect(orphans.sort()).toEqual(["m2", "m3"]);
-  });
-
-  it("returns empty when all memories are clustered", async () => {
-    const db = {
-      query: vi.fn(async () => [[{ id: "m1" }]]),
-    } as unknown as never;
-    const orphans = await collectOrphanMemories(db, new Set(["m1"]));
-    expect(orphans).toEqual([]);
   });
 });

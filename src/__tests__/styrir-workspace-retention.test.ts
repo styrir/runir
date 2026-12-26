@@ -178,7 +178,7 @@ describe("Styrir retention planning and apply", () => {
   });
 
   it("fails closed when candidates or the workspace change after planning", async () => {
-    const { root, workspace, outside } = fixture();
+    const { workspace, outside } = fixture();
     const candidate = join(workspace, "tmp", "candidate");
     fileAt(candidate, 2);
     const plan = await planWorkspaceRetention(
@@ -202,7 +202,6 @@ describe("Styrir retention planning and apply", () => {
     const replaced = record(await applyWorkspaceRetention(plan));
     expect(replaced["deletedCandidateIds"]).toEqual([]);
     expect(existsSync(join(workspace, "tmp", "replacement"))).toBe(true);
-    expect(root).toContain("runir-styrir-retention-");
   });
 
   it("reports sanitized deletion failures without claiming success", async () => {

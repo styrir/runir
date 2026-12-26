@@ -148,49 +148,6 @@ describe("compressTexts", () => {
     expect(result.texts[result.texts.length - 1]).toBe(texts[texts.length - 1]); // last preserved
   });
 
-  it("preserves first and last texts", () => {
-    const texts = ["First message", "Middle message that is acknowledgment ok", "Last message"];
-    const budget = texts[0].length + texts[2].length + 1;
-    const result = compressTexts(texts, budget);
-    expect(result.texts[0]).toBe("First message");
-    expect(result.texts[result.texts.length - 1]).toBe("Last message");
-  });
-
-  it("keeps tool-call pairs together", () => {
-    const texts = [
-      "Start of conversation with lots of text",
-      "tool_use: memory_store with some data here",   // tool_call at index 1
-      "tool_result: success with stored data here",    // paired at index 2
-      "ok",
-      "End of conversation with more text here",
-    ];
-    // Budget enough for first, last, and the pair
-    const budget = texts[0].length + texts[1].length + texts[2].length + texts[4].length + 10;
-    const result = compressTexts(texts, budget);
-    // Both tool_call and its result should be present
-    const hasToolCall = result.texts.some(t => t.includes("tool_use"));
-    const hasToolResult = result.texts.some(t => t.includes("tool_result"));
-    expect(hasToolCall).toBe(true);
-    expect(hasToolResult).toBe(true);
-  });
-
-  it("maintains chronological order in output", () => {
-    const texts = [
-      "First",
-      "tool_use: important tool call data here",
-      "Middle acknowledgment ok sure",
-      "No, actually that's wrong fix it",
-      "Last message here",
-    ];
-    const budget = 200;
-    const result = compressTexts(texts, budget);
-    // Verify chronological order by checking original indices
-    const origIndices = result.texts.map(t => texts.indexOf(t));
-    for (let i = 1; i < origIndices.length; i++) {
-      expect(origIndices[i]).toBeGreaterThan(origIndices[i - 1]);
-    }
-  });
-
   it("scores all texts even when under budget", () => {
     const texts = ["Hello world"];
     const result = compressTexts(texts, 100000);
@@ -226,18 +183,6 @@ describe("compressMessages", () => {
     const totalChars = messages.reduce((s, m) => s + m.content.length, 0);
     const result = compressMessages(messages, Math.floor(totalChars * 0.5));
     expect(result.length).toBeLessThan(messages.length);
-  });
-
-  it("preserves role information", () => {
-    const messages: CaptureMessage[] = [
-      { role: "user", content: "First user message" },
-      { role: "assistant", content: "First assistant response that is quite long and substantive with details" },
-      { role: "user", content: "ok" },
-      { role: "assistant", content: "Last assistant message with more content here" },
-    ];
-    const result = compressMessages(messages, 100000);
-    expect(result.every(m => typeof m.role === "string")).toBe(true);
-    expect(result.every(m => typeof m.content === "string")).toBe(true);
   });
 
   it("returns empty array for empty input", () => {

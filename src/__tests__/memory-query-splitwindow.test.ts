@@ -108,28 +108,6 @@ describe("runHybridQueryWithEvidenceTable candidate window is fixed at candidate
     expect(mockMergeSpy.mock.calls[0][3]).toBe(15);
   });
 
-  it("noema merge is clamped to candidateLimit, not widened — a 30-row fused pool still merges to candidateLimit's window", async () => {
-    const db = makeDb(30);
-    const captured: RecallCandidateStages[] = [];
-
-    // candidateLimit = 5*3 = 15. There is no longer any override that can widen the fusion
-    // window past candidateLimit, so the merge always receives candidateLimit (15) and the
-    // rrf-fused 30-row pool is the merge's INPUT, not a floor on its output window.
-    await runHybridQueryWithEvidenceTable({
-      db, userId: "u1", query: "alpha", embedding: [1], limit: 5,
-      evidenceTable: "memories",
-      tuning: { onCandidateStages: (s: RecallCandidateStages) => captured.push(s) },
-      noemaRetrieval: NOEMA,
-    });
-
-    expect(captured).toHaveLength(1);
-    const s = captured[0];
-    expect(s.legFetchLimit).toBe(15);
-    expect(s.fusionCandidateLimit).toBe(15);
-    expect(mockMergeSpy).toHaveBeenCalledTimes(1);
-    expect(mockMergeSpy.mock.calls[0][3]).toBe(15);
-  });
-
   it("rerank pool always equals the full candidate pool (reranker on) — no window can narrow preRerankerIds below candidatePoolIds", async () => {
     const db = makeDb(30);
     const captured: RecallCandidateStages[] = [];

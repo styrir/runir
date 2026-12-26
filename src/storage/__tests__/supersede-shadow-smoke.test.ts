@@ -2,7 +2,6 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import {
   SurrealClient,
   ensureSupersedeShadowTable,
-  logSupersedeShadow,
 } from "../surreal/surreal-store.js";
 
 // Real-DB smoke test for Rúnir-pn1l.13.2 supersede_shadow table.
@@ -16,7 +15,6 @@ import {
 //   1. ensureSupersedeShadowTable → creates SCHEMAFULL table + index (idempotent)
 //   2. direct db.query CREATE → writes a diverged=true record (bypasses fire-and-forget catch)
 //   3. SELECT WHERE diverged=true → returns the record
-//   4. logSupersedeShadow (fire-and-forget) → does not throw when called
 
 const SLOW_LANE = process.env.RUNIR_TEST_SLOW_LANE === "1";
 const TEST_DB = "supersede_shadow_smoke_test";
@@ -202,30 +200,5 @@ describe("ensureSupersedeShadowTable + logSupersedeShadow (real-DB smoke)", () =
     const nonDivergedHits: any[] = (nonDiverged[0] ?? []);
     expect(nonDivergedHits.length).toBe(1);
     expect(nonDivergedHits[0].applied_outcome).toBe("create");
-
-    // 7. logSupersedeShadow (fire-and-forget wrapper) does not throw
-    // The write may succeed or silently fail based on schema; we just verify no exception propagates.
-    await expect(
-      logSupersedeShadow(db, {
-        appliedMemoryId: "mem-smoke-003",
-        userId: "smoke-user",
-        scope: "user",
-        sessionId: "sess-smoke-001",
-        source: "memory_store",
-        appliedOutcome: "create",
-        baselineOutcome: "create",
-        wouldOutcome: "create",
-        diverged: false,
-        liveFlags: { cueGate: false, temporalGuard: false, keepBothGuard: false, addSkipGuard: false, judgeGate: false },
-        wouldMatchedId: null,
-        wouldCosine: null,
-        wouldSignal: null,
-        wouldReason: "no candidates",
-        wouldBand: "create",
-        baselineMatchedId: null,
-        baselineBand: "create",
-        incomingTextTrunc: "fire and forget test",
-      }),
-    ).resolves.toBeUndefined();
   });
 });

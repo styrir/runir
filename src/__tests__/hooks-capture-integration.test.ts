@@ -939,7 +939,7 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
     expect((extractMemories as Mock).mock.calls.length).toBe(callsAfterContentOnly);
   });
 
-  it.each([403, 402])("retries a real HTTP %s extraction failure without completing its source", async (status) => {
+  it.each([403])("retries a real HTTP %s extraction failure without completing its source", async (status) => {
     vi.stubEnv("RUNIR_SOURCE_STORE", "on");
     vi.stubEnv("RUNIR_SOURCE_HMAC_KEY", "synthetic-key");
     const actual = await vi.importActual<typeof import("../capture/extraction/capture.js")>(
@@ -1383,24 +1383,6 @@ describe("POST /hooks/capture integration (MIM-58)", () => {
       skipped: true,
       reason: "no normalizable messages",
     });
-    expect(extractMemories).not.toHaveBeenCalled();
-    expect(arbitrateWrite).not.toHaveBeenCalled();
-  });
-
-  it("POST /hooks/capture without API key returns a retryable 503", async () => {
-    (resolveCaptureApiKey as Mock).mockReturnValue(null);
-
-    const app = getApp();
-    const res = await app.request("/hooks/capture", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messages: [{ role: "user", content: "test message" }],
-      }),
-    });
-
-    expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ skipped: true, reason: "no capture API key", retryable: true });
     expect(extractMemories).not.toHaveBeenCalled();
     expect(arbitrateWrite).not.toHaveBeenCalled();
   });

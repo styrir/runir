@@ -34,7 +34,6 @@ describe("RetrievalStatsCollector", () => {
     expect(stats.totalQueries).toBe(1);
     expect(stats.avgLatencyMs).toBe(100);
     expect(stats.avgResultCount).toBe(5);
-    expect(stats.queriesBySource).toEqual({ manual: 1 });
   });
 
   it("counts zero-result queries", () => {

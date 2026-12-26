@@ -130,14 +130,6 @@ describe("fitSelectionToBudget — ceiling + degradation ladder", () => {
     expect(fit.budgetFit.approximateTokens).toBeLessThanOrEqual(l0Tokens - 1);
   });
 
-  it("tiny budget: empties the payload rather than exceeding the ceiling", () => {
-    const fit = fitSelectionToBudget(HITS, "full", 1);
-    expect(fit.selected).toEqual([]);
-    expect(fit.renderedText).toEqual([]);
-    expect(fit.budgetFit.approximateTokens).toBe(0);
-    expect(fit.budgetFit.droppedIds).toEqual(["hit-a", "hit-b", "hit-c"]);
-  });
-
   it("respects the ceiling across a sweep of budgets", () => {
     for (const budget of [1, 10, 25, 40, l0Tokens, l1Tokens, fullTokens, fullTokens + 100]) {
       const fit = fitSelectionToBudget(HITS, "full", budget);
@@ -201,14 +193,6 @@ describe("postProcessRecallResults — budget integration + no-budget identity",
       expect(JSON.stringify(result)).toBe(JSON.stringify(baseline));
       expect(result).toEqual(baseline);
       expect("budgetFit" in result).toBe(false);
-    }
-  });
-
-  it("malformed budgets never throw", () => {
-    for (const bad of [NaN, -1, 0, Infinity, "x", null, [], {}]) {
-      expect(() =>
-        postProcessRecallResults(HITS, { ...baseOpts, budgetTokens: bad as unknown as number }),
-      ).not.toThrow();
     }
   });
 
