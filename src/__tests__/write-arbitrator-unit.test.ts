@@ -98,6 +98,7 @@ describe("write-arbitrator unit tests (MIM-57)", () => {
     });
     expect(result2.outcome).toBe("skip");
     expect(result2.reason).toContain("in-memory");
+    expect(findSimilarMemories).toHaveBeenCalledTimes(1);
   });
 
   it("skip: cosine >= 0.95 within 24h via DB candidate", async () => {
