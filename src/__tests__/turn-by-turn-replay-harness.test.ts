@@ -335,6 +335,9 @@ describe("runTurnByTurnReplayHarness dry-run", () => {
     } as const;
 
     const html = buildViewerHtml(report as any, [artifact]);
+    const embedded = html.split('id="report-data" type="application/json">')[1]!.split("</script>")[0]!;
+    expect(embedded.includes("\n")).toBe(false);
+    expect(JSON.parse(embedded)).toEqual(JSON.parse(JSON.stringify({ report, artifacts: [artifact] })));
     expect(html).toContain("Expandable raw seed artifacts");
     expect(html).toContain("Pre-assistant recall");
     expect(html).toContain("Snapshot timeline");
