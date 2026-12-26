@@ -482,6 +482,43 @@ await test("Authorization bearer is sent", async () => {
   assert.equal(requests[0].headers.authorization, `Bearer ${STORE_TOKEN}`);
 });
 
+await test("Pi's own store token is sent in preference to a different shared one", async () => {
+  const rig = makeRig();
+  const own = `rst_${"9".repeat(64)}`;
+  behavior = storeOk();
+  try {
+    process.env.RUNIR_PI_STORE_TOKEN = own;
+    await rig.tools
+      .get("runir_store")
+      .execute("t1", { text: "own token" }, undefined, undefined, rig.ctx);
+    assert.equal(requests[0].headers.authorization, `Bearer ${own}`);
+  } finally {
+    delete process.env.RUNIR_PI_STORE_TOKEN;
+  }
+});
+
+await test("malformed Pi store token refuses before HTTP, naming it without the token", async () => {
+  const rig = makeRig();
+  const malformed = "rst_secretish-not-64-hex";
+  behavior = storeOk();
+  try {
+    process.env.RUNIR_PI_STORE_TOKEN = malformed;
+    await assert.rejects(
+      () =>
+        rig.tools
+          .get("runir_store")
+          .execute("t1", { text: "x" }, undefined, undefined, rig.ctx),
+      (error) =>
+        /RUNIR_PI_STORE_TOKEN must be a valid scoped rst_ credential/.test(error.message) &&
+        !error.message.includes(malformed) &&
+        !error.message.includes(STORE_TOKEN),
+    );
+    assert.equal(requests.length, 0);
+  } finally {
+    delete process.env.RUNIR_PI_STORE_TOKEN;
+  }
+});
+
 await test("runir_store guidance forbids unintended writes on read-only questions", async () => {
   const rig = makeRig();
   const tool = rig.tools.get("runir_store");

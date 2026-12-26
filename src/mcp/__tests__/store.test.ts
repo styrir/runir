@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildStoreBody,
@@ -129,6 +132,33 @@ describe("runir mcp store", () => {
     expect(cfg.apiKey).toBe(validStore);
     expect(cfg.baseUrl).toBe("http://example:9");
     expect(cfg.client).toBe("codex");
+  });
+
+  it("resolveStoreConfig prefers RUNIR_PI_STORE_TOKEN only for the Pi client", () => {
+    const shared = `rst_${"b".repeat(64)}`;
+    const own = `rst_${"9".repeat(64)}`;
+    const dir = mkdtempSync(join(tmpdir(), "runir-mcp-pi-env-"));
+    const envFile = join(dir, "pi.env");
+    writeFileSync(envFile, `RUNIR_PI_STORE_TOKEN=${own}\n`);
+    try {
+      const base = { RUNIR_USER_ID: "u", RUNIR_STORE_TOKEN: shared };
+      expect(resolveStoreConfig({ ...base, RUNIR_CLIENT: "pi", RUNIR_PI_STORE_TOKEN: own }).apiKey).toBe(own);
+      expect(resolveStoreConfig({ ...base, RUNIR_CLIENT: "pi", RUNIR_ENV_FILE: envFile }).apiKey).toBe(own);
+      expect(resolveStoreConfig({ ...base, RUNIR_CLIENT: "pi" }).apiKey).toBe(shared);
+      // Claude Code and Codex keep reading the shared name only.
+      expect(resolveStoreConfig({ ...base, RUNIR_CLIENT: "claude", RUNIR_PI_STORE_TOKEN: own }).apiKey).toBe(shared);
+      let message = "";
+      try {
+        resolveStoreConfig({ ...base, RUNIR_CLIENT: "pi", RUNIR_PI_STORE_TOKEN: "rst_secretish" });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toMatch(/RUNIR_PI_STORE_TOKEN must be a valid scoped rst_ credential/);
+      expect(message).not.toContain("rst_secretish");
+      expect(message).not.toContain(shared);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("httpBodySnippet caps length", () => {

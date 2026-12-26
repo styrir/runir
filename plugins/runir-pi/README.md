@@ -35,6 +35,8 @@ RUNIR_USER_ID=<your-user-id>   (required in the process environment, otherwise P
 
 `RUNIR_HOOK_TOKEN` (`rhk_<64-hex>`) is required for lifecycle hook endpoints (`/hooks/recall`, `/hooks/capture`, OM compaction lanes, `/om:ping`). `RUNIR_STORE_TOKEN` (`rst_<64-hex>`) is separately required for explicit saves (`runir_store`, `/runir remember` → `POST /memory/store`). Each credential is read from the Pi process environment first, then from an explicitly configured `RUNIR_ENV_FILE` (the extension never defaults to a service checkout `.env` and never falls back to owner `RUNIR_API_KEY`).
 
+Pi's own names `RUNIR_PI_HOOK_TOKEN` and `RUNIR_PI_STORE_TOKEN` take precedence over the shared names whenever they are set, in the process environment or in `RUNIR_ENV_FILE`. Use them when your shell profile exports another agent's `RUNIR_HOOK_TOKEN` or `RUNIR_STORE_TOKEN`: the service refuses a token minted for a different client, so without them Pi would send that agent's token and get `403` on every recall and capture. When the Pi name is unset, the shared name is used as before. A malformed Pi value is refused and is not replaced by the shared one. `/om:ping` and `/runir:errors` name the variable that is missing or invalid and never print a token.
+
 Keep owner `RUNIR_API_KEY` out of Pi environments and readable agent files. Unsandboxed Pi runs same-uid shells (*same-uid operator-equivalent*); leave restricted delivery off unless host isolation is separately proven.
 
 Runtime UI:
@@ -170,6 +172,9 @@ off by default outside explicit opt-in sessions):
   MCP `runir_store` `project`) fail closed (`*_denied`) before reaching the
   service and are never silently normalized. `runir_session_search` is the
   exception: it is deliberately global and takes `project` only to narrow.
+- With `RUNIR_CLIENT` set to `pi`, the bundled MCP `runir_store` follows the
+  same rule: `RUNIR_PI_STORE_TOKEN` wins over `RUNIR_STORE_TOKEN` when set. The
+  Claude Code and Codex copies set other clients and read only the shared name.
 - Roll back any surface independently by setting its `RUNIR_MCP_*_ENABLED=0`,
   removing `minni` from `mcp.json`, or passing `--no-mcp` while keeping the
   `runir-memory.ts` extension and `runir_store` operational.

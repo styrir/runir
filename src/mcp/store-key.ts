@@ -9,6 +9,8 @@ const SCOPED_TOKEN_SUBSTRING_RE = new RegExp(SCOPED_TOKEN_LITERAL_SOURCE, "i");
 const ALL_CREDENTIAL_ENV_KEYS = [
   "RUNIR_STORE_TOKEN",
   "RUNIR_HOOK_TOKEN",
+  "RUNIR_PI_STORE_TOKEN",
+  "RUNIR_PI_HOOK_TOKEN",
   "RUNIR_API_KEY",
   "RUNIR_CONTEXT_TOKEN",
   "RUNIR_SOURCE_TOKEN",
@@ -35,16 +37,35 @@ function readEnvFileKey(filePath: string, key: string): string | undefined {
   return undefined;
 }
 
-/**
- * Resolve the raw RUNIR_STORE_TOKEN value (process env first, then explicit RUNIR_ENV_FILE).
- * Never falls back to owner RUNIR_API_KEY and never invents a default env-file path.
- */
-export function readRawStoreToken(env: NodeJS.ProcessEnv): string | undefined {
-  const direct = env.RUNIR_STORE_TOKEN?.trim();
+/** Process env first, then explicit RUNIR_ENV_FILE; never a default env-file path. */
+function readNamedToken(env: NodeJS.ProcessEnv, key: string): string | undefined {
+  const direct = env[key]?.trim();
   if (direct) return direct;
   const filePath = env.RUNIR_ENV_FILE?.trim();
   if (!filePath) return undefined;
-  return readEnvFileKey(filePath, "RUNIR_STORE_TOKEN");
+  return readEnvFileKey(filePath, key);
+}
+
+/**
+ * The variable a scoped token is read from. For the Pi client (RUNIR_CLIENT=pi), Pi's
+ * own RUNIR_PI_* name wins whenever it is set, as in the Pi extension, so a shell
+ * profile's shared token for another agent never reaches Pi. Other clients read only
+ * the shared name.
+ */
+export function scopedTokenName(
+  env: NodeJS.ProcessEnv,
+  sharedKey: "RUNIR_STORE_TOKEN" | "RUNIR_HOOK_TOKEN",
+): string {
+  if (env.RUNIR_CLIENT?.trim() === "pi") {
+    const own = sharedKey.replace(/^RUNIR_/, "RUNIR_PI_");
+    if (readNamedToken(env, own)) return own;
+  }
+  return sharedKey;
+}
+
+/** Resolve the raw store token value. Never falls back to owner RUNIR_API_KEY. */
+export function readRawStoreToken(env: NodeJS.ProcessEnv): string | undefined {
+  return readNamedToken(env, scopedTokenName(env, "RUNIR_STORE_TOKEN"));
 }
 
 /**
@@ -56,13 +77,9 @@ export function resolveStoreToken(env: NodeJS.ProcessEnv): string | undefined {
   return raw && STORE_TOKEN_RE.test(raw) ? raw : undefined;
 }
 
-/** Resolve any raw RUNIR_HOOK_TOKEN value for distinct-credential checks. */
+/** Resolve any raw hook token value for distinct-credential checks. */
 export function readRawHookToken(env: NodeJS.ProcessEnv): string | undefined {
-  const direct = env.RUNIR_HOOK_TOKEN?.trim();
-  if (direct) return direct;
-  const filePath = env.RUNIR_ENV_FILE?.trim();
-  if (!filePath) return undefined;
-  return readEnvFileKey(filePath, "RUNIR_HOOK_TOKEN");
+  return readNamedToken(env, scopedTokenName(env, "RUNIR_HOOK_TOKEN"));
 }
 
 export function resolveHookToken(env: NodeJS.ProcessEnv): string | undefined {

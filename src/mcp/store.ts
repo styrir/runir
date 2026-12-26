@@ -9,6 +9,7 @@ import {
   readRawStoreToken,
   redactStoreSecrets,
   resolveStoreToken,
+  scopedTokenName,
 } from "./store-key.js";
 
 export const STORE_OUTCOMES = [
@@ -124,7 +125,9 @@ export function resolveStoreConfig(
   }
   const apiKey = resolveStoreToken(env);
   if (!apiKey) {
-    throw new Error("runir_store: RUNIR_STORE_TOKEN must be a valid scoped rst_ credential");
+    throw new Error(
+      `runir_store: ${scopedTokenName(env, "RUNIR_STORE_TOKEN")} must be a valid scoped rst_ credential`,
+    );
   }
 
   const baseUrl = (env.RUNIR_BASE ?? "http://127.0.0.1:7700").replace(/\/$/, "");
