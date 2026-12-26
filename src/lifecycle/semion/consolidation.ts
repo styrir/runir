@@ -190,8 +190,9 @@ export async function runConsolidationForScope(
     // the snapshot — and the watermark below would then exclude them from
     // every future sweep. One statement = one transaction = atomic snapshot.
     const SNAPSHOT_LIMIT = parseInt(process.env.CONSOLIDATION_DEDUP_SNAPSHOT_LIMIT ?? "100000");
+    const watermark = await readDedupWatermark(db, userId, scope);
     const allMemories: Array<{ id: string; l2: string; similarity: number; createdAt: string; updatedAt?: string; scope?: string; embedding?: number[] }> =
-      await fetchAllActiveMemoriesForScope(db, userId, scope, SNAPSHOT_LIMIT, 0, PRIMARY_MEMORY_TABLE);
+      await fetchAllActiveMemoriesForScope(db, userId, scope, SNAPSHOT_LIMIT, 0, PRIMARY_MEMORY_TABLE, watermark);
     if (allMemories.length >= SNAPSHOT_LIMIT) {
       logger?.(`memory-hybrid: dedup snapshot for ${userId}::${scope} TRUNCATED at ${SNAPSHOT_LIMIT} rows — raise CONSOLIDATION_DEDUP_SNAPSHOT_LIMIT`);
     }
@@ -222,7 +223,6 @@ export async function runConsolidationForScope(
     }
 
     const writtenAt = (m: { createdAt: string; updatedAt?: string }): string => m.updatedAt ?? m.createdAt;
-    const watermark = await readDedupWatermark(db, userId, scope);
     const candidates = allMemories
       .filter((m) => watermark === null || writtenAt(m) > watermark)
       .sort((a, b) => (writtenAt(a) < writtenAt(b) ? -1 : writtenAt(a) > writtenAt(b) ? 1 : 0));

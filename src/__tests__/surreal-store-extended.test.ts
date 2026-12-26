@@ -382,6 +382,11 @@ describe("fetchAllActiveMemoriesForScope", () => {
     const result = await fetchAllActiveMemoriesForScope(db, "u1", "user");
     expect(result[0].id).toBe("m1");
     expect(result[0].l2).toBe("hello");
+
+    db.query.mockResolvedValueOnce([[]]);
+    expect(await fetchAllActiveMemoriesForScope(db, "u1", "user", 50, 0, "semiote", "2024-01-01")).toEqual([]);
+    expect(db.query.mock.calls[1][0]).not.toContain("embedding");
+    expect(db.query).toHaveBeenCalledTimes(2);
   });
 });
 
