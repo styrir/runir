@@ -4,7 +4,11 @@ A contiguous Float64 index reduced warm write time in this synthetic run.
 It still visits every eligible vector. The speedup comes from reading
 contiguous memory and fetching only the likely winners from the database.
 
-## Reproduce
+## Reproduce the historical prototype
+
+Check out `f867911d` for these figures. Later revisions changed the service
+query that this prototype imports. For the shipped implementation and the
+pinned `6197583d` comparison, use [service verification](embedded-write-verification.md).
 
 Use a disposable checkout with Node 26.15.1 on Apple silicon. The second
 install supplies the pinned embedded engine. No service, credentials,

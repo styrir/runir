@@ -74,3 +74,62 @@ migration, interruption, resume, rollback and subsequent writes passed
 scope, updates, erasure, races, rollback and restore passed
 crash recovery and shutdown during warmup passed
 ```
+
+## Service comparison with the first PR #17 revision
+
+Run `node scripts/measure-service-writes.mjs --matrix` from this checkout
+and from a disposable checkout of 6197583d with the same driver copied
+into scripts. Use the root and src installs above. The service source here
+is identical to b730809e. The benchmark extends a single store from 1,000
+to 7,000 to 50,000 rows. The last 72 hours select 8% of each size. The
+7,200-hour window selects all rows. Each window uses three different
+queries, first on write lookup, then on the vector recall leg. The index
+is cleared before each leg. No writes occur while a leg is measured.
+
+This isolates the vector leg with the same user, scope and cutoff as the
+write lookup. The baseline uses the private queryVectorLeg SQL from
+6197583d with its original approximate operator. The merged version calls
+queryVectorLeg directly. Recall match counts are membership among 15
+possible exact write winners. On the merged path the driver also requires
+identical ordering. Matching write digests require the same IDs and scores
+in order across revisions.
+
+Times are process CPU / elapsed ms, first call and mean of the other two.
+These small samples are diagnostic, not estimates of tail latency.
+
+| Rows | Hours | Leg | Base first | Base next | Matches | Merged first | Merged next | Matches |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1000 | 72 | write | 6.29 / 4.69 | 5.05 / 3.21 | — | 11.86 / 9.76 | 4.14 / 3.03 | — |
+| 1000 | 72 | recall | 2.60 / 1.93 | 1.61 / 1.43 | 15 | 6.66 / 4.43 | 0.89 / 0.76 | 15 |
+| 1000 | 7200 | write | 14.14 / 13.49 | 12.18 / 11.52 | — | 38.31 / 16.83 | 7.96 / 3.00 | — |
+| 1000 | 7200 | recall | 2.95 / 2.88 | 2.37 / 2.27 | 15 | 28.66 / 10.66 | 2.58 / 1.54 | 15 |
+| 7000 | 72 | write | 22.98 / 11.29 | 11.95 / 9.04 | — | 28.80 / 22.29 | 2.90 / 2.27 | — |
+| 7000 | 72 | recall | 4.93 / 4.81 | 4.24 / 4.14 | 15 | 10.90 / 8.94 | 6.30 / 1.64 | 15 |
+| 7000 | 7200 | write | 83.71 / 79.52 | 74.85 / 70.78 | — | 136.66 / 61.49 | 9.18 / 8.07 | — |
+| 7000 | 7200 | recall | 32.76 / 27.53 | 274.66 / 36.29 | 15 | 94.55 / 46.98 | 7.42 / 6.95 | 15 |
+| 50000 | 72 | write | 843.75 / 173.11 | 63.34 / 55.24 | — | 77.30 / 41.76 | 6.60 / 5.13 | — |
+| 50000 | 72 | recall | 71.56 / 70.56 | 71.25 / 64.79 | 15 | 64.12 / 31.98 | 4.19 / 4.05 | 15 |
+| 50000 | 7200 | write | 1703.43 / 685.72 | 540.40 / 510.12 | — | 9487.06 / 6837.93 | 9505.25 / 6850.47 | — |
+| 50000 | 7200 | recall | 49.09 / 48.47 | 48.10 / 47.49 | 4 | 9683.49 / 6855.75 | 9608.79 / 6820.73 | 15 |
+
+```text
+1000 72 2c6ee84f6f3bed4991e9095897de479aab13422fbfc6fab2d8e9ad94a22700d2
+1000 7200 ea8fddde010ed65589680869c87589dcc708841b4f6442fe49872e711fb2ff93
+7000 72 f322ddd873bf68ba40d9d6b8f140c278130e5bf0b8f78e30af44ec2bcafcb450
+7000 7200 351f2927bf7c7458487248c561c51dd059114e09144e65f9db30ad76bc5a5632
+50000 72 9100362dda2535a2674f5861bcb62e19f4dc9ed549b7f1b14c682d3ac588957b
+50000 7200 e56fa698d805e11329d4f7c7051a6634868b931021e64d0eec15d2b756a1947a
+```
+
+Repeated write lookups used less CPU in five of six cases. At 50,000 rows
+the sparse window fits, but the full window exceeds the index budget.
+The full case took about 6.85 seconds per write lookup versus 0.51 seconds
+at 6197583d. The old approximate recall returned only 4 of 15 exact winners
+in that case. The new path returned all 15, with substantial latency.
+This rules out a general claim of faster reads at every size. Treat large
+fully eligible partitions as a rollout blocker until separately qualified.
+
+The original prototype was delivered by PR #18. Subsequent implementation
+in PRs #19 and #24 added ownership, shared recall, novelty and the offline
+binary conversion procedure. Those changes were included in #17 by merging
+the branches down the stack. No installed data was converted by these tests.
