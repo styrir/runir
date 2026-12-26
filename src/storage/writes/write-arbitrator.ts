@@ -1397,8 +1397,13 @@ export async function arbitrateWrite(
   // Skip vector similarity lookup when fingerprint is mismatched or missing for a
   // non-empty corpus — comparing across incompatible embedding spaces produces
   // meaningless scores that can corrupt the lineage chain.
+  // Exact recent matches win before every store band. Shadow nominations
+  // and explicit replacements still get the full candidate set.
+  const normalized = recentCandidates.length ? normalizeText(input.text) : undefined;
+  const recentDuplicate = !input.replaces && !supersedeShadowEnabled()
+    && recentCandidates.some((candidate) => candidate.normalizedText === normalized);
   const similarCandidates =
-    input.fingerprintOk === false
+    input.fingerprintOk === false || recentDuplicate
       ? []
       : input.projectKey !== undefined
         ? await findSimilarMemories(
