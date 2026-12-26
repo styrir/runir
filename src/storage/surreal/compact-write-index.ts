@@ -12,6 +12,8 @@ type Entry = { id: RecordId; vector: Float64Array; norm: number; refs: number; l
 // map/ID overhead and reserve space for incoming rows.
 const batchSize = 256;
 const memberBytes = 416;
+// Warm lookups that may wait in line behind the running one.
+const maxWaiting = 2;
 function cost(p: Partition) {
   return 1024 + p.key.length * 2 + (p.entries.size + p.pending.size) * memberBytes
     + Math.min(batchSize, p.pending.size) * p.vectorBytes;
@@ -78,11 +80,41 @@ export class CompactWriteIndex {
   private busy = false;
   private writing = 0;
   #writes = new Set<Promise<unknown>>();
-  // The running warm lookup, and whether another is already waiting on it.
-  #leader?: Promise<unknown>;
-  #following = false;
+  // The last warm lookup in line, and how many are still waiting in it.
+  #tail?: { done: Promise<unknown>; follows: boolean };
+  #waiting = 0;
 
   constructor(private readonly budget = 64 * 1024 * 1024) {}
+
+  private partition(where: string, vars: Record<string, unknown>, dimension: number) {
+    const { cutoff, ...filters } = vars;
+    return {
+      key: JSON.stringify([where, filters, dimension]),
+      since: cutoff === undefined ? -Infinity : Date.parse(String(cutoff)),
+    };
+  }
+
+  // Never hold writers or queue for a cold load (including an earlier cutoff)
+  // or for more than one refresh page.
+  private warm(key: string, since: number) {
+    const p = this.#partitions.get(key);
+    return !!p?.seeded && p.pending.size <= batchSize && since >= p.cutoff;
+  }
+
+  // A write makes a running database reduction repeat. Once writes have
+  // settled, the warm index can answer that repeat instead.
+  superseded(where: string, vars: Record<string, unknown>, dimension: number) {
+    const version = this.#revision;
+    const { key, since } = this.partition(where, vars, dimension);
+    return () => version !== this.#revision && !this.writing && !this.busy && this.warm(key, since);
+  }
+
+  private async line<T>(result: Promise<T>, follows = false) {
+    const entry = { done: result, follows };
+    this.#tail = entry;
+    try { return await result; }
+    finally { if (this.#tail === entry) this.#tail = undefined; }
+  }
 
   private release(p: Partition, id: string) {
     const row = p.entries.get(id);
@@ -275,43 +307,38 @@ export class CompactWriteIndex {
   }
 
   async lookup<T>(db: SurrealClient, where: string, vars: Record<string, unknown>, q: number[],
-    limit: number, hydrate: (ids: RecordId[], vectors: Float64Array[]) => Promise<T[]>): Promise<T[] | undefined> {
+    limit: number, hydrate: (ids: RecordId[], vectors: Float64Array[]) => Promise<T[]>,
+    mayFence = true): Promise<T[] | undefined> {
     if (!q.length || q.length > 4096 || !Number.isSafeInteger(limit) || limit < 1 || limit > 200) return;
     const norm = magnitude(q);
     if (!(norm >= 1e-12 && norm <= 1e12)) return;
-    const { cutoff, ...filters } = vars;
-    const since = cutoff === undefined ? -Infinity : Date.parse(String(cutoff));
+    const { key, since } = this.partition(where, vars, q.length);
     if (Number.isNaN(since)) return;
-    const key = JSON.stringify([where, filters, q.length]);
-    // Background writes must not push a warm session novelty or write-similarity
-    // lookup onto the full reduction. Never hold writers for a cold load
-    // (including an earlier cutoff) or more than one refresh page, even when
-    // an active writer invalidates the partition.
-    const warm = () => {
-      const p = this.#partitions.get(key);
-      return p?.seeded && p.pending.size <= batchSize && since >= p.cutoff;
-    };
     const run = () => this.shortlist(db, where, vars, q, norm, key, since, limit, hydrate);
-    // One more warm lookup waits for the running one instead of scanning. It
-    // holds no writer back: those queued behind the leader resume first, it
-    // waits only for the writes active then, and a newer one forces fallback.
-    if (this.#leader && !this.#following && warm()) {
-      this.#following = true;
-      try {
-        await this.#leader;
-        await Promise.allSettled(this.#writes);
-      } finally { this.#following = false; }
-      return warm() ? run() : undefined;
+    // Other warm lookups line up behind the running one instead of scanning.
+    // None holds a writer back: those queued behind the first resume before
+    // the next lookup. A line samples the active writes once, at its first
+    // follower's turn, so it never waits on a writer that is itself waiting for
+    // these reads. A newer write sends a lookup to the database reduction.
+    if (this.#tail && this.#waiting < maxWaiting && this.warm(key, since)) {
+      const ahead = this.#tail;
+      this.#waiting++;
+      return this.line((async () => {
+        try {
+          await ahead.done;
+          if (!ahead.follows) await Promise.allSettled(this.#writes);
+        } finally { this.#waiting--; }
+        return this.warm(key, since) ? run() : undefined;
+      })(), true);
     }
-    const fence = this.writing > 0 && !this.busy && !this.#reader &&
-      (vars.sessionKey !== undefined || cutoff !== undefined) && warm();
+    // Background writes must not push a warm session novelty or write-similarity
+    // lookup onto the full reduction.
+    const fence = mayFence && this.writing > 0 && !this.busy && !this.#reader &&
+      (vars.sessionKey !== undefined || vars.cutoff !== undefined) && this.warm(key, since);
     // Decide before running: the shortlist marks itself busy at once.
-    const leads = !this.#leader && !this.busy && (fence || !this.writing) && warm();
-    const result = fence ? this.fenced(async () => warm() ? run() : undefined) : run();
-    if (!leads) return result;
-    this.#leader = result;
-    try { return await result; }
-    finally { this.#leader = undefined; }
+    const leads = !this.#tail && !this.busy && (fence || !this.writing) && this.warm(key, since);
+    const result = fence ? this.fenced(async () => this.warm(key, since) ? run() : undefined) : run();
+    return leads ? this.line(result) : result;
   }
 
   // Inputs are already validated by lookup, the single public entry.
@@ -369,6 +396,9 @@ export class CompactWriteIndex {
 
 type Match = { id: RecordId; sim: number };
 
+// Stops a database reduction whose result a settled write already discarded.
+const superseded = Symbol("superseded");
+
 // Only fixed projections and predicates from the storage readers are used
 // here. Each request owns its candidate vectors, including during fallback.
 export async function binarySearch<T extends Match = Match>(
@@ -392,7 +422,7 @@ export async function binarySearch<T extends Match = Match>(
       { ...vars, compactIds: ids, vectors: Object.fromEntries(pairs), qvec: q, limit }, "unrelated");
     return rows;
   };
-  const reduceAll = async () => {
+  const reduceAll = async (abandon?: () => boolean) => {
 
     // SQL cosine accepts numeric arrays only. Reduce each bounded batch
     // together with the prior winners under the original scope and ordering.
@@ -403,6 +433,7 @@ export async function binarySearch<T extends Match = Match>(
       winners = await rank(batch.map(x => x.id), batch.map(x => x.vector), true);
       const keep = new Set(winners.map(x => String(x.id)));
       for (const id of candidates.keys()) if (!keep.has(id)) candidates.delete(id);
+      if (abandon?.()) throw superseded;
     }
     let pending = 0;
     for await (const [id, bytes] of db.vectorRows<[RecordId, ArrayBuffer]>(
@@ -415,11 +446,19 @@ export async function binarySearch<T extends Match = Match>(
   };
   const search = async () => {
     const index = db.writeIndex!;
-    if (cache) {
-      const result = await index.lookup(db, where, vars, q, limit, (ids, vectors) => rank(ids, vectors, false));
-      if (result) return result;
+    if (!cache) return index.consistent(() => reduceAll());
+    const compact = (mayFence?: boolean) => index.lookup(db, where, vars, q, limit,
+      (ids, vectors) => rank(ids, vectors, false), mayFence);
+    const result = await compact();
+    if (result) return result;
+    try {
+      return await index.consistent(() => reduceAll(index.superseded(where, vars, q.length)));
+    } catch (error) {
+      if (error !== superseded) throw error;
     }
-    return index.consistent(reduceAll);
+    // Once per search, and without holding writers. If the index still cannot
+    // answer, the reduction starts over with its usual attempts.
+    return await compact(false) ?? index.consistent(() => reduceAll());
   };
   return db.work ? db.work.statement(search) : search();
 }

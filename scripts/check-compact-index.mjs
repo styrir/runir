@@ -240,33 +240,36 @@ async function verify() {
     assert.equal(rewound.held, false, "an earlier cutoff must not cold load while holding writes");
     assert.deepEqual(rewound.rows, rewound.expected);
 
-    // A second warm lookup follows the first instead of scanning, after the
+    // Later warm lookups follow the first instead of scanning, after the
     // writes queued behind it. Vectors and scopes stay per request.
     const as = (session, v = q) => target =>
       queryTopMemoriesForNovelty(target, "novel", "user", session, v, 10, "semiote");
-    const both = second => target => Promise.all([as("current")(target), second(target)]);
-    for (const second of [as("current"), as("current", [0.2, 1, 0]), as("prior", [0.2, 1, 0])]) {
+    const both = (...others) => target => Promise.all([as("current"), ...others].map(read => read(target)));
+    for (const others of [[as("current")], [as("current", [0.2, 1, 0])], [as("prior", [0.2, 1, 0])],
+      [as("prior"), as("current", [0.2, 1, 0])]]) {
       await as("current")(db);
       await as("prior")(db);
-      const paired = await overlap({ semiote: "nunsessioned" }, async () => {}, both(second));
-      assert.ok(paired.held);
-      assert.deepEqual(paired.events, ["rank", "write", "rank"], "the second lookup must not scan");
-      assert.equal(paired.lookups, 2);
-      assert.deepEqual(paired.rows, paired.expected);
+      const lined = await overlap({ semiote: "nunsessioned" }, async () => {}, both(...others));
+      assert.ok(lined.held);
+      assert.deepEqual(lined.events, ["rank", "write", ...others.map(() => "rank")],
+        "later warm lookups must not scan");
+      assert.equal(lined.lookups, 1 + others.length);
+      assert.deepEqual(lined.rows, lined.expected);
     }
     // The same without any writer.
-    const unwritten = db.query;
+    const three = both(as("prior"), as("current", [0.2, 1, 0]));
     db.vectorRows = () => assert.fail("concurrent warm lookups must not scan");
-    try { assert.deepEqual(await both(as("prior"))(db), await both(as("prior"))(control)); }
-    finally { db.query = unwritten; db.vectorRows = stream; }
+    try { assert.deepEqual(await three(db), await three(control)); }
+    finally { db.vectorRows = stream; }
 
-    // The waiting lookup never holds a new writer, nor waits for it.
-    const expectedPair = await both(as("current"))(control);
+    // Waiting lookups never hold a new writer, nor wait for it, even when that
+    // writer only finishes after all of them.
+    const expectedThree = await three(control);
     const gates = [0, 1, 2].map(() => Promise.withResolvers()), started = Promise.withResolvers();
     const write = run => db.writeIndex.statement({ semiote: "absent" }, run);
     try {
       const first = write(() => gates[0].promise);
-      const pending = both(as("current"))(db);
+      const pending = three(db);
       const second = write(() => { started.resolve(); return gates[1].promise; });
       gates[0].resolve();
       await started.promise;
@@ -275,10 +278,55 @@ async function verify() {
       const third = write(() => { ran = true; return gates[2].promise; });
       assert.ok(ran, "a waiting lookup must not hold new writers");
       gates[1].resolve();
-      assert.deepEqual(await pending, expectedPair);
+      assert.deepEqual(await pending, expectedThree);
       gates[2].resolve();
       await Promise.all([first, second, third]);
     } finally { for (const gate of gates) gate.resolve(); }
+
+    // A write newer than the waiting lookup sends it to the database
+    // reduction. Once that write settles the reduction would be repeated, so it
+    // stops after the current batch and the warm index answers.
+    const burstRows = Array.from({ length: 200 }, (_, i) => ({
+      id: "burst" + i, user_id: "burst", scope: "user",
+      payload: { userId: "burst", l2: "burst " + i, scope: "user", active: true },
+      embedding: packEmbedding([1, i / 200, 0]), created_at: new Date(), updated_at: new Date(),
+    }));
+    await db.query("INSERT INTO semiote $rows RETURN NONE;", { rows: burstRows });
+    const burst = target => queryTopMemoriesForNovelty(target, "burst", "user", "current", q, 10, "semiote");
+    const expectedBurst = await burst(control);
+    assert.equal(expectedBurst.length, 10);
+    await burst(db);
+    const holds = [0, 1, 2].map(() => Promise.withResolvers()), resumed = Promise.withResolvers();
+    const uncountedQuery = db.query;
+    let scans = 0, ranks = 0;
+    try {
+      const first = write(() => holds[0].promise);
+      const pending = Promise.all([burst(db), burst(db)]);
+      const second = write(() => { resumed.resolve(); return holds[1].promise; });
+      holds[0].resolve();
+      await resumed.promise;
+      await new Promise(resolve => setImmediate(resolve));
+      const third = write(() => holds[2].promise);
+      db.query = (sql, ...rest) => {
+        if (sql.includes("cosine")) ranks++;
+        return uncountedQuery(sql, ...rest);
+      };
+      db.vectorRows = async function* (...args) {
+        scans++;
+        holds[2].resolve();
+        await third;
+        yield* stream(...args);
+      };
+      holds[1].resolve();
+      assert.deepEqual(await pending, [expectedBurst, expectedBurst]);
+      assert.equal(scans, 1, "a superseded reduction must not repeat");
+      assert.equal(ranks, 2, "one abandoned batch of four, then the indexed answer");
+      await Promise.all([first, second, third]);
+    } finally {
+      for (const hold of holds) hold.resolve();
+      db.query = uncountedQuery;
+      db.vectorRows = stream;
+    }
 
     // The moving eligibility window can shrink and can also move backwards
     // under replay. Compare against the uncached query in both directions.
