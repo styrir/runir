@@ -46,7 +46,7 @@ function makeDb(nVec: number) {
   } as any;
 }
 
-/** Embedder whose query embed NEVER resolves (simulates a hung Ollama). */
+/** Embedder whose document embed NEVER resolves (simulates a hung Ollama). */
 function neverResolvingEmbedder(): EmbeddingProvider {
   return {
     embedQuery: vi.fn(() => new Promise<number[]>(() => {})),
@@ -198,7 +198,7 @@ describe("rerank stage budget enforcement (Rúnir-ogkn.3)", () => {
       db,
       userId: "u1",
       query: "alpha",
-      embedding: [1],
+      embedding: [1, 0],
       limit: 5,
       evidenceTable: "memories",
       rerankerConfig: LOCAL_RERANK,
@@ -207,6 +207,7 @@ describe("rerank stage budget enforcement (Rúnir-ogkn.3)", () => {
     });
 
     // Reranker ran (all 3 scored "direct" at cos=1) and returned the candidates.
+    expect(embedder.embedQuery).not.toHaveBeenCalled();
     expect(hits).toHaveLength(3);
     expect(hits.every((h) => h.scoreStages?.reranker?.label === "direct")).toBe(true);
     // No budget warnings on the fast path.
