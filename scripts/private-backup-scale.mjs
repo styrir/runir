@@ -92,7 +92,9 @@ export async function checkRestore({ cli, scope, binding, provider }, path, repo
       }
       assert.deepEqual(await verifyRestoreIdentity(source, restored, 128, signal), report);
       const verified = performance.now();
+      const { CompactWriteIndex } = await import("../src/storage/surreal/compact-write-index.ts");
       const db = new SurrealClient(cfg.surrealdb, { engine: restored });
+      if (binding.vectors === "f64le") db.writeIndex = new CompactWriteIndex();
       const result = await runDeploymentPreflight({ db, provider, strict: true });
       assert.ok(result.ready);
       const metrics = { restoreMs: imported - start, openCompareMs: verified - imported,

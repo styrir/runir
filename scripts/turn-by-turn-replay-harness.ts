@@ -1,3 +1,4 @@
+import { storedEmbedding } from "../src/storage/surreal/binary-embedding.js";
 /**
  * Release check for recall-changing features. Replays synthetic turns through an
  * isolated real service, recalling before every write. Run with:
@@ -2289,7 +2290,7 @@ async function seedReplayMemoryRecord(
 
   await db.query(
     `UPSERT type::record('semiote', $recordId) CONTENT {
-       embedding: (IF array::len($embedding ?? []) > 0 THEN $embedding ELSE NONE END),
+       embedding: $embedding ?? NONE,
        payload: $payload,
        text_norm: $textNorm,
        created_at: <datetime>$createdAt,
@@ -2309,7 +2310,7 @@ async function seedReplayMemoryRecord(
      };`,
     {
       recordId: memory.id,
-      embedding,
+      embedding: storedEmbedding(db, "semiote", embedding),
       payload,
       textNorm: memory.text.toLowerCase().trim(),
       createdAt: memory.createdAt,

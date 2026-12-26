@@ -71,7 +71,7 @@ export function mapMemoryRowToSearchHit(row: any): SearchHit {
 export class SurrealClient {
   protected surreal: Surreal;
   private ready?: Promise<void>;
-  readonly work?: Readonly<Pick<ServiceWork, "accepting" | "run">>;
+  readonly work?: Readonly<Pick<ServiceWork, "accepting" | "run" | "statement">>;
   readonly embedded: boolean;
   readonly writeIndex?: CompactWriteIndex;
   private config: {
@@ -152,6 +152,14 @@ export class SurrealClient {
       }
     })().finally(() => { this.reconnecting = null; });
     return this.reconnecting;
+  }
+
+  // The separately pinned embedded SDK supports incremental row delivery.
+  // The owner holds a work admission for the entire iteration.
+  vectorRows<T>(sql: string, vars: Record<string, unknown>): AsyncIterable<T> {
+    if (!this.embedded) throw Error("embedded_owner_required");
+    const query = this.surreal.query(sql, vars) as unknown as { rows(): AsyncIterable<T> };
+    return query.rows();
   }
 
   /**

@@ -97,12 +97,16 @@ export async function qualifyLegacy({ db, provider, cli, scope }) {
   assert.equal(rows, 272370);
   const repair = await db.query(readFileSync("scripts/repair-schema-integrity.surql", "utf8"));
   assert.deepEqual(repair.flat(), [{ unavailable: 49, evidence: 121, orphanEdges: 2, selfReferences: 1 }]);
+  const { convertVectors } = await import("../src/storage/surreal/vector-format.ts");
+  const { readEmbedding } = await import("../src/storage/surreal/binary-embedding.ts");
+  await convertVectors(db, "binary");
   const ready = await runDeploymentPreflight({ db, provider, strict: true });
   assert.ok(ready.ready && ready.checks.length === 35);
   process.send({ tables: tables.length, rows, checks: ready.checks.length });
 
   const [[{ user_id: userId }]] = await db.query("SELECT user_id FROM semiote WHERE active = true LIMIT 1;");
-  const [vectors] = await db.query("SELECT VALUE embedding FROM semiote WHERE active = true AND user_id = $userId AND embedding != NONE LIMIT 4;", { userId });
+  const [packed] = await db.query("SELECT VALUE embedding FROM semiote WHERE active = true AND user_id = $userId AND embedding != NONE LIMIT 4;", { userId });
+  const vectors = packed.map(readEmbedding);
   assert.ok(userId && vectors.length === 4 && vectors.every(v => v.length === provider.dimensions));
   const before = await replay(db, userId, vectors, key);
   const signal = AbortSignal.timeout(1_800_000);

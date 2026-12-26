@@ -1,3 +1,4 @@
+import { storedEmbedding, readEmbedding } from "../../src/storage/surreal/binary-embedding.js";
 import { createHash } from "node:crypto";
 import { mkdir, open, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
@@ -10,7 +11,7 @@ import { embeddingForStore } from "../../src/storage/surreal/memory-crud-store.j
 import { FIELDS, TABLES, fieldValue, inspectField, inventory, readPage, scrubFieldValue, verifyInventory, type Inventory, type PrivacyRow, type PrivacyTable } from "./privacy-inventory.js";
 import { ownedVaultFiles } from "./vault-ownership.js";
 
-export type ScrubDb = Pick<SurrealClient, "query" | "queryTransaction">;
+export type ScrubDb = Pick<SurrealClient, "query" | "queryTransaction" | "writeIndex">;
 export type Embed = (text: string) => Promise<number[]>;
 const fixedApplyErrors = new Set([
   "unknown command", "SURREAL_NS and SURREAL_DB required", "--vault is required",
@@ -208,7 +209,7 @@ async function updateBatch(db: ScrubDb, table: PrivacyTable, page: PrivacyRow[],
             link_state: 'linked', non_equivalent: true
           };
         };`, {
-        id, payload, norm, embedding: embeddingForStore(embedding), textChanged: changedText, createTurn: Boolean(migration && !existingTurn),
+        id, payload, norm, embedding: storedEmbedding(db, table, embedding), textChanged: changedText, createTurn: Boolean(migration && !existingTurn),
         linkId: migration?.id ?? row.source_turn_id ?? undefined,
         linkHmac: migration?.contentHmac ?? row.source_turn_hmac ?? undefined,
         linkFingerprint: migration?.keyFingerprint ?? row.source_turn_key_fingerprint ?? undefined,
@@ -359,7 +360,7 @@ export async function applyScrub(db: ScrubDb, options: ScrubOptions): Promise<In
         const storedNorm = table === "noema" ? row.canonical_norm : row.text_norm;
         if (storedNorm !== norm) throw new Error("batch verification norm mismatch");
         if (table === "session_turn_chunk") continue;
-        const stored = Array.isArray(row.embedding) && row.embedding.length ? row.embedding : undefined;
+        const stored = readEmbedding(row.embedding);
         if (JSON.stringify(stored) !== JSON.stringify(expected.embedding)) throw new Error("batch verification embedding mismatch");
       }
       if (table === "semiote") for (const row of verified) {

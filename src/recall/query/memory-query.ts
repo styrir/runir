@@ -1,3 +1,5 @@
+import { binarySearch } from "../../storage/surreal/compact-write-index.js";
+import { readEmbedding } from "../../storage/surreal/binary-embedding.js";
 import { retainWork } from "../../storage/service-work.js";
 import {
   BM25_B,
@@ -299,16 +301,13 @@ export async function vectorSearch(
   const safeLimit = Math.max(1, Math.min(Math.floor(limit), 200));
   const sf = scopeFilter ?? { whereClause: "", vars: {} };
   const vecStr = `[${embedding.join(",")}]`;
-  const results = await db.query<any>(
-    `SELECT id, payload, processing_lineage, vector::similarity::cosine(embedding, ${vecStr}) AS sim
-     FROM ${tableName}
-     WHERE payload.userId = $userId AND embedding != NONE ${ACTIVE_MEMORY_FILTER} ${sf.whereClause}
-     ORDER BY sim DESC
-     LIMIT $limit;`,
-    { userId, limit: safeLimit, ...sf.vars },
-    "unrelated",
-  );
-  const rows = results[0] ?? [];
+  const where = `WHERE payload.userId = $userId AND embedding != NONE ${ACTIVE_MEMORY_FILTER} ${sf.whereClause}`;
+  const vars = { userId, limit: safeLimit, ...sf.vars };
+  const rows = db.writeIndex && tableName === PRIMARY_MEMORY_TABLE
+    ? await binarySearch<any>(db, where, vars, embedding, safeLimit, "payload, processing_lineage")
+    : (await db.query<any>(
+      `SELECT id, payload, processing_lineage, vector::similarity::cosine(embedding, ${vecStr}) AS sim
+       FROM ${tableName} ${where} ORDER BY sim DESC LIMIT $limit;`, vars, "unrelated"))[0] ?? [];
   return rows.map((r: any, idx: number) => {
     const hit = attachSelectedSearchHitLineage(
       mapMemoryRowToSearchHit({ ...r, score: r.sim ?? 0 }),
@@ -844,29 +843,7 @@ export async function queryVectorLeg(
   const vars = { userId, ...scopeFilter.vars };
   let raw: { id: RecordId }[];
   if (db.embedded && db.writeIndex && tableName === PRIMARY_MEMORY_TABLE) {
-    // Reapply the full predicate and let SurrealDB score and order the result.
-    // Inactive history stays out of the resident index.
-    const search = async (ids?: RecordId[], bounded = false) => {
-      const [rows] = await db.query<{ id: RecordId; score: number }>(
-        `SELECT id, (payload.l2 ?? payload.data ?? "") AS stable, vector::similarity::cosine(embedding, $qvec) AS score
-         FROM ${ids ? "$compactIds" : tableName} ${where}
-         ${bounded ? `AND embedding <|${limit + 1},COSINE|> $qvec` : ""}
-         ORDER BY score DESC, stable ASC, id ASC LIMIT $limit;`,
-        { ...vars, qvec: embedding, limit: bounded ? limit + 1 : limit, compactIds: ids }, "unrelated");
-      return rows;
-    };
-    const compact = activeFilter === ACTIVE_MEMORY_FILTER
-      ? await db.writeIndex.lookup(db, where, vars, embedding, limit, search)
-      : undefined;
-    const ranked = compact ?? await search(undefined, true);
-    // Exact KNN bounds cold work. A tie across the boundary needs the
-    // complete filtered set to resolve ties by content before generated IDs.
-    raw = ranked.length > limit && !(ranked[limit - 1].score > ranked[limit].score)
-      ? await search()
-      : ranked.slice(0, limit);
-    if (!compact && raw.length && activeFilter === ACTIVE_MEMORY_FILTER) {
-      void db.writeIndex.warmRecall(db, where, vars, embedding.length);
-    }
+    raw = await binarySearch(db, where, vars, embedding, limit, "", activeFilter === ACTIVE_MEMORY_FILTER);
   } else {
     const results = await db.query<{ id: RecordId }>(
       `SELECT id FROM ${tableName} ${where} AND embedding <|${limit},300|> $qvec;`,
@@ -1622,7 +1599,7 @@ export async function nativeRrfSearch(
         invalidAt: r.invalid_at ?? r.payload?.invalidAt,
         processingLineage: r.processing_lineage,
         // undefined when embedding column is NONE (BM25/entity/recency-only candidates).
-        embedding: Array.isArray(r.embedding) ? (r.embedding as number[]) : undefined,
+        embedding: readEmbedding(r.embedding),
       });
     }
 

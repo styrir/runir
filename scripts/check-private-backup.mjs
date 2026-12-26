@@ -149,6 +149,11 @@ async function exercise(action) {
       const { qualifyScale } = await import("./private-backup-scale.mjs");
       return await qualifyScale({ db, provider, cli, binding, scope });
     }
+    const { ensurePhase2Schema } = await import("../src/storage/surreal/phase2-store.ts");
+    const { upsertMemory } = await import("../src/storage/surreal/memory-crud-store.ts");
+    await ensurePhase2Schema(db);
+    const vector = [1 / 3, -2, 0.75];
+    await upsertMemory(db, "packed", "synthetic", "fixture", vector);
     await db.query("CREATE ONLY probe:alpha SET n = 123;");
     // Inject a write as export starts. It must succeed before settlement
     // but belong only to the next generation, never to this archive.
@@ -185,6 +190,8 @@ async function exercise(action) {
     console.log("PASS: exclusive backup through strict readiness (15 s small-fixture budget)", metrics);
     const restore = target => restoreBackup(path, resolve(target), { cli, ...scope, binding });
     await restore("restored");
+    const hex = Buffer.from(new Float64Array(vector).buffer).toString("hex");
+    assert.deepEqual(sql(cli, resolve("restored"), `SELECT VALUE embedding = b"${hex}" FROM semiote:packed;`), [[true]]);
     assert.deepEqual(sql(cli, resolve("restored"), "SELECT * FROM probe;"), [[{ id: "probe:alpha", n: 123 }]]);
     const impostor = resolve("impostor");
     writeFileSync(impostor, "#!/bin/sh\necho '4.1.0 for macos on aarch64'\n", { mode: 0o700 });

@@ -1,3 +1,4 @@
+import { storedEmbedding } from "../../src/storage/surreal/binary-embedding.js";
 /** Synthetic, isolated Slice 4 measurement. This process never selects main. */
 import { randomBytes, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -647,7 +648,7 @@ try {
   const scaleUser = "synthetic-scale";
   const scaleEmbedding = Array.from({ length: 768 }, (_, i) => i === 0 ? 1 : 0);
   for (let base = 0; base < 9_995; base += 100) {
-    const params: Record<string, unknown> = { embedding: scaleEmbedding };
+    const params: Record<string, unknown> = { embedding: storedEmbedding(db, "semiote", scaleEmbedding) };
     const sql: string[] = [];
     for (let i = base; i < Math.min(base + 100, 9_995); i++) {
       const key = `id${i - base}`;
@@ -687,7 +688,7 @@ try {
       user_id: 'synthetic-scale', scope: 'user', active: true,
       payload: { l2: 'Synthetic selected fact' }, embedding: $embedding,
       created_at: time::now(), updated_at: time::now()
-    };`, { id, embedding: scaleEmbedding });
+    };`, { id, embedding: storedEmbedding(db, "semiote", scaleEmbedding) });
     const turn = prepareSourceTurn({ userId: scaleUser, client: "pi", sessionId: "scale",
       sessionEpoch: "selected", turnKey: `selected-${i}`, role: "user",
       content: `Synthetic selected source ${i}.`, occurredAt: "2026-01-01T00:00:00Z",
@@ -768,7 +769,7 @@ try {
         user_id: $userId, scope: $scope, session_id: $sessionId, team_id: $teamId,
         project_key: $projectKey, path: $path, active: true, payload: { userId: $userId, l2: $line, l0: $line },
         text_norm: $norm, embedding: $embedding, created_at: time::now(), updated_at: time::now()
-      };`, { id, userId, scope, sessionId, teamId, projectKey, path, line, norm: line.toLowerCase(), embedding });
+      };`, { id, userId, scope, sessionId, teamId, projectKey, path, line, norm: line.toLowerCase(), embedding: storedEmbedding(db, "semiote", embedding) });
       const turn = prepareSourceTurn({ userId, client: "pi", sessionId, sessionEpoch: "scope",
         turnKey: id, role: "user", content: `${line} The omitted qualifier is ${positive ? "QUALIFIER_POS" : "QUALIFIER_NEG"}_${dimension.toUpperCase()}.`,
         occurredAt: "2026-01-01T00:00:00Z", scope, teamId, projectKey, path }, syntheticHmacKey());
@@ -821,7 +822,7 @@ try {
     payload: { userId: $userId, l2: $text, rawSpan: { text: $source } },
     text_norm: $norm, embedding: $embedding, created_at: time::now(), updated_at: time::now()
   };`, { id: "exact_parity", userId: parityUser, text: parityText, source: paritySourceText,
-    norm: parityText.toLowerCase(), embedding: parityEmbedding });
+    norm: parityText.toLowerCase(), embedding: storedEmbedding(db, "semiote", parityEmbedding) });
   const parityTurn = prepareSourceTurn({ userId: parityUser, client: "pi", sessionId: "exact-parity",
     sessionEpoch: "e", turnKey: "exact-parity", role: "user", content: paritySourceText,
     occurredAt: "2026-01-01T00:00:00Z", scope: "user" }, syntheticHmacKey());

@@ -1,3 +1,5 @@
+import { readEmbedding } from "./binary-embedding.js";
+import { vectorFormat } from "./vector-format.js";
 import { createHash, randomUUID } from "node:crypto";
 import { DateTime, RecordId } from "surrealdb";
 import {
@@ -341,10 +343,14 @@ export async function ensurePhase2Schema(db: SurrealClient, embeddingDim = 768):
     "DEFINE ANALYZER IF NOT EXISTS mem_analyzer TOKENIZERS blank,class FILTERS lowercase,snowball(english);",
   );
   await db.query("DEFINE TABLE IF NOT EXISTS semiote SCHEMALESS;");
+  if (db.writeIndex) {
+    const format = await vectorFormat(db);
+    if (format && format !== "binary") throw Error("storage_upgrade_required: run npm run storage:vectors -- binary");
+  }
   await ensureProcessingLineageSchema(db, "semiote");
   await db.query(`
     DEFINE FIELD IF NOT EXISTS payload ON TABLE semiote TYPE object;
-    DEFINE FIELD IF NOT EXISTS embedding ON TABLE semiote TYPE option<array<float>>;
+    DEFINE FIELD IF NOT EXISTS embedding ON TABLE semiote TYPE option<${db.writeIndex ? "bytes" : "array<float>"}>;
     DEFINE FIELD IF NOT EXISTS text_norm ON TABLE semiote TYPE option<string>;
     DEFINE FIELD IF NOT EXISTS created_at ON TABLE semiote TYPE datetime;
     DEFINE FIELD IF NOT EXISTS updated_at ON TABLE semiote TYPE datetime;
@@ -2113,7 +2119,7 @@ export async function promoteSemioteToNoema(
 
   // A source-derived vector cannot be reused when the canonical text changes.
   let computedEmbedding: number[] = canonicalText === rawSourceText.trim()
-    && Array.isArray(row.embedding) ? row.embedding : [];
+    ? readEmbedding(row.embedding) ?? [] : [];
   let embeddingWritten = false;
   if (embedText) {
     try {

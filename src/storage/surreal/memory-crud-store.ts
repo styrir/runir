@@ -1,3 +1,5 @@
+import { binarySearch } from "./compact-write-index.js";
+import { packEmbedding, readEmbedding, storedEmbedding } from "./binary-embedding.js";
 import { types as nodeTypes } from "node:util";
 import type {
   Bm25CorpusStats,
@@ -322,6 +324,15 @@ function composeGenericCreateMemory(
   );
 }
 
+// Composition can namespace several creates in one transaction. Encode
+// only the memory write parameters, never unrelated metadata or guards.
+function bindMemoryVectors(db: SurrealClient, table: MemoryRecordTable, vars: Record<string, unknown>) {
+  if (!db.writeIndex || table !== PRIMARY_MEMORY_TABLE) return;
+  for (const [key, value] of Object.entries(vars)) {
+    if ((key === "embedding" || key.endsWith("_embedding")) && Array.isArray(value)) vars[key] = packEmbedding(value);
+  }
+}
+
 /** Inserts or updates a memory row in SurrealDB with explicit id, embedding, and scope metadata. */
 export async function upsertMemory(
   db: SurrealClient,
@@ -350,6 +361,7 @@ export async function upsertMemory(
     lifecycle,
     tableName,
   );
+  bindMemoryVectors(db, tableName, vars);
   if (link) {
     // A cached match may have changed or been forgotten. Only link the
     // active version that arbitration compared, in this write's scope.
@@ -425,6 +437,7 @@ export async function createMemoryWithProcessingLineage(
         input.tableName ?? PRIMARY_MEMORY_TABLE,
         lineage,
       );
+      bindMemoryVectors(db, input.tableName ?? PRIMARY_MEMORY_TABLE, vars);
       await db.queryTransaction(statement, vars);
     },
     { targetUserId: input.userId },
@@ -675,10 +688,6 @@ export async function findSimilarMemories(
     projectClause = "AND project_key = NONE";
   }
 
-  // The embedded engine runs COSINE as exact KnnTopK after filtering.
-  // A numeric search effort here would instead allow approximate HNSW.
-  const bounded = db.embedded && tableName === PRIMARY_MEMORY_TABLE
-    && Number.isSafeInteger(limit) && limit > 0 && limit < 65535 && embedding.length > 0;
   const where = `WHERE payload.userId = $userId
        AND processing_lineage = NONE
        AND embedding != NONE
@@ -686,25 +695,21 @@ export async function findSimilarMemories(
        AND (updated_at > <datetime>$cutoff OR created_at > <datetime>$cutoff)
        ${scopeClause}
        ${projectClause}`;
-  const search = (topK: boolean, compactIds?: unknown[]) => db.query<any>(
-    `SELECT id, payload, processing_lineage, scope, session_id, memory_role, valid_at, invalid_at, lineage_root_id, vector::similarity::cosine(embedding, ${vectorLiteral}) AS sim, created_at, updated_at
-     FROM ${compactIds ? "$compactIds" : tableName}
-     ${where}
+  const fields = "payload, processing_lineage, scope, session_id, memory_role, valid_at, invalid_at, lineage_root_id, created_at, updated_at";
+  const search = async (topK: boolean) => (await db.query<any>(
+    `SELECT id, ${fields}, vector::similarity::cosine(embedding, ${vectorLiteral}) AS sim
+     FROM ${tableName} ${where}
      ${topK ? `AND embedding <|${limit + 1},COSINE|> $qvec` : ""}
-     ORDER BY sim DESC, id ASC
-     LIMIT $limit;`,
-    compactIds ? { ...vars, compactIds } : topK ? { ...vars, qvec: embedding, limit: limit + 1 } : vars,
-    "unrelated",
-  );
-  const compact = bounded && db.writeIndex
-    ? await db.writeIndex.lookup(db, where, vars, embedding, limit, async ids => (await search(false, ids))[0])
-    : undefined;
-  let rows = compact ?? (await search(bounded))[0] ?? [];
+     ORDER BY sim DESC, id ASC LIMIT $limit;`,
+    topK ? { ...vars, qvec: embedding, limit: limit + 1 } : vars, "unrelated"))[0] ?? [];
+  const bounded = db.embedded && tableName === PRIMARY_MEMORY_TABLE && !db.writeIndex
+    && Number.isSafeInteger(limit) && limit > 0 && limit < 65535 && embedding.length > 0;
+  let rows = db.writeIndex && tableName === PRIMARY_MEMORY_TABLE
+    ? await binarySearch<any>(db, where, vars, embedding, limit, fields)
+    : await search(bounded);
   if (bounded && rows.length > limit) {
-    // Include one extra neighbor to detect a tie at the cutoff. Resolve
-    // ties over the entire eligible set, in stable record ID order.
     if (rows[limit - 1].sim > rows[limit].sim) rows.pop();
-    else [rows = []] = await search(false);
+    else rows = await search(false);
   }
   return rows.map((r: any) => attachSelectedSearchHitLineage({
     id: extractId(r.id),
@@ -881,6 +886,7 @@ export async function mergeMemoryWithProcessingLineage(
   if (!preflightResult.ok) throw new ProducerPolicyRefusalError(preflightResult.reason);
 
   const { statement, vars } = composeProtectedMergeMemory(input, preflightResult.value);
+  bindMemoryVectors(db, tableName, vars);
   const transactionResult = await runWithMintedProcessingLineage(
     authority,
     minted,
@@ -1361,6 +1367,7 @@ export async function supersedeMemoryWithProcessingLineage(
         THROW "protected supersede replacement create affected unexpected rows";
       };
     `);
+    bindMemoryVectors(db, tableName, createVars);
     Object.assign(vars, createVars);
     statements.push(`
       LET $replacementBookkeepingRows = (
@@ -1513,7 +1520,7 @@ export async function updateMemoryText(
      RETURN VALUE id;`,
     {
       recordId: id,
-      embedding: embeddingForStore(embedding),
+      embedding: storedEmbedding(db, tableName, embedding),
       newText,
       now,
       writeSource,
@@ -2936,6 +2943,7 @@ export function composePreparedSupersedeBatch(
       statementParts.push(mutation.statement);
       Object.assign(vars, mutation.vars);
     }
+    bindMemoryVectors(db, tableName, vars);
     return { statement: statementParts.join("\n"), vars };
   }
 
@@ -2978,6 +2986,7 @@ export function composePreparedSupersedeBatch(
       Object.assign(vars, tail.vars);
     }
   }
+  bindMemoryVectors(db, tableName, vars);
   return { statement: statementParts.join("\n"), vars };
 }
 
@@ -3277,7 +3286,7 @@ export async function fetchAllActiveMemoriesForScope(
     updatedAt: r.payload?.updatedAt,
     scope: r.payload?.scope,
     sessionId: r.payload?.sessionId,
-    embedding: Array.isArray(r.embedding) ? r.embedding : [],
+    embedding: readEmbedding(r.embedding) ?? [],
   }));
 }
 
@@ -3333,6 +3342,12 @@ export async function queryTopMemoriesForNovelty(
   tableName: MemoryRecordTable = PRIMARY_MEMORY_TABLE,
 ): Promise<number[]> {
   try {
+    if (db.writeIndex && tableName === PRIMARY_MEMORY_TABLE) {
+      const rows = await binarySearch(db, `WHERE payload.userId = $userId AND payload.scope = $scope
+        AND payload.scope != 'global' AND payload.sessionId != $sessionKey AND payload.active = true
+        AND embedding != NONE`, { userId, scope, sessionKey }, embedding, K, "created_at", false);
+      return rows.map(row => row.sim);
+    }
     const vectorLiteral = JSON.stringify(embedding);
     const results = await db.query<{ similarity: number }>(
       `SELECT vector::similarity::cosine(embedding, ${vectorLiteral}) AS similarity

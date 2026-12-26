@@ -14,6 +14,7 @@
     "lint:source": "eslint . --max-warnings=0",
     "test:guard": "node scripts/test-guard.mjs",
     "check": "npm run lint && npm run typecheck && npm run test:ci",
+    "storage:vectors": "node --env-file-if-exists=.env --import tsx/esm scripts/convert-vectors.ts",
     "deploy:preflight": "node --env-file-if-exists=.env --import tsx/esm scripts/deploy-preflight.ts",
     "test": "node scripts/mcp-harness/live/check.mjs && vitest run",
     "test:ci": "npm run test:ci:fast",

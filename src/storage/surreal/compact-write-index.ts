@@ -1,4 +1,5 @@
 import { type DateTime, RecordId } from "surrealdb";
+import { vectorView } from "./binary-embedding.js";
 import type { SurrealClient } from "./surreal-client.js";
 
 // Only fixed statements with a known write set opt in. Unknown effects
@@ -8,9 +9,8 @@ export type IndexEffect = "unrelated" | { semiote: string | readonly string[] }
 
 type Entry = { id: RecordId; vector: Float64Array; norm: number; refs: number; latestNs?: bigint };
 // Count vector storage once across partitions. Charge each membership for
-// map/ID overhead and reserve enough for both in-flight pages before dispatch.
-const pageSize = 128;
-const batchSize = pageSize * 2;
+// map/ID overhead and reserve space for incoming rows.
+const batchSize = 256;
 const memberBytes = 416;
 function cost(p: Partition) {
   return 1024 + p.key.length * 2 + (p.entries.size + p.pending.size) * memberBytes
@@ -27,45 +27,42 @@ type Partition = {
   seeded: boolean;
 };
 
-function magnitude(values: number[], copy?: Float64Array) {
+type Vector = number[] | Float64Array;
+type Row = [RecordId, ArrayBuffer, DateTime | undefined, DateTime | undefined];
+
+function magnitude(values: Vector) {
   let squared = 0;
-  for (let i = 0; i < values.length; i++) {
-    const value = values[i];
-    squared += value * value;
-    if (copy) copy[i] = value;
-  }
-  const norm = Math.sqrt(squared);
-  return norm >= 1e-12 && norm <= 1e12 ? norm : 0;
+  for (let i = 0; i < values.length; i++) squared += values[i] * values[i];
+  return Math.sqrt(squared);
 }
 
-function nearest(entries: Map<string, Entry>, q: number[], norm: number, limit: number, cutoffNs: bigint | undefined, release: (id: string) => void) {
-  const best: { id: RecordId; score: number }[] = [];
-  for (const { id, vector, norm: length, latestNs } of entries.values()) {
-    if (cutoffNs !== undefined && latestNs !== undefined && latestNs <= cutoffNs) {
-      release(String(id.id));
-      continue;
-    }
-    let dot = 0;
-    // Reduce loop overhead without regrouping floating-point additions.
-    let j = 0;
-    for (; j + 3 < q.length; j += 4) {
-      dot += vector[j] * q[j];
-      dot += vector[j + 1] * q[j + 1];
-      dot += vector[j + 2] * q[j + 2];
-      dot += vector[j + 3] * q[j + 3];
-    }
-    for (; j < q.length; j++) dot += vector[j] * q[j];
-    const score = dot / (norm * length);
-    if (best.length > limit && score <= best[limit].score) continue;
-    let pos = best.length;
-    while (pos && best[pos - 1].score < score) pos--;
-    best.splice(pos, 0, { id, score });
-    if (best.length > limit + 1) best.pop();
+function dotProduct(vector: Vector, q: number[]) {
+  let dot = 0;
+  // Preserve addition order, including the tail of non-multiple dimensions.
+  let j = 0;
+  for (; j + 3 < q.length; j += 4) {
+    dot += vector[j] * q[j];
+    dot += vector[j + 1] * q[j + 1];
+    dot += vector[j + 2] * q[j + 2];
+    dot += vector[j + 3] * q[j + 3];
   }
-  // The DB computes the returned scores and breaks ties by record ID. Do
-  // not decide membership here when rounding could change the last slot.
-  if (best.length > limit && best[limit - 1].score - best[limit].score < 1e-8) return;
-  return best.slice(0, limit).map(item => item.id);
+  for (; j < q.length; j++) dot += vector[j] * q[j];
+  return dot;
+}
+
+export function embeddingCosine(bytes: ArrayBuffer, q: number[]) {
+  const v = vectorView(bytes);
+  if (v.length !== q.length) throw Error("embedding_dimension_mismatch");
+  return dotProduct(v, q) / (magnitude(v) * magnitude(q));
+}
+
+type Best = { id: RecordId; score: number }[];
+function consider(best: Best, limit: number, id: RecordId, score: number) {
+  if (best.length > limit && score <= best[limit].score) return;
+  let pos = best.length;
+  while (pos && best[pos - 1].score < score) pos--;
+  best.splice(pos, 0, { id, score });
+  if (best.length > limit + 1) best.pop();
 }
 
 /** Owner-local LRU. Reserve room for pending vectors before loading them. */
@@ -76,6 +73,8 @@ export class CompactWriteIndex {
   #vectors = new Map<string, Entry>();
   #vectorBytes = 0;
   #revision = 0;
+  #reader?: Promise<void>;
+  #idle?: () => void;
   private busy = false;
   private writing = 0;
 
@@ -103,7 +102,7 @@ export class CompactWriteIndex {
     for (const p of this.#partitions.values()) this.discard(p);
   }
 
-  private trim() {
+  private trim(reserve = 0) {
     let bytes = 0, count = 0;
     for (const p of this.#partitions.values()) {
       const size = p.entries.size + p.pending.size;
@@ -111,7 +110,7 @@ export class CompactWriteIndex {
       bytes += cost(p);
     }
     for (const p of this.#partitions.values()) {
-      if (bytes + this.#vectorBytes <= this.budget && count <= 65536 && this.#partitions.size <= 64) break;
+      if (bytes + this.#vectorBytes + reserve <= this.budget && count <= 65536 && this.#partitions.size <= 64) break;
       const size = p.entries.size + p.pending.size;
       bytes -= cost(p);
       count -= size;
@@ -121,6 +120,7 @@ export class CompactWriteIndex {
 
   async statement<T>(effect: IndexEffect | undefined, run: () => Promise<T>): Promise<T> {
     if (effect === "unrelated") return run();
+    while (this.#reader) await this.#reader;
     // Never infer commit order between overlapping writers. During a write,
     // lookups use the database. A read already in flight must retry there.
     if (!effect) this.clear();
@@ -130,7 +130,8 @@ export class CompactWriteIndex {
       const changed = remove ? effect.removed : effect.semiote;
       const ids = typeof changed === "string" ? [changed] : changed;
       for (const p of this.#partitions.values()) {
-        if (!p.seeded || (remove && p.userId !== effect.userId)) continue;
+        if (!p.seeded) { this.discard(p); continue; }
+        if (remove && p.userId !== effect.userId) continue;
         for (const id of ids) {
           if (id.length > 128) { this.discard(p); break; }
           this.release(p, id);
@@ -143,112 +144,129 @@ export class CompactWriteIndex {
     this.writing++;
     try { return await run(); }
     catch (error) { this.clear(); throw error; }
-    finally { this.writing--; }
+    finally {
+      this.#revision++;
+      if (--this.writing === 0) this.#idle?.();
+    }
   }
 
-  // Only an embedded owner can admit background work across request lifetimes.
-  async warmRecall(db: SurrealClient, where: string, vars: Record<string, unknown>, dimension: number) {
-    if (!db.work?.accepting || this.busy || this.writing) return;
-    const p = this.#partitions.get(JSON.stringify([where, vars, dimension]));
-    if (!p || p.seeded) return;
-    const version = this.#revision;
-    this.busy = true;
+  async consistent<T>(read: () => Promise<T>): Promise<T> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const version = this.#revision;
+      const result = await read();
+      if (version === this.#revision) return result;
+    }
+    // A continuous capture burst must not starve a multi-batch read.
+    // ponytail: fence mutations on this owner for one reduction only.
+    // A database snapshot could remove this wait for very large scopes.
+    while (this.#reader) await this.#reader;
+    let release!: () => void;
+    this.#reader = new Promise(resolve => { release = resolve; });
     try {
-      await db.work.run(() => this.populate(db, p, where, vars, dimension, -Infinity, version));
-      // A mutation invalidates the in-flight page. Earlier committed pages
-      // already received the normal per-ID invalidation. Retain them so a
-      // burst of captures cannot starve this partition by restarting it.
-      if (!db.work.accepting) this.discard(p);
-    } catch {
-      this.discard(p);
-    } finally { this.busy = false; }
+      if (this.writing) await new Promise<void>(resolve => { this.#idle = resolve; });
+      return await read();
+    } finally {
+      this.#idle = undefined;
+      this.#reader = undefined;
+      release();
+    }
   }
 
-  private async populate(db: SurrealClient, p: Partition, where: string, vars: Record<string, unknown>,
-    dimension: number, since: number, version: number) {
+  // Publish only after the stream ends successfully. A failed or interrupted
+  // stream can yield valid-looking rows before its terminal error.
+  private async load(db: SurrealClient, p: Partition, where: string, vars: Record<string, unknown>,
+    q: number[], norm: number, limit: number, version: number) {
+    const capacity = Math.min(65536, Math.floor((this.budget - cost(p)) / (p.vectorBytes + memberBytes)));
+    const best: Best = [];
+    const rows = db.vectorRows<Row>(`SELECT VALUE [id, embedding, created_at, updated_at]
+      FROM semiote ${where} LIMIT ${capacity + 1};`, vars);
+    for await (const [id, bytes, created, updated] of rows) {
+      if (version !== this.#revision || db.work?.accepting === false || p.entries.size >= capacity ||
+          typeof id.id !== "string" || id.id.length > 128 || p.entries.has(id.id)) return;
+      if (p.entries.size % batchSize === 0) {
+        this.trim(Math.min(batchSize, capacity - p.entries.size) * (memberBytes + p.vectorBytes));
+        if (!this.#partitions.has(p.key)) return;
+      }
+      const vector = vectorView(bytes);
+      if (vector.length !== q.length) return;
+      let squared = 0, dot = 0;
+      for (let j = 0; j < q.length; j++) {
+        const value = vector[j];
+        squared += value * value;
+        dot += value * q[j];
+      }
+      const length = Math.sqrt(squared);
+      if (!(length >= 1e-12 && length <= 1e12)) return;
+      if (!this.add(p, id, vector, length, created, updated)) return;
+      consider(best, limit, id, dot / (norm * length));
+    }
+    if (version !== this.#revision || db.work?.accepting === false) return;
+    p.seeded = true;
+    return best;
+  }
+
+  private add(p: Partition, id: RecordId, vector: Float64Array, norm: number, created?: DateTime, updated?: DateTime) {
+    const a = created?.nanoseconds, b = updated?.nanoseconds;
+    const latestNs = a === undefined || (b !== undefined && b > a) ? b : a;
+    if (p.cutoff !== -Infinity && typeof latestNs !== "bigint") return false;
+    let entry = this.#vectors.get(String(id.id));
+    if (!entry) {
+      entry = { id, vector, norm, latestNs, refs: 0 };
+      this.#vectorBytes += vector.byteLength;
+      this.#vectors.set(String(id.id), entry);
+    }
+    entry.refs++;
+    p.entries.set(String(id.id), entry);
+    return true;
+  }
+
+  // Write windows can reuse resident history, but only SQL grants membership.
+  private async refresh(db: SurrealClient, p: Partition, where: string, vars: Record<string, unknown>,
+    dimension: number, version: number) {
     if (!p.seeded) {
       const capacity = Math.min(65536, Math.floor((this.budget - cost(p)) / (p.vectorBytes + memberBytes)));
       const [rows] = await db.query<{ id: RecordId }>(
         `SELECT id FROM semiote ${where} LIMIT ${capacity + 1};`, vars, "unrelated");
-      if (version !== this.#revision || db.work?.accepting === false) return;
-      if (rows.length > capacity) { this.discard(p); return; }
-      p.cutoff = since;
+      if (version !== this.#revision || rows.length > capacity) return false;
       for (const { id } of rows) {
-        if (typeof id.id !== "string" || id.id.length > 128) { this.discard(p); return; }
-        const cached = this.#vectors.get(id.id);
-        if (cached) {
-          if (cached.vector.length !== dimension || (vars.cutoff !== undefined && cached.latestNs === undefined)) {
-            this.discard(p);
-            return;
-          }
-          cached.refs++;
-          p.entries.set(id.id, cached);
-        } else p.pending.add(id.id);
+        if (typeof id.id !== "string" || id.id.length > 128) return false;
+        const entry = this.#vectors.get(id.id);
+        if (!entry) p.pending.add(id.id);
+        else {
+          if (entry.vector.length !== dimension || (vars.cutoff !== undefined && entry.latestNs === undefined)) return false;
+          entry.refs++;
+          p.entries.set(id.id, entry);
+        }
       }
       p.seeded = true;
       this.trim();
-      if (!this.#partitions.has(p.key)) return;
     }
-    // Finish a hot partition in bounded pages rather than paying for a
-    // full database scan on every page. Never serve a partial snapshot.
     while (p.pending.size) {
       const ids: RecordId[] = [];
       for (const id of p.pending) {
         ids.push(new RecordId("semiote", id));
         if (ids.length === batchSize) break;
       }
-      p.cutoff = since;
-      const read = async (page: RecordId[]) => {
-        const [rows] = await db.query<{ id: RecordId; embedding: number[]; created_at?: DateTime; updated_at?: DateTime }>(
-          `SELECT id, embedding, created_at, updated_at FROM $ids ${where};`, { ...vars, ids: page }, "unrelated");
-        return rows;
-      };
-      // A rejected page must not leave a sibling running past drain or retry.
-      const pages = [read(ids.slice(0, pageSize))];
-      if (ids.length > pageSize) pages.push(read(ids.slice(pageSize)));
-      const results = await Promise.allSettled(pages);
-      if (version !== this.#revision || db.work?.accepting === false) return;
-      const rows = results.flatMap(result => {
-        if (result.status === "rejected") throw result.reason;
-        return result.value;
-      });
+      const [rows] = await db.query<{id: RecordId; embedding: ArrayBuffer; created_at?: DateTime; updated_at?: DateTime}>(
+        `SELECT id, embedding, created_at, updated_at FROM $ids ${where};`, { ...vars, ids }, "unrelated");
+      if (version !== this.#revision || db.work?.accepting === false) return false;
       for (const { id, embedding, created_at, updated_at } of rows) {
-        // SQL accepts either timestamp strictly after the cutoff, even by one nanosecond.
-        const created = created_at?.nanoseconds;
-        const updated = updated_at?.nanoseconds;
-        const latestNs = created === undefined || (updated !== undefined && updated > created) ? updated : created;
-        if (vars.cutoff !== undefined && typeof latestNs !== "bigint") { this.discard(p); return; }
-        if (!Array.isArray(embedding) || embedding.length !== dimension || typeof id.id !== "string" || !p.pending.has(id.id)) {
-          this.discard(p);
-          return;
-        }
-        let entry = this.#vectors.get(id.id);
-        // Copy once while computing the exact norm. Shared entries already own their buffer.
-        const vector = entry?.vector ?? new Float64Array(dimension);
-        const norm = magnitude(embedding, entry ? undefined : vector);
-        if (!norm) {
-          if (!entry) vector.fill(0);
-          this.discard(p);
-          return;
-        }
-        if (!entry) {
-          entry = { id, vector, norm, latestNs, refs: 0 };
-          this.#vectorBytes += entry.vector.byteLength;
-          this.#vectors.set(id.id, entry);
-        }
-        entry.refs++;
-        p.entries.set(id.id, entry);
+        const vector = vectorView(embedding);
+        const length = magnitude(vector);
+        if (typeof id.id !== "string" || !p.pending.has(id.id) || vector.length !== dimension ||
+            !(length >= 1e-12 && length <= 1e12) || !this.add(p, id, vector, length, created_at, updated_at)) return false;
       }
       for (const id of ids) p.pending.delete(String(id.id));
       this.trim();
     }
+    return this.#partitions.has(p.key);
   }
 
   async lookup<T>(db: SurrealClient, where: string, vars: Record<string, unknown>, q: number[],
-    limit: number, hydrate: (ids: RecordId[]) => Promise<T[]>): Promise<T[] | undefined> {
+    limit: number, hydrate: (ids: RecordId[], vectors: Float64Array[]) => Promise<T[]>): Promise<T[] | undefined> {
     if (this.busy || this.writing || !q.length || q.length > 4096 || !Number.isSafeInteger(limit) || limit < 1 || limit > 200) return;
     const norm = magnitude(q);
-    if (!norm) return;
+    if (!(norm >= 1e-12 && norm <= 1e12)) return;
     const { cutoff, ...filters } = vars;
     const since = cutoff === undefined ? -Infinity : Date.parse(String(cutoff));
     if (Number.isNaN(since)) return;
@@ -256,42 +274,103 @@ export class CompactWriteIndex {
     const version = this.#revision;
     this.busy = true;
     try {
-      const p = this.#partitions.get(key);
-      if (!p || since < p.cutoff) {
-        if (p) this.discard(p);
-        this.#partitions.set(key, { key, cutoff: since, userId: String(vars.userId),
-          pending: new Set(), entries: new Map(), vectorBytes: q.length * 8, seeded: false });
-        this.trim();
-        return;
-      }
+      let p = this.#partitions.get(key);
+      if (p && since < p.cutoff) { this.discard(p); p = undefined; }
+      p ??= { key, cutoff: since, userId: String(vars.userId),
+        pending: new Set(), entries: new Map(), vectorBytes: q.length * 8, seeded: false };
       this.#partitions.delete(key);
       this.#partitions.set(key, p);
-      if (!p.seeded || p.pending.size) {
-        await this.populate(db, p, where, vars, q.length, since, version);
-        if (version !== this.#revision || !p.seeded || p.pending.size) return;
-      }
-      if (!p.entries.size) return;
-      // A wider window must reseed any rows pruned during this lookup.
+      this.trim();
+      if (!this.#partitions.has(key)) return;
       p.cutoff = since;
-      const cutoffNs = cutoff === undefined ? undefined : BigInt(since) * 1_000_000n;
-      const winners = nearest(p.entries, q, norm, limit, cutoffNs, id => this.release(p, id));
-      if (!winners?.length) return;
-      const rows = await hydrate(winners);
-      if (version !== this.#revision) return;
-      // The database still verifies membership. Recheck just these IDs next time.
-      if (rows.length !== winners.length) {
-        for (const { id } of winners) {
-          const name = String(id);
-          this.release(p, name);
-          p.pending.add(name);
+      let best: Best;
+      if (!p.seeded && !this.#vectors.size) {
+        const loaded = await this.load(db, p, where, vars, q, norm, limit, version);
+        if (!loaded || version !== this.#revision) { this.discard(p); return; }
+        best = loaded;
+      } else {
+        if (!p.seeded || p.pending.size) {
+          if (!await this.refresh(db, p, where, vars, q.length, version) || version !== this.#revision) {
+            this.discard(p);
+            return;
+          }
         }
-        this.trim();
-        return;
+        best = [];
+        const cutoffNs = cutoff === undefined ? undefined : BigInt(since) * 1_000_000n;
+        for (const { id, vector, norm: length, latestNs } of p.entries.values()) {
+          if (cutoffNs !== undefined && latestNs !== undefined && latestNs <= cutoffNs) {
+            this.release(p, String(id.id));
+            continue;
+          }
+          consider(best, limit, id, dotProduct(vector, q) / (norm * length));
+        }
       }
-      return rows;
+      // Defer all close calls, including interior ties, to the database.
+      if (!best.length || best.some((x, i) => i > 0 && best[i - 1].score - x.score < 1e-8)) return;
+      const ids = best.slice(0, limit).map(x => x.id);
+      const rows = await hydrate(ids, ids.map(id => p.entries.get(String(id.id))!.vector));
+      if (version !== this.#revision) return;
+      if (rows.length === ids.length) return rows;
+      this.discard(p);
     } catch {
       this.clear();
-      return;
     } finally { this.busy = false; }
   }
+}
+
+type Match = { id: RecordId; sim: number };
+
+// Only fixed projections and predicates from the storage readers are used
+// here. Each request owns its candidate vectors, including during fallback.
+export async function binarySearch<T extends Match = Match>(
+  db: SurrealClient, where: string, vars: Record<string, unknown>, q: number[], limit: number,
+  fields = "", cache = true,
+): Promise<T[]> {
+  const recall = !fields;
+  const rank = async (ids: RecordId[], vectors: Float64Array[], fallback: boolean) => {
+    if (recall && !fallback) {
+      const [valid] = await db.query<{ id: RecordId }>(`SELECT id FROM $compactIds ${where};`,
+        { ...vars, compactIds: ids }, "unrelated");
+      const allowed = new Set(valid.map(row => String(row.id)));
+      return ids.filter(id => allowed.has(String(id))).map(id => ({ id })) as T[];
+    }
+    const pairs = ids.map((id, i) => [String(id.id), Array.from(vectors[i])] as const);
+    const [rows] = await db.query<T>(
+      `SELECT id, ${recall ? '(payload.l2 ?? payload.data ?? "") AS stable,' : fields + ","}
+       vector::similarity::cosine($vectors[<string>record::id(id)], $qvec) AS sim
+       FROM $compactIds ${where}
+       ORDER BY sim DESC, ${recall ? "stable ASC," : ""} id ASC LIMIT $limit;`,
+      { ...vars, compactIds: ids, vectors: Object.fromEntries(pairs), qvec: q, limit }, "unrelated");
+    return rows;
+  };
+  const reduceAll = async () => {
+
+    // SQL cosine accepts numeric arrays only. Reduce each bounded batch
+    // together with the prior winners under the original scope and ordering.
+    const candidates = new Map<string, { id: RecordId; vector: Float64Array }>();
+    let winners: T[] = [];
+    async function reduce() {
+      const batch = [...candidates.values()];
+      winners = await rank(batch.map(x => x.id), batch.map(x => x.vector), true);
+      const keep = new Set(winners.map(x => String(x.id)));
+      for (const id of candidates.keys()) if (!keep.has(id)) candidates.delete(id);
+    }
+    let pending = 0;
+    for await (const [id, bytes] of db.vectorRows<[RecordId, ArrayBuffer]>(
+      `SELECT VALUE [id, embedding] FROM semiote ${where};`, vars)) {
+      candidates.set(String(id), { id, vector: vectorView(bytes) });
+      if (++pending === 64) { await reduce(); pending = 0; }
+    }
+    if (pending) await reduce();
+    return winners;
+  };
+  const search = async () => {
+    const index = db.writeIndex!;
+    if (cache) {
+      const result = await index.lookup(db, where, vars, q, limit, (ids, vectors) => rank(ids, vectors, false));
+      if (result) return result;
+    }
+    return index.consistent(reduceAll);
+  };
+  return db.work ? db.work.statement(search) : search();
 }

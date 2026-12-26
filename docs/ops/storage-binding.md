@@ -55,23 +55,50 @@ restore a verified matching copy in isolation and compare records and
 readiness first. Reconcile any newer writes before switching.
 Never roll back by changing a mode variable. Setup performs no live cutover.
 
+## Embedding upgrade and rollback
+
+Fresh embedded homes store each semiote embedding as one little-endian Float64
+byte string. Noema and salience vectors keep their array format. SurrealDB's
+cosine and KNN operators require arrays. Readers outside Rúnir must decode
+the bytes before scoring. The storage binding prevents an older release from
+silently returning empty matches.
+
+For a bound embedded home on the previous array format, use the same service
+account, home, namespace and database throughout. Test the procedure on an
+isolated copy before rollout.
+
+1. Stop all writers and wait for a graceful exit. Verify an independent offline
+   copy of the complete storage directory. Preserve the old executable, settings
+   and lockfiles. Allow free space for rewritten records and the database log.
+2. Run `npm run setup` from the new checkout without `--fresh`. It installs
+   dependencies and stops with `storage_upgrade_required` for the previous
+   format. Resolve any other error before continuing.
+3. Run `npm run storage:vectors -- binary` while stopped. The converter requires
+   exclusive ownership, checks the store witness, removes the managed semiote
+   HNSW index, and converts and verifies up to 64 rows per transaction. It
+   leaves missing vectors absent. Both releases refuse a store marked
+   `converting`. If interrupted, keep the backup and rerun the same command
+   to resume or request the reverse direction. Never edit the binding by hand.
+4. Run `npm run setup` again, then `npm run deploy:preflight`. Confirm readiness
+   and scoped recall before allowing traffic. Make a new backup in this format.
+
+To roll back, stop the service and protect a current offline copy. From the
+**new checkout**, run `npm run storage:vectors -- arrays`. This includes writes
+since the upgrade and leaves deleted records absent. Once conversion succeeds,
+return to the previous checkout and run its setup and preflight. Releases that
+use HNSW rebuild the managed index during schema setup. Use matching backup
+and binding formats. A pre-upgrade backup alone lacks later changes.
+
 ## Embedded vector lookup
 
-At startup the embedded service removes its managed `idx_semiote_embedding`
-HNSW index. Records and stored embeddings stay in SurrealKV. The previous
-release recreates the index during schema setup, which can extend startup.
-External databases and the noema index retain HNSW.
-
-Recall and write similarity share in-memory vectors under an estimated 64 MiB
-budget. SQL determines membership separately for each scope and checks the
-winners again. A write window expiring does not expire recall history. Cold,
-concurrent, oversized or ambiguous lookups use exact database search. The first nonempty active
-recall can start one background load per embedded owner. It reads up to two
-128-record pages concurrently. Requests during the load use exact SQL. After
-a write interrupts loading, a later lookup may finish the remaining pages
-synchronously. Shutdown drains outstanding reads. No cache is persisted or restored.
-Exact search can select different neighbors from the previous approximate
-search. Verify recall quality on an isolated copy before rollout.
+Recall and write similarity share exact vectors under an estimated 64 MiB
+index budget, separate from database and runtime allocations. A cold read
+streams only SQL-authorized rows and scores them as they arrive. A completed
+partition can serve later requests. Writes invalidate affected IDs and the
+last reference releases and wipes the cached buffer. SQL checks the winners
+again. Ties, concurrent reads and partitions that exceed the budget use
+bounded batches of decoded vectors with the same SQL predicates and ordering.
+No separate vector cache is persisted.
 
 ## Third-party notices
 

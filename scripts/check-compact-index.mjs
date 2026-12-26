@@ -5,13 +5,14 @@ import { spawnSync } from "node:child_process";
 import { cpSync, renameSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openServiceStorage, maintainEmbeddedStore } from "../src/storage/service-storage.ts";
+import { packEmbedding } from "../src/storage/surreal/binary-embedding.ts";
+import { convertEmbeddedVectors, openServiceStorage, maintainEmbeddedStore } from "../src/storage/service-storage.ts";
 import { ensurePhase2Schema, patchSemioteProvenance, initializeSemioteSemiosis } from "../src/storage/surreal/phase2-store.ts";
 import { nativeRrfSearch, queryVectorLeg } from "../src/recall/query/memory-query.ts";
 import { resolveScopeFilter, resolveProjectBoundaryFilter } from "../src/recall/query/scope-predicate.ts";
-import { ACTIVE_MEMORY_FILTER } from "../src/storage/surreal/surreal-client.ts";
+import { ACTIVE_MEMORY_FILTER, SurrealClient } from "../src/storage/surreal/surreal-client.ts";
 import { CompactWriteIndex } from "../src/storage/surreal/compact-write-index.ts";
-import { supersedeMemory, findSimilarMemories, upsertMemory, deleteMemoryById, restoreMemoryById } from "../src/storage/surreal/memory-crud-store.ts";
+import { queryTopMemoriesForNovelty, supersedeMemory, findSimilarMemories, upsertMemory, deleteMemoryById, restoreMemoryById } from "../src/storage/surreal/memory-crud-store.ts";
 
 const config = { namespace: "main", database: "main", url: "", username: "", password: "" };
 const q = [1, 0, 0];
@@ -23,28 +24,22 @@ const store = (db, id, v = q, user = "alpha", scope = "user", session) =>
 async function verify() {
   const db = await openServiceStorage(config);
   const original = db.query.bind(db);
-  const control = { embedded: true, query: original };
-  const jobs = new Set();
-  const warmRecall = db.writeIndex.warmRecall.bind(db.writeIndex);
-  db.writeIndex.warmRecall = (...args) => {
-    const job = warmRecall(...args);
-    jobs.add(job);
-    return job.finally(() => jobs.delete(job));
-  };
-  const request = async (user = "alpha", filter = resolveScopeFilter("user"), active = ACTIVE_MEMORY_FILTER) => {
+  // Independent full SQL ranking over decoded fixture rows.
+  const control = { embedded: false, query: async (sql, vars) => {
+    const [all] = await original("SELECT id, embedding FROM semiote WHERE embedding != NONE", {}, "unrelated");
+    const vectors = Object.fromEntries(all.map(r => [r.id.id, Array.from(new Float64Array(r.embedding))]));
+    return original(sql.replace("cosine(embedding,", "cosine($vectors[record::id(id)],"), { ...vars, vectors }, "unrelated");
+  } };
+  const stream = db.vectorRows.bind(db);
+  const recall = async (user = "alpha", filter = resolveScopeFilter("user"), active = ACTIVE_MEMORY_FILTER) => {
     const { rows } = await queryVectorLeg(db, user, q, 5, filter, active, "semiote");
     return rows.map(row => String(row.id.id));
-  };
-  const recall = async (...args) => {
-    const ids = await request(...args);
-    await Promise.all(jobs);
-    return ids;
   };
   let hits = 0, loads = 0;
   db.query = async (sql, ...rest) => {
     const result = await original(sql, ...rest);
     if (sql.includes("FROM $ids") && sql.includes("embedding")) loads++;
-    if (sql.includes("FROM $compactIds") && result[0].length === rest[0].compactIds.length) hits++;
+    if (sql.includes("FROM $compactIds") && rest[0].compactIds.length <= 5 && result[0].length === rest[0].compactIds.length) hits++;
     return result;
   };
   const warm = async (...args) => {
@@ -60,48 +55,46 @@ async function verify() {
       assert.deepEqual(await recall(), ["after-restore"]);
       db.writeIndex.clear();
       const entered = Promise.withResolvers(), resume = Promise.withResolvers();
-      db.query = async (sql, ...rest) => {
-        if (sql.includes("embedding, created_at, updated_at FROM $ids")) {
+      db.vectorRows = async function* (...args) {
+        for await (const row of stream(...args)) {
           entered.resolve();
           await resume.promise;
+          yield row;
         }
-        return original(sql, ...rest);
       };
       try {
-        assert.deepEqual(await request(), ["after-restore"]);
-        await Promise.race([entered.promise, Promise.all(jobs).then(() => assert.fail("missing warmup"))]);
+        const pending = recall();
+        await Promise.race([entered.promise, pending.then(() => assert.fail("missing cold load"))]);
         let closed = false;
         const closing = db.close().then(() => { closed = true; });
         await new Promise(resolve => setImmediate(resolve));
         assert.equal(db.work.accepting, false);
         assert.equal(closed, false);
         resume.resolve();
-        await closing;
+        await Promise.all([closing, pending]);
       } finally { resume.resolve(); }
       console.log("crash recovery and shutdown during warmup passed");
       return;
     }
-    // Upgrade an existing store, then exercise the old setup path for rollback.
-    const hasGraph = async () => !!(await db.query("INFO FOR TABLE semiote;"))[0][0].indexes.idx_semiote_embedding;
-    await ensurePhase2Schema(control, 3);
-    await store(db, "visible");
-    assert.ok(await hasGraph());
     await ensurePhase2Schema(db, 3);
-    assert.ok(!await hasGraph());
+    await store(db, "visible", q, "alpha", "user", "prior");
+    assert.deepEqual(await queryTopMemoriesForNovelty(db, "alpha", "user", "current", q), [1]);
     assert.deepEqual(await recall(), ["visible"]);
-    await ensurePhase2Schema(control, 3);
-    assert.ok(await hasGraph());
-    await ensurePhase2Schema(db, 3);
-    assert.ok(!await hasGraph());
+    db.writeIndex.clear();
     await store(db, "foreign", q, "beta");
     await store(db, "private", q, "alpha", "session", "one");
     // Keep two active partitions, touch the first again and force an
     // eviction. The second must miss, with no cross-user candidates.
-    const limited = { embedded: true, query: db.query, writeIndex: new CompactWriteIndex(5500) };
+    const limited = { embedded: true, query: db.query, vectorRows: stream, writeIndex: new CompactWriteIndex(5500) };
     async function checkPartition(expectedHit, ...args) {
-      const prior = hits;
+      let cold = false;
+      limited.vectorRows = (...params) => { cold = true; return stream(...params); };
+      limited.query = (sql, ...args) => {
+        if (sql.includes("SELECT id FROM semiote")) cold = true;
+        return db.query(sql, ...args);
+      };
       assert.deepEqual(await lookup(limited, ...args), await lookup(control, ...args));
-      assert.equal(hits - prior, Number(expectedHit));
+      assert.equal(!cold, expectedHit);
     }
     await checkPartition(false, "alpha");
     await checkPartition(true, "alpha");
@@ -126,7 +119,7 @@ async function verify() {
     assert.deepEqual(await warm(), ["visible", "project"]);
     const priorLoads = loads, priorRecall = hits;
     for (let i = 0; i < 2; i++) assert.deepEqual(await recall(), ["visible", "project"]);
-    assert.equal(hits, priorRecall + 1);
+    assert.equal(hits, priorRecall + 2);
     assert.equal(loads, priorLoads, "recall should reuse vectors already loaded for writes");
     assert.deepEqual(await recall("beta"), ["foreign"]);
     assert.deepEqual(await recall("alpha", resolveScopeFilter("team", undefined, "missing")), []);
@@ -165,7 +158,7 @@ async function verify() {
     let failed = false;
     db.query = (sql, ...rest) => {
       if (sql.includes("FROM $ids") && sql.includes("embedding")) loads++;
-    if (sql.includes("FROM $compactIds")) {
+    if (!failed && sql.includes("FROM $compactIds")) {
         failed = true;
         throw Error("injected hydration error");
       }
@@ -252,51 +245,45 @@ async function verify() {
     const rows = Array.from({ length: 270 }, (_, i) => ({
       id: "batch" + String(i).padStart(3, "0"), user_id: "batch", scope: "user",
       payload: { userId: "batch", l2: "batch " + i },
-      embedding: [1, (269 - i) / 270, 0], created_at: timestamp, updated_at: timestamp,
+      embedding: packEmbedding([1, (269 - i) / 270, 0]), created_at: timestamp, updated_at: timestamp,
     }));
     await db.query("INSERT INTO semiote $rows RETURN NONE;", { rows });
     const expectedBatch = (await lookup(control, "batch")).map(row => row.id);
     assert.equal(expectedBatch[0], "batch269");
-    // Freeze both background reads. A new request must finish through SQL
-    // without waiting, starting another loader or seeing half a batch.
-    const counted = db.query;
+    // Freeze a provisional stream. Concurrent searches use their own
+    // scoped SQL reduction. Interrupted loads must never become visible.
     for (const stage of ["failure", "delete", "drain"]) {
       db.writeIndex.clear();
       const entered = Promise.withResolvers(), resume = Promise.withResolvers();
-      let pages = 0;
-      db.query = async (sql, ...rest) => {
-        const result = await counted(sql, ...rest);
-        if (sql.includes("embedding, created_at, updated_at FROM $ids")) {
-          const page = ++pages;
-          assert.ok(rest[0].ids.length <= 128);
-          if (page === 2) entered.resolve();
-          if (page === 1 && stage === "failure") throw Error("injected first page failure");
-          await resume.promise;
+      let captured;
+      db.vectorRows = async function* (sql, ...rest) {
+        for await (const row of stream(sql, ...rest)) {
+          yield row;
+          if (!captured && sql.includes("created_at")) {
+            captured = new Float64Array(row[1]);
+            assert.ok(captured.some(Boolean));
+            entered.resolve();
+            await resume.promise;
+            if (stage === "failure") throw Error("injected stream failure");
+          }
         }
-        return result;
       };
+      const pending = recall("batch");
       try {
-        assert.deepEqual(await request("batch"), expectedBatch);
-        assert.ok(jobs.size);
-        await Promise.race([entered.promise, Promise.all(jobs).then(() => assert.fail("missing sibling page"))]);
-        const before = hits;
-        assert.deepEqual(await request("batch"), expectedBatch);
-        assert.equal(hits, before);
-        assert.equal(pages, 2);
+        await Promise.race([entered.promise, pending.then(() => assert.fail("missing stream"))]);
+        assert.deepEqual(await recall("batch"), expectedBatch);
         if (stage === "delete") await deleteMemoryById(db, "batch269", "batch", "hard-delete");
         if (stage === "drain") {
           await assert.rejects(maintainEmbeddedStore(db, assert.fail, 10, assert.fail), /storage_drain_timeout/);
         }
       } finally {
+        db.vectorRows = stream;
         resume.resolve();
-        await Promise.all(jobs);
-        db.query = counted;
       }
-      if (stage === "delete") {
-        assert.equal(pages, 2);
-        assert.deepEqual(await recall("batch"), (await lookup(control, "batch")).map(row => row.id));
-        await db.query("INSERT INTO semiote $rows RETURN NONE;", { rows: rows.slice(-1) });
-      }
+      assert.deepEqual(await pending, (await lookup(control, "batch")).map(row => row.id));
+      db.writeIndex.clear();
+      assert.ok(!captured.some(Boolean));
+      if (stage === "delete") await db.query("INSERT INTO semiote $rows RETURN NONE;", { rows: rows.slice(-1) });
       assert.deepEqual(await recall("batch"), expectedBatch);
     }
     db.writeIndex.clear();
@@ -305,24 +292,9 @@ async function verify() {
       const result = await queryVectorLeg(limited, "batch", q, 5, resolveScopeFilter("user"), ACTIVE_MEMORY_FILTER, "semiote");
       assert.deepEqual(result.rows.map(row => String(row.id.id)), expectedBatch);
     }
-    // The index must own its copy even if the SDK reuses a decoded array.
-    let decoded;
-    db.query = async (sql, ...rest) => {
-      const result = await counted(sql, ...rest);
-      if (sql.includes("embedding, created_at, updated_at FROM $ids")) {
-        decoded ??= result[0].find(row => row.id.id === "batch269")?.embedding;
-      }
-      return result;
-    };
-    try { assert.deepEqual(await warm("batch"), expectedBatch); }
-    finally { db.query = counted; }
-    assert.ok(decoded);
-    decoded[0] = -1;
-    const beforeReuse = hits;
-    assert.deepEqual((await lookup(db, "batch")).map(row => row.id), expectedBatch);
-    assert.equal(hits, beforeReuse + 1);
+    assert.deepEqual(await warm("batch"), expectedBatch);
     assert.deepEqual(await recall("batch"), expectedBatch);
-    await db.query("UPDATE semiote SET embedding = [1, 0, 0] WHERE user_id = 'batch';");
+    await db.query("UPDATE semiote SET embedding = $vector WHERE user_id = 'batch';", {vector: packEmbedding(q)});
     const tied = await lookup(control, "batch");
     const priorHits = hits;
     for (let i = 0; i < 4; i++) assert.deepEqual(await lookup(db, "batch"), tied);
@@ -330,13 +302,29 @@ async function verify() {
     const byText = ["batch000", "batch001", "batch010", "batch100", "batch101"];
     for (let i = 0; i < 4; i++) assert.deepEqual(await recall("batch"), byText);
     assert.equal(hits, priorHits);
+    // Keep invalidating a tie reduction. Once it gets exclusive access
+    // the queued writes must settle and the request must still complete.
+    const writes = [];
+    const query = db.query;
+    db.query = async (sql, ...rest) => {
+      const result = await query(sql, ...rest);
+      if (sql.includes("FROM $compactIds")) {
+        const id = rows[writes.length].id;
+        writes.push(original("UPDATE type::record('semiote', $id) SET confidence = 0.75", { id }, { semiote: id }));
+      }
+      return result;
+    };
+    try { assert.deepEqual(await recall("batch"), byText); }
+    finally { db.query = query; await Promise.all(writes); }
+    assert.ok(writes.length > 10);
+    assert.deepEqual(await recall("batch"), byText);
     await db.query("DELETE semiote WHERE user_id = 'batch';");
     assert.deepEqual(await lookup(db, "batch"), []);
 
     // IDs deliberately oppose text order. The SDK renders .800Z as .8Z.
     const fixtures = ["alpha", "zulu", "bravo"].map((l2, i) => ({
       id: "tie" + i, user_id: "ties", scope: "user", payload: { userId: "ties", l2 },
-      embedding: q, created_at: new Date(i === 0 ? 800 : 886), updated_at: timestamp,
+      embedding: packEmbedding(q), created_at: new Date(i === 0 ? 800 : 886), updated_at: timestamp,
     }));
     await db.query("INSERT INTO semiote $rows RETURN NONE;", { rows: fixtures });
     for (const limit of [3, 2, 1]) {
@@ -374,22 +362,68 @@ async function verify() {
   } finally { await db.close(); }
 }
 
+async function verifyMigration(mode) {
+  if (mode === "migrate") {
+    const db = await openServiceStorage(config);
+    try {
+      await ensurePhase2Schema(db, 3);
+      const rows = Array.from({ length: 65 }, (_, i) => ({
+        id: "original" + i, user_id: "alpha", payload: { userId: "alpha" },
+        embedding: packEmbedding([i / 71, -2, 0.75]), created_at: new Date(), updated_at: new Date(),
+      }));
+      await db.query("INSERT INTO semiote $rows RETURN NONE", { rows });
+      await store(db, "missing", []);
+    } finally { await db.close(); }
+    delete process.env.RUNIR_CONFIRM_FRESH;
+    assert.equal(await convertEmbeddedVectors(config, "arrays"), 65);
+    const transaction = SurrealClient.prototype.queryTransaction;
+    SurrealClient.prototype.queryTransaction = async function (sql, ...rest) {
+      await transaction.call(this, sql, ...rest);
+      if (sql.includes("FOR $row IN $rows")) process.kill(process.pid, "SIGKILL");
+    };
+    await convertEmbeddedVectors(config, "binary");
+    assert.fail("missed interruption");
+  }
+  await assert.rejects(openServiceStorage(config), /storage_upgrade_required/);
+  assert.equal(await convertEmbeddedVectors(config, "binary"), 1);
+  assert.equal(await convertEmbeddedVectors(config, "binary"), 0);
+  const db = await openServiceStorage(config);
+  try {
+    await store(db, "later", q);
+    await deleteMemoryById(db, "original0", "alpha", "hard-delete");
+  } finally { await db.close(); }
+  assert.equal(await convertEmbeddedVectors(config, "arrays"), 65);
+  assert.equal(await convertEmbeddedVectors(config, "binary"), 65);
+  const reopened = await openServiceStorage(config);
+  try {
+    const [rows] = await reopened.query("SELECT id, embedding FROM semiote");
+    assert.equal(rows.length, 66);
+    const values = new Map(rows.map(row => [row.id.id, row.embedding]));
+    assert.ok(!values.has("original0") && values.has("missing") && !values.get("missing"));
+    assert.deepEqual(values.get("later"), packEmbedding(q));
+    for (let i = 1; i < 65; i++) assert.deepEqual(values.get("original" + i), packEmbedding([i / 71, -2, 0.75]));
+    await reopened.query("DELETE semiote");
+    console.log("migration, interruption, resume, rollback and subsequent writes passed");
+  } finally { await reopened.close(); }
+}
+
 const root = realpathSync(tmpdir());
 if (!process.argv[2]) {
   const home = mkdtempSync(join(root, "runir-compact-"));
   try {
-    for (const mode of ["create", "recover"]) {
+    for (const mode of ["migrate", "resume", "create", "recover"]) {
       const result = spawnSync(process.execPath, ["--import", "tsx", import.meta.filename, home, mode], {
-        env: { HOME: home, TMPDIR: home, PATH: process.env.PATH, RUNIR_CONFIRM_FRESH: mode === "create" ? "1" : "0" },
+        env: { HOME: home, TMPDIR: home, PATH: process.env.PATH, RUNIR_CONFIRM_FRESH: mode === "migrate" ? "1" : "0" },
         stdio: "inherit", timeout: 90000,
       });
       if (result.error) throw result.error;
-      if (mode === "create") assert.equal(result.signal, "SIGKILL");
+      if (mode === "create" || mode === "migrate") assert.equal(result.signal, "SIGKILL");
       else assert.equal(result.status, 0);
     }
   } finally { rmSync(home, { recursive: true, force: true }); }
 } else {
   assert.equal(process.env.HOME, process.argv[2]);
   assert.match(process.argv[2], /\/runir-compact-[A-Za-z0-9]{6}$/);
-  await verify();
+  if (["migrate", "resume"].includes(process.argv[3])) await verifyMigration(process.argv[3]);
+  else await verify();
 }

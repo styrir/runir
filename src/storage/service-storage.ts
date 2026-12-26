@@ -1,6 +1,7 @@
+import { convertVectors, vectorFormat, type VectorFormat } from "./surreal/vector-format.js";
 import { CompactWriteIndex, type IndexEffect } from "./surreal/compact-write-index.js";
 import { createHash, randomUUID } from "node:crypto";
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmdirSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fsyncSync, renameSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -10,7 +11,7 @@ import { ServiceWork } from "./service-work.js";
 import type { Surreal } from "surrealdb";
 
 type Config = ConstructorParameters<typeof SurrealClient>[0];
-const binding = z.strictObject({ mode: z.enum(["external", "embedded"]), target: z.string(), witness: z.uuid() });
+const binding = z.strictObject({ mode: z.enum(["external", "embedded"]), target: z.string(), witness: z.uuid(), vectors: z.enum(["f64le", "converting"]).optional() });
 const inspect = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 
 // A RocksDB CURRENT file identifies a legacy store. Never let a 4.x open
@@ -112,7 +113,7 @@ class EmbeddedOwner extends SurrealClient {
     if (markerInode === undefined) checkHandoff(this.root);
     else if (inspect(handoff(this.root))?.ino !== markerInode) throw Error("storage_handoff_interrupted");
     const bound = readBinding(this.root);
-    if (bound?.mode !== "embedded" || bound.target !== this.identity.target || bound.witness !== this.identity.witness ||
+    if (bound?.mode !== "embedded" || bound.target !== this.identity.target || bound.witness !== this.identity.witness || bound.vectors !== this.identity.vectors ||
         !hasKvStore(this.store)) throw Error("bound_store_missing");
   }
 
@@ -174,7 +175,7 @@ class EmbeddedOwner extends SurrealClient {
     this.surreal = engine;
     this.engineClosed = false;
     await connect(engine, this.store, this.pinned);
-    const candidate = new SurrealClient(this.pinned, { engine });
+    const candidate = Object.assign(new SurrealClient(this.pinned, { engine }), { writeIndex: new CompactWriteIndex() });
     await checkWitness(candidate, this.identity.witness);
     await verify(candidate);
     this.checkStore(markerInode);
@@ -217,7 +218,7 @@ async function openEmbedded(config: Config, root: string, store: string, fresh: 
     // A rollback may have completed while startup waited to acquire ownership.
     if (!fresh) {
       const current = readBinding(root);
-      if (current?.mode !== "embedded" || current.target !== identity.target || current.witness !== identity.witness ||
+      if (current?.mode !== "embedded" || current.target !== identity.target || current.witness !== identity.witness || current.vectors !== identity.vectors ||
           !hasKvStore(store)) throw Error("bound_store_missing");
     }
     await connect(engine, store, config);
@@ -276,7 +277,9 @@ export async function openServiceStorage(config: Config) {
   const target = createHash("sha256").update(JSON.stringify([store, config.namespace, config.database])).digest("hex");
   if (bound && bound.target !== target) throw new Error("storage_conflict");
   const witness = bound?.witness ?? randomUUID();
-  const db = await openEmbedded(config, root, store, !bound, { mode, target, witness });
+  if (bound && bound.vectors !== "f64le") throw Error("storage_upgrade_required: stop service and run npm run storage:vectors -- binary");
+  const identity = { mode, target, witness, vectors: "f64le" as const };
+  const db = await openEmbedded(config, root, store, !bound, identity);
   try {
     if (!bound) {
       // No automatic joins: an existing DB witness without its local binding
@@ -288,7 +291,7 @@ export async function openServiceStorage(config: Config) {
       }
     }
     await checkWitness(db, witness);
-    if (!bound) writeFileSync(file, JSON.stringify({ mode, target, witness }), { mode: 0o600, flag: "wx", flush: true });
+    if (!bound) writeFileSync(file, JSON.stringify(identity), { mode: 0o600, flag: "wx", flush: true });
     return db;
   } catch (error) {
     await db.close();
@@ -297,3 +300,32 @@ export async function openServiceStorage(config: Config) {
 }
 
 export { checkHandoff, lock, readBinding };
+
+// Keep the old strict binding reader out before changing any rows. Publish
+// the old binding again only after every row and the schema are arrays.
+export async function convertEmbeddedVectors(config: Config, format: VectorFormat) {
+  const { root, store, bound } = planServiceStorage();
+  if (!bound || bound.mode !== "embedded" || bound.target !== createHash("sha256")
+    .update(JSON.stringify([store, config.namespace, config.database])).digest("hex")) throw Error("storage_conflict");
+  const db = await openEmbedded(config, root, store, false, bound);
+  const publish = (vectors?: Binding["vectors"]) => {
+    const temporary = join(root, "binding-" + randomUUID());
+    writeFileSync(temporary, JSON.stringify({ ...bound, vectors }), { mode: 0o600, flag: "wx", flush: true });
+    renameSync(temporary, join(root, "binding.json"));
+    const directory = openSync(root, constants.O_RDONLY);
+    try { fsyncSync(directory); } finally { closeSync(directory); }
+  };
+  try {
+    await checkWitness(db, bound.witness);
+    const [[info]] = await db.query<{ tables: Record<string, string> }>("INFO FOR DB;");
+    if (!info.tables.semiote) {
+      publish(format === "binary" ? "f64le" : undefined);
+      return 0;
+    }
+    if (!await vectorFormat(db)) throw Error("missing_embedding_schema");
+    publish("converting");
+    const count = await convertVectors(db, format);
+    publish(format === "binary" ? "f64le" : undefined);
+    return count;
+  } finally { await db.close(); }
+}

@@ -1,3 +1,5 @@
+import type { RecordId } from "surrealdb";
+import { binarySearch } from "../../storage/surreal/compact-write-index.js";
 import { extractId, SurrealClient, supersedeMemory } from "../../storage/surreal/surreal-store.js";
 import { wouldCreateCycle } from "./dag-guard.js";
 import { deriveStatementKey } from "../../storage/writes/write-arbitrator.js";
@@ -152,18 +154,23 @@ async function vectorSearch(
 
   const excludeClause = buildExcludeClause(excludeIds, tableName);
 
-  const sql = `SELECT id, text_norm AS text, payload.userId AS userId, payload.scope AS scope,
-      vector::similarity::cosine(embedding, $embedding) AS score
-    FROM ${tableName}
-    WHERE payload.userId = $userId
+  const where = `WHERE payload.userId = $userId
     AND payload.scope = $scope
     AND processing_lineage = NONE
     AND (active = NONE OR active = true)
-    ${excludeClause}
+    ${excludeClause}`;
+  const fields = "text_norm AS text, payload.userId AS userId, payload.scope AS scope";
+  if (db.writeIndex && tableName === "semiote") {
+    const rows = await binarySearch<Omit<Candidate, "id"> & {id: RecordId; sim: number}>(db, where + " AND embedding != NONE", { userId, scope }, embedding, 10, fields, false);
+    return rows.filter(r => r.sim >= 0.75).map(r => ({
+      ...r, id: normalizeCandidateId(r.id), score: r.sim,
+    }));
+  }
+  const sql = `SELECT id, ${fields}, vector::similarity::cosine(embedding, $embedding) AS score
+    FROM ${tableName} ${where}
     AND vector::similarity::cosine(embedding, $embedding) >= 0.75
     ORDER BY score DESC
     LIMIT 10`;
-
   const results = await db.query<Candidate>(sql, { userId, scope, embedding });
   return (results[0] ?? []).map((candidate) => ({
     ...candidate,
