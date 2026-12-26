@@ -130,6 +130,46 @@ async function verify() {
     assert.deepEqual(await recall("alpha", resolveProjectBoundaryFilter("other", "strict")), []);
     assert.ok(!JSON.stringify(db.writeIndex).includes("alpha"));
 
+    // Novelty repeats cost one ranking query and keep the uncached SQL answer.
+    // Excluded rows match the query exactly, so any leak scores 1.
+    const novelty = (target, session = "current") =>
+      queryTopMemoriesForNovelty(target, "novel", "user", session, q, 10, "semiote");
+    const same = async (size, session) => {
+      const expected = await novelty(control, session);
+      assert.equal(expected.length, size);
+      assert.deepEqual(await novelty(db, session), expected);
+      return expected;
+    };
+    await store(db, "nprior", [1, 0.2, 0], "novel", "user", "prior");
+    await store(db, "nunsessioned", [1, 0.4, 0], "novel");
+    await store(db, "ncurrent", q, "novel", "user", "current");
+    await store(db, "nscope", q, "novel", "session", "prior");
+    await store(db, "nglobal", q, "novel", "global");
+    await store(db, "nowner", q, "novel-other", "user", "prior");
+    await store(db, "ninactive", q, "novel", "user", "prior");
+    await deleteMemoryById(db, "ninactive", "novel");
+    const eligible = await same(2);
+    assert.ok(eligible.every(score => score < 1));
+    const uncounted = db.query;
+    let reads = 0;
+    db.query = (...args) => { reads++; return uncounted(...args); };
+    db.vectorRows = (...args) => { reads++; return stream(...args); };
+    try { assert.deepEqual(await novelty(db), eligible); }
+    finally { db.query = uncounted; db.vectorRows = stream; }
+    assert.equal(reads, 1, "repeat novelty lookup must reuse the shared index");
+    assert.equal((await same(2, "prior"))[0], 1, "another session must see the current session's row");
+    await same(2);
+    await deleteMemoryById(db, "nprior", "novel");
+    await same(1);
+    assert.ok(await restoreMemoryById(db, "nprior", "novel", "semiote"));
+    await same(2);
+    await store(db, "nlater", [1, 0.1, 0], "novel", "user", "later");
+    await same(3);
+    await db.queryTransaction("UPDATE semiote:nlater SET payload.sessionId = 'current';");
+    await same(2);
+    await deleteMemoryById(db, "nprior", "novel", "hard-delete");
+    await same(1);
+
     // The moving eligibility window can shrink and can also move backwards
     // under replay. Compare against the uncached query in both directions.
     const boundary = Date.now() - 3600000;

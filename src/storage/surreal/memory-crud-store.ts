@@ -3345,7 +3345,7 @@ export async function queryTopMemoriesForNovelty(
     if (db.writeIndex && tableName === PRIMARY_MEMORY_TABLE) {
       const rows = await binarySearch(db, `WHERE payload.userId = $userId AND payload.scope = $scope
         AND payload.scope != 'global' AND payload.sessionId != $sessionKey AND payload.active = true
-        AND embedding != NONE`, { userId, scope, sessionKey }, embedding, K, "created_at", false);
+        AND embedding != NONE`, { userId, scope, sessionKey }, embedding, K, "created_at");
       return rows.map(row => row.sim);
     }
     const vectorLiteral = JSON.stringify(embedding);
