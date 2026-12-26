@@ -1,5 +1,5 @@
 import type { MemoryRecordTable } from "../../domain/memory/types.js";
-import type { Surreal as SurrealClient } from "surrealdb";
+import type { SurrealClient } from "../../storage/surreal/surreal-client.js";
 
 /**
  * Checks whether creating a supersede edge newMemoryId→targetId would create a cycle
@@ -50,9 +50,10 @@ export async function wouldCreateCycle(
       // caller and flooded the log with false "orphaned pointer" warns
       // (Rúnir-xxa9; ids here are bare uuids — the supersedes column stores
       // bare uuids and callers normalize via extractId).
-      const result = await db.query<Array<Array<{ supersedes: string | null }>>>(
+      const result = await db.query<{ supersedes: string | null }>(
         `SELECT supersedes FROM type::record('${tableName}', $id) WHERE payload.userId = $userId`,
         { id: currentId, userId },
+        "unrelated",
       );
       rows = result[0] ?? [];
     } catch (err) {

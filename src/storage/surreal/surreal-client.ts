@@ -206,6 +206,7 @@ export class SurrealClient {
   async queryTransaction(
     body: string,
     vars?: Record<string, unknown>,
+    _effect?: IndexEffect,
   ): Promise<void> {
     await (this.ready ??= this.init(this.config));
     const tx = `BEGIN TRANSACTION;\n${body}\nCOMMIT TRANSACTION;`;

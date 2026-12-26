@@ -210,6 +210,7 @@ export async function readVerifiedSourceTurns(
   const rawFacts = (await db.query<Row>(
     SOURCE_FACT_LOOKUP_SQL,
     { recordIds: ids.map((id) => new RecordId("semiote", id)) },
+    "unrelated",
   ))[0] ?? [];
   const facts = rawFacts.map(normalizeFactRow);
   const candidates = facts.filter((f) => factCandidatePrecheck(f, boundary, fingerprint));
@@ -218,6 +219,7 @@ export async function readVerifiedSourceTurns(
   const turns = (await db.query<Row>(
     SOURCE_TURN_LOOKUP_SQL,
     { recordIds: turnIds.map((id) => new RecordId("session_turn", id)) },
+    "unrelated",
   ))[0] ?? [];
   const turnById = new Map(turns.filter((t) => t.user_id === boundary.userId).map((t) => [idOf(t.id), t]));
   // Apply full metadata eligibility BEFORE querying session_turn_chunk.
@@ -235,7 +237,7 @@ export async function readVerifiedSourceTurns(
     params[`t${i}`] = id;
     return sourceChunkLookupSql(i);
   });
-  const chunks = (await db.query<Row>(statements.join("\n"), params)).flat();
+  const chunks = (await db.query<Row>(statements.join("\n"), params, "unrelated")).flat();
   const chunksById = new Map<string, Row[]>();
   for (const chunk of chunks) {
     const key = value(chunk.turn_id);
@@ -272,7 +274,7 @@ export async function hasRevokedSoleDerivedSupport(
     supportRows = (await db.query<string>(DERIVED_SUPPORT_LOOKUP_SQL, {
       factRecord: new RecordId("semiote", factId),
       userId: boundary.userId,
-    }))[0] ?? [];
+    }, "unrelated"))[0] ?? [];
   } catch (err: unknown) {
     if (String(err).includes("does not exist")) return false;
     throw err;
@@ -283,6 +285,7 @@ export async function hasRevokedSoleDerivedSupport(
   const rawSupporters = (await db.query<Row>(
     SOURCE_FACT_LOOKUP_SQL,
     { recordIds: supportIds.map((id) => new RecordId("semiote", id)) },
+    "unrelated",
   ))[0] ?? [];
   const nextVisiting = new Set(visiting);
   nextVisiting.add(factId);
@@ -327,6 +330,7 @@ export async function readVerifiedProjectPassage(
   const initialFactRaw = (await db.query<Row>(
     SOURCE_FACT_LOOKUP_SQL,
     { recordIds: [new RecordId("semiote", factId)] },
+    "unrelated",
   ))[0]?.[0];
   if (!initialFactRaw) return { status: "denied" };
   const fact = normalizeFactRow(initialFactRaw);
@@ -342,6 +346,7 @@ export async function readVerifiedProjectPassage(
     const freshRaw = (await db.query<Row>(
       SOURCE_FACT_LOOKUP_SQL,
       { recordIds: [new RecordId("semiote", factId)] },
+      "unrelated",
     ))[0]?.[0];
     if (!freshRaw) return { status: "denied" };
     const fresh = normalizeFactRow(freshRaw);
@@ -370,6 +375,7 @@ export async function readVerifiedProjectPassage(
   const turn = (await db.query<Row>(
     SOURCE_TURN_LOOKUP_SQL,
     { recordIds: [new RecordId("session_turn", turnId)] },
+    "unrelated",
   ))[0]?.[0];
   if (!turn || !validChunkCount(turn)) return { status: "denied" };
   if (!verifiedSourceMetadataEligible(fact, turn, boundary, hmacKey)) {
@@ -377,7 +383,7 @@ export async function readVerifiedProjectPassage(
   }
 
   // Hydrate chunks ONLY after every pre-hydration check has passed.
-  const chunks = (await db.query<Row>(sourceChunkLookupSql(0), { userId: boundary.userId, t0: turnId }))[0] ?? [];
+  const chunks = (await db.query<Row>(sourceChunkLookupSql(0), { userId: boundary.userId, t0: turnId }, "unrelated"))[0] ?? [];
   const text = reassembleChunks(chunks, turn.chunk_count);
   if (text === null) return { status: "denied" };
   if (!verifiedSourceEligible(fact, turn, text, boundary, hmacKey)) {
@@ -393,6 +399,7 @@ export async function readVerifiedProjectPassage(
   const freshFactRaw = (await db.query<Row>(
     SOURCE_FACT_LOOKUP_SQL,
     { recordIds: [new RecordId("semiote", factId)] },
+    "unrelated",
   ))[0]?.[0];
   if (!freshFactRaw) return { status: "denied" };
   const freshFact = normalizeFactRow(freshFactRaw);
@@ -408,6 +415,7 @@ export async function readVerifiedProjectPassage(
   const freshTurn = (await db.query<Row>(
     SOURCE_TURN_LOOKUP_SQL,
     { recordIds: [new RecordId("session_turn", turnId)] },
+    "unrelated",
   ))[0]?.[0];
   if (!freshTurn || !validChunkCount(freshTurn) || freshTurn.chunk_count !== turn.chunk_count) {
     return { status: "denied" };

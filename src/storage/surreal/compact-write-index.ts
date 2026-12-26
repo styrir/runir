@@ -1,17 +1,26 @@
 import { RecordId } from "surrealdb";
 import type { SurrealClient } from "./surreal-client.js";
 
-// Only fixed statements with a known effect opt in. Everything else, including
-// transactions and Forget, discards the entire projection before dispatch.
-export type IndexEffect = "unrelated" | { semiote: string };
+// Only fixed statements with a known write set opt in. Unknown effects
+// (including arbitrary transactions) still invalidate before dispatch.
+export type IndexEffect = "unrelated" | { semiote: string | readonly string[] }
+  | { removed: string; userId: string };
 
 type Entry = { id: RecordId; vector: Float64Array; norm: number };
+// Include map/ID overhead in the estimate. The hard limits also bound
+// the number of short vectors and empty partitions.
+function cost(p: Partition) {
+  return 1024 + p.key.length * 2 + (p.entries.size + p.pending.size) * p.rowBytes;
+}
+
 type Partition = {
   key: string;
   cutoff: number;
   pending: Set<string>;
   entries: Map<string, Entry>;
-  capacity: number;
+  userId: string;
+  rowBytes: number;
+  seeded: boolean;
 };
 
 function magnitude(values: number[]) {
@@ -39,30 +48,66 @@ function nearest(entries: Map<string, Entry>, q: number[], norm: number, limit: 
   return best.slice(0, limit).map(item => item.id);
 }
 
-/** One owner, one hot partition. No payloads, disk files or shared generations. */
+/** Owner-local LRU. Reserve room for pending vectors before loading them. */
 export class CompactWriteIndex {
-  #partition?: Partition;
+  #partitions = new Map<string, Partition>();
+  #revision = 0;
   private busy = false;
   private writing = 0;
-  #expiry?: NodeJS.Timeout;
+
+  constructor(private readonly budget = 320 * 1024 * 1024) {}
+
+  private discard(p: Partition) {
+    this.#partitions.delete(p.key);
+    for (const row of p.entries.values()) row.vector.fill(0);
+    p.entries.clear();
+    p.pending.clear();
+  }
 
   clear() {
-    clearTimeout(this.#expiry);
-    const old = this.#partition;
-    this.#partition = undefined;
-    if (!old) return;
-    for (const row of old.entries.values()) row.vector.fill(0);
-    old.entries.clear();
-    old.pending.clear();
+    this.#revision++;
+    for (const p of this.#partitions.values()) this.discard(p);
+  }
+
+  private trim() {
+    let bytes = 0, count = 0;
+    for (const p of this.#partitions.values()) {
+      const size = p.entries.size + p.pending.size;
+      count += size;
+      bytes += cost(p);
+    }
+    for (const p of this.#partitions.values()) {
+      if (bytes <= this.budget && count <= 65536 && this.#partitions.size <= 64) break;
+      const size = p.entries.size + p.pending.size;
+      bytes -= cost(p);
+      count -= size;
+      this.discard(p);
+    }
   }
 
   async statement<T>(effect: IndexEffect | undefined, run: () => Promise<T>): Promise<T> {
     if (effect === "unrelated") return run();
+    // Never infer commit order between overlapping writers. During a write,
+    // lookups use the database. A read already in flight must retry there.
+    if (!effect) this.clear();
+    else {
+      this.#revision++;
+      const remove = "removed" in effect;
+      const changed = remove ? effect.removed : effect.semiote;
+      const ids = typeof changed === "string" ? [changed] : changed;
+      for (const p of this.#partitions.values()) {
+        if (!p.seeded || (remove && p.userId !== effect.userId)) continue;
+        for (const id of ids) {
+          if (id.length > 128) { this.discard(p); break; }
+          p.entries.get(id)?.vector.fill(0);
+          p.entries.delete(id);
+          if (remove && !this.writing) p.pending.delete(id);
+          else p.pending.add(id);
+        }
+      }
+      this.trim();
+    }
     this.writing++;
-    const p = this.#partition;
-    if (!effect || this.busy || !p || p.entries.has(effect.semiote)
-        || p.pending.size + p.entries.size >= p.capacity) this.clear();
-    else p.pending.add(effect.semiote);
     try { return await run(); }
     catch (error) { this.clear(); throw error; }
     finally { this.writing--; }
@@ -76,29 +121,33 @@ export class CompactWriteIndex {
     const { cutoff, ...filters } = vars;
     const since = Date.parse(String(cutoff));
     const key = JSON.stringify([where, filters, q.length]);
+    const version = this.#revision;
     this.busy = true;
     try {
-      const p = this.#partition;
-      if (!p || p.key !== key || since < p.cutoff) {
-        this.clear();
-        // Bound both ID count and vector storage, including subsequent inserts.
-        const capacity = Math.min(65536, Math.floor(320 * 1024 * 1024 / (q.length * 8)));
-        this.#partition = { key, cutoff: since, pending: new Set(), entries: new Map(), capacity };
-        this.#expiry = setTimeout(() => this.clear(), 5 * 60_000);
-        this.#expiry.unref();
+      const p = this.#partitions.get(key);
+      if (!p || since < p.cutoff) {
+        if (p) this.discard(p);
+        this.#partitions.set(key, { key, cutoff: since, userId: String(vars.userId),
+          pending: new Set(), entries: new Map(), rowBytes: q.length * 8 + 384, seeded: false });
+        this.trim();
         return;
       }
-      if (!p.entries.size) {
+      this.#partitions.delete(key);
+      this.#partitions.set(key, p);
+      if (!p.seeded) {
+        const capacity = Math.min(65536, Math.floor((this.budget - cost(p)) / p.rowBytes));
         const [rows] = await db.query<{ id: RecordId }>(
-          `SELECT id FROM semiote ${where} LIMIT ${p.capacity + 1};`, vars, "unrelated");
-        if (p !== this.#partition) return;
-        if (rows.length > p.capacity) { this.clear(); return; }
+          `SELECT id FROM semiote ${where} LIMIT ${capacity + 1};`, vars, "unrelated");
+        if (version !== this.#revision) return;
+        if (rows.length > capacity) { this.discard(p); return; }
         p.cutoff = since;
-        p.pending.clear();
         for (const { id } of rows) {
-          if (typeof id.id !== "string") { this.clear(); return; }
+          if (typeof id.id !== "string" || id.id.length > 128) { this.discard(p); return; }
           p.pending.add(id.id);
         }
+        p.seeded = true;
+        this.trim();
+        if (!this.#partitions.has(key)) return;
       }
       // Warm in bounded batches. Never search an incomplete partition.
       const ids: RecordId[] = [];
@@ -110,17 +159,15 @@ export class CompactWriteIndex {
         p.cutoff = since;
         const [rows] = await db.query<{ id: RecordId; embedding: number[] }>(
           `SELECT id, embedding FROM $ids ${where};`, { ...vars, ids }, "unrelated");
-        if (p !== this.#partition) return;
-        const block = new Float64Array(rows.length * q.length);
-        for (const [i, { id, embedding }] of rows.entries()) {
+        if (version !== this.#revision) return;
+        for (const { id, embedding } of rows) {
           const length = magnitude(embedding);
-          if (!length || embedding.length !== q.length || typeof id.id !== "string") {
-            this.clear();
+          if (!length || embedding.length !== q.length || typeof id.id !== "string" || !p.pending.has(id.id)) {
+            this.discard(p);
             return;
           }
-          const vector = block.subarray(i * q.length, (i + 1) * q.length);
-          vector.set(embedding);
-          p.entries.set(id.id, { id, vector, norm: length });
+          // Independent buffers let one removed row release its allocation.
+          p.entries.set(id.id, { id, vector: Float64Array.from(embedding), norm: length });
         }
         for (const id of ids) p.pending.delete(String(id.id));
       }
@@ -128,9 +175,17 @@ export class CompactWriteIndex {
       const winners = nearest(p.entries, q, norm, limit);
       if (!winners) return;
       const rows = await hydrate(winners);
-      if (p !== this.#partition) return;
-      // The window moves forward. Expired winners fail the same SQL filter.
-      if (rows.length !== winners.length) { this.clear(); return; }
+      if (version !== this.#revision) return;
+      // Expired winners fail the SQL filter. Recheck just these IDs next time.
+      if (rows.length !== winners.length) {
+        for (const { id } of winners) {
+          const name = String(id);
+          p.entries.get(name)?.vector.fill(0);
+          p.entries.delete(name);
+          p.pending.add(name);
+        }
+        return;
+      }
       return rows;
     } catch {
       this.clear();

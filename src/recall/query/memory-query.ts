@@ -306,6 +306,7 @@ export async function vectorSearch(
      ORDER BY sim DESC
      LIMIT $limit;`,
     { userId, limit: safeLimit, ...sf.vars },
+    "unrelated",
   );
   const rows = results[0] ?? [];
   return rows.map((r: any, idx: number) => {
@@ -362,6 +363,7 @@ export async function bm25Search(
          WHERE payload.userId = $userId AND text_norm ${matchOperator} '${escapedFtQuery}' ${ACTIVE_MEMORY_FILTER} ${sf.whereClause}
          LIMIT $limit;`,
         { userId, limit: safeLimit, ...sf.vars },
+        "unrelated",
       ),
       getBm25CorpusStats(db, userId, statsCache, BM25_STATS_TTL_MS, tableName),
     ]);
@@ -565,7 +567,7 @@ async function queryNoemaVectorLeg(
     WHERE ${noemaWhereClause(requestedPath)}
       AND embedding != NONE
       AND embedding <|${limit},300|> $qvec;`;
-  const results = await db.query<any>(sql, { userId, qvec: embedding, requestedPath });
+  const results = await db.query<any>(sql, { userId, qvec: embedding, requestedPath }, "unrelated");
   const raw: any[] = results[0] ?? [];
   return raw.map((r: any, idx: number) => ({ id: r.id, rank: idx + 1 }));
 }
@@ -595,7 +597,7 @@ async function queryNoemaBm25Leg(
       AND canonical_norm ${matchOp} '${ftQuery}'
     ORDER BY bm25score DESC
     LIMIT $limit;`;
-  const results = await db.query<any>(sql, { userId, limit, requestedPath });
+  const results = await db.query<any>(sql, { userId, limit, requestedPath }, "unrelated");
   const raw: any[] = results[0] ?? [];
   if (raw.length > 0) {
     return raw.map((row: any, idx: number) => {
@@ -618,6 +620,7 @@ async function queryNoemaBm25Leg(
        ORDER BY updated_at DESC
        LIMIT $scanLimit;`,
     { userId, requestedPath, scanLimit },
+    "unrelated",
   );
   const fallbackRows: any[] = fallback[0] ?? [];
   return fallbackRows
@@ -714,6 +717,7 @@ async function queryNoemaCandidatesInner(
        FROM noema
        WHERE id IN $ids;`,
     { ids: idRefs },
+    "unrelated",
   );
   const fullRows: any[] = fullResults[0] ?? [];
   const rowById = new Map<string, any>();
@@ -844,7 +848,7 @@ async function queryVectorLeg(
     userId,
     qvec: embedding,
     ...scopeFilter.vars,
-  });
+  }, "unrelated");
   const raw: any[] = results[0] ?? [];
   const rows: VectorRow[] = raw.map((r: any, idx: number) => ({
     id: r.id,
@@ -884,7 +888,7 @@ async function queryBm25Leg(
       userId,
       limit,
       ...scopeFilter.vars,
-    });
+    }, "unrelated");
     const raw: any[] = results[0] ?? [];
     if (raw.length > 0) {
       const rows: Bm25Row[] = raw.map((r: any, idx: number) => ({
@@ -909,7 +913,7 @@ async function queryBm25Leg(
       userId,
       limit,
       ...scopeFilter.vars,
-    });
+    }, "unrelated");
     const raw: any[] = results[0] ?? [];
     if (raw.length > 0) {
       const rows: Bm25Row[] = raw.map((row: any, idx: number) => {
@@ -941,6 +945,7 @@ async function queryBm25Leg(
       limit: Math.max(limit * 10, 100),
       ...scopeFilter.vars,
     },
+    "unrelated",
   );
   const fallbackRows: any[] = fallbackResults[0] ?? [];
   const scored = fallbackRows
@@ -988,7 +993,7 @@ async function queryRecencyLeg(
     limit,
     recencyCutoff,
     ...scopeFilter.vars,
-  });
+  }, "unrelated");
   const raw: any[] = (results[0] ?? []).sort((a: any, b: any) =>
     String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")),
   );
@@ -1039,6 +1044,7 @@ async function filterLinkedMemoryIds(
       ${activeFilter}
       ${scopeFilter.whereClause};`,
     { ids: uniqueRefs, userId, ...scopeFilter.vars },
+    "unrelated",
   );
   // Sort restores the table-scan row order the old `WHERE id IN` form produced
   // (storage iteration = ascending record id). FROM $ids returns rows in list
@@ -1572,6 +1578,7 @@ export async function nativeRrfSearch(
     const fullResults = await db.query<any>(
       `SELECT id, payload, processing_lineage, active, inactive_reason, superseded_by, lineage_root_id, memory_role, valid_at, invalid_at, embedding FROM ${tableName} WHERE ${stage2Clauses.join(" AND ")};`,
       stage2Vars,
+      "unrelated",
     );
     const fullRows: any[] = fullResults[0] ?? [];
     const payloadMs = performance.now() - payloadT0;
@@ -1825,6 +1832,7 @@ export async function runHybridQueryWithEvidenceTable(
       const countResult = await db.query<any>(
         `SELECT count() AS cnt FROM ${tableName} WHERE payload.userId = $userId ${activeFilter} GROUP ALL LIMIT 1;`,
         { userId },
+        "unrelated",
       );
       const cnt = Number((countResult[0] ?? [])[0]?.cnt ?? 0);
       if (cnt > 0) {

@@ -123,6 +123,7 @@ async function findExistingProjectStateRecordId(
          WHERE user_id = $userId AND project_key = $projectKey
          LIMIT 1;`,
       { userId, projectKey },
+      "unrelated",
     );
     const row = (byProjectKey[0] ?? [])[0];
     if (row?.id) return extractId(row.id);
@@ -135,6 +136,7 @@ async function findExistingProjectStateRecordId(
          WHERE user_id = $userId AND path = $path
          LIMIT 1;`,
       { userId, path },
+      "unrelated",
     );
     const row = (byPath[0] ?? [])[0];
     if (row?.id) return extractId(row.id);
@@ -156,6 +158,7 @@ async function findExistingProjectStateVersionedRow(
          WHERE user_id = $userId AND project_key = $projectKey
          LIMIT 1;`,
       { userId, projectKey },
+      "unrelated",
     );
     const row = (byProjectKey[0] ?? [])[0];
     if (row?.id) return { id: extractId(row.id), version: projectStateVersion(row.version) };
@@ -168,6 +171,7 @@ async function findExistingProjectStateVersionedRow(
          WHERE user_id = $userId AND path = $path
          LIMIT 1;`,
       { userId, path },
+      "unrelated",
     );
     const row = (byPath[0] ?? [])[0];
     if (row?.id) return { id: extractId(row.id), version: projectStateVersion(row.version) };
@@ -228,6 +232,7 @@ export async function upsertProjectState(db: SurrealClient, state: ProjectStateW
       version,
       previousProjectStateId: state.previousProjectStateId ?? undefined,
     },
+    "unrelated",
   );
   return { ...state, id, updatedAt, version, ...(directives.length > 0 ? { directives } : {}) };
 }
@@ -330,6 +335,7 @@ export async function compareAndSwapProjectState(
         confidence: state.confidence,
         version,
       },
+      "unrelated",
     ).catch(async (createError: unknown) => {
       // Discrimination rationale: see the compareAndSwapProjectState JSDoc above.
       let raced: { id: string; version: number } | undefined;
@@ -410,6 +416,7 @@ export async function compareAndSwapProjectState(
         previousProjectStateId: recordId,
         expectedVersion: state.expectedVersion,
       },
+      "unrelated",
     );
     const updated = (updateResults[0] ?? [])[0];
     if (!updated) {
@@ -476,6 +483,7 @@ export async function getProjectState(
          WHERE user_id = $userId AND project_key = $projectKey
          LIMIT 1;`,
       { userId, projectKey },
+      "unrelated",
     );
     const row = (results[0] ?? [])[0];
     if (row) return mapProjectStateRow(row);
@@ -488,6 +496,7 @@ export async function getProjectState(
          WHERE user_id = $userId AND path = $path
          LIMIT 1;`,
       { userId, path },
+      "unrelated",
     );
     const row = (results[0] ?? [])[0];
     return row ? mapProjectStateRow(row) : null;
@@ -500,6 +509,7 @@ export async function getProjectState(
        WHERE id = type::record('project_state', $singletonId)
        LIMIT 1;`,
     { singletonId: pathlessSingletonId },
+    "unrelated",
   );
   const pathlessRow = (pathlessResults[0] ?? [])[0];
   if (pathlessRow) return mapProjectStateRow(pathlessRow);
@@ -511,6 +521,7 @@ export async function getProjectState(
        ORDER BY updated_at DESC
        LIMIT 1;`,
     { userId },
+    "unrelated",
   );
   const latestRow = (latestResults[0] ?? [])[0];
   return latestRow ? mapProjectStateRow(latestRow) : null;
@@ -537,6 +548,7 @@ export async function getProjectStateByProjectKey(
        WHERE user_id = $userId AND project_key = $projectKey
        LIMIT 1;`,
     { userId, projectKey },
+    "unrelated",
   );
   const row = (results[0] ?? [])[0];
   return row ? mapProjectStateRow(row) : null;
@@ -557,6 +569,7 @@ export async function getProjectStateForCaptureContext(
              WHERE user_id = $userId AND project_key = $projectKey
              LIMIT 1;`,
           { userId, projectKey: identity.projectKey },
+          "unrelated",
         );
         const row = (byProjectKey[0] ?? [])[0];
         if (row) return mapProjectStateRow(row);
@@ -569,6 +582,7 @@ export async function getProjectStateForCaptureContext(
              WHERE user_id = $userId AND path = $path
              LIMIT 1;`,
           { userId, path: identity.raw.path },
+          "unrelated",
         );
         const row = (byPath[0] ?? [])[0];
         if (row) return mapProjectStateRow(row);
@@ -649,6 +663,7 @@ export async function listContinuityMemoryHits(
      ORDER BY valid_at DESC, updated_at DESC
      LIMIT $limit;`,
     vars,
+    "unrelated",
   );
   const rows = results[0] ?? [];
   return rows.map((row: any) =>

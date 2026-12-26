@@ -103,8 +103,8 @@ class EmbeddedOwner extends SurrealClient {
     return this.work.statement(() => this.writeIndex.statement(effect, () => super.query<T>(sql, vars)));
   }
 
-  override queryTransaction(body: string, vars?: Record<string, unknown>) {
-    return this.work.statement(() => this.writeIndex.statement(undefined, () => super.queryTransaction(body, vars)));
+  override queryTransaction(body: string, vars?: Record<string, unknown>, effect?: IndexEffect) {
+    return this.work.statement(() => this.writeIndex.statement(effect, () => super.queryTransaction(body, vars)));
   }
 
   private checkStore(markerInode?: number) {

@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openServiceStorage, maintainEmbeddedStore } from "../src/storage/service-storage.ts";
 import { ensurePhase2Schema, patchSemioteProvenance, initializeSemioteSemiosis } from "../src/storage/surreal/phase2-store.ts";
-import { findSimilarMemories, upsertMemory, deleteMemoryById, restoreMemoryById } from "../src/storage/surreal/memory-crud-store.ts";
+import { CompactWriteIndex } from "../src/storage/surreal/compact-write-index.ts";
+import { supersedeMemory, findSimilarMemories, upsertMemory, deleteMemoryById, restoreMemoryById } from "../src/storage/surreal/memory-crud-store.ts";
 
 const config = { namespace: "main", database: "main", url: "", username: "", password: "" };
 const q = [1, 0, 0];
@@ -42,6 +43,24 @@ async function verify() {
     await store(db, "visible");
     await store(db, "foreign", q, "beta");
     await store(db, "private", q, "alpha", "session", "one");
+    // Keep two active partitions, touch the first again and force an
+    // eviction. The second must miss, with no cross-user candidates.
+    const limited = { embedded: true, query: db.query, writeIndex: new CompactWriteIndex(5500) };
+    async function checkPartition(expectedHit, ...args) {
+      const prior = hits;
+      assert.deepEqual(await lookup(limited, ...args), await lookup(control, ...args));
+      assert.equal(hits - prior, Number(expectedHit));
+    }
+    await checkPartition(false, "alpha");
+    await checkPartition(true, "alpha");
+    await checkPartition(false, "beta");
+    await checkPartition(true, "beta");
+    await checkPartition(true, "alpha");
+    await checkPartition(false, "alpha", undefined, "session", "one");
+    await checkPartition(true, "alpha", undefined, "session", "one");
+    await checkPartition(true, "alpha");
+    await checkPartition(false, "beta");
+    limited.writeIndex.clear();
     assert.deepEqual(await warm(), ["visible"]);
     assert.deepEqual(await warm("beta"), ["foreign"]);
     assert.deepEqual(await warm("alpha", undefined, "session", "one"), ["private"]);
@@ -90,6 +109,26 @@ async function verify() {
     await deleteMemoryById(db, "second", "alpha", "hard-delete");
     assert.deepEqual(await warm(), ["visible", "project"]);
     assert.equal(await restoreMemoryById(db, "second", "alpha", "semiote"), false);
+
+    // A real supersede transaction changes both endpoints. Refresh only
+    // those IDs and keep the other user's warm partition usable.
+    await store(db, "retiring", [1, 0.3, 0]);
+    const old = (await lookup(db)).find(row => row.id === "retiring");
+    assert.ok(old);
+    await warm("beta");
+    const priorCorrection = hits;
+    await supersedeMemory(db, old, {
+      id: "replacement", l2: "changed value", userId: "alpha",
+      embedding: [1, 0.5, 0], scope: "user", writeSource: "session_summary",
+    }, "llm-generated", true);
+    assert.deepEqual(await lookup(db), await lookup(control));
+    assert.deepEqual(await lookup(db, "beta"), await lookup(control, "beta"));
+    assert.equal(hits, priorCorrection + 2);
+    assert.deepEqual((await lookup(db)).map(row => row.id), ["visible", "project", "replacement"]);
+    const priorForget = hits;
+    await deleteMemoryById(db, "replacement", "alpha", "hard-delete");
+    assert.deepEqual((await lookup(db)).map(row => row.id), ["visible", "project"]);
+    assert.equal(hits, priorForget + 1);
 
     // Pause after the DB read, then commit a deletion before publishing it.
     await warm();
