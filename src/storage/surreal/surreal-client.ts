@@ -1,3 +1,4 @@
+import type { CompactWriteIndex, IndexEffect } from "./compact-write-index.js";
 import { Surreal } from "surrealdb";
 import type { ServiceWork } from "../service-work.js";
 import type {
@@ -72,6 +73,7 @@ export class SurrealClient {
   private ready?: Promise<void>;
   readonly work?: Readonly<Pick<ServiceWork, "accepting" | "run">>;
   readonly embedded: boolean;
+  readonly writeIndex?: CompactWriteIndex;
   private config: {
     url: string;
     username: string;
@@ -162,6 +164,7 @@ export class SurrealClient {
   async query<T = unknown>(
     sql: string,
     vars?: Record<string, unknown>,
+    _effect?: IndexEffect,
   ): Promise<T[][]> {
     await (this.ready ??= this.init(this.config));
     try {

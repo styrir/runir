@@ -757,13 +757,26 @@ describe("memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07)", () => {
         body: JSON.stringify({ memoryId: "north-1" }),
       }, localPeer);
       expect(scopedForget.status).toBe(403);
+      const saved = { project: "north", text: "Rehearsal station uses the Cobalt protocol." };
+      recentWrites.clear();
+      const firstSave = await (await postScoped(multiStoreTok, saved)).json() as { id: string };
+      expect(firstSave.id).toBeTruthy();
+      expect(await (await postScoped(multiStoreTok, saved)).json()).toMatchObject({ outcome: "skip", id: firstSave.id });
+      const previousMap = recentWrites;
+      const snapshot = [...previousMap].map(([key, rows]) => [key, [...rows]] as const);
       const okMemForget = await scopedApp.request("/memory/forget", {
         method: "POST",
         headers: { Authorization: "Bearer owner-key-for-store-test", "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: "u-north", memoryId: "north-1" }),
+        body: JSON.stringify({ userId: "u-north", memoryId: firstSave.id }),
       }, localPeer);
       expect(okMemForget.status).toBe(200);
       expect(await okMemForget.json()).toMatchObject({ success: true, suppressedDependents: [] });
+
+      // An arbitration admitted before deletion may finish afterwards.
+      for (const [key, rows] of snapshot) previousMap.set(key, rows);
+      const savedAgain = await (await postScoped(multiStoreTok, saved)).json();
+      expect(savedAgain).toMatchObject({ outcome: "create" });
+      expect(savedAgain.id).not.toBe(firstSave.id);
 
       // Owner-only POST /memory/forget exact sourceSessionId contract:
       // Exercises real SourceTurnSpool compaction + overlayRegistry eviction + owner auth + validation.

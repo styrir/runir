@@ -1,3 +1,4 @@
+import { CompactWriteIndex, type IndexEffect } from "./surreal/compact-write-index.js";
 import { createHash, randomUUID } from "node:crypto";
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -88,6 +89,7 @@ type Operation<T> = (store: string, resumeAfterSnapshot: () => Promise<void>) =>
  * session changes. The OS lock belongs to this owner, not to that session. */
 class EmbeddedOwner extends SurrealClient {
   override readonly work = new ServiceWork();
+  override readonly writeIndex = new CompactWriteIndex();
   private maintenance?: Promise<unknown>;
   private closing?: Promise<void>;
   private engineClosed = false;
@@ -97,12 +99,12 @@ class EmbeddedOwner extends SurrealClient {
     super(pinned, { engine });
   }
 
-  override query<T = unknown>(sql: string, vars?: Record<string, unknown>) {
-    return this.work.statement(() => super.query<T>(sql, vars));
+  override query<T = unknown>(sql: string, vars?: Record<string, unknown>, effect?: IndexEffect) {
+    return this.work.statement(() => this.writeIndex.statement(effect, () => super.query<T>(sql, vars)));
   }
 
   override queryTransaction(body: string, vars?: Record<string, unknown>) {
-    return this.work.statement(() => super.queryTransaction(body, vars));
+    return this.work.statement(() => this.writeIndex.statement(undefined, () => super.queryTransaction(body, vars)));
   }
 
   private checkStore(markerInode?: number) {
@@ -129,6 +131,7 @@ class EmbeddedOwner extends SurrealClient {
       this.work.accepting = !this.closing;
       throw error;
     }
+    this.writeIndex.clear();
     this.checkStore();
     await checkWitness(new SurrealClient(this.pinned, { engine: this.surreal }), this.identity.witness);
     await super.close();
@@ -188,6 +191,7 @@ class EmbeddedOwner extends SurrealClient {
     this.work.accepting = false;
     await this.maintenance?.catch(() => {});
     await this.work.drain();
+    this.writeIndex.clear();
     if (!this.engineClosed) await super.close();
     this.fence.release();
   }

@@ -934,6 +934,7 @@ export async function patchSemioteProvenance(
       sourceCursorStart: provenance.sourceCursorStart ?? undefined,
       sourceCursorEnd: provenance.sourceCursorEnd ?? undefined,
     },
+    { semiote: id },
   );
 }
 
@@ -1215,6 +1216,7 @@ export async function initializeSemioteSemiosis(
       id,
       semiosis: toPersistedSemiosis(semiosis),
     },
+    { semiote: id },
   );
 }
 
@@ -1285,6 +1287,7 @@ export async function getHexisById(
   const results = await db.query<any>(
     `SELECT * FROM type::record('hexis', $id) WHERE user_id = $userId;`,
     { id, userId },
+    "unrelated",
   );
   const row = (results[0] ?? [])[0];
   return row ? mapHexisRow(row) : null;
@@ -1298,6 +1301,7 @@ export async function getHexisByScopeKey(
   const results = await db.query<any>(
     `SELECT * FROM hexis WHERE user_id = $userId AND scope_key = $scopeKey ORDER BY updated_at DESC LIMIT 1;`,
     { userId, scopeKey },
+    "unrelated",
   );
   const row = (results[0] ?? [])[0];
   return row ? mapHexisRow(row) : null;

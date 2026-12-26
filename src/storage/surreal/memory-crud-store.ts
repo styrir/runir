@@ -374,7 +374,7 @@ export async function upsertMemory(
     });
     return id;
   }
-  const result = await db.query(statement, vars);
+  const result = await db.query(statement, vars, { semiote: id });
   if (db instanceof SurrealClient && Array.isArray(result[0]) && result[0].length === 0) {
     // The guarded UPSERT matched an existing row with present lineage. The
     // database correctly performed no update; surface that no-op as a
@@ -672,22 +672,27 @@ export async function findSimilarMemories(
   // A numeric search effort here would instead allow approximate HNSW.
   const bounded = db.embedded && tableName === PRIMARY_MEMORY_TABLE
     && Number.isSafeInteger(limit) && limit > 0 && limit < 65535 && embedding.length > 0;
-  const search = (topK: boolean) => db.query<any>(
-    `SELECT id, payload, processing_lineage, scope, session_id, memory_role, valid_at, invalid_at, lineage_root_id, vector::similarity::cosine(embedding, ${vectorLiteral}) AS sim, created_at, updated_at
-     FROM ${tableName}
-     WHERE payload.userId = $userId
+  const where = `WHERE payload.userId = $userId
        AND processing_lineage = NONE
        AND embedding != NONE
        ${ACTIVE_MEMORY_FILTER}
        AND (updated_at > <datetime>$cutoff OR created_at > <datetime>$cutoff)
        ${scopeClause}
-       ${projectClause}
-       ${topK ? `AND embedding <|${limit + 1},COSINE|> $qvec` : ""}
+       ${projectClause}`;
+  const search = (topK: boolean, compactIds?: unknown[]) => db.query<any>(
+    `SELECT id, payload, processing_lineage, scope, session_id, memory_role, valid_at, invalid_at, lineage_root_id, vector::similarity::cosine(embedding, ${vectorLiteral}) AS sim, created_at, updated_at
+     FROM ${compactIds ? "$compactIds" : tableName}
+     ${where}
+     ${topK ? `AND embedding <|${limit + 1},COSINE|> $qvec` : ""}
      ORDER BY sim DESC, id ASC
      LIMIT $limit;`,
-    topK ? { ...vars, qvec: embedding, limit: limit + 1 } : vars,
+    compactIds ? { ...vars, compactIds } : topK ? { ...vars, qvec: embedding, limit: limit + 1 } : vars,
+    "unrelated",
   );
-  let [rows = []] = await search(bounded);
+  const compact = bounded && db.writeIndex
+    ? await db.writeIndex.lookup(db, where, vars, embedding, limit, async ids => (await search(false, ids))[0])
+    : undefined;
+  let rows = compact ?? (await search(bounded))[0] ?? [];
   if (bounded && rows.length > limit) {
     // Include one extra neighbor to detect a tie at the cutoff. Resolve
     // ties over the entire eligible set, in stable record ID order.

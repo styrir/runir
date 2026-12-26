@@ -289,6 +289,7 @@ describe("phase2-store semiosis + noema persistence", () => {
         sourceCursorStart: 11,
         sourceCursorEnd: 19,
       }),
+      { semiote: "semi-1" },
     );
   });
 
@@ -401,6 +402,7 @@ describe("phase2-store semiosis + noema persistence", () => {
           version: "phase2-v1",
         }),
       }),
+      { semiote: "semi-1" },
     );
   });
 
