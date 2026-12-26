@@ -12,8 +12,6 @@ type Entry = { id: RecordId; vector: Float64Array; norm: number; refs: number; l
 // map/ID overhead and reserve space for incoming rows.
 const batchSize = 256;
 const memberBytes = 416;
-// Warm lookups that may wait in line behind the running one.
-const maxWaiting = 2;
 function cost(p: Partition) {
   return 1024 + p.key.length * 2 + (p.entries.size + p.pending.size) * memberBytes
     + Math.min(batchSize, p.pending.size) * p.vectorBytes;
@@ -28,6 +26,17 @@ type Partition = {
   vectorBytes: number;
   seeded: boolean;
 };
+
+// A search retries the index this often after writes invalidate its read,
+// waiting this long at most for the active ones. Then it reads the database.
+const indexRetries = 3;
+const settleMs = 100;
+
+// A running refresh. `retry` tells its waiters whether it is worth loading again.
+type Flight = { key: string; done: Promise<boolean>; resolve: (retry: boolean) => void };
+
+// Why a lookup returned nothing, when that changes what the search does next.
+type Miss = { invalidated?: boolean; tie?: boolean };
 
 type Vector = number[] | Float64Array;
 type Row = [RecordId, ArrayBuffer, DateTime | undefined, DateTime | undefined];
@@ -67,6 +76,10 @@ function consider(best: Best, limit: number, id: RecordId, score: number) {
   if (best.length > limit + 1) best.pop();
 }
 
+// Scores of the rows an active write left alone, and the IDs it will refresh.
+// Belongs to one request and holds no vectors.
+type Early = { p: Partition; added: string[]; best: Best };
+
 /** Owner-local LRU. Reserve room for pending vectors before loading them. */
 export class CompactWriteIndex {
   #partitions = new Map<string, Partition>();
@@ -77,12 +90,15 @@ export class CompactWriteIndex {
   #revision = 0;
   #reader?: Promise<void>;
   #idle?: () => void;
-  private busy = false;
+  // Set by a fenced reader that can use the time until its writers settle.
+  #queued?: () => void;
   private writing = 0;
   #writes = new Set<Promise<unknown>>();
-  // The last warm lookup in line, and how many are still waiting in it.
-  #tail?: { done: Promise<unknown>; follows: boolean };
-  #waiting = 0;
+  // One refresh at a time keeps the byte reservation exact.
+  #flight?: Flight;
+  // The latest warm lookup, and the wait shared by those arriving behind it.
+  #running?: Promise<unknown>;
+  #after?: Promise<void>;
 
   constructor(private readonly budget = 64 * 1024 * 1024) {}
 
@@ -94,8 +110,8 @@ export class CompactWriteIndex {
     };
   }
 
-  // Never hold writers or queue for a cold load (including an earlier cutoff)
-  // or for more than one refresh page.
+  // Never hold writers for a cold load (including an earlier cutoff) or for
+  // more than one refresh page.
   private warm(key: string, since: number) {
     const p = this.#partitions.get(key);
     return !!p?.seeded && p.pending.size <= batchSize && since >= p.cutoff;
@@ -106,14 +122,56 @@ export class CompactWriteIndex {
   superseded(where: string, vars: Record<string, unknown>, dimension: number) {
     const version = this.#revision;
     const { key, since } = this.partition(where, vars, dimension);
-    return () => version !== this.#revision && !this.writing && !this.busy && this.warm(key, since);
+    return () => version !== this.#revision && !this.writing && this.warm(key, since);
   }
 
-  private async line<T>(result: Promise<T>, follows = false) {
-    const entry = { done: result, follows };
-    this.#tail = entry;
+  // Delays only this reader, and only while the index can still answer. The
+  // timer keeps a writer that depends on this reader from deadlocking it.
+  async settle(where: string, vars: Record<string, unknown>, dimension: number) {
+    const { key, since } = this.partition(where, vars, dimension);
+    if (!this.writing || !this.warm(key, since)) return;
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([Promise.allSettled(this.#writes),
+      new Promise(resolve => { timer = setTimeout(resolve, settleMs); })]);
+    clearTimeout(timer);
+  }
+
+  private async lead<T>(result: Promise<T>) {
+    this.#running = result;
     try { return await result; }
-    finally { if (this.#tail === entry) this.#tail = undefined; }
+    finally { if (this.#running === result) this.#running = undefined; }
+  }
+
+  // Wait for a running lookup, then once for the writes active at that moment.
+  // A newer write is not waited on: it may itself finish after these reads.
+  private async follow(ahead: Promise<unknown>) {
+    try {
+      await Promise.allSettled([ahead]);
+      await Promise.allSettled(this.#writes);
+    } finally { this.#after = undefined; }
+  }
+
+  // Nothing left to load, so a lookup can score without waiting.
+  private current(key: string, since: number) {
+    const p = this.#partitions.get(key);
+    return this.#flight?.key !== key && !!p?.seeded && !p.pending.size && since >= p.cutoff;
+  }
+
+  private open(key: string) {
+    let resolve!: Flight["resolve"];
+    const done = new Promise<boolean>(settle => { resolve = settle; });
+    return this.#flight = { key, done, resolve };
+  }
+
+  private land(flight: Flight | undefined, retry: boolean) {
+    if (!flight || this.#flight !== flight) return;
+    this.#flight = undefined;
+    flight.resolve(retry);
+  }
+
+  private touch(p: Partition) {
+    this.#partitions.delete(p.key);
+    this.#partitions.set(p.key, p);
   }
 
   private release(p: Partition, id: string) {
@@ -128,7 +186,8 @@ export class CompactWriteIndex {
   }
 
   private discard(p: Partition) {
-    this.#partitions.delete(p.key);
+    // A late reader must not drop the partition that replaced its own.
+    if (this.#partitions.get(p.key) === p) this.#partitions.delete(p.key);
     for (const id of p.entries.keys()) this.release(p, id);
     p.pending.clear();
   }
@@ -156,7 +215,10 @@ export class CompactWriteIndex {
 
   async statement<T>(effect: IndexEffect | undefined, run: () => Promise<T>): Promise<T> {
     if (effect === "unrelated") return run();
-    while (this.#reader) await this.#reader;
+    while (this.#reader) {
+      this.#queued?.();
+      await this.#reader;
+    }
     // Never infer commit order between overlapping writers. During a write,
     // lookups use the database. A read already in flight must retry there.
     if (!effect) this.clear();
@@ -198,18 +260,27 @@ export class CompactWriteIndex {
     return this.fenced(read);
   }
 
-  // Let active writers settle and hold new ones back for one read.
-  private async fenced<T>(read: () => Promise<T>): Promise<T> {
+  // Let active writers settle and hold new ones back for one read. `overlap`
+  // runs at most once, only if a writer queues while others are still active.
+  private async fenced<T>(read: () => Promise<T>, overlap?: () => void): Promise<T> {
     // A continuous capture burst must not starve a multi-batch read.
     // ponytail: fence mutations on this owner for one reduction only.
     // A database snapshot could remove this wait for very large scopes.
     while (this.#reader) await this.#reader;
     let release!: () => void;
     this.#reader = new Promise(resolve => { release = resolve; });
+    let immediate: NodeJS.Immediate | undefined;
+    // Yield first, so the active write's own work is not delayed.
+    if (overlap) this.#queued = () => {
+      this.#queued = undefined;
+      immediate = setImmediate(() => { if (this.writing) overlap(); });
+    };
     try {
       if (this.writing) await new Promise<void>(resolve => { this.#idle = resolve; });
       return await read();
     } finally {
+      clearImmediate(immediate);
+      this.#queued = undefined;
       this.#idle = undefined;
       this.#reader = undefined;
       release();
@@ -308,89 +379,147 @@ export class CompactWriteIndex {
 
   async lookup<T>(db: SurrealClient, where: string, vars: Record<string, unknown>, q: number[],
     limit: number, hydrate: (ids: RecordId[], vectors: Float64Array[]) => Promise<T[]>,
-    mayFence = true): Promise<T[] | undefined> {
+    mayFence = true, miss: Miss = {}): Promise<T[] | undefined> {
     if (!q.length || q.length > 4096 || !Number.isSafeInteger(limit) || limit < 1 || limit > 200) return;
     const norm = magnitude(q);
     if (!(norm >= 1e-12 && norm <= 1e12)) return;
     const { key, since } = this.partition(where, vars, q.length);
     if (Number.isNaN(since)) return;
-    const run = () => this.shortlist(db, where, vars, q, norm, key, since, limit, hydrate);
-    // Other warm lookups line up behind the running one instead of scanning.
-    // None holds a writer back: those queued behind the first resume before
-    // the next lookup. A line samples the active writes once, at its first
-    // follower's turn, so it never waits on a writer that is itself waiting for
-    // these reads. A newer write sends a lookup to the database reduction.
-    if (this.#tail && this.#waiting < maxWaiting && this.warm(key, since)) {
-      const ahead = this.#tail;
-      this.#waiting++;
-      return this.line((async () => {
-        try {
-          await ahead.done;
-          if (!ahead.follows) await Promise.allSettled(this.#writes);
-        } finally { this.#waiting--; }
-        return this.warm(key, since) ? run() : undefined;
-      })(), true);
+    const run = (early?: Early) =>
+      this.shortlist(db, where, vars, q, norm, key, since, limit, hydrate, miss, early);
+    // While a write is active or held back, a warm lookup behind a running one
+    // waits for it instead of scanning. All such waiters resume together and
+    // none holds a writer back. A newer write sends them to the database
+    // reduction. Without writes, warm lookups run side by side.
+    if ((this.writing || this.#reader) && (this.#after || this.#running) && this.warm(key, since)) {
+      await (this.#after ??= this.follow(this.#running!));
+      if (!this.warm(key, since)) return;
+      if (!this.writing) return run();
+      miss.invalidated = true;
+      return;
     }
     // Background writes must not push a warm session novelty or write-similarity
     // lookup onto the full reduction.
-    const fence = mayFence && this.writing > 0 && !this.busy && !this.#reader &&
+    const fence = mayFence && this.writing > 0 && !this.#flight && !this.#reader &&
       (vars.sessionKey !== undefined || vars.cutoff !== undefined) && this.warm(key, since);
-    // Decide before running: the shortlist marks itself busy at once.
-    const leads = !this.#tail && !this.busy && (fence || !this.writing) && this.warm(key, since);
-    const result = fence ? this.fenced(async () => this.warm(key, since) ? run() : undefined) : run();
-    return leads ? this.line(result) : result;
+    // Decide before running: a refresh marks itself in flight at once.
+    const leads = (fence || !this.writing) && this.warm(key, since);
+    // Writers stay held, so never wait here on another scope's refresh.
+    let early: Early | undefined;
+    const result = fence ? this.fenced(async () =>
+      this.warm(key, since) && (!this.#flight || this.current(key, since)) ? run(early) : undefined,
+    // The active write already released the rows it changes and queued their
+    // IDs, so the rows still resident can be scored while it runs.
+    () => {
+      if (!this.warm(key, since)) return;
+      const p = this.#partitions.get(key)!;
+      try {
+        early = { p, added: [...p.pending],
+          best: this.score(p, q, norm, since, vars.cutoff !== undefined, limit) };
+      } catch { this.clear(); }
+    }) : run();
+    return leads ? this.lead(result) : result;
+  }
+
+  private rate(p: Partition, row: Entry, q: number[], norm: number, cutoffNs: bigint | undefined,
+    limit: number, best: Best) {
+    if (cutoffNs !== undefined && row.latestNs !== undefined && row.latestNs <= cutoffNs) {
+      this.release(p, String(row.id.id));
+    } else consider(best, limit, row.id, dotProduct(row.vector, q) / (norm * row.norm));
+  }
+
+  // Synchronous, so it sees one state of the partition. Early scores still hold
+  // if every winner is still a member; then only the refreshed rows are added.
+  private score(p: Partition, q: number[], norm: number, since: number, expires: boolean, limit: number,
+    early?: Early) {
+    p.cutoff = since;
+    const cutoffNs = expires ? BigInt(since) * 1_000_000n : undefined;
+    if (early?.p === p && early.best.every(x => p.entries.has(String(x.id.id)))) {
+      const best = [...early.best];
+      for (const id of early.added) {
+        const row = p.entries.get(id);
+        if (row) this.rate(p, row, q, norm, cutoffNs, limit, best);
+      }
+      return best;
+    }
+    const best: Best = [];
+    for (const row of p.entries.values()) this.rate(p, row, q, norm, cutoffNs, limit, best);
+    return best;
+  }
+
+  // A write that lands mid-load leaves a seeded partition correct: statement()
+  // already queued the changed rows. Dropping it would force a full scan.
+  private abandon(p: Partition, version: number) {
+    if (version === this.#revision || !p.seeded) this.discard(p);
   }
 
   // Inputs are already validated by lookup, the single public entry.
   private async shortlist<T>(db: SurrealClient, where: string, vars: Record<string, unknown>, q: number[],
     norm: number, key: string, since: number, limit: number,
-    hydrate: (ids: RecordId[], vectors: Float64Array[]) => Promise<T[]>): Promise<T[] | undefined> {
-    if (this.busy || this.writing) return;
-    const { cutoff } = vars;
-    const version = this.#revision;
-    this.busy = true;
+    hydrate: (ids: RecordId[], vectors: Float64Array[]) => Promise<T[]>,
+    miss: Miss, early?: Early): Promise<T[] | undefined> {
+    const entered = this.#revision;
+    let flight: Flight | undefined, version = -1, built = false, failed = false, waited = false;
     try {
-      let p = this.#partitions.get(key);
-      if (p && since < p.cutoff) { this.discard(p); p = undefined; }
-      p ??= { key, cutoff: since, userId: String(vars.userId),
-        pending: new Set(), entries: new Map(), vectorBytes: q.length * 8, seeded: false };
-      this.#partitions.delete(key);
-      this.#partitions.set(key, p);
-      this.trim();
-      if (!this.#partitions.has(key)) return;
-      p.cutoff = since;
-      let best: Best;
-      if (!p.seeded && !this.#vectors.size) {
-        const loaded = await this.load(db, p, where, vars, q, norm, limit, version);
-        if (!loaded || version !== this.#revision) { this.discard(p); return; }
-        best = loaded;
-      } else {
-        if (!p.seeded || p.pending.size) {
-          if (!await this.refresh(db, p, where, vars, q.length, version) || version !== this.#revision) {
-            this.discard(p);
-            return;
-          }
-        }
-        best = [];
-        const cutoffNs = cutoff === undefined ? undefined : BigInt(since) * 1_000_000n;
-        for (const { id, vector, norm: length, latestNs } of p.entries.values()) {
-          if (cutoffNs !== undefined && latestNs !== undefined && latestNs <= cutoffNs) {
-            this.release(p, String(id.id));
-            continue;
-          }
-          consider(best, limit, id, dotProduct(vector, q) / (norm * length));
-        }
+      // Lookups needing the same rows share one refresh. Others wait their turn.
+      while (this.#flight && !this.current(key, since)) {
+        const other = this.#flight;
+        waited = true;
+        // The index could not hold those rows, so do not load them again.
+        if (!await other.done && other.key === key) return;
       }
+      // A writer already active at entry is an ordinary miss, not an invalidation.
+      if (this.writing) {
+        miss.invalidated = waited && entered !== this.#revision;
+        return;
+      }
+      version = this.#revision;
+      let p = this.#partitions.get(key);
+      let best: Best | undefined;
+      if (this.current(key, since)) {
+        // Reordering during another load could evict the partition loading.
+        if (!this.#flight) this.touch(p!);
+      } else {
+        flight = this.open(key);
+        if (p && since < p.cutoff) { this.discard(p); p = undefined; }
+        p ??= { key, cutoff: since, userId: String(vars.userId),
+          pending: new Set(), entries: new Map(), vectorBytes: q.length * 8, seeded: false };
+        this.touch(p);
+        this.trim();
+        if (!this.#partitions.has(key)) return;
+        p.cutoff = since;
+        if (!p.seeded && !this.#vectors.size) {
+          best = await this.load(db, p, where, vars, q, norm, limit, version);
+          if (!best) { this.discard(p); return; }
+        } else if (!await this.refresh(db, p, where, vars, q.length, version)) {
+          this.abandon(p, version);
+          return;
+        }
+        if (version !== this.#revision) return;
+        built = true;
+      }
+      best ??= this.score(p!, q, norm, since, vars.cutoff !== undefined, limit, early);
       // Defer all close calls, including interior ties, to the database.
-      if (!best.length || best.some((x, i) => i > 0 && best[i - 1].score - x.score < 1e-8)) return;
+      if (!best.length || best.some((x, i) => i > 0 && best![i - 1].score - x.score < 1e-8)) {
+        miss.tie = true;
+        return;
+      }
       const ids = best.slice(0, limit).map(x => x.id);
-      const rows = await hydrate(ids, ids.map(id => p.entries.get(String(id.id))!.vector));
+      const hydrated = hydrate(ids, ids.map(id => p!.entries.get(String(id.id))!.vector));
+      // Hydration has copied any vectors it needs, so waiters may now expire rows.
+      this.land(flight, true);
+      const rows = await hydrated;
       if (version !== this.#revision) return;
       if (rows.length === ids.length) return rows;
-      this.discard(p);
+      this.discard(p!);
     } catch {
+      failed = true;
       this.clear();
-    } finally { this.busy = false; }
+    } finally {
+      const invalidated = !failed && version >= 0 && version !== this.#revision;
+      if (invalidated) miss.invalidated = true;
+      this.land(flight, built || invalidated);
+    }
   }
 }
 
@@ -447,18 +576,26 @@ export async function binarySearch<T extends Match = Match>(
   const search = async () => {
     const index = db.writeIndex!;
     if (!cache) return index.consistent(() => reduceAll());
-    const compact = (mayFence?: boolean) => index.lookup(db, where, vars, q, limit,
-      (ids, vectors) => rank(ids, vectors, false), mayFence);
-    const result = await compact();
-    if (result) return result;
-    try {
-      return await index.consistent(() => reduceAll(index.superseded(where, vars, q.length)));
-    } catch (error) {
-      if (error !== superseded) throw error;
+    // Only the first attempt may hold writers. A reduction whose result a
+    // settled write discards is abandoned for another index attempt.
+    for (let attempt = 0; ; attempt++) {
+      const stale = index.superseded(where, vars, q.length);
+      const miss: Miss = {};
+      const result = await index.lookup(db, where, vars, q, limit,
+        (ids, vectors) => rank(ids, vectors, false), attempt === 0, miss);
+      if (result) return result;
+      // No further index answer is wanted, so abandoning would only waste work.
+      if (miss.tie || attempt === indexRetries) return index.consistent(() => reduceAll());
+      if (miss.invalidated) {
+        await index.settle(where, vars, q.length);
+        if (stale()) continue;
+      }
+      try {
+        return await index.consistent(() => reduceAll(index.superseded(where, vars, q.length)));
+      } catch (error) {
+        if (error !== superseded) throw error;
+      }
     }
-    // Once per search, and without holding writers. If the index still cannot
-    // answer, the reduction starts over with its usual attempts.
-    return await compact(false) ?? index.consistent(() => reduceAll());
   };
   return db.work ? db.work.statement(search) : search();
 }

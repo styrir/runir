@@ -240,13 +240,55 @@ async function verify() {
     assert.equal(rewound.held, false, "an earlier cutoff must not cold load while holding writes");
     assert.deepEqual(rewound.rows, rewound.expected);
 
+    // A queued writer lets the held lookup score the rows the active write left
+    // alone while it runs; only the refreshed row is added afterwards. A write
+    // that settles first leaves a single ordinary score.
+    const merging = target => queryTopMemoriesForNovelty(target, "merge", "user", "current", q, 2, "semiote");
+    for (const i of [1, 3, 5, 7, 9]) await store(db, "merge" + i, [1, i / 10, 0], "merge");
+    const score = db.writeIndex.score;
+    // Keep three early candidates. Move the last row into second place, then
+    // tie the leader, then exclude it. Also cover a write that finishes first.
+    for (const change of ["middle", "tie", "excluded", "fast"]) {
+      assert.deepEqual(await merging(db), await merging(control));
+      const calls = [], gate = Promise.withResolvers();
+      let scans = 0;
+      db.vectorRows = (...args) => { scans++; return stream(...args); };
+      db.writeIndex.score = function (...args) {
+        const best = score.apply(this, args);
+        calls.push({ active: this.writing > 0, size: best.length });
+        return best;
+      };
+      try {
+        const active = db.writeIndex.statement({ semiote: "merge9" }, async () => {
+          await gate.promise;
+          if (change === "excluded") {
+            await original("UPDATE semiote:merge9 SET payload.sessionId = 'current';", {}, "unrelated");
+          } else if (change !== "fast") {
+            await original("UPDATE semiote:merge9 SET embedding = $vector;",
+              { vector: packEmbedding([1, change === "tie" ? 0.1 : 0.2, 0]) }, "unrelated");
+          }
+        });
+        const pending = merging(db);
+        const queued = db.writeIndex.statement({ semiote: "absent" }, async () => {});
+        if (change !== "fast") await new Promise(resolve => setImmediate(resolve));
+        gate.resolve();
+        const [, rows] = await Promise.all([active, pending, queued]);
+        // The queued write can invalidate the first SQL read of a tie.
+        if (change === "tie") assert.ok(scans === 1 || scans === 2);
+        else assert.equal(scans, 0, change);
+        assert.deepEqual(rows, await merging(control), change);
+        assert.deepEqual(calls, change === "fast" ? [{ active: false, size: 3 }]
+          : [{ active: true, size: 3 }, { active: false, size: 3 }], change);
+      } finally { gate.resolve(); db.vectorRows = stream; delete db.writeIndex.score; }
+    }
+
     // Later warm lookups follow the first instead of scanning, after the
     // writes queued behind it. Vectors and scopes stay per request.
     const as = (session, v = q) => target =>
       queryTopMemoriesForNovelty(target, "novel", "user", session, v, 10, "semiote");
     const both = (...others) => target => Promise.all([as("current"), ...others].map(read => read(target)));
     for (const others of [[as("current")], [as("current", [0.2, 1, 0])], [as("prior", [0.2, 1, 0])],
-      [as("prior"), as("current", [0.2, 1, 0])]]) {
+      [as("prior"), as("current", [0.2, 1, 0])], Array.from({ length: 127 }, () => as("current"))]) {
       await as("current")(db);
       await as("prior")(db);
       const lined = await overlap({ semiote: "nunsessioned" }, async () => {}, both(...others));
@@ -327,6 +369,102 @@ async function verify() {
       db.query = uncountedQuery;
       db.vectorRows = stream;
     }
+
+    // Finite writes landing during refreshes and hydrations delay mixed readers
+    // without a database reduction or reload.
+    const similar72 = target =>
+      findSimilarMemories(target, "burst", q, 72, 5, "user", undefined, "semiote", Date.now());
+    const recalled = () => queryVectorLeg(db, "burst", q, 5, resolveScopeFilter("user"), ACTIVE_MEMORY_FILTER, "semiote")
+      .then(({ rows }) => rows.map(row => String(row.id.id)));
+    const mixed = () => Promise.all([burst(db), similar72(db), recalled()]);
+    // Recall has no SQL control, so its expectation is an undisturbed lookup.
+    const expectedMixed = [expectedBurst, await similar72(control), await recalled()];
+    await mixed();
+    // A writer already active at entry is an ordinary miss: read the database
+    // at once instead of waiting for it.
+    const blocker = Promise.withResolvers(), settle = db.writeIndex.settle;
+    let waits = 0;
+    db.writeIndex.settle = function (...args) { waits++; return settle.apply(this, args); };
+    const blocked = write(() => blocker.promise);
+    try {
+      assert.deepEqual(await recalled(), expectedMixed[2]);
+      assert.equal(waits, 0, "an ordinary miss must not wait for writers");
+    } finally { blocker.resolve(); delete db.writeIndex.settle; await blocked; }
+    const staggered = [];
+    const touch = () => staggered.push(write(() => new Promise(resolve => setTimeout(resolve, 5))));
+    let landed = 0;
+    db.query = (sql, ...rest) => {
+      const result = uncountedQuery(sql, ...rest);
+      if (sql.includes("FROM $") && landed < 3) { landed++; touch(); }
+      return result;
+    };
+    db.vectorRows = () => assert.fail("finite writes must not force a scan");
+    try {
+      touch();
+      assert.deepEqual(await mixed(), expectedMixed);
+      assert.equal(landed, 3, "writes must land during index reads");
+      await Promise.all(staggered);
+    } finally { db.query = uncountedQuery; db.vectorRows = stream; }
+
+    // Two writes invalidate the reduction while one stays active. The third,
+    // fenced reduction waits it out and is not abandoned for the index.
+    // One batch per reduction, so it cannot stop between batches.
+    await store(db, "pairhit", q, "pair");
+    await store(db, "pairkeep", [0, 1, 0], "pair");
+    const pair = () => queryVectorLeg(db, "pair", q, 5, resolveScopeFilter("user"), ACTIVE_MEMORY_FILTER, "semiote")
+      .then(({ rows }) => rows.map(row => String(row.id.id)));
+    assert.deepEqual(await pair(), ["pairhit", "pairkeep"]);
+    const active = Promise.withResolvers(), counted = db.writeIndex.lookup;
+    let attempts = 0, fullScans = 0;
+    db.writeIndex.lookup = function (...args) { attempts++; return counted.apply(this, args); };
+    db.vectorRows = (...args) => { fullScans++; return stream(...args); };
+    db.query = async (sql, ...rest) => {
+      const rows = await uncountedQuery(sql, ...rest);
+      if (sql.includes("cosine") && fullScans <= 2) {
+        await write(async () => {});
+        if (fullScans === 2) setImmediate(active.resolve);
+      }
+      return rows;
+    };
+    const unsettled = write(() => active.promise);
+    try {
+      assert.deepEqual(await pair(), ["pairhit", "pairkeep"]);
+      assert.deepEqual({ attempts, fullScans }, { attempts: 1, fullScans: 3 });
+    } finally {
+      active.resolve();
+      db.query = uncountedQuery;
+      db.vectorRows = stream;
+      delete db.writeIndex.lookup;
+      await unsettled;
+    }
+
+    // A crowd shares one cold load, then never loads or scans again. Each request
+    // keeps its own scope, vector and write cutoff.
+    // Cutoffs only move forward: an earlier one reloads by design.
+    let now = Date.now();
+    const member = (target, i) => {
+      const v = [1, (i % 4) / 7, 0];
+      if (i % 3 === 0) return queryTopMemoriesForNovelty(target, "burst", "user", "current", v, 10, "semiote");
+      if (i % 3 === 1) return findSimilarMemories(target, "burst", v, 72, 5, "user", undefined, "semiote", ++now);
+      return queryVectorLeg(target, "burst", v, 5, resolveScopeFilter("user"), ACTIVE_MEMORY_FILTER, "semiote")
+        .then(({ rows }) => rows.map(row => String(row.id.id)));
+    };
+    // Recall alone has no SQL control here, so compare it with a lone request.
+    const expectedCrowd = [];
+    for (let i = 0; i < 128; i++) expectedCrowd.push(await member(i % 3 === 2 ? db : control, i));
+    db.writeIndex.clear();
+    let streams = 0, memberships = 0;
+    db.query = (sql, ...rest) => {
+      if (sql.includes("SELECT id FROM semiote")) memberships++;
+      return uncountedQuery(sql, ...rest);
+    };
+    db.vectorRows = (...args) => { streams++; return stream(...args); };
+    try {
+      for (const state of ["cold", "warm"]) {
+        assert.deepEqual(await Promise.all(expectedCrowd.map((_, i) => member(db, i))), expectedCrowd, state);
+        assert.deepEqual({ streams, memberships }, { streams: 1, memberships: 2 }, state);
+      }
+    } finally { db.query = uncountedQuery; db.vectorRows = stream; }
 
     // The moving eligibility window can shrink and can also move backwards
     // under replay. Compare against the uncached query in both directions.
@@ -454,7 +592,9 @@ async function verify() {
       db.writeIndex.clear();
       const entered = Promise.withResolvers(), resume = Promise.withResolvers();
       let captured;
+      let streams = 0, joined;
       db.vectorRows = async function* (sql, ...rest) {
+        streams++;
         for await (const row of stream(sql, ...rest)) {
           yield row;
           if (!captured && sql.includes("created_at")) {
@@ -469,7 +609,10 @@ async function verify() {
       const pending = recall("batch");
       try {
         await Promise.race([entered.promise, pending.then(() => assert.fail("missing stream"))]);
-        assert.deepEqual(await recall("batch"), expectedBatch);
+        // A concurrent search joins the load instead of scanning.
+        joined = recall("batch");
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(streams, 1);
         if (stage === "delete") await deleteMemoryById(db, "batch269", "batch", "hard-delete");
         if (stage === "drain") {
           await assert.rejects(maintainEmbeddedStore(db, assert.fail, 10, assert.fail), /storage_drain_timeout/);
@@ -478,7 +621,9 @@ async function verify() {
         db.vectorRows = stream;
         resume.resolve();
       }
-      assert.deepEqual(await pending, (await lookup(control, "batch")).map(row => row.id));
+      const settled = (await lookup(control, "batch")).map(row => row.id);
+      assert.deepEqual(await pending, settled);
+      assert.deepEqual(await joined, settled);
       db.writeIndex.clear();
       assert.ok(!captured.some(Boolean));
       if (stage === "delete") await db.query("INSERT INTO semiote $rows RETURN NONE;", { rows: rows.slice(-1) });
@@ -490,6 +635,14 @@ async function verify() {
       const result = await queryVectorLeg(limited, "batch", q, 5, resolveScopeFilter("user"), ACTIVE_MEMORY_FILTER, "semiote");
       assert.deepEqual(result.rows.map(row => String(row.id.id)), expectedBatch);
     }
+    // Waiters do not retry that load one after another.
+    let overBudget = 0;
+    limited.query = db.query;
+    limited.vectorRows = (...args) => { overBudget++; return stream(...args); };
+    const crowded = await Promise.all(Array.from({ length: 8 }, () =>
+      queryVectorLeg(limited, "batch", q, 5, resolveScopeFilter("user"), ACTIVE_MEMORY_FILTER, "semiote")));
+    for (const { rows } of crowded) assert.deepEqual(rows.map(row => String(row.id.id)), expectedBatch);
+    assert.equal(overBudget, 9, "one attempted load, then one exact scan each");
     assert.deepEqual(await warm("batch"), expectedBatch);
     assert.deepEqual(await recall("batch"), expectedBatch);
     await db.query("UPDATE semiote SET embedding = $vector WHERE user_id = 'batch';", {vector: packEmbedding(q)});
@@ -512,8 +665,12 @@ async function verify() {
       }
       return result;
     };
+    const tieLookup = db.writeIndex.lookup;
+    let tieLookups = 0;
+    db.writeIndex.lookup = function (...args) { tieLookups++; return tieLookup.apply(this, args); };
     try { assert.deepEqual(await recall("batch"), byText); }
-    finally { db.query = query; await Promise.all(writes); }
+    finally { db.query = query; delete db.writeIndex.lookup; await Promise.all(writes); }
+    assert.equal(tieLookups, 1, "a tie must not abandon its reduction for the index");
     assert.ok(writes.length > 10);
     assert.deepEqual(await recall("batch"), byText);
     await db.query("DELETE semiote WHERE user_id = 'batch';");
