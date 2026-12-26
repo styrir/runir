@@ -116,15 +116,15 @@ To commit a proof, write a short transcript. Remove home paths, keys and real da
 the [paused-work run](transcripts/resume-paused-work.md). A baseline and a final run
 are two files in `transcripts/`: `<recipe>-baseline.md` and `<recipe>.md`.
 
-## Compact write index
+## Shared exact index
 
 After installing the embedded engine and before cleanup, run
 `node scripts/verify-runir.mjs compact` to launch and stop a fresh service.
-The replay requires one create and one similarity lookup per turn across 12
+The replay requires one create and one write similarity lookup per turn across 12
 synthetic recall and capture pairs. At least 90% of the 11 lookups after the
 first must return a compact result. The evidence includes every hit and miss.
-This measures one small session with fixture extraction. Larger partitions may
-take multiple turns to load.
+This measures the write path in one small session with fixture extraction.
+Use the turn-by-turn replay gate for recall behavior.
 
 Run `node --import tsx scripts/check-compact-index.mjs` separately to check
 database parity, isolation, eviction, concurrent mutation, deletion and recovery

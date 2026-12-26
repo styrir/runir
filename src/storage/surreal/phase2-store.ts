@@ -401,7 +401,9 @@ export async function ensurePhase2Schema(db: SurrealClient, embeddingDim = 768):
     DEFINE INDEX IF NOT EXISTS idx_semiote_user_runir_session ON TABLE semiote COLUMNS user_id, runir_session_id;
     DEFINE INDEX IF NOT EXISTS idx_semiote_folded_into_project_state ON TABLE semiote COLUMNS folded_into_project_state_id;
     DEFINE INDEX IF NOT EXISTS idx_semiote_user_status_counts ON TABLE semiote COLUMNS user_id, status_retrieved_count, status_used_count;
-    DEFINE INDEX IF NOT EXISTS idx_semiote_embedding ON TABLE semiote FIELDS embedding HNSW DIMENSION ${embeddingDim} DIST COSINE TYPE F32 EFC 150 M 12;
+    ${db.embedded && db.writeIndex
+      ? "REMOVE INDEX IF EXISTS idx_semiote_embedding ON TABLE semiote;"
+      : `DEFINE INDEX IF NOT EXISTS idx_semiote_embedding ON TABLE semiote FIELDS embedding HNSW DIMENSION ${embeddingDim} DIST COSINE TYPE F32 EFC 150 M 12;`}
   `);
 
   await db.query("DEFINE TABLE IF NOT EXISTS noema SCHEMALESS;");

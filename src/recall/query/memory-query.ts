@@ -827,7 +827,7 @@ export interface HybridQueryTuningOptions {
 // ---------------------------------------------------------------------------
 
 /** KNN vector retrieval — returns raw id (RecordId) + 1-based rank position. */
-async function queryVectorLeg(
+export async function queryVectorLeg(
   db: SurrealClient,
   userId: string,
   embedding: number[],
@@ -837,19 +837,39 @@ async function queryVectorLeg(
   tableName: MemoryRecordTable,
 ): Promise<{ rows: VectorRow[]; ms: number }> {
   const t0 = performance.now();
-  const sql = `SELECT id
-    FROM ${tableName}
-    WHERE payload.userId = $userId
+  const where = `WHERE payload.userId = $userId
       AND embedding != NONE
       ${activeFilter}
-      ${scopeFilter.whereClause}
-      AND embedding <|${limit},300|> $qvec;`;
-  const results = await db.query<any>(sql, {
-    userId,
-    qvec: embedding,
-    ...scopeFilter.vars,
-  }, "unrelated");
-  const raw: any[] = results[0] ?? [];
+      ${scopeFilter.whereClause}`;
+  const vars = { userId, ...scopeFilter.vars };
+  let raw: { id: RecordId }[];
+  if (db.embedded && db.writeIndex && tableName === PRIMARY_MEMORY_TABLE) {
+    // Reapply the full predicate and let SurrealDB score and order the result.
+    // Inactive history stays out of the resident index.
+    const search = async (ids?: RecordId[], bounded = false) => {
+      const [rows] = await db.query<{ id: RecordId; score: number }>(
+        `SELECT id, vector::similarity::cosine(embedding, $qvec) AS score
+         FROM ${ids ? "$compactIds" : tableName} ${where}
+         ${bounded ? `AND embedding <|${limit + 1},COSINE|> $qvec` : ""}
+         ORDER BY score DESC, id ASC LIMIT $limit;`,
+        { ...vars, qvec: embedding, limit: bounded ? limit + 1 : limit, compactIds: ids }, "unrelated");
+      return rows;
+    };
+    const compact = activeFilter === ACTIVE_MEMORY_FILTER
+      ? await db.writeIndex.lookup(db, where, vars, embedding, limit, search)
+      : undefined;
+    const ranked = compact ?? await search(undefined, true);
+    // Exact KNN bounds cold work. A tie across the boundary needs the
+    // complete filtered set to resolve the final ID deterministically.
+    raw = ranked.length > limit && !(ranked[limit - 1].score > ranked[limit].score)
+      ? await search()
+      : ranked.slice(0, limit);
+  } else {
+    const results = await db.query<{ id: RecordId }>(
+      `SELECT id FROM ${tableName} ${where} AND embedding <|${limit},300|> $qvec;`,
+      { ...vars, qvec: embedding }, "unrelated");
+    raw = results[0] ?? [];
+  }
   const rows: VectorRow[] = raw.map((r: any, idx: number) => ({
     id: r.id,
     rank: idx + 1,
@@ -1557,6 +1577,11 @@ export async function nativeRrfSearch(
     // undefined here, triggering the fallback embedDocument path in rerankLocal.
     const stage2Clauses: string[] = ["id IN $ids"];
     const stage2Vars: Record<string, unknown> = { ids: fusedIdRefs };
+    if (db.embedded && db.writeIndex && tableName === PRIMARY_MEMORY_TABLE) {
+      // Membership can change between fusion and the final payload read.
+      stage2Clauses.push(`payload.userId = $userId ${activeFilter} ${sf.whereClause}`);
+      Object.assign(stage2Vars, sf.vars, { userId });
+    }
     if (tuning?.strictProjectScope) {
       stage2Clauses.push(
         "user_id = $strictUserId",

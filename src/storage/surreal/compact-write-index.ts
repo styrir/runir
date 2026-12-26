@@ -6,11 +6,14 @@ import type { SurrealClient } from "./surreal-client.js";
 export type IndexEffect = "unrelated" | { semiote: string | readonly string[] }
   | { removed: string; userId: string };
 
-type Entry = { id: RecordId; vector: Float64Array; norm: number; latestNs: bigint };
-// Include map/ID overhead in the estimate. The hard limits also bound
-// the number of short vectors and empty partitions.
+type Entry = { id: RecordId; vector: Float64Array; norm: number; refs: number; latestNs?: bigint };
+// Count vector storage once across partitions. Charge each membership for
+// map/ID overhead and reserve enough for the next page before dispatch.
+const pageSize = 256;
+const memberBytes = 416;
 function cost(p: Partition) {
-  return 1024 + p.key.length * 2 + (p.entries.size + p.pending.size) * p.rowBytes;
+  return 1024 + p.key.length * 2 + (p.entries.size + p.pending.size) * memberBytes
+    + Math.min(pageSize, p.pending.size) * p.vectorBytes;
 }
 
 type Partition = {
@@ -19,7 +22,7 @@ type Partition = {
   pending: Set<string>;
   entries: Map<string, Entry>;
   userId: string;
-  rowBytes: number;
+  vectorBytes: number;
   seeded: boolean;
 };
 
@@ -30,12 +33,11 @@ function magnitude(values: number[]) {
   return norm >= 1e-12 && norm <= 1e12 ? norm : 0;
 }
 
-function nearest(entries: Map<string, Entry>, q: number[], norm: number, limit: number, cutoffNs: bigint) {
+function nearest(entries: Map<string, Entry>, q: number[], norm: number, limit: number, cutoffNs: bigint | undefined, release: (id: string) => void) {
   const best: { id: RecordId; score: number }[] = [];
   for (const { id, vector, norm: length, latestNs } of entries.values()) {
-    if (latestNs <= cutoffNs) {
-      vector.fill(0);
-      entries.delete(String(id.id));
+    if (cutoffNs !== undefined && latestNs !== undefined && latestNs <= cutoffNs) {
+      release(String(id.id));
       continue;
     }
     let dot = 0;
@@ -56,16 +58,30 @@ function nearest(entries: Map<string, Entry>, q: number[], norm: number, limit: 
 /** Owner-local LRU. Reserve room for pending vectors before loading them. */
 export class CompactWriteIndex {
   #partitions = new Map<string, Partition>();
+  // Membership is private to the SQL predicate. Only the immutable vector
+  // for an authorized semiote ID is shared across recall and write windows.
+  #vectors = new Map<string, Entry>();
+  #vectorBytes = 0;
   #revision = 0;
   private busy = false;
   private writing = 0;
 
   constructor(private readonly budget = 64 * 1024 * 1024) {}
 
+  private release(p: Partition, id: string) {
+    const row = p.entries.get(id);
+    if (!row) return;
+    p.entries.delete(id);
+    if (--row.refs === 0) {
+      this.#vectorBytes -= row.vector.byteLength;
+      row.vector.fill(0);
+      this.#vectors.delete(id);
+    }
+  }
+
   private discard(p: Partition) {
     this.#partitions.delete(p.key);
-    for (const row of p.entries.values()) row.vector.fill(0);
-    p.entries.clear();
+    for (const id of p.entries.keys()) this.release(p, id);
     p.pending.clear();
   }
 
@@ -82,7 +98,7 @@ export class CompactWriteIndex {
       bytes += cost(p);
     }
     for (const p of this.#partitions.values()) {
-      if (bytes <= this.budget && count <= 65536 && this.#partitions.size <= 64) break;
+      if (bytes + this.#vectorBytes <= this.budget && count <= 65536 && this.#partitions.size <= 64) break;
       const size = p.entries.size + p.pending.size;
       bytes -= cost(p);
       count -= size;
@@ -104,8 +120,7 @@ export class CompactWriteIndex {
         if (!p.seeded || (remove && p.userId !== effect.userId)) continue;
         for (const id of ids) {
           if (id.length > 128) { this.discard(p); break; }
-          p.entries.get(id)?.vector.fill(0);
-          p.entries.delete(id);
+          this.release(p, id);
           if (remove && !this.writing) p.pending.delete(id);
           else p.pending.add(id);
         }
@@ -120,11 +135,12 @@ export class CompactWriteIndex {
 
   async lookup<T>(db: SurrealClient, where: string, vars: Record<string, unknown>, q: number[],
     limit: number, hydrate: (ids: RecordId[]) => Promise<T[]>): Promise<T[] | undefined> {
-    if (this.busy || this.writing || !q.length || q.length > 4096 || limit > 100) return;
+    if (this.busy || this.writing || !q.length || q.length > 4096 || !Number.isSafeInteger(limit) || limit < 1 || limit > 200) return;
     const norm = magnitude(q);
     if (!norm) return;
     const { cutoff, ...filters } = vars;
-    const since = Date.parse(String(cutoff));
+    const since = cutoff === undefined ? -Infinity : Date.parse(String(cutoff));
+    if (Number.isNaN(since)) return;
     const key = JSON.stringify([where, filters, q.length]);
     const version = this.#revision;
     this.busy = true;
@@ -133,14 +149,14 @@ export class CompactWriteIndex {
       if (!p || since < p.cutoff) {
         if (p) this.discard(p);
         this.#partitions.set(key, { key, cutoff: since, userId: String(vars.userId),
-          pending: new Set(), entries: new Map(), rowBytes: q.length * 8 + 416, seeded: false });
+          pending: new Set(), entries: new Map(), vectorBytes: q.length * 8, seeded: false });
         this.trim();
         return;
       }
       this.#partitions.delete(key);
       this.#partitions.set(key, p);
       if (!p.seeded) {
-        const capacity = Math.min(65536, Math.floor((this.budget - cost(p)) / p.rowBytes));
+        const capacity = Math.min(65536, Math.floor((this.budget - cost(p)) / (p.vectorBytes + memberBytes)));
         const [rows] = await db.query<{ id: RecordId }>(
           `SELECT id FROM semiote ${where} LIMIT ${capacity + 1};`, vars, "unrelated");
         if (version !== this.#revision) return;
@@ -148,19 +164,28 @@ export class CompactWriteIndex {
         p.cutoff = since;
         for (const { id } of rows) {
           if (typeof id.id !== "string" || id.id.length > 128) { this.discard(p); return; }
-          p.pending.add(id.id);
+          const cached = this.#vectors.get(id.id);
+          if (cached) {
+            if (cached.vector.length !== q.length || (cutoff !== undefined && cached.latestNs === undefined)) {
+              this.discard(p);
+              return;
+            }
+            cached.refs++;
+            p.entries.set(id.id, cached);
+          } else p.pending.add(id.id);
         }
         p.seeded = true;
         this.trim();
         if (!this.#partitions.has(key)) return;
       }
-      // Warm in bounded batches. Never search an incomplete partition.
-      const ids: RecordId[] = [];
-      for (const id of p.pending) {
-        ids.push(new RecordId("semiote", id));
-        if (ids.length === 256) break;
-      }
-      if (ids.length) {
+      // Finish a hot partition in bounded pages rather than paying for a
+      // full database scan on every page. Never serve a partial snapshot.
+      while (p.pending.size) {
+        const ids: RecordId[] = [];
+        for (const id of p.pending) {
+          ids.push(new RecordId("semiote", id));
+          if (ids.length === pageSize) break;
+        }
         p.cutoff = since;
         const [rows] = await db.query<{ id: RecordId; embedding: number[]; created_at?: DateTime; updated_at?: DateTime }>(
           `SELECT id, embedding, created_at, updated_at FROM $ids ${where};`, { ...vars, ids }, "unrelated");
@@ -170,21 +195,29 @@ export class CompactWriteIndex {
           const created = created_at?.nanoseconds;
           const updated = updated_at?.nanoseconds;
           const latestNs = created === undefined || (updated !== undefined && updated > created) ? updated : created;
-          if (typeof latestNs !== "bigint") { this.discard(p); return; }
+          if (cutoff !== undefined && typeof latestNs !== "bigint") { this.discard(p); return; }
           const length = magnitude(embedding);
           if (!length || embedding.length !== q.length || typeof id.id !== "string" || !p.pending.has(id.id)) {
             this.discard(p);
             return;
           }
-          // Independent buffers let one removed row release its allocation.
-          p.entries.set(id.id, { id, vector: Float64Array.from(embedding), norm: length, latestNs });
+          let entry = this.#vectors.get(id.id);
+          if (!entry) {
+            entry = { id, vector: Float64Array.from(embedding), norm: length, latestNs, refs: 0 };
+            this.#vectorBytes += entry.vector.byteLength;
+            this.#vectors.set(id.id, entry);
+          }
+          entry.refs++;
+          p.entries.set(id.id, entry);
         }
         for (const id of ids) p.pending.delete(String(id.id));
+        this.trim();
       }
-      if (p.pending.size || !p.entries.size) return;
+      if (!p.entries.size) return;
       // A wider window must reseed any rows pruned during this lookup.
       p.cutoff = since;
-      const winners = nearest(p.entries, q, norm, limit, BigInt(since) * 1_000_000n);
+      const cutoffNs = cutoff === undefined ? undefined : BigInt(since) * 1_000_000n;
+      const winners = nearest(p.entries, q, norm, limit, cutoffNs, id => this.release(p, id));
       if (!winners?.length) return;
       const rows = await hydrate(winners);
       if (version !== this.#revision) return;
@@ -192,10 +225,10 @@ export class CompactWriteIndex {
       if (rows.length !== winners.length) {
         for (const { id } of winners) {
           const name = String(id);
-          p.entries.get(name)?.vector.fill(0);
-          p.entries.delete(name);
+          this.release(p, name);
           p.pending.add(name);
         }
+        this.trim();
         return;
       }
       return rows;

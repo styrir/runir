@@ -55,6 +55,21 @@ restore a verified matching copy in isolation and compare records and
 readiness first. Reconcile any newer writes before switching.
 Never roll back by changing a mode variable. Setup performs no live cutover.
 
+## Embedded vector lookup
+
+At startup the embedded service removes its managed `idx_semiote_embedding`
+HNSW index. Records and stored embeddings stay in SurrealKV. The previous
+release recreates the index during schema setup, which can extend startup.
+External databases and the noema index retain HNSW.
+
+Recall and write similarity share in-memory vectors under an estimated 64 MiB
+budget. SQL determines membership separately for each scope and checks the
+winners again. A write window expiring does not expire recall history. Cold,
+concurrent, oversized or ambiguous lookups use exact database search. A hot
+partition loads in pages of 256 records. No cache is persisted or restored.
+Exact search can select different neighbors from the previous approximate
+search. Verify recall quality on an isolated copy before rollout.
+
 ## Third-party notices
 
 **SurrealDB 4.1.0 uses Business Source License 1.1.** The platform package
