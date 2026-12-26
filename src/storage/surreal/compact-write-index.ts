@@ -60,7 +60,7 @@ export class CompactWriteIndex {
   private busy = false;
   private writing = 0;
 
-  constructor(private readonly budget = 320 * 1024 * 1024) {}
+  constructor(private readonly budget = 64 * 1024 * 1024) {}
 
   private discard(p: Partition) {
     this.#partitions.delete(p.key);
