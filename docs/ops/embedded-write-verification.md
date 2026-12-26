@@ -133,3 +133,115 @@ The original prototype was delivered by PR #18. Subsequent implementation
 in PRs #19 and #24 added ownership, shared recall, novelty and the offline
 binary conversion procedure. Those changes were included in #17 by merging
 the branches down the stack. No installed data was converted by these tests.
+
+## Verification with changes and concurrent readers
+
+The original benchmark was proposed in #18. The owner subsequently
+requested service integration in #19 and #24, requested the concurrency
+change in #24 conditional on a benchmark win, and explicitly authorized
+merging #24 into #19, #19 into #18, #18 into #17 and finally #17 into main.
+The source changes are intentional. The no-production boundary for these
+measurements applies to live data, installed services and rollout. Neither
+the offline schema migration nor deployment ran as part of this work.
+
+On the service source from b730809e, run
+`node scripts/measure-service-writes.mjs --mutations` with the same
+prerequisites. After warming each window on 7,000 synthetic records, each
+of ten operations changes one vector and timestamp, runs write lookup and
+runs vector recall. Both paths had to return the same ordered IDs, with
+the rewritten record first. All 20 passed. Process CPU and wall times
+include the update and both lookups. Memory includes the embedded engine.
+This run overlapped a separate replay process.
+
+| Window | Median CPU ms | Median wall ms | Max sampled RSS MiB | Process peak MiB so far |
+| --- | ---: | ---: | ---: | ---: |
+| 72 h | 9.52 | 25.58 | 196.26 | 249.86 |
+| 7,200 h | 16.68 | 15.34 | 319.47 | 372.58 |
+
+### Recorded concurrency comparison for #24
+
+The pre-merge decision compared 3245b8d8 to 85a63f61 in disposable
+embedded stores. Each version had 48 mixed groups across six paired
+processes. We held one update, started warm novelty, recall and write
+similarity on 7,000 vectors, submitted two more updates, released the
+first, and staggered two further updates at 0, 20, 35, 50 or 70 ms.
+Completion includes queue time. Reader results matched sequential controls.
+
+| Metric | Before | With overlap |
+| --- | ---: | ---: |
+| Group CPU median ms | 89.70 | 41.43 |
+| First queued pair median ms | 53.30 | 37.26 |
+| First queued pair p95 ms | 95.49 | 70.95 |
+| All queued writers median ms | 42.18 | 29.38 |
+| All queued writers p95 ms | 79.15 | 66.04 |
+| Fallback starts | 52 | 0 |
+
+In a second 16-trial comparison without holding the initial update,
+first-pair p95 was 49.73 vs 43.55 ms, maximum 49.73 vs 62.57 ms. Active
+writer median was 11.26 vs 12.41 ms. Individual outliers got worse.
+The percentiles describe these samples only. In a separate 256-row sweep
+of 1 through 128 mixed readers doubling each step, two bursts per setting,
+fallback starts fell from 937 to zero. At 128 readers queued writer p95
+was 3979.22 vs 45.40 ms. The subsequent #17 fixes were compared with
+85a63f61 across 96 staggered trials per version. Aggregate CPU rose 0.9%,
+median CPU rose 8.5%, and queued writer p95 was 36.84 vs 35.64 ms.
+
+A separate 85a63f61 process exercised three 7,000-vector workloads
+(novelty, recall and write similarity) with distinct queries, comparing
+cold, warm and refreshed answers to isolated controls. All 2,295 answers
+matched. In each refresh burst a row changed before readers started.
+One refresh per workload served the crowd and no fallback started.
+
+| Readers per workload | Results across three refresh bursts | Max sampled array buffers MiB | Process high-water RSS MiB |
+| ---: | ---: | ---: | ---: |
+| 1 | 3 | 43.9 | 504.1 |
+| 2 | 6 | 44.7 | 504.1 |
+| 4 | 12 | 46.2 | 504.1 |
+| 8 | 24 | 46.2 | 504.1 |
+| 16 | 48 | 45.2 | 504.1 |
+| 32 | 96 | 51.2 | 504.1 |
+| 64 | 192 | 59.2 | 504.1 |
+| 128 | 384 | 75.2 | 504.1 |
+
+The peak is cumulative across one process. It cannot isolate allocation by
+individual burst. The 64 MiB reservation covers retained index entries.
+Temporary query and hydration buffers grow with concurrency. The service
+does not promise a fixed bound on total RSS or arbitrary reader counts.
+
+### Sequence of checks
+
+The retained local Vitest log for the initial #24 implementation records
+a start at 14:45:34 UTC on December 26, 2026 and duration 171.76 seconds,
+319 files passed, 10 skipped, 3,488 tests passed and 109 skipped. The
+initial all-mode replay report was captured at 14:49:33 UTC, with 16 of
+16 passing. The original implementation commit cbe5f3d7 was authored at
+14:50:26 UTC. GitHub recorded #24 opening at 14:50:46 UTC. The native
+control recorded scope, update, erasure, race, rollback, restore and crash
+recovery passes. The isolated HTTP log recorded 11/11 warm hits. These
+are historical observations. They cannot retroactively confer hosted
+check status. The final #17 head dcb22d88 had six passing checks before
+merge, including a retry after an integration teardown conflict.
+
+### Release replay on the integrated service
+
+Run `node --import tsx scripts/turn-by-turn-replay-harness.ts --source-recall=all`.
+The rerun at 9fdf2f9c used the same service tree as b730809e, including
+the remote diagnostic correction. All four scenarios in each mode passed.
+The comparison with the saved binary service reference normalizes generated
+source handles one to one and compares context, excerpt content and order.
+The replay used isolated fixtures and did not enable source recall for users.
+
+```text
+{'total': 16, 'passed': 16, 'failed': 0, 'failedScenarioIds': []} {'positiveControls': 3, 'positiveControlFailures': 0, 'verifiedSourceIneligibleExcerpts': 0, 'verifiedSourceIneligibleCases': 12, 'verifiedSourceIneligibleReasons': ['other user', 'fact/turn path mismatch', 'session-scoped turn in another session', 'evidence-only link'], 'correctionLeaks': 0, 'correctionCases': 3, 'forbiddenFragmentHits': 0}
+pairs and changes 124 0 detail recovery 6 6
+normalized differences []
+off 4
+cross-version normalized differences 0 []
+shadow 4
+cross-version normalized differences 0 []
+on 4
+cross-version normalized differences 0 []
+on-repeat 4
+cross-version normalized differences 0 []
+one-to-one source handles 5
+```

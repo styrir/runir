@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
+const mutations = process.argv.includes("--mutations");
 const matrix = process.argv.includes("--matrix");
 const large = process.argv.includes("--over-budget");
 if (!process.argv[2] || process.argv[2].startsWith("--")) {
@@ -49,6 +50,29 @@ if (!process.argv[2] || process.argv[2].startsWith("--")) {
       for (const hours of large ? [7200] : [72, 7200]) {
         db.writeIndex?.clear();
         const scores = createHash("sha256");
+        if (mutations) {
+          const filter = { whereClause: "AND scope = 'user' AND (updated_at > <datetime>$cutoff OR created_at > <datetime>$cutoff)",
+            vars: { cutoff: age(hours / 24).toISOString() } };
+          const read = async q => {
+            const hits = await findSimilarMemories(db, "synthetic", q, hours, 5, "user", undefined, "semiote", now);
+            const { rows } = await queryVectorLeg(db, "synthetic", q, 5, filter, ACTIVE_MEMORY_FILTER, "semiote");
+            assert.deepEqual(rows.map(row => String(row.id.id)), hits.map(hit => hit.id));
+            return hits[0].id;
+          };
+          const rssBefore = process.memoryUsage.rss();
+          await read(queries[0]);
+          for (let i = 1; i < queries.length; i++) {
+            const id = "s" + i, q = queries[i];
+            const start = performance.now(), cpu = process.cpuUsage();
+            await db.query("UPDATE type::record('semiote', $id) SET embedding = $v, updated_at = $now RETURN NONE",
+              { id, v: Float64Array.from(q).buffer, now: age(0) }, { semiote: id });
+            assert.equal(await read(q), id);
+            const used = process.cpuUsage(cpu);
+            console.log(JSON.stringify({ hours, i, ms: performance.now() - start, cpu: (used.user + used.system) / 1000,
+              rssBefore, rss: process.memoryUsage.rss(), peakKiB: process.resourceUsage().maxRSS }));
+          }
+          continue;
+        }
         const expected = [];
         for (const [i, q] of queries.entries()) {
           const start = performance.now(), cpu = process.cpuUsage();
