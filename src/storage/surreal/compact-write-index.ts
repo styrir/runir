@@ -8,12 +8,13 @@ export type IndexEffect = "unrelated" | { semiote: string | readonly string[] }
 
 type Entry = { id: RecordId; vector: Float64Array; norm: number; refs: number; latestNs?: bigint };
 // Count vector storage once across partitions. Charge each membership for
-// map/ID overhead and reserve enough for the next page before dispatch.
-const pageSize = 256;
+// map/ID overhead and reserve enough for both in-flight pages before dispatch.
+const pageSize = 128;
+const batchSize = pageSize * 2;
 const memberBytes = 416;
 function cost(p: Partition) {
   return 1024 + p.key.length * 2 + (p.entries.size + p.pending.size) * memberBytes
-    + Math.min(pageSize, p.pending.size) * p.vectorBytes;
+    + Math.min(batchSize, p.pending.size) * p.vectorBytes;
 }
 
 type Partition = {
@@ -133,6 +134,97 @@ export class CompactWriteIndex {
     finally { this.writing--; }
   }
 
+  // Only an embedded owner can admit background work across request lifetimes.
+  async warmRecall(db: SurrealClient, where: string, vars: Record<string, unknown>, dimension: number) {
+    if (!db.work?.accepting || this.busy || this.writing) return;
+    const p = this.#partitions.get(JSON.stringify([where, vars, dimension]));
+    if (!p || p.seeded) return;
+    const version = this.#revision;
+    this.busy = true;
+    try {
+      await db.work.run(() => this.populate(db, p, where, vars, dimension, -Infinity, version));
+      // A mutation invalidates the in-flight page. Earlier committed pages
+      // already received the normal per-ID invalidation. Retain them so a
+      // burst of captures cannot starve this partition by restarting it.
+      if (!db.work.accepting) this.discard(p);
+    } catch {
+      this.discard(p);
+    } finally { this.busy = false; }
+  }
+
+  private async populate(db: SurrealClient, p: Partition, where: string, vars: Record<string, unknown>,
+    dimension: number, since: number, version: number) {
+    if (!p.seeded) {
+      const capacity = Math.min(65536, Math.floor((this.budget - cost(p)) / (p.vectorBytes + memberBytes)));
+      const [rows] = await db.query<{ id: RecordId }>(
+        `SELECT id FROM semiote ${where} LIMIT ${capacity + 1};`, vars, "unrelated");
+      if (version !== this.#revision || db.work?.accepting === false) return;
+      if (rows.length > capacity) { this.discard(p); return; }
+      p.cutoff = since;
+      for (const { id } of rows) {
+        if (typeof id.id !== "string" || id.id.length > 128) { this.discard(p); return; }
+        const cached = this.#vectors.get(id.id);
+        if (cached) {
+          if (cached.vector.length !== dimension || (vars.cutoff !== undefined && cached.latestNs === undefined)) {
+            this.discard(p);
+            return;
+          }
+          cached.refs++;
+          p.entries.set(id.id, cached);
+        } else p.pending.add(id.id);
+      }
+      p.seeded = true;
+      this.trim();
+      if (!this.#partitions.has(p.key)) return;
+    }
+    // Finish a hot partition in bounded pages rather than paying for a
+    // full database scan on every page. Never serve a partial snapshot.
+    while (p.pending.size) {
+      const ids: RecordId[] = [];
+      for (const id of p.pending) {
+        ids.push(new RecordId("semiote", id));
+        if (ids.length === batchSize) break;
+      }
+      p.cutoff = since;
+      const read = async (page: RecordId[]) => {
+        const [rows] = await db.query<{ id: RecordId; embedding: number[]; created_at?: DateTime; updated_at?: DateTime }>(
+          `SELECT id, embedding, created_at, updated_at FROM $ids ${where};`, { ...vars, ids: page }, "unrelated");
+        return rows;
+      };
+      // A rejected page must not leave a sibling running past drain or retry.
+      const pages = [read(ids.slice(0, pageSize))];
+      if (ids.length > pageSize) pages.push(read(ids.slice(pageSize)));
+      const results = await Promise.allSettled(pages);
+      if (version !== this.#revision || db.work?.accepting === false) return;
+      const rows = results.flatMap(result => {
+        if (result.status === "rejected") throw result.reason;
+        return result.value;
+      });
+      for (const { id, embedding, created_at, updated_at } of rows) {
+        // SQL accepts either timestamp strictly after the cutoff, even by one nanosecond.
+        const created = created_at?.nanoseconds;
+        const updated = updated_at?.nanoseconds;
+        const latestNs = created === undefined || (updated !== undefined && updated > created) ? updated : created;
+        if (vars.cutoff !== undefined && typeof latestNs !== "bigint") { this.discard(p); return; }
+        const length = magnitude(embedding);
+        if (!length || embedding.length !== dimension || typeof id.id !== "string" || !p.pending.has(id.id)) {
+          this.discard(p);
+          return;
+        }
+        let entry = this.#vectors.get(id.id);
+        if (!entry) {
+          entry = { id, vector: Float64Array.from(embedding), norm: length, latestNs, refs: 0 };
+          this.#vectorBytes += entry.vector.byteLength;
+          this.#vectors.set(id.id, entry);
+        }
+        entry.refs++;
+        p.entries.set(id.id, entry);
+      }
+      for (const id of ids) p.pending.delete(String(id.id));
+      this.trim();
+    }
+  }
+
   async lookup<T>(db: SurrealClient, where: string, vars: Record<string, unknown>, q: number[],
     limit: number, hydrate: (ids: RecordId[]) => Promise<T[]>): Promise<T[] | undefined> {
     if (this.busy || this.writing || !q.length || q.length > 4096 || !Number.isSafeInteger(limit) || limit < 1 || limit > 200) return;
@@ -155,63 +247,9 @@ export class CompactWriteIndex {
       }
       this.#partitions.delete(key);
       this.#partitions.set(key, p);
-      if (!p.seeded) {
-        const capacity = Math.min(65536, Math.floor((this.budget - cost(p)) / (p.vectorBytes + memberBytes)));
-        const [rows] = await db.query<{ id: RecordId }>(
-          `SELECT id FROM semiote ${where} LIMIT ${capacity + 1};`, vars, "unrelated");
-        if (version !== this.#revision) return;
-        if (rows.length > capacity) { this.discard(p); return; }
-        p.cutoff = since;
-        for (const { id } of rows) {
-          if (typeof id.id !== "string" || id.id.length > 128) { this.discard(p); return; }
-          const cached = this.#vectors.get(id.id);
-          if (cached) {
-            if (cached.vector.length !== q.length || (cutoff !== undefined && cached.latestNs === undefined)) {
-              this.discard(p);
-              return;
-            }
-            cached.refs++;
-            p.entries.set(id.id, cached);
-          } else p.pending.add(id.id);
-        }
-        p.seeded = true;
-        this.trim();
-        if (!this.#partitions.has(key)) return;
-      }
-      // Finish a hot partition in bounded pages rather than paying for a
-      // full database scan on every page. Never serve a partial snapshot.
-      while (p.pending.size) {
-        const ids: RecordId[] = [];
-        for (const id of p.pending) {
-          ids.push(new RecordId("semiote", id));
-          if (ids.length === pageSize) break;
-        }
-        p.cutoff = since;
-        const [rows] = await db.query<{ id: RecordId; embedding: number[]; created_at?: DateTime; updated_at?: DateTime }>(
-          `SELECT id, embedding, created_at, updated_at FROM $ids ${where};`, { ...vars, ids }, "unrelated");
-        if (version !== this.#revision) return;
-        for (const { id, embedding, created_at, updated_at } of rows) {
-          // SQL accepts either timestamp strictly after the cutoff, even by one nanosecond.
-          const created = created_at?.nanoseconds;
-          const updated = updated_at?.nanoseconds;
-          const latestNs = created === undefined || (updated !== undefined && updated > created) ? updated : created;
-          if (cutoff !== undefined && typeof latestNs !== "bigint") { this.discard(p); return; }
-          const length = magnitude(embedding);
-          if (!length || embedding.length !== q.length || typeof id.id !== "string" || !p.pending.has(id.id)) {
-            this.discard(p);
-            return;
-          }
-          let entry = this.#vectors.get(id.id);
-          if (!entry) {
-            entry = { id, vector: Float64Array.from(embedding), norm: length, latestNs, refs: 0 };
-            this.#vectorBytes += entry.vector.byteLength;
-            this.#vectors.set(id.id, entry);
-          }
-          entry.refs++;
-          p.entries.set(id.id, entry);
-        }
-        for (const id of ids) p.pending.delete(String(id.id));
-        this.trim();
+      if (!p.seeded || p.pending.size) {
+        await this.populate(db, p, where, vars, q.length, since, version);
+        if (version !== this.#revision || !p.seeded || p.pending.size) return;
       }
       if (!p.entries.size) return;
       // A wider window must reseed any rows pruned during this lookup.

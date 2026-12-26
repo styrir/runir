@@ -864,6 +864,9 @@ export async function queryVectorLeg(
     raw = ranked.length > limit && !(ranked[limit - 1].score > ranked[limit].score)
       ? await search()
       : ranked.slice(0, limit);
+    if (!compact && raw.length && activeFilter === ACTIVE_MEMORY_FILTER) {
+      void db.writeIndex.warmRecall(db, where, vars, embedding.length);
+    }
   } else {
     const results = await db.query<{ id: RecordId }>(
       `SELECT id FROM ${tableName} ${where} AND embedding <|${limit},300|> $qvec;`,

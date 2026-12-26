@@ -65,8 +65,11 @@ External databases and the noema index retain HNSW.
 Recall and write similarity share in-memory vectors under an estimated 64 MiB
 budget. SQL determines membership separately for each scope and checks the
 winners again. A write window expiring does not expire recall history. Cold,
-concurrent, oversized or ambiguous lookups use exact database search. A hot
-partition loads in pages of 256 records. No cache is persisted or restored.
+concurrent, oversized or ambiguous lookups use exact database search. The first nonempty active
+recall can start one background load per embedded owner. It reads up to two
+128-record pages concurrently. Requests during the load use exact SQL. After
+a write interrupts loading, a later lookup may finish the remaining pages
+synchronously. Shutdown drains outstanding reads. No cache is persisted or restored.
 Exact search can select different neighbors from the previous approximate
 search. Verify recall quality on an isolated copy before rollout.
 

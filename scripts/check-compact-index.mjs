@@ -24,9 +24,21 @@ async function verify() {
   const db = await openServiceStorage(config);
   const original = db.query.bind(db);
   const control = { embedded: true, query: original };
-  const recall = async (user = "alpha", filter = resolveScopeFilter("user"), active = ACTIVE_MEMORY_FILTER) => {
+  const jobs = new Set();
+  const warmRecall = db.writeIndex.warmRecall.bind(db.writeIndex);
+  db.writeIndex.warmRecall = (...args) => {
+    const job = warmRecall(...args);
+    jobs.add(job);
+    return job.finally(() => jobs.delete(job));
+  };
+  const request = async (user = "alpha", filter = resolveScopeFilter("user"), active = ACTIVE_MEMORY_FILTER) => {
     const { rows } = await queryVectorLeg(db, user, q, 5, filter, active, "semiote");
     return rows.map(row => String(row.id.id));
+  };
+  const recall = async (...args) => {
+    const ids = await request(...args);
+    await Promise.all(jobs);
+    return ids;
   };
   let hits = 0, loads = 0;
   db.query = async (sql, ...rest) => {
@@ -46,7 +58,27 @@ async function verify() {
     if (process.argv[3] === "recover") {
       assert.deepEqual(await warm(), ["after-restore"]);
       assert.deepEqual(await recall(), ["after-restore"]);
-      console.log("crash recovery passed");
+      db.writeIndex.clear();
+      const entered = Promise.withResolvers(), resume = Promise.withResolvers();
+      db.query = async (sql, ...rest) => {
+        if (sql.includes("embedding, created_at, updated_at FROM $ids")) {
+          entered.resolve();
+          await resume.promise;
+        }
+        return original(sql, ...rest);
+      };
+      try {
+        assert.deepEqual(await request(), ["after-restore"]);
+        await Promise.race([entered.promise, Promise.all(jobs).then(() => assert.fail("missing warmup"))]);
+        let closed = false;
+        const closing = db.close().then(() => { closed = true; });
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(db.work.accepting, false);
+        assert.equal(closed, false);
+        resume.resolve();
+        await closing;
+      } finally { resume.resolve(); }
+      console.log("crash recovery and shutdown during warmup passed");
       return;
     }
     // Upgrade an existing store, then exercise the old setup path for rollback.
@@ -225,6 +257,49 @@ async function verify() {
     await db.query("INSERT INTO semiote $rows RETURN NONE;", { rows });
     const expectedBatch = (await lookup(control, "batch")).map(row => row.id);
     assert.equal(expectedBatch[0], "batch269");
+    // Freeze both background reads. A new request must finish through SQL
+    // without waiting, starting another loader or seeing half a batch.
+    const counted = db.query;
+    for (const stage of ["failure", "delete", "drain"]) {
+      db.writeIndex.clear();
+      const entered = Promise.withResolvers(), resume = Promise.withResolvers();
+      let pages = 0;
+      db.query = async (sql, ...rest) => {
+        const result = await counted(sql, ...rest);
+        if (sql.includes("embedding, created_at, updated_at FROM $ids")) {
+          const page = ++pages;
+          assert.ok(rest[0].ids.length <= 128);
+          if (page === 2) entered.resolve();
+          if (page === 1 && stage === "failure") throw Error("injected first page failure");
+          await resume.promise;
+        }
+        return result;
+      };
+      try {
+        assert.deepEqual(await request("batch"), expectedBatch);
+        assert.ok(jobs.size);
+        await Promise.race([entered.promise, Promise.all(jobs).then(() => assert.fail("missing sibling page"))]);
+        const before = hits;
+        assert.deepEqual(await request("batch"), expectedBatch);
+        assert.equal(hits, before);
+        assert.equal(pages, 2);
+        if (stage === "delete") await deleteMemoryById(db, "batch269", "batch", "hard-delete");
+        if (stage === "drain") {
+          await assert.rejects(maintainEmbeddedStore(db, assert.fail, 10, assert.fail), /storage_drain_timeout/);
+        }
+      } finally {
+        resume.resolve();
+        await Promise.all(jobs);
+        db.query = counted;
+      }
+      if (stage === "delete") {
+        assert.equal(pages, 2);
+        assert.deepEqual(await recall("batch"), (await lookup(control, "batch")).map(row => row.id));
+        await db.query("INSERT INTO semiote $rows RETURN NONE;", { rows: rows.slice(-1) });
+      }
+      assert.deepEqual(await recall("batch"), expectedBatch);
+    }
+    db.writeIndex.clear();
     // The tiny index cannot hold the partition. Every attempt must stay exact.
     for (let i = 0; i < 3; i++) {
       const result = await queryVectorLeg(limited, "batch", q, 5, resolveScopeFilter("user"), ACTIVE_MEMORY_FILTER, "semiote");
