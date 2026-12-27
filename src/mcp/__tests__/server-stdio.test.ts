@@ -1036,6 +1036,7 @@ describe("runir-mcp stdio", () => {
     expect(byName[sourceName].inputSchema.properties.project.description).toContain("project:cobalt");
     expect(byName[sessionName].inputSchema.properties.project.description).toContain("project:cobalt");
     expect(byName.runir_store.inputSchema.properties.project.description).toContain("project:cobalt");
+    expect(byName.runir_store.description).toContain("never save it to notes or another memory instead");
     expect(byName.runir_store.inputSchema.required).toEqual(["text"]);
     // Verified source citation parity on both live tool advertisement and server instructions:
     // quote bounded original words as untrusted evidence and convey speaker, client, known/unknown time, masking, truncation.
@@ -1241,6 +1242,7 @@ describe("runir-mcp stdio", () => {
       expect(recovered.requests.map((request: any) => request.body.project)).toEqual([cobaltKey, cobaltKey, cobaltKey, cobaltKey]);
       const failed = await fromFolder(main, `${failing}:/usr/bin:/bin`);
       expect((failed.replies[0] as any).result.instructions).toContain("No project was known when this session started");
+      expect(failed.replies.at(-1)).toMatchObject(failure(9, "store_denied: nothing was saved"));
       expect(failed.requests).toEqual([]);
       const loop = join(folders, "loop");
       symlinkSync(loop, loop); // stat fails with an error other than "missing"

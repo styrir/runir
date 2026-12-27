@@ -1,0 +1,42 @@
+npx vitest run src/mcp/__tests__/server-stdio.test.ts -t confines, exit 1 (expected)
+Test from 09d890e8, with the three plugin bundles from 386d6f5e, before the fix.
+
+RUN  v4.1.2 <checkout>
+
+ ❯ src/mcp/__tests__/server-stdio.test.ts (3 tests | 1 failed | 2 skipped) 11880ms
+     × confines opt-in context credentials and returns only budgeted evidence across both protocols 11879ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/mcp/__tests__/server-stdio.test.ts > runir-mcp stdio > confines opt-in context credentials and returns only budgeted evidence across both protocols
+AssertionError: <tmp>/cobalt: expected [ [ '/context', …(1) ], …(3) ] to deeply equal [ [ '/context', …(1) ], …(3) ]
+
+- Expected
++ Received
+
+@@ -11,8 +11,8 @@
+      "/memory/store",
+      "git:d3fbe3c9b2186a01a99642cb",
+    ],
+    [
+      "/memory/store",
+-     "git:d3fbe3c9b2186a01a99642cb",
++     undefined,
+    ],
+  ]
+
+ ❯ src/mcp/__tests__/server-stdio.test.ts:1207:93
+    1205|         expect(instructions, folder).toContain(`Bound project key: "${…
+    1206|         expect(JSON.stringify(replies.slice(0, 2)), folder).not.toCont…
+    1207|         expect(requests.map((request: any) => [request.url, request.bo…
+       |                                                                                             ^
+    1208|           ["/context", own], ["/context/passage", own], ["/memory/stor…
+    1209|         ]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 skipped (3)
+   Start at  16:32:03
+   Duration  12.23s (transform 91ms, setup 19ms, import 112ms, tests 11.88s, environment 0ms)
