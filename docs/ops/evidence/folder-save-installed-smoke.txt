@@ -1,0 +1,12 @@
+npm run test:runir-mcp:installed at d40bae9865b8d36026c3f4b35d4ca21963f3ce4c, exit 0
+Temporary paths shortened to <tmp>.
+
+  PASS fresh build matches all three packages: 006ee7a1d2dc3bb1d96807162840259b400177d76291243f21087dbeeaa52ffc
+staging under <tmp>
+→ claude: node <tmp>/claude-home/.claude/plugins/cache/runir-local/runir-claudecode/installed/mcp/runir-mcp.mjs (cwd=<tmp>/claude-home/.claude/plugins/cache/runir-local/runir-claudecode/installed)
+  PASS claude: config-derived legacy wire fixture
+→ codex: node ./mcp/runir-mcp.mjs (cwd=<tmp>/codex-home/.codex/plugins/cache/runir-local/runir-codex/installed)
+  PASS codex: config-derived legacy wire fixture
+
+runir-mcp-installed-smoke: OK
+sha256 006ee7a1d2dc3bb1d96807162840259b400177d76291243f21087dbeeaa52ffc
