@@ -268,7 +268,7 @@ describe("runConsolidationForScope", () => {
       db, "user1", "session", embedText, new Map(), "api-key",
     );
     expect(mockFetchAllActiveMemoriesForScope).toHaveBeenCalledTimes(1);
-    expect(mockFetchAllActiveMemoriesForScope).toHaveBeenCalledWith(db, "user1", "session", 100000, 0, "semiote");
+    expect(mockFetchAllActiveMemoriesForScope).toHaveBeenCalledWith(db, "user1", "session", 100000, 0, "semiote", null);
   });
 
   it("archives old inactive memories", async () => {
