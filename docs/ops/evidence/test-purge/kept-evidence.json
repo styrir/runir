@@ -8,7 +8,7 @@
   ]
  },
  {
-  "case": "src/__tests__/canonical-context.test.ts > canonical-context > fingerprintWorkspacePath (Rúnir-78sy.3) > equals fp24(normalizePath(path)) and is trailing-slash / backslash invariant",
+  "case": "src/__tests__/canonical-context.test.ts > canonical-context > fingerprintWorkspacePath (<id>) > equals fp24(normalizePath(path)) and is trailing-slash / backslash invariant",
   "ci_runs": [],
   "local_agent_sessions": 1,
   "local_days": [
@@ -32,7 +32,7 @@
   ]
  },
  {
-  "case": "src/__tests__/hooks-capture-integration.test.ts > POST /hooks/capture integration (MIM-58) > links real HTTP extraction through corrected compressed indices and drops reworded completed exchanges",
+  "case": "src/__tests__/hooks-capture-integration.test.ts > POST /hooks/capture integration (<id>) > links real HTTP extraction through corrected compressed indices and drops reworded completed exchanges",
   "ci_runs": [],
   "local_agent_sessions": 1,
   "local_days": [
@@ -40,7 +40,7 @@
   ]
  },
  {
-  "case": "src/__tests__/hooks-capture-integration.test.ts > POST /hooks/capture integration (MIM-58) > retries after extraction throws and after a missing API key",
+  "case": "src/__tests__/hooks-capture-integration.test.ts > POST /hooks/capture integration (<id>) > retries after extraction throws and after a missing API key",
   "ci_runs": [],
   "local_agent_sessions": 1,
   "local_days": [
@@ -56,7 +56,7 @@
   ]
  },
  {
-  "case": "src/__tests__/hooks-recall-integration.test.ts > POST /hooks/recall — postProcessRecallResults pipeline (MIM-69) > access tracking uses accessTrackedIds from postProcessRecallResults, not all IDs",
+  "case": "src/__tests__/hooks-recall-integration.test.ts > POST /hooks/recall — postProcessRecallResults pipeline (<id>) > access tracking uses accessTrackedIds from postProcessRecallResults, not all IDs",
   "ci_runs": [],
   "local_agent_sessions": 2,
   "local_days": [
@@ -88,7 +88,7 @@
   ]
  },
  {
-  "case": "src/__tests__/memory-store-identity-spoof.test.ts > memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07) > injected atomicFact matching a conflicting candidate does NOT supersede; persisted upsertMemory metadata carries no injected atomicFact",
+  "case": "src/__tests__/memory-store-identity-spoof.test.ts > memory-store-identity-spoof (<id> Q4 U0, 2026-07-07) > injected atomicFact matching a conflicting candidate does NOT supersede; persisted upsertMemory metadata carries no injected atomicFact",
   "ci_runs": [],
   "local_agent_sessions": 3,
   "local_days": [
@@ -235,7 +235,7 @@
   ]
  },
  {
-  "case": "src/__tests__/recall-output-rendering.test.ts > formatRecallInjection depth-aware rendering (MIM-69) > a stored kept-both link dates both selected lines and notes the difference without naming one current",
+  "case": "src/__tests__/recall-output-rendering.test.ts > formatRecallInjection depth-aware rendering (<id>) > a stored kept-both link dates both selected lines and notes the difference without naming one current",
   "ci_runs": [],
   "local_agent_sessions": 1,
   "local_days": [
@@ -243,7 +243,7 @@
   ]
  },
  {
-  "case": "src/__tests__/recall-output-rendering.test.ts > formatRecallInjection depth-aware rendering (MIM-69) > dates either lone endpoint 30 days apart without declaring a winner or granting permission",
+  "case": "src/__tests__/recall-output-rendering.test.ts > formatRecallInjection depth-aware rendering (<id>) > dates either lone endpoint 30 days apart without declaring a winner or granting permission",
   "ci_runs": [],
   "local_agent_sessions": 2,
   "local_days": [
@@ -251,7 +251,7 @@
   ]
  },
  {
-  "case": "src/__tests__/recall-output-rendering.test.ts > formatRecallInjection depth-aware rendering (MIM-69) > depth='full' or depth=undefined produces full text (backward compatible)",
+  "case": "src/__tests__/recall-output-rendering.test.ts > formatRecallInjection depth-aware rendering (<id>) > depth='full' or depth=undefined produces full text (backward compatible)",
   "ci_runs": [],
   "local_agent_sessions": 1,
   "local_days": [
@@ -259,7 +259,7 @@
   ]
  },
  {
-  "case": "src/__tests__/recall-output-rendering.test.ts > formatRecallInjection depth-aware rendering (MIM-69) > leaves a retired partner unmentioned even if it retired between selection and the link read",
+  "case": "src/__tests__/recall-output-rendering.test.ts > formatRecallInjection depth-aware rendering (<id>) > leaves a retired partner unmentioned even if it retired between selection and the link read",
   "ci_runs": [],
   "local_agent_sessions": 2,
   "local_days": [
@@ -267,7 +267,7 @@
   ]
  },
  {
-  "case": "src/__tests__/recall-rerank-budget.test.ts > rerank stage budget enforcement (Rúnir-ogkn.3) > normal (fast) reranker path is unchanged — reranker reorders, no timeout",
+  "case": "src/__tests__/recall-rerank-budget.test.ts > rerank stage budget enforcement (<id>) > normal (fast) reranker path is unchanged — reranker reorders, no timeout",
   "ci_runs": [],
   "local_agent_sessions": 1,
   "local_days": [
@@ -315,7 +315,7 @@
   ]
  },
  {
-  "case": "src/__tests__/relevance-gate.test.ts > relevanceGateDrops (Rúnir-2i8k) > NEVER fires on the RRF fallback — a hit with no reranker stage is not gated",
+  "case": "src/__tests__/relevance-gate.test.ts > relevanceGateDrops (<id>) > NEVER fires on the RRF fallback — a hit with no reranker stage is not gated",
   "ci_runs": [],
   "local_agent_sessions": 1,
   "local_days": [
@@ -323,7 +323,7 @@
   ]
  },
  {
-  "case": "src/__tests__/relevance-gate.test.ts > relevanceGateDrops (Rúnir-2i8k) > drops an automatic-hook turn with no reranker score when the prompt shares no topical word with any selected memory",
+  "case": "src/__tests__/relevance-gate.test.ts > relevanceGateDrops (<id>) > drops an automatic-hook turn with no reranker score when the prompt shares no topical word with any selected memory",
   "ci_runs": [],
   "local_agent_sessions": 4,
   "local_days": [
@@ -332,7 +332,7 @@
   ]
  },
  {
-  "case": "src/__tests__/relevance-gate.test.ts > relevanceGateDrops (Rúnir-2i8k) > keeps every other unscored turn: a related prompt, a deliberate search, a continuity request, the floor off",
+  "case": "src/__tests__/relevance-gate.test.ts > relevanceGateDrops (<id>) > keeps every other unscored turn: a related prompt, a deliberate search, a continuity request, the floor off",
   "ci_runs": [],
   "local_agent_sessions": 1,
   "local_days": [
@@ -455,7 +455,7 @@
   "local_days": []
  },
  {
-  "case": "src/__tests__/supersession-judge-factory.test.ts > buildSupersessionJudge (handle) > keeps both without an LLM call when only provenance blocks differ (Rúnir-szl)",
+  "case": "src/__tests__/supersession-judge-factory.test.ts > buildSupersessionJudge (handle) > keeps both without an LLM call when only provenance blocks differ (<id>)",
   "ci_runs": [],
   "local_agent_sessions": 1,
   "local_days": [
@@ -529,7 +529,7 @@
   ]
  },
  {
-  "case": "src/__tests__/write-arbitrator-unit.test.ts > write-arbitrator unit tests (MIM-57) > skip: exact duplicate via in-memory cache",
+  "case": "src/__tests__/write-arbitrator-unit.test.ts > write-arbitrator unit tests (<id>) > skip: exact duplicate via in-memory cache",
   "ci_runs": [],
   "local_agent_sessions": 1,
   "local_days": [

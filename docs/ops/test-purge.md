@@ -38,7 +38,7 @@ The drop comes from the workflow, not from the removed cases:
 
 ## What was removed
 
-Every entry is in [`deletions.json`](evidence/test-purge/deletions.json) with its ground, the surviving case that covers it where one applies, and the reviewer's reasoning.
+Every entry is in [`deletions.json`](evidence/test-purge/deletions.json) with its ground, the surviving case that covers it where one applies, and the reviewer's reasoning. Tracker ids that appear inside test titles are written as `<id>` in these files.
 
 | Group | Count |
 | --- | --- |

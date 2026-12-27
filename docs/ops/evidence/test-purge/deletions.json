@@ -45,7 +45,7 @@
    "case": "uses custom model and timeout",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/extract-timeout.test.ts > extractMemories timeout (MIM-41) > uses opts.model in the request body",
+   "covered_by": "src/__tests__/extract-timeout.test.ts > extractMemories timeout (<id>) > uses opts.model in the request body",
    "review": "The only assertion is body.model from opts.model; timeoutMs is never asserted. extract-timeout.test.ts asserts the same override on the request body."
   },
   {
@@ -149,7 +149,7 @@
    "case": "startConsolidationScheduler > handles startup backlog replay",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/consolidation.test.ts > startConsolidationScheduler > startup backlog replay targets the semiote table, not the legacy 'memories' default (Rúnir-6btb)",
+   "covered_by": "src/__tests__/consolidation.test.ts > startConsolidationScheduler > startup backlog replay targets the semiote table, not the legacy 'memories' default (<id>)",
    "review": "Both cases use the same backlog entry, the same one-shot db.query mock and the same startConsolidationScheduler call, which drives the startup replay loop in consolidation.ts (lines 817-859). This case only asserts that runStalenessCoreNoLock was called. The surviving case asserts it was called with tableName \"semiote\", which also fails whenever no call happens, so it catches every defect this one can."
   },
   {
@@ -157,7 +157,7 @@
    "case": "does not throw when text_norm is NONE (option<string> — the query must be NONE-safe)",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/continuity-gaps-handoff-cue-repro.test.ts > Rúnir-78sy.7 Part A: sessionHasHandoff SQL ≡ matchesHandoffCue fixture matrix (live DB) > executes every matrix row against the real broadened query and asserts SQL verdict === JS verdict",
+   "covered_by": "src/__tests__/continuity-gaps-handoff-cue-repro.test.ts > <id> Part A: sessionHasHandoff SQL ≡ matchesHandoffCue fixture matrix (live DB) > executes every matrix row against the real broadened query and asserts SQL verdict === JS verdict",
    "review": "The matrix case's 'text_norm = NONE' row (sess-none-text-norm: no text_norm, memoryRole or active) calls the live sessionHasHandoff with the same arguments. It goes to the final branch and expects the verdict to equal matchesHandoffCue(\"\"), which is false. sessionHasHandoff (continuity-gaps.ts:252-262) is a single SELECT with no caching and no other state, so a throw or a true result on that row already fails the matrix case. The second case adds no failure mode, and when run alone it is weaker because the row is never created. The batch file lists no protected good cases for this file. The comment above the NONE row (about lines 170-173) mentions the separate 'does not throw' test and should be trimmed along with the deletion."
   },
   {
@@ -306,15 +306,15 @@
   },
   {
    "file": "src/__tests__/extract-timeout.test.ts",
-   "case": "extractMemories timeout (MIM-41) > existing callers with 5 args (onReject) still work",
+   "case": "extractMemories timeout (<id>) > existing callers with 5 args (onReject) still work",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/extract-timeout.test.ts > extractMemories timeout (MIM-41) > existing callers with 4 args still work",
+   "covered_by": "src/__tests__/extract-timeout.test.ts > extractMemories timeout (<id>) > existing callers with 4 args still work",
    "review": "Compared lines 147-191. Both cases mock the same 200 response with an empty facts array and assert only that the result is []. The extra onReject spy is never asserted, and with no facts there is nothing to reject. A defect that breaks one case breaks the other."
   },
   {
    "file": "src/__tests__/extraction-pipeline-integration.test.ts",
-   "case": "extraction pipeline integration (MIM-53) > fact rejected by confidence gate < 0.7",
+   "case": "extraction pipeline integration (<id>) > fact rejected by confidence gate < 0.7",
    "action": "trim",
    "ground": "cannot_fail",
    "covered_by": null,
@@ -330,10 +330,10 @@
   },
   {
    "file": "src/__tests__/format-at-depth.test.ts",
-   "case": "formatAtDepth (MIM-56) > edge: null/undefined entry fields handled gracefully",
+   "case": "formatAtDepth (<id>) > edge: null/undefined entry fields handled gracefully",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/format-at-depth.test.ts > formatAtDepth (MIM-56) > edge: single sentence no terminal punctuation",
+   "covered_by": "src/__tests__/format-at-depth.test.ts > formatAtDepth (<id>) > edge: single sentence no terminal punctuation",
    "review": "The input {text: 'valid text'} has no l0, abstract or l2. The surviving case's {text: 'no punctuation here'} has the same shape. Both go through extractFirstSentence with no sentence boundary (recall-selection.ts 35-70) and assert that the text comes back unchanged."
   },
   {
@@ -410,10 +410,10 @@
   },
   {
    "file": "src/__tests__/hooks-recall-integration.test.ts",
-   "case": "POST /hooks/recall path-scoped recall (MIM-71) > /hooks/recall with body.path: null-path hits scored at 0.70x, path-matched unchanged",
+   "case": "POST /hooks/recall path-scoped recall (<id>) > /hooks/recall with body.path: null-path hits scored at 0.70x, path-matched unchanged",
    "action": "trim",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/hooks-recall-integration.test.ts > POST /hooks/recall path-scoped recall (MIM-71) > /hooks/recall with body.path: calls resolvePathRecallFilter (not resolveAttributionFilter for path)",
+   "covered_by": "src/__tests__/hooks-recall-integration.test.ts > POST /hooks/recall path-scoped recall (<id>) > /hooks/recall with body.path: calls resolvePathRecallFilter (not resolveAttributionFilter for path)",
    "review": "applyPathScorePenalty is mocked in this file, and no assertion reads the output of the local 0.70 copy, so removing it loses nothing. The real multiplier in src/recall/query/scope-predicate.ts:205-212 is tested in src/__tests__/path-recall-filter.test.ts:40-47. The path argument assertion repeats the sibling's toHaveBeenCalledWith(expect.any(Array), path) with an identical request. The proposed removal of the path-undefined assertion is refused: the value has passed through our route and ranking stages, and the assertion would fail if an earlier stage stamped a path on a null-path hit, which would silently skip the penalty. Applied in part: the path-penalty assertion was restored after the applier showed it was not covered elsewhere."
   },
   {
@@ -437,7 +437,7 @@
    "case": "hook endpoints – userId resolution > /hooks/session-end propagates explicit body.userId to the watermark without raw-turn writes",
    "action": "trim",
    "ground": "duplicate",
-   "covered_by": "/hooks/session-end no-LLM contract (Rúnir-y5on/Rúnir-sq3s) > advances the watermark without raw turn writes or extraction",
+   "covered_by": "/hooks/session-end no-LLM contract (<id>/<id>) > advances the watermark without raw turn writes or extraction",
    "review": "The survivor uses the same userId 'agent-hermes' on the same route with no prior watermark and asserts all three functions are not called, along with the extraction passes. The no-write behaviour does not depend on how userId is resolved."
   },
   {
@@ -445,7 +445,7 @@
    "case": "hook endpoints – userId resolution > /hooks/session-end falls back to cfg.userId for the watermark without raw-turn writes",
    "action": "trim",
    "ground": "duplicate",
-   "covered_by": "/hooks/session-end no-LLM contract (Rúnir-y5on/Rúnir-sq3s) > advances the watermark without raw turn writes or extraction",
+   "covered_by": "/hooks/session-end no-LLM contract (<id>/<id>) > advances the watermark without raw turn writes or extraction",
    "review": "The survivor asserts the same three no-write expectations on the same code path, which has no write branch that depends on whether userId came from the body or cfg. Only the fallback userId assertions are unique to this case."
   },
   {
@@ -490,10 +490,10 @@
   },
   {
    "file": "src/__tests__/memory-query-splitwindow.test.ts",
-   "case": "runHybridQueryWithEvidenceTable candidate window is fixed at candidateLimit (post Rúnir-tp2w.3 strip) > noema merge is clamped to candidateLimit, not widened — a 30-row fused pool still merges to candidateLimit's window",
+   "case": "runHybridQueryWithEvidenceTable candidate window is fixed at candidateLimit (post <id> strip) > noema merge is clamped to candidateLimit, not widened — a 30-row fused pool still merges to candidateLimit's window",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "runHybridQueryWithEvidenceTable candidate window is fixed at candidateLimit (post Rúnir-tp2w.3 strip) > default path (reranker off): candidatePoolIds == preRerankerIds, merge gets candidateLimit",
+   "covered_by": "runHybridQueryWithEvidenceTable candidate window is fixed at candidateLimit (post <id> strip) > default path (reranker off): candidatePoolIds == preRerankerIds, merge gets candidateLimit",
    "review": "It has the same setup as the default-path case (makeDb(30), limit 5, NOEMA policy, reranker off), and each of its assertions (one capture, legFetchLimit 15, fusionCandidateLimit 15, one merge call with 15) is made there, apart from the capture-length check which is also there. Note that the whole file is in vitest.config.ts's exclude list, so neither case currently runs."
   },
   {
@@ -517,8 +517,8 @@
    "case": "queryBm25Leg multi-token native scored path (tp2w.1) > maps native bm25score to scoreStages and computes matchedTerms by token-containment",
    "action": "trim",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/memory-query.test.ts > queryBm25Leg tokenized OR-term construction (MIM-70) > uses native @1,OR@ scored contract for multi-token input",
-   "review": "The MIM-70 case asserts the same two SQL strings plus 'text_norm @1,OR@' against the same multi-token SQL template (only the table name is interpolated differently). The score mapping and token-containment checks, which are what this case adds, remain."
+   "covered_by": "src/__tests__/memory-query.test.ts > queryBm25Leg tokenized OR-term construction (<id>) > uses native @1,OR@ scored contract for multi-token input",
+   "review": "The <id> case asserts the same two SQL strings plus 'text_norm @1,OR@' against the same multi-token SQL template (only the table name is interpolated differently). The score mapping and token-containment checks, which are what this case adds, remain."
   },
   {
    "file": "src/__tests__/model-benchmark-extraction.test.ts",
@@ -570,10 +570,10 @@
   },
   {
    "file": "src/__tests__/path-recall-filter.test.ts",
-   "case": "selectPathScopedTopK (MIM-69) > 5 exact-path hits → 0 null-path hits selected",
+   "case": "selectPathScopedTopK (<id>) > 5 exact-path hits → 0 null-path hits selected",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "selectPathScopedTopK (MIM-69) > 5 exact-path + 5 null-path, topK=5 → 5 exact + 0 null-path (plentiful exact fills topK)",
+   "covered_by": "selectPathScopedTopK (<id>) > 5 exact-path + 5 null-path, topK=5 → 5 exact + 0 null-path (plentiful exact fills topK)",
    "review": "The '5 exact-path + 5 null-path' case uses identical hits (e1-e5, n1, n2), path and topK. It makes the same length and all-exact assertions and also checks nullPathIds.size === 0."
   },
   {
@@ -597,7 +597,7 @@
    "case": "rejects with the underlying error as cause",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/query-transaction-repro.test.ts > SurrealClient.queryTransaction — atomic BEGIN/COMMIT (Rúnir-n7ze.1) > keeps a planted server value out of the outer error message; together with > rolls back ALL writes when a later statement fails (zero partial rows)",
+   "covered_by": "src/__tests__/query-transaction-repro.test.ts > SurrealClient.queryTransaction — atomic BEGIN/COMMIT (<id>) > keeps a planted server value out of the outer error message; together with > rolls back ALL writes when a later statement fails (zero partial rows)",
    "review": "The case runs a single-statement THROW and asserts an Error, a /transaction failed/ message and a defined cause (lines 82-93). The surviving planted-value case runs the same single-statement THROW and asserts an Error, a /statement index \\d+/ message and a cause that is an Error carrying the server text, which is stricter. The rollback case asserts /transaction failed/ on the same failure path, where queryTransaction (src/storage/surreal/surreal-client.ts, lines 203-243) builds that message and the statement index from one template string. Both survivors use the same dbAvailable skip gate, so deleting this case loses no coverage in any lane."
   },
   {
@@ -610,7 +610,7 @@
   },
   {
    "file": "src/__tests__/recall-output-rendering.test.ts",
-   "case": "formatRecallInjection depth-aware rendering (MIM-69) > depth='l1' produces abstract + first sentence",
+   "case": "formatRecallInjection depth-aware rendering (<id>) > depth='l1' produces abstract + first sentence",
    "action": "trim",
    "ground": "cannot_fail",
    "covered_by": null,
@@ -618,7 +618,7 @@
   },
   {
    "file": "src/__tests__/recall-selection-extended.test.ts",
-   "case": "postProcessRecallResults (MIM-69) > returns selected, renderedText, accessTrackedIds, and dropped",
+   "case": "postProcessRecallResults (<id>) > returns selected, renderedText, accessTrackedIds, and dropped",
    "action": "trim",
    "ground": "types_prove_it",
    "covered_by": null,
@@ -773,7 +773,7 @@
    "case": "deleteMemoryById > hard-deletes when mode is hard-delete",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/surreal-store-integration.test.ts > surreal-store integration (MIM-60) > deleteMemoryById hard-delete uses DELETE statement",
+   "covered_by": "src/__tests__/surreal-store-integration.test.ts > surreal-store integration (<id>) > deleteMemoryById hard-delete uses DELETE statement",
    "review": "It makes the same call (default table, mode hard-delete, mocked db) and only checks that the first SQL contains \"DELETE\". The integration case checks the same substring and also that \"active = false\" is absent, so it fails for every defect this one would. Both files are collected by vitest.config.ts."
   },
   {
@@ -781,12 +781,12 @@
    "case": "findSimilarMemories — scope variants > adds user scope clause",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/surreal-store-integration.test.ts > surreal-store integration (MIM-60) > scope=user filtering emits AND (scope = NONE OR scope = $scope)",
+   "covered_by": "src/__tests__/surreal-store-integration.test.ts > surreal-store integration (<id>) > scope=user filtering emits AND (scope = NONE OR scope = $scope)",
    "review": "Both cases run findSimilarMemories with scope \"user\" through the same scopeClause branch in memory-crud-store.ts and assert the same substring \"scope = NONE OR scope = $scope\". The integration case also checks vars.scope. The differing window, limit and embedding values do not affect that branch."
   },
   {
    "file": "src/__tests__/surreal-store-integration.test.ts",
-   "case": "surreal-store integration (MIM-60) > scope=session filtering emits AND scope = $scope AND session_id = $sessionId",
+   "case": "surreal-store integration (<id>) > scope=session filtering emits AND scope = $scope AND session_id = $sessionId",
    "action": "trim",
    "ground": "duplicate",
    "covered_by": "src/__tests__/surreal-store-extended.test.ts > findSimilarMemories — scope variants > adds session scope clause",
@@ -829,28 +829,28 @@
    "case": "write-arbitrator extended coverage > create: propagates metadata writeSource",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/write-arbitrator-unit.test.ts > write-arbitrator unit tests (MIM-57) > create: no match",
+   "covered_by": "src/__tests__/write-arbitrator-unit.test.ts > write-arbitrator unit tests (<id>) > create: no match",
    "review": "The only assertion is outcome 'create' with no candidates, and upsertMemory's arguments are never inspected, so writeSource propagation is untested. The only writeSource value that changes the decision config is 'agent-write', and this case uses 'extraction'. The surviving case runs the same empty-candidate create path and also asserts that upsertMemory was called."
   },
   {
    "file": "src/__tests__/write-arbitrator-unit.test.ts",
-   "case": "write-arbitrator unit tests (MIM-57) > concurrent write safety: same text submitted sequentially shows dedup",
+   "case": "write-arbitrator unit tests (<id>) > concurrent write safety: same text submitted sequentially shows dedup",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/write-arbitrator-unit.test.ts > write-arbitrator unit tests (MIM-57) > skip: exact duplicate via in-memory cache",
+   "covered_by": "src/__tests__/write-arbitrator-unit.test.ts > write-arbitrator unit tests (<id>) > skip: exact duplicate via in-memory cache",
    "review": "Both make two sequential arbitrateWrite calls with identical text, embedding and recentWrites map and expect create then skip. Nothing runs concurrently. The surviving case, which is on the protected list, also asserts the reason contains 'in-memory'."
   },
   {
    "file": "src/__tests__/write-arbitrator-unit.test.ts",
-   "case": "write-arbitrator unit tests (MIM-57) > deriveStatementKey > leftmost split picks the actual subject boundary for multi-delimiter texts",
+   "case": "write-arbitrator unit tests (<id>) > deriveStatementKey > leftmost split picks the actual subject boundary for multi-delimiter texts",
    "action": "trim",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/write-arbitrator-unit.test.ts > write-arbitrator unit tests (MIM-57) > deriveStatementKey > extracts subject key before delimiter",
+   "covered_by": "src/__tests__/write-arbitrator-unit.test.ts > write-arbitrator unit tests (<id>) > deriveStatementKey > extracts subject key before delimiter",
    "review": "The same input and expected value are asserted in the sibling case, and deriveStatementKey is a pure string function, so the repeated line adds no failure mode."
   },
   {
    "file": "src/__tests__/write-consistency.test.ts",
-   "case": "supersedeMemory — existing-replacement merge branch (Rúnir-xxa9) > FRESH branch: collision-safe create when the replacement does not exist",
+   "case": "supersedeMemory — existing-replacement merge branch (<id>) > FRESH branch: collision-safe create when the replacement does not exist",
    "action": "delete",
    "ground": "duplicate",
    "covered_by": "src/__tests__/write-consistency.test.ts > supersedeMemory — atomic transaction > fresh-id branch: new row active + supersedes the previous, previous inactivated, in one tx",
@@ -917,7 +917,7 @@
    "case": "breach fires when (committed - indexed) / committed exceeds 5% over a 60s window",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/obs/__tests__/counters.test.ts > observability counters — Sink-B structured stderr (Rúnir-yod0.3.18) > committedIndexedDrift — committed-indexed drift alert fires when ratio > 5% over 60s window",
+   "covered_by": "src/obs/__tests__/counters.test.ts > observability counters — Sink-B structured stderr (<id>) > committedIndexedDrift — committed-indexed drift alert fires when ratio > 5% over 60s window",
    "review": "I read both cases and committedIndexedDrift. They use the same inputs (100/90, 100/96, and 100/96 with thresholdRatio 0.02). The counters.test.ts case asserts everything this one does, plus contractHolds on the second sample, so any defect that fails this case also fails that one. Both files are in the default vitest include, and no script or doc refers to this file by name."
   },
   {
@@ -965,7 +965,7 @@
    "case": "preserves exact candidates through reranker threshold filtering",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/recall/query/__tests__/exact-qa-structured-retrieval.test.ts > exact-QA structured retrieval protections > exact-QA preserve floor-score fix (Rúnir-qjn4.3 R3) > OFF (no preserveFloor): preserved hits keep their RRF score — byte-identical to today",
+   "covered_by": "src/recall/query/__tests__/exact-qa-structured-retrieval.test.ts > exact-QA structured retrieval protections > exact-QA preserve floor-score fix (<id> R3) > OFF (no preserveFloor): preserved hits keep their RRF score — byte-identical to today",
    "review": "Both cases call applyRerankScores with the same two hits, the same broad-only score map, threshold 0.5 and the same preserve predicate with no floor. The only difference is the exact hit's starting score (0.2 and 0.02), which the filter in applyRerankScores does not read. The OFF case asserts the full id order ['broad','exact'] and exact's score, so any defect that drops the preserved hit fails it too."
   },
   {
@@ -986,7 +986,7 @@
   },
   {
    "file": "src/storage/overlay/__tests__/overlay-tenant-isolation.test.ts",
-   "case": "overlay store — multi-tenant isolation under Combined-form eviction (Rúnir-yod0.3.12) > DOC: a mutant flipping to per-tenant-first then global would stabilize at Σ=tenants×perTenantCap",
+   "case": "overlay store — multi-tenant isolation under Combined-form eviction (<id>) > DOC: a mutant flipping to per-tenant-first then global would stabilize at Σ=tenants×perTenantCap",
    "action": "delete",
    "ground": "cannot_fail",
    "covered_by": null,
@@ -1018,10 +1018,10 @@
   },
   {
    "file": "src/storage/writes/__tests__/memory-indexed-emit.test.ts",
-   "case": "arbitrateWrite — memory_indexed async-emit (Rúnir-yod0.3.21) > drift contract: committedCount >= indexedCount under synthetic write workload",
+   "case": "arbitrateWrite — memory_indexed async-emit (<id>) > drift contract: committedCount >= indexedCount under synthetic write workload",
    "action": "trim",
    "ground": "duplicate",
-   "covered_by": "src/obs/__tests__/memory-committed-vs-indexed.test.ts > committedIndexedDrift — drift contract under workload (Rúnir-yod0.3.15) > committed >= indexed always",
+   "covered_by": "src/obs/__tests__/memory-committed-vs-indexed.test.ts > committedIndexedDrift — drift contract under workload (<id>) > committed >= indexed always",
    "review": "After committed and indexed are each asserted equal to nonSkipOutcomes (>0), the final helper call only tests committedIndexedDrift's arithmetic on equal counts. The surviving helper case asserts the same ratio 0, breach false and contractHolds true on equal counts. The per-prefix ordering loop and count equalities stay."
   },
   {
@@ -1058,7 +1058,7 @@
   },
   {
    "file": "src/storage/writes/__tests__/overlay-put-synchrony.test.ts",
-   "case": "arbitrateWrite — overlay-put synchrony pin (Rúnir-yod0.3.15) > MUTANT: wrapping overlay-put in Promise.resolve().then breaks synchrony",
+   "case": "arbitrateWrite — overlay-put synchrony pin (<id>) > MUTANT: wrapping overlay-put in Promise.resolve().then breaks synchrony",
    "action": "delete",
    "ground": "cannot_fail",
    "covered_by": null,
@@ -1106,7 +1106,7 @@
   },
   {
    "file": "src/storage/writes/__tests__/referent-anchors.test.ts",
-   "case": "anchorRelation — partial-overlap same-kind disagreement (Rúnir-pn1l Q4 U0 setsEqual fix) > equal conflict-only-grade sets (shared tracker only) -> none (tracker demotion intact, no compound-reference exception)",
+   "case": "anchorRelation — partial-overlap same-kind disagreement (<id> Q4 U0 setsEqual fix) > equal conflict-only-grade sets (shared tracker only) -> none (tracker demotion intact, no compound-reference exception)",
    "action": "delete",
    "ground": "duplicate",
    "covered_by": "src/storage/writes/__tests__/referent-anchors.test.ts > anchorRelation > none: a shared tracker id ALONE does not prove (conflict-only; same-referent proof needs labeled_id/file_line/issue_ref/key)",
@@ -1130,7 +1130,7 @@
   },
   {
    "file": "src/storage/writes/__tests__/referent-identity.test.ts",
-   "case": "proveReferentIdentity — derivation sweep (supersede-derivation.json, keyless) > no provable:true allow row remains (Rúnir-pn1l Q4 U0, 2026-07-07): every keyless-allow row now needs key fuel",
+   "case": "proveReferentIdentity — derivation sweep (supersede-derivation.json, keyless) > no provable:true allow row remains (<id> Q4 U0, 2026-07-07): every keyless-allow row now needs key fuel",
    "action": "delete",
    "ground": "cannot_fail",
    "covered_by": null,
@@ -1370,10 +1370,10 @@
   },
   {
    "file": "src/__tests__/continuity-build.test.ts",
-   "case": "deriveContinuityBindingKeys (Rúnir-78sy.3) > candidate (1) git remote fingerprint is scheme/form invariant",
+   "case": "deriveContinuityBindingKeys (<id>) > candidate (1) git remote fingerprint is scheme/form invariant",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/canonical-context.test.ts > canonical-context > exported fingerprint + normalizeGitRemoteUrl (Rúnir-78sy.3) > normalizeGitRemoteUrl strips scheme/user@/.git and produces stable git: fingerprints (together with src/__tests__/continuity-build.test.ts > deriveContinuityBindingKeys (Rúnir-78sy.3) > derives all three candidates with projectId → project:<lowercased>)",
+   "covered_by": "src/__tests__/canonical-context.test.ts > canonical-context > exported fingerprint + normalizeGitRemoteUrl (<id>) > normalizeGitRemoteUrl strips scheme/user@/.git and produces stable git: fingerprints (together with src/__tests__/continuity-build.test.ts > deriveContinuityBindingKeys (<id>) > derives all three candidates with projectId → project:<lowercased>)",
    "review": "deriveContinuityBindingKeys trims the remote and calls projectKeyFromGitRemote, which is git: plus fingerprint(normalizeGitRemoteUrl(x)), with no branch per URL form. The canonical-context case asserts that the scp and https forms normalize to the same string and fingerprint. The sibling 'derives all three candidates' case pins the derived gitRemoteKey to that normalize-then-fingerprint value, so skipping normalization still fails."
   },
   {
@@ -1381,7 +1381,7 @@
    "case": "runGapDetectionStep detectors > Part A: sessionHasHandoff's query broadens with the cue OR-fragment (still routes via the F19 stub dispatch)",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/continuity-gaps.test.ts > runGapDetectionStep detectors > missing_handoff NEGATIVE: session with a bound handoff does NOT fire; together with src/__tests__/continuity-gaps-handoff-cue-repro.test.ts > Rúnir-78sy.7 Part A: sessionHasHandoff SQL ≡ matchesHandoffCue fixture matrix (live DB) > executes every matrix row against the real broadened query and asserts SQL verdict === JS verdict",
+   "covered_by": "src/__tests__/continuity-gaps.test.ts > runGapDetectionStep detectors > missing_handoff NEGATIVE: session with a bound handoff does NOT fire; together with src/__tests__/continuity-gaps-handoff-cue-repro.test.ts > <id> Part A: sessionHasHandoff SQL ≡ matchesHandoffCue fixture matrix (live DB) > executes every matrix row against the real broadened query and asserts SQL verdict === JS verdict",
    "review": "The stub returns a hit for any semiote query mentioning session_handoff, so the no-gap assertion tests the same branch (didWork && !hasHandoff) as the bound-handoff negative case. Its only extra checks are that the last SQL contains 'string::contains' and 'memory_role'. The live matrix calls the real sessionHasHandoff: dropping the cue fragment fails its cue-text rows, and dropping the memory_role fast path fails its role rows. The matrix runs in CI: the workflow starts SurrealDB, and test-guard.mjs sets SURREAL_URL to 127.0.0.1:18000. It skips locally when no database is reachable. Neither covering case is proposed here or already decided."
   },
   {
@@ -1490,10 +1490,10 @@
   },
   {
    "file": "src/__tests__/format-at-depth.test.ts",
-   "case": "formatAtDepth (MIM-56) > CJK l0: abstract from CJK text uses 。boundary",
+   "case": "formatAtDepth (<id>) > CJK l0: abstract from CJK text uses 。boundary",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "formatAtDepth (MIM-56) > handles mixed CJK and English text correctly",
+   "covered_by": "formatAtDepth (<id>) > handles mixed CJK and English text correctly",
    "review": "The second entry of the mixed case asserts that l0 cuts at the 。 boundary through the same extractFirstSentence code. The CJK-only path (no English match) is also exercised by the surviving CJK exclamation and question mark case."
   },
   {
@@ -1530,26 +1530,26 @@
   },
   {
    "file": "src/__tests__/hooks-capture-integration.test.ts",
-   "case": "POST /hooks/capture integration (MIM-58) > retries a real HTTP 402 extraction failure without completing its source",
+   "case": "POST /hooks/capture integration (<id>) > retries a real HTTP 402 extraction failure without completing its source",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "POST /hooks/capture integration (MIM-58) > retries a real HTTP 403 extraction failure without completing its source",
+   "covered_by": "POST /hooks/capture integration (<id>) > retries a real HTTP 403 extraction failure without completing its source",
    "review": "Both are rows of one it.each([403, 402]) with the same body; the only difference is the stubbed status. extractMemories takes a single !response.ok branch (status is only a drop-counter label) and throws ExtractionFailure in strict mode. The route maps that error to 503 with no status check, and I found no 402 handling in src/app, src/capture or src/shared. Implement by removing 402 from the it.each array. The 403 row is neither proposed nor already decided."
   },
   {
    "file": "src/__tests__/hooks-capture-integration.test.ts",
-   "case": "POST /hooks/capture integration (MIM-58) > POST /hooks/capture without API key returns a retryable 503",
+   "case": "POST /hooks/capture integration (<id>) > POST /hooks/capture without API key returns a retryable 503",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "POST /hooks/capture integration (MIM-58) > retries after extraction throws and after a missing API key",
+   "covered_by": "POST /hooks/capture integration (<id>) > retries after extraction throws and after a missing API key",
    "review": "Both reach the single unconditional gate `if (!apiKey && !captureFixtureFacts)` in routes/hooks/index.ts. The surviving case asserts the same 503 status and exact body, no further extractMemories call and no arbitrateWrite, and also that the turn is not completed. It returns '' rather than null, but resolveCaptureApiKey is typed string and the gate is a falsiness check. It is on the protected good list."
   },
   {
    "file": "src/__tests__/hooks-recall-integration.test.ts",
-   "case": "POST /hooks/recall — postProcessRecallResults pipeline (MIM-69) > postProcessRecallResults is called with filtered hits and intent",
+   "case": "POST /hooks/recall — postProcessRecallResults pipeline (<id>) > postProcessRecallResults is called with filtered hits and intent",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/hooks-recall-integration.test.ts > POST /hooks/recall — postProcessRecallResults pipeline (MIM-69) > access tracking uses accessTrackedIds from postProcessRecallResults, not all IDs",
+   "covered_by": "src/__tests__/hooks-recall-integration.test.ts > POST /hooks/recall — postProcessRecallResults pipeline (<id>) > access tracking uses accessTrackedIds from postProcessRecallResults, not all IDs",
    "review": "The case checks only status 200, that postProcessRecallResults was called, and that its options have the keys intent and topK. It never checks their values or any filtering, despite its name. The covering case sends the same hybrid request and requires the accessCount update to carry only [\"semiote:m1\"] from the mocked pipeline return, so it fails if the pipeline is not called or its result is ignored. That case is protected as good and is not already decided. The two key checks are guaranteed by the compiler: intent and topK are required fields of PostProcessOpts (recall-selection.ts), and the orchestrator that builds the options is type-checked under strict mode."
   },
   {
@@ -1690,7 +1690,7 @@
   },
   {
    "file": "src/__tests__/memory-query.test.ts",
-   "case": "queryBm25Leg tokenized OR-term construction (MIM-70) > ranks multi-token native candidates by native BM25 score (ORDER BY bm25score DESC from DB)",
+   "case": "queryBm25Leg tokenized OR-term construction (<id>) > ranks multi-token native candidates by native BM25 score (ORDER BY bm25score DESC from DB)",
    "action": "trim",
    "ground": "duplicate",
    "covered_by": "src/__tests__/memory-query.test.ts > queryBm25Leg multi-token native scored path (tp2w.1) > maps native bm25score to scoreStages and computes matchedTerms by token-containment",
@@ -1717,7 +1717,7 @@
    "case": "payload-write-source > session-end path performs NO semiote writes (extraction is turn-based-only)",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/hooks.test.ts > /hooks/session-end no-LLM contract (Rúnir-y5on/Rúnir-sq3s) > advances the watermark without raw turn writes or extraction",
+   "covered_by": "src/__tests__/hooks.test.ts > /hooks/session-end no-LLM contract (<id>/<id>) > advances the watermark without raw turn writes or extraction",
    "review": "The sibling posts to the same route with arbitrateWrite mocked from write-arbitrator. It asserts 200, skipped false, extraction disabled and arbitrateWrite not called, plus no extraction calls. The handler has no branch on terminationReason or a missing userId that could write in one request and not the other."
   },
   {
@@ -1730,7 +1730,7 @@
   },
   {
    "file": "src/__tests__/ranker.test.ts",
-   "case": "rerankWithLabels > defaults the request model to gemini-2.5-flash-lite (Rúnir-imaf.3)",
+   "case": "rerankWithLabels > defaults the request model to gemini-2.5-flash-lite (<id>)",
    "action": "delete",
    "ground": "duplicate",
    "covered_by": "src/__tests__/ranker.test.ts > rerankWithProvider > falls back to the default model when config.model is undefined (router boundary)",
@@ -1765,12 +1765,12 @@
    "case": "formatAtDepth > returns abstract for l0",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/format-at-depth.test.ts > formatAtDepth (MIM-56) > l0: returns abstract only, no body text",
+   "covered_by": "src/__tests__/format-at-depth.test.ts > formatAtDepth (<id>) > l0: returns abstract only, no body text",
    "review": "Both give a non-empty l0 and expect exactly that string at depth l0. The l2-versus-text difference does not affect the l0 result when l0 is set."
   },
   {
    "file": "src/__tests__/recall-selection-extended.test.ts",
-   "case": "analyzeIntent — expanded query classes (MIM-69) > classifies \"what are we working on in runir\" as current_status",
+   "case": "analyzeIntent — expanded query classes (<id>) > classifies \"what are we working on in runir\" as current_status",
    "action": "delete",
    "ground": "duplicate",
    "covered_by": "src/recall/intent/__tests__/intent-analyzer-regression.test.ts > intent-analyzer regression corpus (17 canonical labels) > classifies \"what are we working on right now\" as current_status",
@@ -1778,7 +1778,7 @@
   },
   {
    "file": "src/__tests__/recall-selection-extended.test.ts",
-   "case": "analyzeIntent — expanded query classes (MIM-69) > classifies \"test failures vitest mocking\" as debugging",
+   "case": "analyzeIntent — expanded query classes (<id>) > classifies \"test failures vitest mocking\" as debugging",
    "action": "delete",
    "ground": "duplicate",
    "covered_by": "src/recall/intent/__tests__/intent-analyzer-regression.test.ts > intent-analyzer regression corpus (17 canonical labels) > classifies \"this test failure in vitest is blocking the build\" as debugging",
@@ -1786,7 +1786,7 @@
   },
   {
    "file": "src/__tests__/recall-selection-extended.test.ts",
-   "case": "analyzeIntent — expanded query classes (MIM-69) > classifies \"SurrealDB payload schema SearchHit\" as schema",
+   "case": "analyzeIntent — expanded query classes (<id>) > classifies \"SurrealDB payload schema SearchHit\" as schema",
    "action": "delete",
    "ground": "duplicate",
    "covered_by": "src/recall/intent/__tests__/intent-analyzer-regression.test.ts > intent-analyzer regression corpus (17 canonical labels) > classifies \"what fields does SearchHit expose\" as schema",
@@ -1794,63 +1794,63 @@
   },
   {
    "file": "src/__tests__/recall-selection-extended.test.ts",
-   "case": "analyzeIntent — expanded query classes (MIM-69) > classifies \"MIM-64 MIM-65 decay path recall\" as recent_work",
+   "case": "analyzeIntent — expanded query classes (<id>) > classifies \"<id> <id> decay path recall\" as recent_work",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/recall/intent/__tests__/intent-analyzer-regression.test.ts > intent-analyzer regression corpus (17 canonical labels) > classifies \"summarize MIM-123 changes\" as recent_work",
+   "covered_by": "src/recall/intent/__tests__/intent-analyzer-regression.test.ts > intent-analyzer regression corpus (17 canonical labels) > classifies \"summarize <id> changes\" as recent_work",
    "review": "Both reach recent_work only through the same \\bMIM-\\d+\\b pattern."
   },
   {
    "file": "src/__tests__/recall-selection-extended.test.ts",
-   "case": "postProcessRecallResults (MIM-69) > guidance_reference excludes current_status when architecture/session handoff alternatives exist",
+   "case": "postProcessRecallResults (<id>) > guidance_reference excludes current_status when architecture/session handoff alternatives exist",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/recall-selection-extended.test.ts > postProcessRecallResults (MIM-69) > guidance_reference selector prefers architecture/planning and excludes operational noise",
+   "covered_by": "src/__tests__/recall-selection-extended.test.ts > postProcessRecallResults (<id>) > guidance_reference selector prefers architecture/planning and excludes operational noise",
    "review": "The named survivor asserts that no current_status hit is selected under guidance_reference and that architecture is selected. Selection of the session_handoff hit is asserted by the second survivor, 'guidance_reference serializes barred-group admissibility decisions', through admissibility.selected. The serialize case alone does not assert that status is absent from the selection, so both are needed. The code has no 'alternatives exist' condition to test."
   },
   {
    "file": "src/__tests__/recall-selection-extended.test.ts",
-   "case": "applyStaleSignalDemotion (MIM-69) > debugging query: stale '313 tests passed' hit demoted below fresh hit",
+   "case": "applyStaleSignalDemotion (<id>) > debugging query: stale '313 tests passed' hit demoted below fresh hit",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/recall-selection-extended.test.ts > Quality sample regression (MIM-69 Task 13) > stale benchmark hits (313 tests, 258 tests) are demoted for 'debugging' intent",
+   "covered_by": "src/__tests__/recall-selection-extended.test.ts > Quality sample regression (<id> Task 13) > stale benchmark hits (313 tests, 258 tests) are demoted for 'debugging' intent",
    "review": "The survivor uses the same debugging signals on the same 313-tests sentence; without demotion its fresh hit (0.70) ranks below 0.78 and it fails. The function's own re-sort, which the pipeline could mask, is still asserted by the surviving 'schema query: stale payload.data hit at 0.9 demoted below fresh hit at 0.7'."
   },
   {
    "file": "src/__tests__/recall-selection-extended.test.ts",
-   "case": "applyStaleSignalDemotion (MIM-69) > stale signal match on non-matching intent → no demotion",
+   "case": "applyStaleSignalDemotion (<id>) > stale signal match on non-matching intent → no demotion",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/recall-selection-extended.test.ts > applyStaleSignalDemotion (MIM-69) > event query (not in stale signals): no demotion, scores unchanged",
+   "covered_by": "src/__tests__/recall-selection-extended.test.ts > applyStaleSignalDemotion (<id>) > event query (not in stale signals): no demotion, scores unchanged",
    "review": "Neither 'preference' nor 'event' has signals in the runir profile, so both take the same early return on a payload.data hit and assert an unchanged score."
   },
   {
    "file": "src/__tests__/recall-selection-extended.test.ts",
-   "case": "collapseContradictions (MIM-69) > writeWithArbitration + arbitrateWrite → only newer one survives",
+   "case": "collapseContradictions (<id>) > writeWithArbitration + arbitrateWrite → only newer one survives",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/recall-selection-extended.test.ts > Quality sample regression (MIM-69 Task 13) > contradiction pair collapses to only the newer hit",
+   "covered_by": "src/__tests__/recall-selection-extended.test.ts > Quality sample regression (<id> Task 13) > contradiction pair collapses to only the newer hit",
    "review": "Same rename pair and tie-break (the hit with a path wins), run through the pipeline with the runir profile. First-sentence Jaccard is about 0.29 and path quota would admit the old hit, so only the rename pass can remove it."
   },
   {
    "file": "src/__tests__/recall-selection-extended.test.ts",
-   "case": "collapseContradictions (MIM-69) > two genuinely different hits → both survive",
+   "case": "collapseContradictions (<id>) > two genuinely different hits → both survive",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/recall-selection-extended.test.ts > collapseContradictions (MIM-69) > does not drop unrelated memories that only share the renamed symbol",
+   "covered_by": "src/__tests__/recall-selection-extended.test.ts > collapseContradictions (<id>) > does not drop unrelated memories that only share the renamed symbol",
    "review": "The survivor asserts that two different short hits (arch-1 and arch-2) both remain. They share a subject, so the answer-distinct guard does not protect them, and an over-merging similarity check would drop one."
   },
   {
    "file": "src/__tests__/recall-selection-extended.test.ts",
-   "case": "postProcessRecallResults accessTrackedIds exclusions (MIM-69) > exact-path, non-stale hit appears in both selected and accessTrackedIds",
+   "case": "postProcessRecallResults accessTrackedIds exclusions (<id>) > exact-path, non-stale hit appears in both selected and accessTrackedIds",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/recall-selection-extended.test.ts > postProcessRecallResults accessTrackedIds exclusions (MIM-69) > null-path fallback hit in selected but NOT in accessTrackedIds",
+   "covered_by": "src/__tests__/recall-selection-extended.test.ts > postProcessRecallResults accessTrackedIds exclusions (<id>) > null-path fallback hit in selected but NOT in accessTrackedIds",
    "review": "The survivor asserts accessTrackedIds contains the exact-path, non-stale hit under the same schema intent with no profile. Tracked ids are derived from selected, so it was also selected."
   },
   {
    "file": "src/__tests__/relevance-gate.test.ts",
-   "case": "relevanceGateDrops (Rúnir-2i8k) > ignores a non-positive floor (defensive)",
+   "case": "relevanceGateDrops (<id>) > ignores a non-positive floor (defensive)",
    "action": "delete",
    "ground": "cannot_fail",
    "covered_by": null,
@@ -1997,7 +1997,7 @@
    "case": "session-salience integration > session-end calls NEITHER segmentAndSummarize NOR extractMemories (turn-based-only)",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/hooks.test.ts > /hooks/session-end no-LLM contract (Rúnir-y5on/Rúnir-sq3s) > advances the watermark without raw turn writes or extraction",
+   "covered_by": "src/__tests__/hooks.test.ts > /hooks/session-end no-LLM contract (<id>/<id>) > advances the watermark without raw turn writes or extraction",
    "review": "I read both cases and the /hooks/session-end handler. The surviving case posts two messages to the same route, asserts 200 and that neither extractMemories nor segmentAndSummarize ran, and also checks the other removed passes and write seams. The handler has no extraction branch that depends on message text. The only input difference is the missing userId and sessionId; the userId fallback has its own session-end case in hooks.test.ts."
   },
   {
@@ -2005,7 +2005,7 @@
    "case": "session-salience integration > watermark is created on session-end without any extraction",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/hooks.test.ts > /hooks/session-end no-LLM contract (Rúnir-y5on/Rúnir-sq3s) > advances the watermark without raw turn writes or extraction",
+   "covered_by": "src/__tests__/hooks.test.ts > /hooks/session-end no-LLM contract (<id>/<id>) > advances the watermark without raw turn writes or extraction",
    "review": "It asserts 200, extraction 'disabled' and that createWatermark was called. The surviving case asserts the same, more strictly: the createWatermark arguments, and that the extraction functions did not run."
   },
   {
@@ -2086,7 +2086,7 @@
    "action": "trim",
    "ground": "duplicate",
    "covered_by": null,
-   "review": "findSimilarMemories has a single row mapper. 'surreal-store integration (MIM-60) > findSimilarMemories returns properly shaped results' checks the same three fields (id with the table prefix stripped, l2 from payload.l2, similarity from sim) on a realistic row. That case is neither proposed here nor already decided, so the three assertions add no failure mode."
+   "review": "findSimilarMemories has a single row mapper. 'surreal-store integration (<id>) > findSimilarMemories returns properly shaped results' checks the same three fields (id with the table prefix stripped, l2 from payload.l2, similarity from sim) on a realistic row. That case is neither proposed here nor already decided, so the three assertions add no failure mode."
   },
   {
    "file": "src/__tests__/synthesis-generator.test.ts",
@@ -2098,10 +2098,10 @@
   },
   {
    "file": "src/__tests__/table-defaults-repro.test.ts",
-   "case": "queryTopMemoriesForNovelty — table targeting (Rúnir-ekos B-LIVE-1 live-DB proof) > querying the legacy table explicitly finds only the legacy-table row",
+   "case": "queryTopMemoriesForNovelty — table targeting (<id> B-LIVE-1 live-DB proof) > querying the legacy table explicitly finds only the legacy-table row",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/table-defaults-repro.test.ts > queryTopMemoriesForNovelty — table targeting (Rúnir-ekos B-LIVE-1 live-DB proof) > returns similarity rows from the resolved current-era table, and nothing from the legacy table",
+   "covered_by": "src/__tests__/table-defaults-repro.test.ts > queryTopMemoriesForNovelty — table targeting (<id> B-LIVE-1 live-DB proof) > returns similarity rows from the resolved current-era table, and nothing from the legacy table",
    "review": "queryTopMemoriesForNovelty (memory-crud-store.ts:3291-3321) has no table-specific branch; tableName is only interpolated into FROM. Both rows are seeded with the same vector and filters, and both cases assert one row above 0.9, so a query hardcoded to either table passes both. A query that reads both tables, has broken SQL or has wrong filters fails the surviving case, which also seeds both rows. The only extra thing this case shows is that the legacy fixture row was written, and legacy-table writes are not the path this function serves in production (session-salience.ts:189 passes PRIMARY_MEMORY_TABLE)."
   },
   {
@@ -2141,7 +2141,7 @@
    "case": "fetchSynthesisNotes > maps memoryIds array correctly",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/vault-exporter-v2.test.ts > vault-exporter v2 (Rúnir-78sy.2) > skips synthesis notes referencing memories the tenant does not own, without suppressing raw export (truncated or dropped ids); src/__tests__/vault-exporter-synthesis.test.ts > runVaultExport with synthesis > synthesisNotesExported count is correct (mangled ids)",
+   "covered_by": "src/__tests__/vault-exporter-v2.test.ts > vault-exporter v2 (<id>) > skips synthesis notes referencing memories the tenant does not own, without suppressing raw export (truncated or dropped ids); src/__tests__/vault-exporter-synthesis.test.ts > runVaultExport with synthesis > synthesisNotesExported count is correct (mangled ids)",
    "review": "The case only checks that two string ids pass through fetchSynthesisNotes. The count case fails if string ids are mangled, because its notes stop passing the owned-id check. The count case alone would miss truncation, since each of its notes has one id, but the v2 foreign-id case (one owned id, then one foreign) then exports 1 instead of 0. Losing the 'memories:' prefix has no downstream effect because runVaultExport applies bareRecordId anyway. Neither covering case is proposed or already decided. The object-shaped id branch is not tested by the deleted case either."
   },
   {
@@ -2157,7 +2157,7 @@
    "case": "write-arbitrator extended coverage > deriveStatementKey finds delimiter at index >= 8",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/write-arbitrator-unit.test.ts > write-arbitrator unit tests (MIM-57) > deriveStatementKey > extracts subject key before delimiter",
+   "covered_by": "src/__tests__/write-arbitrator-unit.test.ts > write-arbitrator unit tests (<id>) > deriveStatementKey > extracts subject key before delimiter",
    "review": "Both exercise the leftmost ' is ' split in deriveStatementKey (write-signals.ts, minIndex 8). The survivor splits at index 9, the doomed case at 13. Raising the minimum index enough to break the doomed case also breaks the survivor, as does breaking delimiter search or slicing."
   },
   {
@@ -2165,7 +2165,7 @@
    "case": "write-arbitrator extended coverage > supersede: opposing true/false state",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/write-arbitrator-unit.test.ts > write-arbitrator unit tests (MIM-57) > supersede: matching subject key, conflicting state",
+   "covered_by": "src/__tests__/write-arbitrator-unit.test.ts > write-arbitrator unit tests (<id>) > supersede: matching subject key, conflicting state",
    "review": "Both go through F1 with a shared atomicFact proof and expect supersede. Removing the true/false pair from hasOpposingStateFlip cannot fail the doomed case, because wouldSupersedeTexts still returns true from the value difference ('true' and 'false' are not substrings of each other). The survivor also asserts supersedeMemory was called."
   },
   {
@@ -2173,7 +2173,7 @@
    "case": "write-arbitrator extended coverage > merge-update: incoming text subsumes existing",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/write-arbitrator-unit.test.ts > write-arbitrator unit tests (MIM-57) > merge-update: cosine >= 0.85 within 72h, different values",
+   "covered_by": "src/__tests__/write-arbitrator-unit.test.ts > write-arbitrator unit tests (<id>) > merge-update: cosine >= 0.85 within 72h, different values",
    "review": "Both use similarity 0.87 with an incoming text that contains the existing one, so buildMergedText takes the same incoming-includes-existing return and yields merge-update. The survivor also asserts updateMemoryText was called."
   },
   {
@@ -2181,12 +2181,12 @@
    "case": "write-arbitrator extended coverage > supersede: same key, different non-opposing values",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/__tests__/write-arbitrator-unit.test.ts > write-arbitrator unit tests (MIM-57) > preserves both sides of a corrected editor preference through supersession",
+   "covered_by": "src/__tests__/write-arbitrator-unit.test.ts > write-arbitrator unit tests (<id>) > preserves both sides of a corrected editor preference through supersession",
    "review": "Both use an atomicFact subject/predicate proof, an ' is ' key with a non-substring value change and in-band similarity, and expect supersede. The survivor also checks the matched id and the supersedeMemory arguments."
   },
   {
    "file": "src/__tests__/write-arbitrator-unit.test.ts",
-   "case": "write-arbitrator unit tests (MIM-57) > referent-key accessors (pn1l.13.4) > incomingReferentKeys projects factKey/continuitySubjectKey off metadata (noemaClaimKey removed, Rúnir-pn1l Q4 U0)",
+   "case": "write-arbitrator unit tests (<id>) > referent-key accessors (pn1l.13.4) > incomingReferentKeys projects factKey/continuitySubjectKey off metadata (noemaClaimKey removed, <id> Q4 U0)",
    "action": "trim",
    "ground": "removed_feature",
    "covered_by": null,
@@ -2194,7 +2194,7 @@
   },
   {
    "file": "src/__tests__/write-arbitrator-unit.test.ts",
-   "case": "write-arbitrator unit tests (MIM-57) > referent-key accessors (pn1l.13.4) > candidateReferentKeys mirrors the incoming shape from a SimilarCandidate (makeCandidate optionals; noemaClaimKey removed, Rúnir-pn1l Q4 U0)",
+   "case": "write-arbitrator unit tests (<id>) > referent-key accessors (pn1l.13.4) > candidateReferentKeys mirrors the incoming shape from a SimilarCandidate (makeCandidate optionals; noemaClaimKey removed, <id> Q4 U0)",
    "action": "trim",
    "ground": "removed_feature",
    "covered_by": null,
@@ -2394,10 +2394,10 @@
   },
   {
    "file": "src/storage/overlay/__tests__/overlay-tenant-isolation.test.ts",
-   "case": "overlay store — multi-tenant isolation under Combined-form eviction (Rúnir-yod0.3.12) > each per-tenant size ≤ perTenantCap after worst-case fill",
+   "case": "overlay store — multi-tenant isolation under Combined-form eviction (<id>) > each per-tenant size ≤ perTenantCap after worst-case fill",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/storage/overlay/__tests__/overlay-tenant-isolation.test.ts > overlay store — multi-tenant isolation under Combined-form eviction (Rúnir-yod0.3.12) > noisy userId cannot evict quiet userId's bucket",
+   "covered_by": "src/storage/overlay/__tests__/overlay-tenant-isolation.test.ts > overlay store — multi-tenant isolation under Combined-form eviction (<id>) > noisy userId cannot evict quiet userId's bucket",
    "review": "Each tenant puts exactly 256 distinct keys with perTenantCap 256, so breaking or removing Pass 2 eviction in overlay-store.ts cannot make this fail. It could fail only if tenants shared a store or size() over-counted. The surviving noisy/quiet case catches both: it expects quiet.size() to be 5 and noisy.size() to be 256 after 300 puts, and it does exercise Pass 2. overlay-store-lru.test.ts > 'Combined-form eviction triggers Pass 2 when a single tenant exceeds perTenantCap' also covers the cap. Neither case is proposed for removal or already decided."
   },
   {
@@ -2461,7 +2461,7 @@
    "case": "MFC — judgeEnabled=false in shadow resolves > shadow ON + no judge injected + judge gate ON → shadow would_outcome may be 'judge' but judge fn not called",
    "action": "delete",
    "ground": "cannot_fail",
-   "covered_by": "src/storage/writes/__tests__/supersession-judge-arbitration.test.ts > Rúnir-pn1l Layer 2 — judge gate ON > keeps both when the gate is on but no judge is injected",
+   "covered_by": "src/storage/writes/__tests__/supersession-judge-arbitration.test.ts > <id> Layer 2 — judge gate ON > keeps both when the gate is on but no judge is injected",
    "review": "The body has no expect, and no judge function exists to be called, so the title is never checked. Only an uncaught throw could fail it. The applied path with the gate on and no judge is run, with real assertions, by the covering case. A missing handle is also handled inside resolveJudgeDecision without throwing."
   },
   {
@@ -2533,7 +2533,7 @@
    "case": "role handoff with NO correction tag: stays conservative (no false supersede)",
    "action": "delete",
    "ground": "duplicate",
-   "covered_by": "src/storage/writes/__tests__/supersession-reliability-repro.test.ts > Rúnir-pn1l Layer 0 — cued tag-free supersession (RUNIR_SUPERSEDE_CUE_GATE) > GUARD: bare handoff with NO cue and NO marker → still conservative even with gate ON",
+   "covered_by": "src/storage/writes/__tests__/supersession-reliability-repro.test.ts > <id> Layer 0 — cued tag-free supersession (RUNIR_SUPERSEDE_CUE_GATE) > GUARD: bare handoff with NO cue and NO marker → still conservative even with gate ON",
    "review": "Same incoming text, candidate (similarity 0.88, same l2 and tags) and no incoming tags as the surviving Layer 0 case. The only difference is that the survivor sets RUNIR_SUPERSEDE_CUE_GATE=1. In write-arbitrator.ts the gate is read only as cueGate = cueGateParam && hasCurrentnessCue(text), and this text has no cue, so gate on and off take the same decision path. The survivor asserts outcome is not supersede and also that supersedeMemory is not called, so it is a superset. It is not proposed here or listed in already_decided."
   },
   {
@@ -2578,18 +2578,18 @@
   },
   {
    "file": "test/event-schema-additive.test.ts",
-   "case": "event.schema.json — Schema-CI Gate 10 invariants (Rúnir-yod0.3.14b) > memory_committed fixture round-trips the OverlayLockKey shape",
+   "case": "event.schema.json — Schema-CI Gate 10 invariants (<id>.14b) > memory_committed fixture round-trips the OverlayLockKey shape",
    "action": "delete",
    "ground": "cannot_fail",
-   "covered_by": "test/event-schema-additive.test.ts > event.schema.json — Schema-CI Gate 10 invariants (Rúnir-yod0.3.14b) > every fixture validates against the schema (ajv)",
+   "covered_by": "test/event-schema-additive.test.ts > event.schema.json — Schema-CI Gate 10 invariants (<id>.14b) > every fixture validates against the schema (ajv)",
    "review": "It reads the hand-written fixtures/events/memory-committed-001.json and asserts its literal type, outcome and lockKey keys. No code of ours produces that file or runs in the case. The schema's lockKey object has required factKey and continuitySubjectKey with additionalProperties:false, so the ajv case already rejects a wrong key set."
   },
   {
    "file": "test/event-schema-additive.test.ts",
-   "case": "event.schema.json — Schema-CI Gate 10 invariants (Rúnir-yod0.3.14b) > memory_indexed fixture has no overlap fields beyond memoryId (decoupled-from-committed contract)",
+   "case": "event.schema.json — Schema-CI Gate 10 invariants (<id>.14b) > memory_indexed fixture has no overlap fields beyond memoryId (decoupled-from-committed contract)",
    "action": "delete",
    "ground": "cannot_fail",
-   "covered_by": "test/event-schema-additive.test.ts > event.schema.json — Schema-CI Gate 10 invariants (Rúnir-yod0.3.14b) > every fixture validates against the schema (ajv)",
+   "covered_by": "test/event-schema-additive.test.ts > event.schema.json — Schema-CI Gate 10 invariants (<id>.14b) > every fixture validates against the schema (ajv)",
    "review": "It asserts only the key set of the hand-written memory-indexed-001.json, and no code of ours runs. The schema variant requires type, memoryId and indexedAtMs with additionalProperties:false, so ajv rejects missing or extra keys. The only difference is a deliberate edit of both schema and fixture, which is not a code defect."
   },
   {
@@ -2695,7 +2695,7 @@
    "case": "ranking-profile: equality with the removed constants (behavior-frozen) > STALE_SIGNALS.schema matches the same payload.data / payload.hash / runId patterns",
    "action": "delete",
    "ground": "Config echo; schema demotion through the loaded profile is checked by behaviour. Lost: the runId pattern (and payload.hash on its own) has no other check.",
-   "covered_by": "src/__tests__/recall-selection-extended.test.ts > applyStaleSignalDemotion (MIM-69) > schema query: stale payload.data hit at 0.9 demoted below fresh hit at 0.7",
+   "covered_by": "src/__tests__/recall-selection-extended.test.ts > applyStaleSignalDemotion (<id>) > schema query: stale payload.data hit at 0.9 demoted below fresh hit at 0.7",
    "review": "src/__tests__/recall-selection-extended.test.ts:380-391, 539-556. Mutation: emptying schema fails 2 collected cases; dropping any one schema pattern fails none; dropping runId fails only this case."
   },
   {
@@ -2703,7 +2703,7 @@
    "case": "ranking-profile: equality with the removed constants (behavior-frozen) > STALE_SIGNALS.debugging matches the '313 tests passed' / NO-GO benchmark patterns (case-insensitive)",
    "action": "delete",
    "ground": "Config echo; debugging demotion through the loaded profile is checked by behaviour (the proposer's note that no collected case covers debugging is wrong). Lost: the NO-GO pattern has no other check.",
-   "covered_by": "src/__tests__/recall-selection-extended.test.ts > Quality sample regression (MIM-69 Task 13) > stale benchmark hits (313 tests, 258 tests) are demoted for 'debugging' intent",
+   "covered_by": "src/__tests__/recall-selection-extended.test.ts > Quality sample regression (<id> Task 13) > stale benchmark hits (313 tests, 258 tests) are demoted for 'debugging' intent",
    "review": "src/__tests__/recall-selection-extended.test.ts:616-625. Mutation: emptying debugging fails 1 collected case; dropping NO-GO fails only this case."
   },
   {
@@ -2711,7 +2711,7 @@
    "case": "ranking-profile: equality with the removed constants (behavior-frozen) > STALE_SIGNALS.current_status matches Builder Brief / tsconfig.json / kebab-case noise",
    "action": "delete",
    "ground": "Config echo; current_status demotion through the loaded profile is checked by behaviour. Lost: the kebab-case pattern on its own (the collected hit also matches 'naming convention').",
-   "covered_by": "src/__tests__/recall-selection-extended.test.ts > applyStaleSignalDemotion — current_status patterns (MIM-71) > demotes hit mentioning 'Builder Brief' under current_status intent",
+   "covered_by": "src/__tests__/recall-selection-extended.test.ts > applyStaleSignalDemotion — current_status patterns (<id>) > demotes hit mentioning 'Builder Brief' under current_status intent",
    "review": "src/__tests__/recall-selection-extended.test.ts:407-437. Mutation: emptying current_status fails 3 collected cases; dropping kebab-case fails none of them."
   },
   {
@@ -2719,7 +2719,7 @@
    "case": "ranking-profile: equality with the removed constants (behavior-frozen) > KNOWN_RENAMES carries the writeWithArbitration → arbitrateWrite pair",
    "action": "delete",
    "ground": "Config echo; the single rename pair is applied through the loaded profile by collected behaviour cases that need both regexes.",
-   "covered_by": "src/__tests__/recall-selection-extended.test.ts > collapseContradictions (MIM-69) > does not drop unrelated memories that only share the renamed symbol",
+   "covered_by": "src/__tests__/recall-selection-extended.test.ts > collapseContradictions (<id>) > does not drop unrelated memories that only share the renamed symbol",
    "review": "src/__tests__/recall-selection-extended.test.ts:495-505 and the Quality sample contradiction case. Mutation: removing knownRenames fails 2 collected cases."
   },
   {
@@ -2727,7 +2727,7 @@
    "case": "ranking-profile: equality with the removed constants (behavior-frozen) > entityFillerWords contains the exact lifted set (paint, path, career, ...)",
    "action": "delete",
    "ground": "Config echo of a word list and its size; filler filtering through the loaded profile is checked by behaviour. Lost: most individual words are not checked elsewhere.",
-   "covered_by": "src/__tests__/memory-query.test.ts > entityMentionCandidates (Rúnir-mmg2 profile-driven filler filtering) > runir profile filters 'paint' out of entity candidates",
+   "covered_by": "src/__tests__/memory-query.test.ts > entityMentionCandidates (<id> profile-driven filler filtering) > runir profile filters 'paint' out of entity candidates",
    "review": "src/__tests__/memory-query.test.ts:1016-1022; test/entity-assisted-retrieval.test.ts:28-34. Mutation: emptying the list fails 2 collected cases."
   },
   {
@@ -2751,7 +2751,7 @@
    "case": "ranking-profile: fresh tenant (EMPTY_PROFILE) = clean behavior > the runir profile WOULD demote that same /tsconfig.json/ hit (control)",
    "action": "delete",
    "ground": "Repeat of the mechanism (owner map demotes a stale hit below a fresh one). Not identical: the text differs and no collected case checks the tsconfig patterns, so the admitted no-profile case loses its same-text control. Better to give that case Builder Brief or kebab-case text.",
-   "covered_by": "src/__tests__/recall-selection-extended.test.ts > applyStaleSignalDemotion — current_status patterns (MIM-71) > demotes hit mentioning 'kebab-case' / naming convention under current_status intent",
+   "covered_by": "src/__tests__/recall-selection-extended.test.ts > applyStaleSignalDemotion — current_status patterns (<id>) > demotes hit mentioning 'kebab-case' / naming convention under current_status intent",
    "review": "src/__tests__/ranking-profile.test.ts:122-145; src/__tests__/recall-selection-extended.test.ts:418-426"
   },
   {
@@ -2759,7 +2759,7 @@
    "case": "ranking-profile: fresh tenant (EMPTY_PROFILE) = clean behavior > 'paint' survives entity-candidate filtering with no profile",
    "action": "delete",
    "ground": "Exact repeat: same query, no filler argument, same toContain('paint').",
-   "covered_by": "src/__tests__/memory-query.test.ts > entityMentionCandidates (Rúnir-mmg2 profile-driven filler filtering) > clean/fresh tenant (no filler words): 'paint' survives as a candidate",
+   "covered_by": "src/__tests__/memory-query.test.ts > entityMentionCandidates (<id> profile-driven filler filtering) > clean/fresh tenant (no filler words): 'paint' survives as a candidate",
    "review": "src/__tests__/memory-query.test.ts:1024-1028"
   },
   {
@@ -2820,15 +2820,15 @@
   },
   {
    "file": "src/__tests__/extract-raw-source-text.test.ts",
-   "case": "extractMemories — raw_source_text stamping (Rúnir-o2kz close-gap) > happy path: LLM emits source_turn_index=0 → raw_source_text contains the user diff fence verbatim",
+   "case": "extractMemories — raw_source_text stamping (<id> close-gap) > happy path: LLM emits source_turn_index=0 → raw_source_text contains the user diff fence verbatim",
    "action": "delete",
    "ground": "repeats or is caught by a collected case",
-   "covered_by": "src/__tests__/extract-raw-source-text.test.ts > extractMemories — raw_source_text stamping (Rúnir-o2kz close-gap) > relocated override: a later unrelated fence must NOT overwrite the source_turn_index turn (Rúnir-sm9k.2) (repeat; admitted alongside)",
+   "covered_by": "src/__tests__/extract-raw-source-text.test.ts > extractMemories — raw_source_text stamping (<id> close-gap) > relocated override: a later unrelated fence must NOT overwrite the source_turn_index turn (<id>) (repeat; admitted alongside)",
    "review": "Stamp raw.l2 instead of chosen.msg.content. Also tried content.slice(0, 80): only this case failed, but no length cap exists in the product code."
   },
   {
    "file": "src/__tests__/extract-raw-source-text.test.ts",
-   "case": "extractMemories — raw_source_text stamping (Rúnir-o2kz close-gap) > missing source_turn_index: raw_source_text MUST stay empty (not fuzzy-match the assistant reply)",
+   "case": "extractMemories — raw_source_text stamping (<id> close-gap) > missing source_turn_index: raw_source_text MUST stay empty (not fuzzy-match the assistant reply)",
    "action": "delete",
    "ground": "repeats or is caught by a collected case",
    "covered_by": "src/__tests__/memory-extractor-unified-fixtures.test.ts > extractMemories — unified fixture parser/post-processing behavior > does not trust model-emitted raw_source_text or array source_turn_index",
@@ -2876,7 +2876,7 @@
   },
   {
    "file": "src/__tests__/memory-query-splitwindow.test.ts",
-   "case": "runHybridQueryWithEvidenceTable candidate window is fixed at candidateLimit (post Rúnir-tp2w.3 strip) > rerank pool always equals the full candidate pool (reranker on) — no window can narrow preRerankerIds below candidatePoolIds",
+   "case": "runHybridQueryWithEvidenceTable candidate window is fixed at candidateLimit (post <id> strip) > rerank pool always equals the full candidate pool (reranker on) — no window can narrow preRerankerIds below candidatePoolIds",
    "action": "delete",
    "ground": "cannot fail or pins removed behaviour",
    "covered_by": "vitest related src/recall/query/memory-query.ts",
@@ -2884,26 +2884,26 @@
   },
   {
    "file": "test/integration/ryw-overlay-recall.test.ts",
-   "case": "RYW overlay recall trio (Rúnir-yod0.3.17) > stable preference: s1-t1 admit visible at s1-t2 query",
+   "case": "RYW overlay recall trio (<id>) > stable preference: s1-t1 admit visible at s1-t2 query",
    "action": "delete",
    "ground": "repeats or is caught by a collected case",
-   "covered_by": "src/storage/writes/__tests__/arbitrate-write-overlay-wiring.test.ts > arbitrateWrite — overlay outcome wiring (Rúnir-yod0.3.13) > created → registry.forUser(userId).put; src/__tests__/processing-lineage-read-propagation.test.ts > R3 lineage carrier propagation > drops missing, malformed, foreign, inactive, unrequested, and trapped rows before lineage selection",
+   "covered_by": "src/storage/writes/__tests__/arbitrate-write-overlay-wiring.test.ts > arbitrateWrite — overlay outcome wiring (<id>) > created → registry.forUser(userId).put; src/__tests__/processing-lineage-read-propagation.test.ts > R3 lineage carrier propagation > drops missing, malformed, foreign, inactive, unrequested, and trapped rows before lineage selection",
    "review": "(1) return durableHits when the durable list is empty; (2) create path puts under another userId in src/storage/writes/write-arbitrator.ts; (3) drop filteredOverlay.push for residual ids. Case failed under all three."
   },
   {
    "file": "test/integration/ryw-overlay-recall.test.ts",
-   "case": "RYW overlay recall trio (Rúnir-yod0.3.17) > Python/mypy: s1-t1 admit visible at s1-t2 query",
+   "case": "RYW overlay recall trio (<id>) > Python/mypy: s1-t1 admit visible at s1-t2 query",
    "action": "delete",
    "ground": "repeats or is caught by a collected case",
-   "covered_by": "src/storage/writes/__tests__/arbitrate-write-overlay-wiring.test.ts > arbitrateWrite — overlay outcome wiring (Rúnir-yod0.3.13) > created → registry.forUser(userId).put",
+   "covered_by": "src/storage/writes/__tests__/arbitrate-write-overlay-wiring.test.ts > arbitrateWrite — overlay outcome wiring (<id>) > created → registry.forUser(userId).put",
    "review": "Same three breaks: failed together with the first case."
   },
   {
    "file": "test/integration/ryw-overlay-recall.test.ts",
-   "case": "RYW overlay recall trio (Rúnir-yod0.3.17) > auth-service v3 JWT_EXPIRY: s1-t1 admit visible at s1-t2 query",
+   "case": "RYW overlay recall trio (<id>) > auth-service v3 JWT_EXPIRY: s1-t1 admit visible at s1-t2 query",
    "action": "delete",
    "ground": "repeats or is caught by a collected case",
-   "covered_by": "src/storage/writes/__tests__/arbitrate-write-overlay-wiring.test.ts > arbitrateWrite — overlay outcome wiring (Rúnir-yod0.3.13) > created → registry.forUser(userId).put",
+   "covered_by": "src/storage/writes/__tests__/arbitrate-write-overlay-wiring.test.ts > arbitrateWrite — overlay outcome wiring (<id>) > created → registry.forUser(userId).put",
    "review": "Same three breaks: failed together with the first case."
   },
   {
@@ -2911,7 +2911,7 @@
    "case": "postProcessRecallResults — session_opener gating > prefers status continuity over setup noise for session_opener",
    "action": "delete",
    "ground": "repeats or is caught by a collected case",
-   "covered_by": "src/__tests__/recall-selection-extended.test.ts > Quality sample regression (MIM-69 Task 13) > current_status prefers session handoff and active work over deploy/admin/scout artifacts",
+   "covered_by": "src/__tests__/recall-selection-extended.test.ts > Quality sample regression (<id> Task 13) > current_status prefers session handoff and active work over deploy/admin/scout artifacts",
    "review": "Two breaks. (a) reranked continuity hits taken from the unfiltered pool instead of filtered.selectedPool: case and collected case both fail. (b) isStatusContinuityIntent limited to current_status: only this case fails, through the default selector-profile branch, which no live caller reaches because every caller passes selectorProfile."
   },
   {
