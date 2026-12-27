@@ -8,6 +8,12 @@ import { tmpdir } from "node:os";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const artifact = join(root, "plugins/runir-claudecode/mcp/runir-mcp.mjs");
+// The service refuses a save whose client differs from its grant's, and one grant label covers the
+// plugin's hooks and its store tool. So launch with the shipped label and expect the hooks' default.
+const manifestClient: string = JSON.parse(readFileSync(join(root, "plugins/runir-claudecode/.mcp.json"), "utf8"))
+  .mcpServers.runir.env.RUNIR_CLIENT;
+const hookClient = /os\.environ\.get\("RUNIR_CLIENT", "([^"]+)"\)/
+  .exec(readFileSync(join(root, "plugins/runir-claudecode/hooks/runir_capture.py"), "utf8"))?.[1];
 
 /** Wire fixtures use literal protocol keys, independent of the adapter. */
 function line(msg: unknown): string {
@@ -262,7 +268,7 @@ describe("runir-mcp stdio", () => {
         RUNIR_BASE: base,
         RUNIR_STORE_TOKEN: storeToken,
         RUNIR_USER_ID: "harness-user",
-        RUNIR_CLIENT: "claude",
+        RUNIR_CLIENT: manifestClient,
         RUNIR_ENV_FILE: "",
         ...configure?.(base),
       },
@@ -350,7 +356,7 @@ describe("runir-mcp stdio", () => {
       body: {
         text: "Remember that MCP store works",
         userId: "harness-user",
-        client: "claude",
+        client: hookClient,
         scope: "user",
       },
     });
@@ -1078,10 +1084,10 @@ describe("runir-mcp stdio", () => {
       expect.objectContaining({ url: "/session/search", body: { project: "project:cedar", query: "denied", token_budget: 256 } }),
       expect.objectContaining({ url: "/context", body: { task: "allowed", project: "project:cobalt", token_budget: 128 } }),
       expect.objectContaining({ url: "/memory/store", body: {
-        text: store.arguments.text, userId: "harness-user", client: "claude", scope: "user",
+        text: store.arguments.text, userId: "harness-user", client: hookClient, scope: "user",
       } }),
       expect.objectContaining({ url: "/memory/store", body: {
-        text: "allowed", userId: "harness-user", client: "claude", scope: "user", project: "project:cobalt",
+        text: "allowed", userId: "harness-user", client: hookClient, scope: "user", project: "project:cobalt",
       } }),
     ]);
 
@@ -1299,7 +1305,7 @@ describe("runir-mcp stdio", () => {
       { id: 12, error: { code: -32022, data: { supported, requested: "2099-01-01" } } },
     ]);
     expect(requests).toEqual([{ url: "/memory/store", method: "POST",
-      body: { text: store.arguments.text, userId: "harness-user", client: "claude", scope: "user" } }]);
+      body: { text: store.arguments.text, userId: "harness-user", client: hookClient, scope: "user" } }]);
     const inline = await exchange([
       rpc("direct-list", "tools/list", { _meta: meta }),
       rpc("direct", "tools/call", { ...store, _meta: meta }),
