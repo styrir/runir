@@ -658,14 +658,25 @@ async function verify() {
       const result = await queryVectorLeg(limited, "batch", q, 5, resolveScopeFilter("user"), ACTIVE_MEMORY_FILTER, "semiote");
       assert.deepEqual(result.rows.map(row => String(row.id.id)), expectedBatch);
     }
-    // Waiters do not retry that load one after another.
-    let overBudget = 0;
-    limited.query = db.query;
+    // A known overflow skips the load until a write. Each request then scans
+    // once, and local scoring leaves one SQL ranking.
+    let overBudget = 0, reductions = 0;
+    limited.query = (sql, ...rest) => {
+      if (sql.includes("cosine")) reductions++;
+      return db.query(sql, ...rest);
+    };
     limited.vectorRows = (...args) => { overBudget++; return stream(...args); };
-    const crowded = await Promise.all(Array.from({ length: 8 }, () =>
-      queryVectorLeg(limited, "batch", q, 5, resolveScopeFilter("user"), ACTIVE_MEMORY_FILTER, "semiote")));
-    for (const { rows } of crowded) assert.deepEqual(rows.map(row => String(row.id.id)), expectedBatch);
-    assert.equal(overBudget, 9, "one attempted load, then one exact scan each");
+    const oversized = () => queryVectorLeg(limited, "batch", q, 5, resolveScopeFilter("user"), ACTIVE_MEMORY_FILTER, "semiote")
+      .then(({ rows }) => rows.map(row => String(row.id.id)));
+    const crowd = async () => {
+      overBudget = reductions = 0;
+      for (const ids of await Promise.all(Array.from({ length: 8 }, oversized))) assert.deepEqual(ids, expectedBatch);
+      return { overBudget, reductions };
+    };
+    assert.deepEqual(await crowd(), { overBudget: 8, reductions: 8 });
+    await limited.writeIndex.statement({ semiote: "absent" }, async () => {});
+    assert.deepEqual(await crowd(), { overBudget: 9, reductions: 8 }, "a write allows one new load attempt");
+    assert.deepEqual(await crowd(), { overBudget: 8, reductions: 8 });
     assert.deepEqual(await warm("batch"), expectedBatch);
     assert.deepEqual(await recall("batch"), expectedBatch);
     await db.query("UPDATE semiote SET embedding = $vector WHERE user_id = 'batch';", {vector: packEmbedding(q)});
@@ -676,6 +687,79 @@ async function verify() {
     const byText = ["batch000", "batch001", "batch010", "batch100", "batch101"];
     for (let i = 0; i < 4; i++) assert.deepEqual(await recall("batch"), byText);
     assert.equal(hits, priorHits);
+    assert.deepEqual(await oversized(), byText, "local scoring must leave ties to SQL order");
+    assert.deepEqual(await lookup(limited, "batch"), tied);
+    // SQL's dot product wraps for large integer components. These rows score 1
+    // in Float64 but below zero in SQL, and stream first. Screening them would
+    // drop every row that SQL ranks highest.
+    const [[wrapped]] = await db.query("RETURN [vector::similarity::cosine($a, $a)];",
+      { a: [4e9, 0] }, "unrelated");
+    assert.ok(wrapped < 0, "native integer dot product no longer wraps; revisit screenBound");
+    const edge = 2 ** 26;
+    const vectors = [
+      ...Array.from({ length: 6 }, () => [4e9, 0, 0]),
+      ...Array.from({ length: 20 }, (_, i) => [1, (i + 1) / 50, 0]),
+      [edge - 1, 0, 0], [edge, 0, 0], [0, 0, 0],
+    ];
+    await db.query("INSERT INTO semiote $rows RETURN NONE;", { rows: vectors.map((v, i) => ({
+      id: "wrap" + String(i).padStart(3, "0"), user_id: "wrap", scope: "user",
+      payload: { userId: "wrap" }, embedding: packEmbedding(v), created_at: timestamp, updated_at: timestamp,
+    })) });
+    for (const query of [q, [edge - 1, 0, 0], [edge, 0, 0], [4e9, 0, 0], [0, 0, 0]]) {
+      const ask = target => findSimilarMemories(target, "wrap", query, 72, 5, "user", undefined, "semiote");
+      assert.deepEqual(await ask(limited), await ask(control), "over-budget lookup for " + query);
+    }
+    await db.query("DELETE semiote WHERE user_id = 'wrap';");
+    // Distinct scores inside the tie margin, best rows streamed last. Then
+    // delete the leader after screening has already dropped the runners-up,
+    // and check that a load this write overtook does not mark the scope.
+    const askUser = (target, user) => lookup(target, user, undefined, "user", undefined, timestamp.getTime());
+    const seed = (user, vector) => db.query("INSERT INTO semiote $rows RETURN NONE;", {
+      rows: Array.from({ length: 100 }, (_, i) => ({
+        id: user + String(i).padStart(3, "0"), user_id: user, scope: "user",
+        payload: { userId: user }, embedding: packEmbedding(vector(i)), created_at: timestamp, updated_at: timestamp,
+      })),
+    });
+    await seed("near", i => [1, (100 - i) * 1e-6, 0]);
+    const near = await askUser(control, "near");
+    assert.equal(near.length, 5);
+    assert.deepEqual(await askUser(limited, "near"), near, "over-budget near ties keep SQL order");
+    await seed("gone", i => [1, i / 100, 0]);
+    let passes = 0, deleted = false;
+    limited.vectorRows = async function* (sql, ...rest) {
+      const scan = ++passes;
+      yield* stream(sql, ...rest);
+      // The first scan is the index load, the second the fallback.
+      if (scan === 2) {
+        deleted = true;
+        await limited.writeIndex.statement({ removed: "gone000", userId: "gone" },
+          () => original("DELETE semiote:gone000;", {}, "unrelated"));
+      }
+    };
+    const afterDelete = await askUser(limited, "gone");
+    assert.ok(deleted);
+    assert.equal(passes, 3, "a deletion during the fallback forces one rescan");
+    assert.deepEqual(afterDelete, await askUser(control, "gone"));
+    assert.equal(afterDelete.length, 5);
+    passes = 0;
+    limited.vectorRows = async function* (sql, ...rest) {
+      if (++passes === 1) await limited.writeIndex.statement({ semiote: "absent" }, async () => {});
+      yield* stream(sql, ...rest);
+    };
+    await askUser(limited, "near");
+    limited.vectorRows = (...args) => { passes++; return stream(...args); };
+    passes = 0;
+    await askUser(limited, "near");
+    assert.equal(passes, 2, "an overtaken load must not mark the scope oversized");
+    passes = 0;
+    await askUser(limited, "near");
+    assert.equal(passes, 1, "the current overflow skips the load");
+    await askUser(limited, "gone");
+    passes = 0;
+    await askUser(limited, "near");
+    assert.equal(passes, 2, "a second full load evicts the hint before vectors");
+    limited.vectorRows = stream;
+    await db.query("DELETE semiote WHERE user_id IN ['near', 'gone'];");
     // Keep invalidating a tie reduction. Once it gets exclusive access
     // the queued writes must settle and the request must still complete.
     const writes = [];

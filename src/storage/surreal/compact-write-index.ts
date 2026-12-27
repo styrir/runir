@@ -11,6 +11,11 @@ type Entry = { id: RecordId; vector: Float64Array; norm: number; refs: number; l
 // Count vector storage once across partitions. Charge each membership for
 // map/ID overhead and reserve space for incoming rows.
 const batchSize = 256;
+// Far above the rounding gap between a local and an SQL Float64 cosine.
+const tieMargin = 1e-8;
+// Local screening needs both norms below this. SQL's dot product multiplies
+// integer components as 64-bit integers, which wrap for large ones.
+const screenBound = 2 ** 26;
 const memberBytes = 416;
 function cost(p: Partition) {
   return 1024 + p.key.length * 2 + (p.entries.size + p.pending.size) * memberBytes
@@ -96,6 +101,10 @@ export class CompactWriteIndex {
   #vectors = new Map<string, Entry>();
   #vectorBytes = 0;
   #revision = 0;
+  // Scopes that overflowed the budget at this revision, with the window start of
+  // the latest load that did. Lookups reaching at least that far back skip the
+  // index; SQL still answers.
+  #oversized = new Map<string, number>();
   #reader?: Promise<void>;
   #idle?: () => void;
   // Set by a fenced reader that can use the time until its writers settle.
@@ -109,6 +118,18 @@ export class CompactWriteIndex {
   #after?: Promise<void>;
 
   constructor(private readonly budget = 64 * 1024 * 1024) {}
+
+  private advance() {
+    this.#revision++;
+    this.#oversized.clear();
+  }
+
+  private overflowed(p: Partition, version: number) {
+    // The hint takes the place of the partition about to be discarded.
+    if (version !== this.#revision || this.#partitions.get(p.key) !== p) return;
+    if (this.#oversized.size >= 64) this.#oversized.delete(this.#oversized.keys().next().value!);
+    this.#oversized.set(p.key, p.cutoff);
+  }
 
   private partition(where: string, vars: Record<string, unknown>, dimension: number) {
     const { cutoff, ...filters } = vars;
@@ -201,7 +222,7 @@ export class CompactWriteIndex {
   }
 
   clear() {
-    this.#revision++;
+    this.advance();
     for (const p of this.#partitions.values()) this.discard(p);
   }
 
@@ -211,6 +232,11 @@ export class CompactWriteIndex {
       const size = p.entries.size + p.pending.size;
       count += size;
       bytes += cost(p);
+    }
+    if (this.#oversized.size) {
+      let hints = 0;
+      for (const key of this.#oversized.keys()) hints += 1024 + key.length * 2;
+      if (bytes + this.#vectorBytes + reserve + hints > this.budget) this.#oversized.clear();
     }
     for (const p of this.#partitions.values()) {
       if (bytes + this.#vectorBytes + reserve <= this.budget && count <= 65536 && this.#partitions.size <= 64) break;
@@ -231,7 +257,7 @@ export class CompactWriteIndex {
     // lookups use the database. A read already in flight must retry there.
     if (!effect) this.clear();
     else {
-      this.#revision++;
+      this.advance();
       const remove = "removed" in effect;
       const changed = remove ? effect.removed : effect.semiote;
       const ids = typeof changed === "string" ? [changed] : changed;
@@ -254,7 +280,7 @@ export class CompactWriteIndex {
     catch (error) { this.clear(); throw error; }
     finally {
       this.#writes.delete(write);
-      this.#revision++;
+      this.advance();
       if (--this.writing === 0) this.#idle?.();
     }
   }
@@ -304,7 +330,8 @@ export class CompactWriteIndex {
     const rows = db.vectorRows<Row>(`SELECT VALUE [id, embedding, created_at, updated_at]
       FROM semiote ${where} LIMIT ${capacity + 1};`, vars);
     for await (const [id, bytes, created, updated] of rows) {
-      if (version !== this.#revision || db.work?.accepting === false || p.entries.size >= capacity ||
+      if (p.entries.size >= capacity) { this.overflowed(p, version); return; }
+      if (version !== this.#revision || db.work?.accepting === false ||
           typeof id.id !== "string" || id.id.length > 128 || p.entries.has(id.id)) return;
       if (p.entries.size % batchSize === 0) {
         this.trim(Math.min(batchSize, capacity - p.entries.size) * (memberBytes + p.vectorBytes));
@@ -350,6 +377,7 @@ export class CompactWriteIndex {
       const capacity = Math.min(65536, Math.floor((this.budget - cost(p)) / (p.vectorBytes + memberBytes)));
       const [rows] = await db.query<{ id: RecordId }>(
         `SELECT id FROM semiote ${where} LIMIT ${capacity + 1};`, vars, "unrelated");
+      if (rows.length > capacity) this.overflowed(p, version);
       if (version !== this.#revision || rows.length > capacity) return false;
       for (const { id } of rows) {
         if (typeof id.id !== "string" || id.id.length > 128) return false;
@@ -393,6 +421,8 @@ export class CompactWriteIndex {
     if (!(norm >= 1e-12 && norm <= 1e12)) return;
     const { key, since } = this.partition(where, vars, q.length);
     if (Number.isNaN(since)) return;
+    const oversized = this.#oversized.get(key);
+    if (oversized !== undefined && since <= oversized) return;
     const run = (early?: Early) =>
       this.shortlist(db, where, vars, q, norm, key, since, limit, hydrate, miss, early);
     // While a write is active or held back, a warm lookup behind a running one
@@ -509,7 +539,7 @@ export class CompactWriteIndex {
       best ??= this.score(p!, q, norm, since, vars.cutoff !== undefined, limit, early);
       if (!best.length) return [];
       // Defer all close calls, including interior ties, to the database.
-      if (best.some((x, i) => i > 0 && best![i - 1].score - x.score < 1e-8)) {
+      if (best.some((x, i) => i > 0 && best![i - 1].score - x.score < tieMargin)) {
         miss.tie = true;
         return;
       }
@@ -562,24 +592,52 @@ export async function binarySearch<T extends Match = Match>(
   };
   const reduceAll = async (abandon?: () => boolean) => {
 
-    // SQL cosine accepts numeric arrays only. Reduce each bounded batch
-    // together with the prior winners under the original scope and ordering.
-    const candidates = new Map<string, { id: RecordId; vector: Float64Array }>();
+    // SQL cosine accepts numeric arrays only, and ranks every answer under the
+    // original scope and ordering. Local Float64 scores only drop rows that at
+    // least `limit` others beat by more than the tie margin.
+    const candidates = new Map<string, { id: RecordId; vector: Float64Array; score: number }>();
+    const norm = magnitude(q);
+    const screen = q.length <= 4096 && norm >= 1e-12 && norm < screenBound &&
+      Number.isSafeInteger(limit) && limit > 0;
+    const leaders: Best = [];
+    let floor = -Infinity;
     let winners: T[] = [];
+    let seen = 0, unranked = false;
+    const prune = () => {
+      for (const [key, row] of candidates) if (row.score < floor) candidates.delete(key);
+    };
     async function reduce() {
       const batch = [...candidates.values()];
       winners = await rank(batch.map(x => x.id), batch.map(x => x.vector), true);
       const keep = new Set(winners.map(x => String(x.id)));
       for (const id of candidates.keys()) if (!keep.has(id)) candidates.delete(id);
+      unranked = false;
       if (abandon?.()) throw superseded;
     }
-    let pending = 0;
     for await (const [id, bytes] of db.vectorRows<[RecordId, ArrayBuffer]>(
       `SELECT VALUE [id, embedding] FROM semiote ${where};`, vars)) {
-      candidates.set(String(id), { id, vector: vectorView(bytes) });
-      if (++pending === 64) { await reduce(); pending = 0; }
+      if (++seen % batchSize === 0 && abandon?.()) throw superseded;
+      const vector = vectorView(bytes);
+      // A row that cannot be scored safely always goes to SQL.
+      let score = Infinity;
+      if (screen && vector.length === q.length) {
+        const length = magnitude(vector);
+        const local = dotProduct(vector, q) / (norm * length);
+        if (length >= 1e-12 && length < screenBound && Number.isFinite(local)) {
+          if (local < floor) continue;
+          score = local;
+          consider(leaders, limit - 1, id, score);
+          if (leaders.length === limit) floor = leaders[limit - 1].score - tieMargin;
+        }
+      }
+      candidates.set(String(id), { id, vector, score });
+      unranked = true;
+      if (candidates.size < limit + 64) continue;
+      prune();
+      // Still crowded by ties or unscored rows: compact them in SQL.
+      if (candidates.size >= limit + 32) await reduce();
     }
-    if (pending) await reduce();
+    if (unranked) { prune(); await reduce(); }
     return winners;
   };
   const search = async () => {
