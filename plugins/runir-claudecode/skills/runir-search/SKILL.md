@@ -34,7 +34,7 @@ MCP server (`minni`) when registered for desktop screen/page/window questions.
 ## Exact bound project key rule
 
 When `RUNIR_MCP_PROJECT` is configured for this session, the `runir` MCP server
-advertises the exact canonical bound project key (in `project:<slug>` form)
+advertises the exact canonical bound project key (in `project:<slug>` or `git:<key>` form)
 in server instructions and tool parameter descriptions. **Always pass that exact
 canonical key verbatim** — never a bare name (`<slug>`), local path, or guessed
 key. Wrong-scope keys fail closed (`*_denied`) and are never silently rewritten.
@@ -42,7 +42,7 @@ key. Wrong-scope keys fail closed (`*_denied`) and are never silently rewritten.
 ## 1. Explicit project context (`runir_context`, opt-in)
 
 Call `runir_context` only when it is listed by the MCP server and you have the
-exact canonical project key (in `project:<slug>` form).
+exact canonical project key (in `project:<slug>` or `git:<key>` form).
 
 - `token_budget` is an integer (`15`–`16384`; use `600`–`2000` for typical lookups)
   covering the entire compact JSON envelope.

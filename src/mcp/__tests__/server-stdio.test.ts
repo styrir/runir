@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -1152,6 +1152,68 @@ describe("runir-mcp stdio", () => {
     ], 0, base => ({ ...enable(base), RUNIR_MCP_PROJECT: "git:repo-cobalt" }));
     expect((gitBound.replies[0] as any).result.instructions).toContain("git:repo-cobalt");
     expect((gitBound.replies[1] as any).result.tools[1].inputSchema.properties.project.description).toContain("git:repo-cobalt");
+
+    // RUNIR_MCP_PROJECT=folder binds each session to the key the hooks produce for the folder the
+    // host opened: git:<fp24("root:<main checkout name>")>, also from a subfolder or linked worktree.
+    // Another project, even one the same credential lists, is refused before HTTP. Without a usable
+    // folder every project is refused, never left unbound.
+    const folders = mkdtempSync(join(tmpdir(), "runir-mcp-folder-"));
+    try {
+      const main = join(folders, "cobalt");
+      const worktree = join(folders, "feature-x");
+      const subfolder = join(main, "src", "deep");
+      const plain = join(folders, "harbor");
+      mkdirSync(subfolder, { recursive: true });
+      mkdirSync(plain);
+      writeFileSync(join(plain, "file"), "");
+      const git = (...args: string[]) => execFileSync("git", args, { cwd: main, stdio: "ignore" });
+      git("init", "-q");
+      git("-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-q", "--allow-empty", "-m", "fixture");
+      git("worktree", "add", "-q", worktree, "-b", "feature-x");
+      const cobaltKey = "git:d3fbe3c9b2186a01a99642cb";
+      const harborKey = "git:e852c8d2260c2d9d4edb2892";
+      const fromFolder = (folder?: string) => exchange([
+        rpc(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "host", version: "1" } }),
+        initialized,
+        rpc(2, "tools/list"),
+        ...[cobaltKey, harborKey].flatMap((project, i) => [
+          rpc(3 + i * 3, "tools/call", { name, arguments: { task: "folder", project, token_budget: 128 } }),
+          rpc(4 + i * 3, "tools/call", { name: sourceName, arguments: { project, fact_id: "f-1", token_budget: 256 } }),
+          rpc(5 + i * 3, "tools/call", { name: "runir_store", arguments: { text: "folder", project } }),
+        ]),
+      ], 0, base => ({
+        ...enable(base),
+        ...enableSource(base),
+        PATH: process.env.PATH ?? "",
+        RUNIR_MCP_PROJECT: "folder",
+        ...(folder === undefined ? {} : { CLAUDE_PROJECT_DIR: folder }),
+      }));
+      for (const [folder, own, other] of [
+        [main, cobaltKey, harborKey], [subfolder, cobaltKey, harborKey],
+        [worktree, cobaltKey, harborKey], [plain, harborKey, cobaltKey],
+      ]) {
+        const { replies, requests } = await fromFolder(folder);
+        const instructions = (replies[0] as any).result.instructions;
+        expect(instructions, folder).toContain(`Bound project key: "${own}"`);
+        expect(JSON.stringify(replies.slice(0, 2)), folder).not.toContain(other);
+        expect(requests.map((request: any) => [request.url, request.body.project]), folder).toEqual([
+          ["/context", own], ["/context/passage", own], ["/memory/store", own],
+        ]);
+        const refused = own === cobaltKey ? 6 : 3;
+        expect(replies.filter((reply: any) => reply.id >= refused && reply.id < refused + 3), folder).toMatchObject([
+          failure(refused, "context_denied"), failure(refused + 1, "source_denied"), failure(refused + 2, "store_denied"),
+        ]);
+      }
+      for (const folder of [undefined, "", "cobalt", join(folders, "missing"), join(plain, "file")]) {
+        const { replies, requests } = await fromFolder(folder);
+        expect((replies[0] as any).result.instructions, folder).toContain("No project folder is known");
+        expect((replies[0] as any).result.instructions, folder).not.toContain("Bound project key");
+        expect(replies.slice(2).every((reply: any) => reply.result.isError === true), folder).toBe(true);
+        expect(requests, folder).toEqual([]);
+      }
+    } finally {
+      rmSync(folders, { recursive: true, force: true });
+    }
 
     // Modern 2026-07-28 server/discover must also emit identical instructions when opt-in readers
     // are enabled, and omit instructions in runir_store-only rollback mode.

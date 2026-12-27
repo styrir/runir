@@ -1,3 +1,4 @@
+import { projectKeyFromFolder } from "./folder-project.js";
 import { containsConfiguredSecret } from "./store-key.js";
 
 // Canonical project keys only (`project:<slug>` or `git:<key>`), without quotes, whitespace, or ASCII controls.
@@ -24,21 +25,31 @@ export function isCanonicalProjectKey(value: unknown): value is string {
     && CANONICAL_BOUND_PROJECT_RE.test(value);
 }
 
+/** A bound key, `null` when a folder binding was asked for but no folder is known, or undefined when unbound. */
+export type BoundProject = string | null | undefined;
+
+/** `RUNIR_MCP_PROJECT` value that binds each session to the project of the folder the host opened. */
+const FOLDER_BINDING = "folder";
+
 /**
- * Optional explicit trusted canonical project binding advertised in discovery/schemas.
- * Never inferred from cwd, never used to rewrite or normalize caller arguments, and never
- * accepts malformed, non-canonical, quote/control-char, or secret-tainted values.
+ * Optional trusted canonical project binding advertised in discovery/schemas: an explicit key, or
+ * `folder` for the key the hooks produce for `CLAUDE_PROJECT_DIR`. Never inferred from cwd (Codex
+ * starts plugin servers in the plugin's own folder), never used to rewrite or normalize caller
+ * arguments, and never accepts malformed, non-canonical, quote/control-char, or secret-tainted
+ * values. `folder` without a usable folder is `null`, which equals no caller's key, so every call
+ * naming a project is refused.
  */
-export function resolveBoundProject(env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function resolveBoundProject(env: NodeJS.ProcessEnv = process.env): BoundProject {
   const raw = env.RUNIR_MCP_PROJECT;
   if (typeof raw !== "string") return;
+  if (raw === FOLDER_BINDING) return projectKeyFromFolder(env.CLAUDE_PROJECT_DIR, env) ?? null;
   const trimmed = raw.trim();
   if (trimmed !== raw || !isCanonicalProjectKey(trimmed)) return;
   if (containsConfiguredSecret(trimmed, env)) return;
   return trimmed;
 }
 
-export function projectParamDescription(base: string, boundProject?: string): string {
+export function projectParamDescription(base: string, boundProject?: BoundProject): string {
   if (boundProject) {
     return `${base}. Bound project key for this session: "${boundProject}". Pass this exact string; never a bare name or path.`;
   }

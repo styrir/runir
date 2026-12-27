@@ -1,4 +1,4 @@
-import { READ_ONLY_TOOL_ANNOTATIONS, isCanonicalProjectKey } from "./discovery.js";
+import { READ_ONLY_TOOL_ANNOTATIONS, isCanonicalProjectKey, type BoundProject } from "./discovery.js";
 import {
   postLoopbackJson,
   resolveLoopbackConfig,
@@ -28,7 +28,7 @@ const UNASSIGNED_PROJECT = "unassigned";
 export const OPAQUE_SESSION_REF_PATTERN = "^sref_[A-Za-z0-9_-]{32,512}$";
 export const OPAQUE_SESSION_REF_RE = new RegExp(OPAQUE_SESSION_REF_PATTERN);
 
-export function buildSessionSearchTool(boundProject?: string) {
+export function buildSessionSearchTool(boundProject?: BoundProject) {
   return {
     name: "runir_session_search",
     description:

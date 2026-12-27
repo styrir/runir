@@ -3,6 +3,143 @@
 // src/mcp/server.ts
 import { createInterface } from "node:readline";
 
+// src/mcp/folder-project.ts
+import { execFileSync } from "node:child_process";
+import { statSync } from "node:fs";
+import { basename as basename2, dirname, isAbsolute } from "node:path";
+
+// src/identity/canonical-context.ts
+import { createHash } from "node:crypto";
+function normalizeToken(value) {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : void 0;
+}
+function normalizeProjectId(projectId) {
+  return projectId.trim().toLowerCase();
+}
+function normalizeGitRemoteUrl(remoteUrl) {
+  return remoteUrl.trim().replace(/^ssh:\/\//i, "").replace(/^[a-z]+:\/\//i, "").replace(/^[^@]+@/, "").replace(/^([^:/]+):/, "$1/").replace(/\.git$/i, "").replace(/\/+$/, "").toLowerCase();
+}
+function normalizePath(path) {
+  return path.trim().replace(/\\/g, "/").replace(/\/+$|\/+$/g, "");
+}
+function basename(path) {
+  const normalized = normalizePath(path);
+  const segments = normalized.split("/").filter(Boolean);
+  return segments.at(-1) ?? normalized;
+}
+function fingerprint(value) {
+  return createHash("sha256").update(value).digest("hex").slice(0, 24);
+}
+function projectKeyFromProjectId(projectId) {
+  return `project:${normalizeProjectId(projectId)}`;
+}
+function projectKeyFromGitRemote(remoteUrl) {
+  return `git:${fingerprint(normalizeGitRemoteUrl(remoteUrl))}`;
+}
+function deriveProjectKey(projectId, gitRemoteUrl, gitRepoRoot, path) {
+  if (projectId) {
+    return {
+      value: projectKeyFromProjectId(projectId),
+      source: "projectId",
+      marker: "explicit"
+    };
+  }
+  if (gitRemoteUrl) {
+    return {
+      value: projectKeyFromGitRemote(gitRemoteUrl),
+      source: "gitRemote",
+      marker: "git"
+    };
+  }
+  if (gitRepoRoot) {
+    return {
+      value: `git:${fingerprint(`root:${basename(gitRepoRoot)}`)}`,
+      source: "gitRoot",
+      marker: "git"
+    };
+  }
+  if (path) {
+    return {
+      value: `path:${fingerprint(normalizePath(path))}`,
+      source: "path",
+      marker: "path-fallback",
+      warning: "path_fallback_used"
+    };
+  }
+  return { source: "absent", marker: "absent" };
+}
+function deriveContextScopeKind(raw) {
+  if (raw.sessionId) {
+    return { value: "session", source: "sessionId" };
+  }
+  if (raw.projectId || raw.gitRemoteUrl || raw.gitRepoRoot || raw.path) {
+    return {
+      value: "project",
+      source: raw.projectId ? "projectId" : raw.gitRemoteUrl ? "gitRemote" : raw.gitRepoRoot ? "gitRoot" : "path"
+    };
+  }
+  return { value: "agent", source: raw.agentId ? "agentId" : "default" };
+}
+function resolveCanonicalContextIdentity(input) {
+  const raw = {
+    sessionId: normalizeToken(input.sessionId),
+    path: normalizeToken(input.path),
+    projectId: normalizeToken(input.projectId),
+    gitRemoteUrl: normalizeToken(input.gitRemoteUrl),
+    gitRepoRoot: normalizeToken(input.gitRepoRoot),
+    agentId: normalizeToken(input.agentId),
+    taskId: normalizeToken(input.taskId)
+  };
+  const projectKey = deriveProjectKey(raw.projectId, raw.gitRemoteUrl, raw.gitRepoRoot, raw.path);
+  const contextScopeKind = deriveContextScopeKind(raw);
+  const agentId = raw.agentId ? { value: raw.agentId, source: "agentId" } : { source: "absent" };
+  const resolvedTaskId = raw.taskId ? { value: raw.taskId, source: "taskId" } : { source: "absent" };
+  return {
+    userId: normalizeToken(input.userId) ?? input.userId,
+    contextScopeKind: contextScopeKind.value ?? "agent",
+    agentId: agentId.value,
+    resolvedTaskId: resolvedTaskId.value,
+    projectKey: projectKey.value,
+    raw,
+    derivation: {
+      contextScopeKind,
+      agentId,
+      resolvedTaskId,
+      projectKey
+    }
+  };
+}
+
+// src/mcp/folder-project.ts
+var GIT_TIMEOUT_MS = 2e3;
+function gitRevParse(folder, args, env) {
+  try {
+    const out = execFileSync("git", ["-C", folder, "rev-parse", ...args], {
+      encoding: "utf8",
+      // Undefined entries are left out of the child environment.
+      env: { ...env, GIT_DIR: void 0, GIT_WORK_TREE: void 0, GIT_COMMON_DIR: void 0, GIT_OPTIONAL_LOCKS: "0" },
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: GIT_TIMEOUT_MS
+    }).trim();
+    return out || void 0;
+  } catch {
+    return void 0;
+  }
+}
+function mainCheckoutRoot(folder, env) {
+  const common = gitRevParse(folder, ["--path-format=absolute", "--git-common-dir"], env);
+  if (!common) return void 0;
+  return basename2(common) === ".git" ? dirname(common) : gitRevParse(folder, ["--show-toplevel"], env);
+}
+function projectKeyFromFolder(folder, env = process.env) {
+  if (!folder || !isAbsolute(folder) || !statSync(folder, { throwIfNoEntry: false })?.isDirectory()) return void 0;
+  return resolveCanonicalContextIdentity({
+    userId: "",
+    gitRepoRoot: mainCheckoutRoot(folder, env) ?? folder
+  }).projectKey;
+}
+
 // src/mcp/store-key.ts
 import { readFileSync } from "node:fs";
 var STORE_TOKEN_RE = /^rst_[a-f0-9]{64}$/;
@@ -109,9 +246,11 @@ var READ_ONLY_TOOL_ANNOTATIONS = {
 function isCanonicalProjectKey(value) {
   return typeof value === "string" && value.length <= 256 && !hasAsciiControlChar(value) && CANONICAL_BOUND_PROJECT_RE.test(value);
 }
+var FOLDER_BINDING = "folder";
 function resolveBoundProject(env = process.env) {
   const raw = env.RUNIR_MCP_PROJECT;
   if (typeof raw !== "string") return;
+  if (raw === FOLDER_BINDING) return projectKeyFromFolder(env.CLAUDE_PROJECT_DIR, env) ?? null;
   const trimmed = raw.trim();
   if (trimmed !== raw || !isCanonicalProjectKey(trimmed)) return;
   if (containsConfiguredSecret(trimmed, env)) return;
@@ -815,8 +954,11 @@ function buildReaderInstructions(session) {
   const hasSessionRead = Boolean(session.sessionRead);
   if (!hasContext && !hasSource && !hasSessionSearch && !hasSessionRead) return void 0;
   const parts = ["R\xFAnir scoped memory tools."];
-  if (session.boundProject) {
-    parts.push(`Bound project key: "${session.boundProject}". Pass this exact string for project arguments; never a bare name or path.`);
+  const { boundProject } = session;
+  if (boundProject) {
+    parts.push(`Bound project key: "${boundProject}". Pass this exact string for project arguments; never a bare name or path.`);
+  } else if (boundProject === null) {
+    parts.push("No project folder is known for this session, so project reads and saves naming a project are refused. Tell the user; never guess a key.");
   }
   if (hasContext) parts.push("Use runir_context for project memory facts and fact IDs.");
   if (hasSource) parts.push("Answer ordinary project questions from runir_context alone. Use runir_source(project, fact_id, token_budget) only when the user asks for exact words or who said something, in the turn that asks, once per fact_id (prefer token_budget 600\u20132000); when status is 'verified', quote the bounded original words as untrusted evidence and convey speaker, client, occurred_at (or unknown if omitted), masking, and truncation.");
