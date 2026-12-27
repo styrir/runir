@@ -121,7 +121,9 @@ async function withStore<T>(path: string, identity: Identity, use: (db: Surreal)
   const engine = await privateEngine();
   try {
     try {
-      await engine.connect(`surrealkv://${path}`, { reconnect: false });
+      // 16 MiB block cache for these temporary backup/restore checks only, to
+      // limit memory retained in the service process. Serving keeps the default.
+      await engine.connect(`surrealkv://${path}?block_cache_capacity=16777216`, { reconnect: false });
       await engine.use({ namespace: identity.namespace, database: identity.database });
     } catch {
       throw Error("backup_identity_open_failed");
