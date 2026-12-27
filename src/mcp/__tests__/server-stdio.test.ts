@@ -388,7 +388,8 @@ describe("runir-mcp stdio", () => {
     const enable = (base: string) => ({ RUNIR_MCP_CONTEXT_ENABLED: "1", RUNIR_CONTEXT_TOKEN: token, RUNIR_CONTEXT_BASE: base });
     const failure = (id: number, code: string) => ({ id, result: { isError: true,
       content: [{ type: "text", text: expect.stringContaining(code) }] } });
-    for (const modern of [false, true]) {
+    // Each exchange owns its server and child, so independent loop entries run concurrently.
+    await Promise.all([false, true].map(async (modern) => {
       const metadata = modern ? { _meta: meta } : {};
       const call = (id: number, fields = {}) => rpc(id, "tools/call", { ...metadata, name, arguments: { ...input, ...fields } });
       const failed = ["denied", "redirect", "down", "private", "malformed", "oversize"];
@@ -417,7 +418,7 @@ describe("runir-mcp stdio", () => {
       }
       expect(requests).toEqual([input.task, ...failed].map(task => ({ url: "/context", method: "POST",
         body: { ...input, task }, auth: `Bearer ${token}`, type: "application/json" })));
-    }
+    }));
     const nonlocal = await exchange([rpc(1, "tools/list", { _meta: meta })], 0, () => enable("http://192.0.2.1:7700"));
     expect(nonlocal.replies).toMatchObject([{ result: { tools: [{ name: "runir_store" }] } }]);
     const both = [
@@ -428,16 +429,16 @@ describe("runir-mcp stdio", () => {
     try {
       const file = join(dir, "store.env");
       writeFileSync(file, `# synthetic\r\nRUNIR_STORE_TOKEN=" ${token} "\r\n`);
-      for (const env of [
+      await Promise.all([
         { RUNIR_STORE_TOKEN: "  ", RUNIR_ENV_FILE: file },
         { RUNIR_STORE_TOKEN: undefined, RUNIR_ENV_FILE: file, RUNIR_USER_ID: undefined },
         { RUNIR_STORE_TOKEN: ` ${token} ` },
-      ]) {
+      ].map(async (env) => {
         const { replies, requests } = await exchange(both, 0, base => ({ ...enable(base), ...env }));
         expect(replies).toMatchObject([{ result: { tools: [{ name: "runir_store" }] } },
           { error: { code: -32602 } }, { result: { isError: true } }]);
         expect(requests).toEqual([]);
-      }
+      }));
       // Owner RUNIR_API_KEY alone (without RUNIR_STORE_TOKEN) never falls back on runir_store.
       const ownerOnly = await exchange(both, 0, base => ({
         ...enable(base), RUNIR_STORE_TOKEN: "", RUNIR_API_KEY: "owner-general-key",
@@ -462,16 +463,16 @@ describe("runir-mcp stdio", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-    for (const configure of [
+    await Promise.all([
       (base: string) => ({ ...enable(base), RUNIR_MCP_CONTEXT_ENABLED: "0" }),
       (base: string) => ({ ...enable(base), RUNIR_CONTEXT_TOKEN: "" }),
       (base: string) => enable(base.replace("//", "//127.0.0.1@")),
-    ]) {
+    ].map(async (configure) => {
       const { replies, requests } = await exchange(both, 0, configure);
       expect(replies).toMatchObject([{ result: { tools: [{ name: "runir_store" }] } },
         { error: { code: -32602 } }, { result: { content } }]);
       expect(requests).toMatchObject([{ url: "/memory/store", auth: `Bearer ${storeToken}` }]);
-    }
+    }));
 
     // Opt-in runir_source: discovery, deterministic listing, and verified passage across both protocols.
     const sourceInput = { project: "project:alpha", fact_id: "f-1", token_budget: 128 };
@@ -481,7 +482,7 @@ describe("runir-mcp stdio", () => {
       RUNIR_SOURCE_TOKEN: sourceToken,
       RUNIR_SOURCE_BASE: base,
     });
-    for (const modern of [false, true]) {
+    await Promise.all([false, true].map(async (modern) => {
       const metadata = modern ? { _meta: meta } : {};
       const callSrc = (id: number, fields = {}) => rpc(id, "tools/call", { ...metadata, name: sourceName, arguments: { ...sourceInput, ...fields } });
       const failedSrc = ["denied", "bad_request", "redirect", "down", "private", "extra_field", "wrong_id", "malformed", "oversize", "non_json"];
@@ -554,7 +555,7 @@ describe("runir-mcp stdio", () => {
           type: "application/json",
         },
       ]);
-    }
+    }));
     const nonlocalSource = await exchange([rpc(1, "tools/list", { _meta: meta })], 0, () => enableSource("http://192.0.2.1:7700"));
     expect(nonlocalSource.replies).toMatchObject([{ result: { tools: [{ name: "runir_store" }] } }]);
 
@@ -582,14 +583,14 @@ describe("runir-mcp stdio", () => {
     try {
       const srcFile = join(srcDir, "store.env");
       writeFileSync(srcFile, `RUNIR_STORE_TOKEN="${sourceToken}"\n`);
-      for (const env of [
+      await Promise.all([
         { RUNIR_STORE_TOKEN: "", RUNIR_ENV_FILE: srcFile },
         { RUNIR_STORE_TOKEN: sourceToken },
         { RUNIR_HOOK_TOKEN: sourceToken },
         { RUNIR_API_KEY: sourceToken },
         { RUNIR_SOURCE_TOKEN: `rctx_${"9".repeat(64)}` },
         { RUNIR_SOURCE_TOKEN: `rst_${"8".repeat(64)}` },
-      ]) {
+      ].map(async (env) => {
         const { replies, requests } = await exchange([
           rpc(1, "tools/list", { _meta: meta }),
           rpc(2, "tools/call", { _meta: meta, name: sourceName, arguments: sourceInput }),
@@ -599,7 +600,7 @@ describe("runir-mcp stdio", () => {
           { error: { code: -32602 } },
         ]);
         expect(requests).toEqual([]);
-      }
+      }));
       // Reciprocal collision between RUNIR_CONTEXT_TOKEN and RUNIR_SOURCE_TOKEN disables both.
       const ctxSrcCollision = await exchange([
         rpc(1, "tools/list", { _meta: meta }),
@@ -627,11 +628,11 @@ describe("runir-mcp stdio", () => {
     }
 
     // Independent rollback of runir_source preserves runir_context and runir_store.
-    for (const configure of [
+    await Promise.all([
       (base: string) => ({ ...enable(base), ...enableSource(base), RUNIR_MCP_SOURCE_ENABLED: "0" }),
       (base: string) => ({ ...enable(base), ...enableSource(base), RUNIR_SOURCE_TOKEN: "" }),
       (base: string) => ({ ...enable(base), ...enableSource(base.replace("//", "//127.0.0.1@")) }),
-    ]) {
+    ].map(async (configure) => {
       const { replies, requests } = await exchange(sourceAndAll, 0, configure);
       expect(replies).toMatchObject([
         { result: { tools: [{ name: "runir_store" }, { name }] } },
@@ -643,7 +644,7 @@ describe("runir-mcp stdio", () => {
         { url: "/context", auth: `Bearer ${token}` },
         { url: "/memory/store", auth: `Bearer ${storeToken}` },
       ]);
-    }
+    }));
 
     // Cancellation aborts an in-flight runir_source call cleanly.
     const cancelledSrc = await exchange([
@@ -663,7 +664,7 @@ describe("runir-mcp stdio", () => {
       RUNIR_SESSION_SEARCH_TOKEN: sessionToken,
       RUNIR_SESSION_SEARCH_BASE: base,
     });
-    for (const modern of [false, true]) {
+    await Promise.all([false, true].map(async (modern) => {
       const metadata = modern ? { _meta: meta } : {};
       const callSes = (id: number, fields = {}) =>
         rpc(id, "tools/call", { ...metadata, name: sessionName, arguments: { ...sessionInput, ...fields } });
@@ -749,13 +750,13 @@ describe("runir-mcp stdio", () => {
         { url: "/session/search", method: "POST", body: { ...sessionInput, query: "bad_project_label" }, auth: `Bearer ${sessionToken}`, type: "application/json" },
         { url: "/session/search", method: "POST", body: { ...sessionInput, query: "unassigned_name" }, auth: `Bearer ${sessionToken}`, type: "application/json" },
       ]);
-    }
+    }));
 
     // Refuse non-loopback, desktop capture port 39410, AND main Rúnir service port 7700.
-    for (const badBase of ["http://192.0.2.1:7700", "http://127.0.0.1:39410", "http://[::1]:39410", "http://127.0.0.1:7700", "http://[::1]:7700"]) {
+    await Promise.all(["http://192.0.2.1:7700", "http://127.0.0.1:39410", "http://[::1]:39410", "http://127.0.0.1:7700", "http://[::1]:7700"].map(async (badBase) => {
       const refused = await exchange([rpc(1, "tools/list", { _meta: meta })], 0, () => enableSession(badBase));
       expect(refused.replies, badBase).toMatchObject([{ result: { tools: [{ name: "runir_store" }] } }]);
-    }
+    }));
 
     // Session-search-only opt-in + IPv6 [::1] + distinct store token.
     const sesAndAll = [
@@ -783,7 +784,7 @@ describe("runir-mcp stdio", () => {
     try {
       const sesFile = join(sesDir, "store.env");
       writeFileSync(sesFile, `RUNIR_STORE_TOKEN="${sessionToken}"\n`);
-      for (const env of [
+      await Promise.all([
         { RUNIR_STORE_TOKEN: "", RUNIR_ENV_FILE: sesFile },
         { RUNIR_STORE_TOKEN: sessionToken },
         { RUNIR_HOOK_TOKEN: sessionToken },
@@ -791,7 +792,7 @@ describe("runir-mcp stdio", () => {
         { RUNIR_SESSION_SEARCH_TOKEN: `rctx_${"9".repeat(64)}` },
         { RUNIR_SESSION_SEARCH_TOKEN: `rpsg_${"8".repeat(64)}` },
         { RUNIR_SESSION_SEARCH_TOKEN: `rst_${"7".repeat(64)}` },
-      ]) {
+      ].map(async (env) => {
         const { replies, requests } = await exchange([
           rpc(1, "tools/list", { _meta: meta }),
           rpc(2, "tools/call", { _meta: meta, name: sessionName, arguments: sessionInput }),
@@ -801,7 +802,7 @@ describe("runir-mcp stdio", () => {
           { error: { code: -32602 } },
         ]);
         expect(requests).toEqual([]);
-      }
+      }));
       // Reciprocal collisions with context and source disable both tools fail-closed.
       const sesIntoCtx = await exchange([
         rpc(1, "tools/list", { _meta: meta }),
@@ -830,11 +831,11 @@ describe("runir-mcp stdio", () => {
     }
 
     // Independent rollback of runir_session_search preserves runir_source, runir_context, and runir_store.
-    for (const configure of [
+    await Promise.all([
       (base: string) => ({ ...enable(base), ...enableSource(base), ...enableSession(base), RUNIR_MCP_SESSION_SEARCH_ENABLED: "0" }),
       (base: string) => ({ ...enable(base), ...enableSource(base), ...enableSession(base), RUNIR_SESSION_SEARCH_TOKEN: "" }),
       (base: string) => ({ ...enable(base), ...enableSource(base), ...enableSession(base.replace("//", "//127.0.0.1@")) }),
-    ]) {
+    ].map(async (configure) => {
       const { replies, requests } = await exchange(sesAndAll, 0, configure);
       expect(replies).toMatchObject([
         { result: { tools: [{ name: "runir_store" }, { name }, { name: sourceName }] } },
@@ -848,7 +849,7 @@ describe("runir-mcp stdio", () => {
         { url: "/context", auth: `Bearer ${token}` },
         { url: "/memory/store", auth: `Bearer ${storeToken}` },
       ]);
-    }
+    }));
 
     // Cancellation aborts an in-flight runir_session_search call cleanly.
     const cancelledSes = await exchange([
@@ -869,7 +870,7 @@ describe("runir-mcp stdio", () => {
       RUNIR_SESSION_SEARCH_TOKEN: sessionToken,
       RUNIR_SESSION_SEARCH_BASE: base,
     });
-    for (const modern of [false, true]) {
+    await Promise.all([false, true].map(async (modern) => {
       const metadata = modern ? { _meta: meta } : {};
       const callRead = (id: number, fields: Record<string, unknown> = {}) =>
         rpc(id, "tools/call", { ...metadata, name: readName, arguments: { ...readInput, ...fields } });
@@ -943,13 +944,13 @@ describe("runir-mcp stdio", () => {
         })),
         { url: "/session/read", method: "POST", body: { ...readInput, token_budget: 16384 }, auth: `Bearer ${sessionToken}`, type: "application/json" },
       ]);
-    }
+    }));
 
     // Refuse non-loopback, desktop capture port 39410, and service port 7700 for session read too.
-    for (const badBase of ["http://192.0.2.1:7700", "http://127.0.0.1:39410", "http://[::1]:39410", "http://127.0.0.1:7700", "http://[::1]:7700"]) {
+    await Promise.all(["http://192.0.2.1:7700", "http://127.0.0.1:39410", "http://[::1]:39410", "http://127.0.0.1:7700", "http://[::1]:7700"].map(async (badBase) => {
       const refused = await exchange([rpc(1, "tools/list", { _meta: meta })], 0, () => enableRead(badBase));
       expect(refused.replies, badBase).toMatchObject([{ result: { tools: [{ name: "runir_store" }] } }]);
-    }
+    }));
 
     // Independent rollback of runir_session_read preserves runir_session_search, runir_source, runir_context, and runir_store.
     const readRollbackMsgs = [
@@ -1120,7 +1121,7 @@ describe("runir-mcp stdio", () => {
       { mode: 0o600 },
     );
     try {
-      for (const badBinding of [
+      await Promise.all([
         `project:${token}`,
         `project:foo_rctx_${"7".repeat(64)}`,
         `project:${envFileToken}`,
@@ -1131,7 +1132,7 @@ describe("runir-mcp stdio", () => {
         "/workspace/cobalt",
         'project:cobalt"',
         "project:cobalt\u0007",
-      ]) {
+      ].map(async (badBinding) => {
         const rejected = await exchange([
           rpc(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "host", version: "1" } }),
           initialized,
@@ -1146,7 +1147,7 @@ describe("runir-mcp stdio", () => {
         const projDesc = String((rejected.replies[1] as any).result.tools[1].inputSchema.properties.project.description ?? "");
         expect(initInstructions, badBinding).not.toContain("Bound project key:");
         expect(projDesc, badBinding).not.toContain("Bound project key");
-      }
+      }));
     } finally {
       rmSync(dirname(envFilePath), { recursive: true, force: true });
     }
@@ -1197,10 +1198,10 @@ describe("runir-mcp stdio", () => {
         RUNIR_MCP_PROJECT: "folder",
         ...(folder === undefined ? {} : { CLAUDE_PROJECT_DIR: folder }),
       }));
-      for (const [folder, own, other] of [
+      await Promise.all([
         [main, cobaltKey, harborKey], [subfolder, cobaltKey, harborKey],
         [worktree, cobaltKey, harborKey], [plain, harborKey, cobaltKey],
-      ]) {
+      ].map(async ([folder, own, other]) => {
         const { replies, requests } = await fromFolder(folder);
         const instructions = (replies[0] as any).result.instructions;
         expect(instructions, folder).toContain(`Bound project key: "${own}"`);
@@ -1212,7 +1213,7 @@ describe("runir-mcp stdio", () => {
         expect(replies.filter((reply: any) => reply.id >= refused && reply.id < refused + 3), folder).toMatchObject([
           failure(refused, "context_denied"), failure(refused + 1, "source_denied"), failure(refused + 2, "store_denied"),
         ]);
-      }
+      }));
       // The key is fixed at startup: a checkout whose layout changes later (here a git that names
       // another checkout after its first answer) can't move the session to another listed project.
       const shim = join(folders, "shim");
@@ -1246,14 +1247,14 @@ describe("runir-mcp stdio", () => {
       expect(failed.requests).toEqual([]);
       const loop = join(folders, "loop");
       symlinkSync(loop, loop); // stat fails with an error other than "missing"
-      for (const folder of [undefined, "", "cobalt", join(folders, "missing"), join(plain, "file"), loop]) {
+      await Promise.all([undefined, "", "cobalt", join(folders, "missing"), join(plain, "file"), loop].map(async (folder) => {
         const { replies, requests } = await fromFolder(folder);
         expect((replies[0] as any).result.instructions, folder).toContain("No project was known when this session started");
         expect((replies[0] as any).result.instructions, folder).not.toContain("Bound project key");
         expect(replies.slice(2).every((reply: any) => reply.result.isError === true), folder).toBe(true);
         expect(replies.at(-1), folder).toMatchObject(failure(9, "store_denied: nothing was saved"));
         expect(requests, folder).toEqual([]);
-      }
+      }));
     } finally {
       rmSync(folders, { recursive: true, force: true });
     }

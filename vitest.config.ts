@@ -20,9 +20,7 @@ export default defineConfig({
       // Live / optional lanes
       "src/__tests__/turn-by-turn-replay-harness.live.test.ts",
       "src/__tests__/recall-integration.test.ts",
-      "test/integration/ryw-overlay-recall.test.ts",
       // Lab-coupled: scripts / harness / lab docs
-      "src/__tests__/migrate-user-ids.test.ts",
       "src/__tests__/cross-scenario-bleed-e2e.test.ts",
       "src/__tests__/extract-raw-source-text.test.ts",
       "src/__tests__/extraction-selectivity.test.ts",

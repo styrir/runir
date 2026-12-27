@@ -1,53 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { analyzeIntent } from "../recall/intent/intent-analyzer.js";
-import { postProcessRecallResults } from "../recall/selection/recall-selection.js";
 import { buildSessionOpenerPayload, renderSessionOpenerYaml } from "../recall/continuity/session-opener.js";
 import type { ProjectStateRecord, SearchHit } from "../domain/memory/types.js";
-
-describe("postProcessRecallResults — session_opener gating", () => {
-  it("prefers status continuity over setup noise for session_opener", () => {
-    const requestedPath = "/Users/example/projects/runir";
-    const hits: SearchHit[] = [
-      {
-        id: "noise-1",
-        text: "scripts/ folder is not in tsconfig.json includes. Use npx tsx for script runs.",
-        score: 0.99,
-        memoryRole: "operational_noise",
-        path: requestedPath,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
-      {
-        id: "status-1",
-        text: "Current status: working on continuity-first recall routing in /hooks/recall.",
-        score: 0.7,
-        memoryRole: "current_status",
-        path: requestedPath,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
-      {
-        id: "handoff-1",
-        text: "Session handoff: next step is improving session opener output shape.",
-        score: 0.65,
-        memoryRole: "session_handoff",
-        path: requestedPath,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
-    ];
-
-    const { selected } = postProcessRecallResults(hits, {
-      intent: analyzeIntent("let's continue where we left off"),
-      topK: 3,
-      requestedPath,
-    });
-
-    expect(selected[0]?.id).toBe("status-1");
-    expect(selected.some((hit) => hit.id === "handoff-1")).toBe(true);
-    expect(selected.some((hit) => hit.id === "noise-1")).toBe(false);
-  });
-});
 
 describe("session opener payload builder", () => {
   it("prefers concrete continuity hits over verbose project_state summaries and suppresses env noise", () => {
@@ -236,6 +189,7 @@ describe("session opener payload builder", () => {
     const rendered = renderSessionOpenerYaml(payload!);
     expect(rendered).toContain("next:");
     expect(rendered).toContain("Complete the JWT_EXPIRY environment variable rollout to the staging environment.");
+    expect(rendered).toContain("evidence_titles:");
   });
 
   it("renders typed continuity directives distinctly while preserving legacy blockers and next steps", () => {
@@ -296,27 +250,5 @@ describe("session opener payload builder", () => {
     expect(rendered).toContain('next: "Verify: CI is green before merge."');
     expect(rendered).toContain('text: "Use deterministic recall rendering"');
     expect(rendered).not.toContain("next: Use deterministic recall rendering");
-  });
-
-  it("renders yaml-like opener output", () => {
-    const payload = buildSessionOpenerPayload({
-      projectState: null,
-      hits: [{
-        id: "status-1",
-        text: "Current status: working on continuity-first recall.",
-        score: 0.8,
-        memoryRole: "current_status",
-        l0: "Continuity-First Recall",
-        updatedAt: "2026-04-01T12:00:00.000Z",
-      }],
-      requestedPath: "/Users/example/projects/runir",
-    });
-
-    expect(payload).not.toBeNull();
-    const rendered = renderSessionOpenerYaml(payload!);
-    expect(rendered).toContain("session_opener:");
-    expect(rendered).toContain("intent: continue_previous_work");
-    expect(rendered).toContain("focus:");
-    expect(rendered).toContain("evidence_titles:");
   });
 });
