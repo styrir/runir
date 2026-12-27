@@ -1,0 +1,711 @@
+[
+ {
+  "case": "src/__tests__/api-auth.test.ts > api auth middleware > rejects protected routes without a matching bearer token",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-20"
+  ]
+ },
+ {
+  "case": "src/__tests__/canonical-context.test.ts > canonical-context > fingerprintWorkspacePath (Rúnir-78sy.3) > equals fp24(normalizePath(path)) and is trailing-slash / backslash invariant",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-15"
+  ]
+ },
+ {
+  "case": "src/__tests__/continuity-gaps-durable-close-repro.test.ts > F4: fetchRecentlyEndedSessions keys on the durable last_closed_at (live DB) > MATCHES a row that closed and then REACTIVATED (status back to active, closed_at cleared) — this is the fix",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "07-07"
+  ]
+ },
+ {
+  "case": "src/__tests__/continuity-gaps-durable-close-repro.test.ts > F5: live EXPLAIN — new indexes are actually used, not table-scanned > the janitor's WHERE shape (user_id, status, last_seen_at) uses idx_runir_session_user_status_seen (with binding decoys)",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-14"
+  ]
+ },
+ {
+  "case": "src/__tests__/hooks-capture-integration.test.ts > POST /hooks/capture integration (MIM-58) > links real HTTP extraction through corrected compressed indices and drops reworded completed exchanges",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/hooks-capture-integration.test.ts > POST /hooks/capture integration (MIM-58) > retries after extraction throws and after a missing API key",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "11-10"
+  ]
+ },
+ {
+  "case": "src/__tests__/hooks-capture-integration.test.ts > POST /hooks/capture per-request captureFixtureFacts body override > RUNIR_TEST_MODE=\"0\" + stale non-empty fixture blob still routes to extractMemories",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-20"
+  ]
+ },
+ {
+  "case": "src/__tests__/hooks-recall-integration.test.ts > POST /hooks/recall — postProcessRecallResults pipeline (MIM-69) > access tracking uses accessTrackedIds from postProcessRecallResults, not all IDs",
+  "ci_runs": [],
+  "local_agent_sessions": 2,
+  "local_days": [
+   "12-15"
+  ]
+ },
+ {
+  "case": "src/__tests__/hooks-recall-integration.test.ts > POST /hooks/recall — sessionKind=opener bypass (Stage 4 T4s) > no sessionKind with normal prompt routes through analyzeIntent without hint (regression control)",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-20"
+  ]
+ },
+ {
+  "case": "src/__tests__/kept-both-link.test.ts > links only reciprocal value differences and preserves both facts and their recall on replay",
+  "ci_runs": [],
+  "local_agent_sessions": 3,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/kept-both-link.test.ts > reveals a kept correction only while the omitted partner is active, granted and not forgotten",
+  "ci_runs": [],
+  "local_agent_sessions": 2,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/memory-store-identity-spoof.test.ts > memory-store-identity-spoof (Rúnir-pn1l Q4 U0, 2026-07-07) > injected atomicFact matching a conflicting candidate does NOT supersede; persisted upsertMemory metadata carries no injected atomicFact",
+  "ci_runs": [],
+  "local_agent_sessions": 3,
+  "local_days": [
+   "12-16",
+   "12-20"
+  ]
+ },
+ {
+  "case": "src/__tests__/phase2-store.test.ts > phase2-store semiosis + noema persistence > writes provenance envelopes onto semiote rows and projects queryable top-level provenance fields",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/phase2-store.test.ts > retrieval_trace THIN rating (A′ step 3 — recall-quality label) > ensurePhase2Schema HNSW index dimension > uses DIMENSION 768 by default (nomic / fallback embedding dimension)",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/phase2-store.test.ts > retrieval_trace THIN rating (A′ step 3 — recall-quality label) > patchRetrievalTraceRating writes the label + note + rated_at, user-scoped",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/phase2-store.test.ts > retrieval_trace persistence augmentation (A′ step 1 — Memory Impact Viewer) > createRetrievalTrace keeps prompt and injection text out of DB arguments",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/phase2-store.test.ts > retrieval_trace persistence augmentation (A′ step 1 — Memory Impact Viewer) > patchRetrievalTraceAnswer coalesces omitted feedback metadata to undefined",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/phase2-store.test.ts > retrieval_trace persistence augmentation (A′ step 1 — Memory Impact Viewer) > patchRetrievalTraceAnswer stores feedback metadata without answer text",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/private-backup-scheduler.test.ts > cancels a scheduled export but holds the fence and exit until settlement",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-14"
+  ]
+ },
+ {
+  "case": "src/__tests__/private-backup-scheduler.test.ts > schedules outside startup admission and stops after failed strict reopen",
+  "ci_runs": [],
+  "local_agent_sessions": 2,
+  "local_days": [
+   "12-14",
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/processing-lineage-supersede-compose.test.ts > generic supersede preparation and composition > prepares without mutation, preserves copied primitives, and namespaces a fresh plan",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-16"
+  ]
+ },
+ {
+  "case": "src/__tests__/processing-lineage-supersede-compose.test.ts > generic supersede preparation and composition > rejects foreign SDK values as fresh caller data while stored values stay server-owned",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "11-10"
+  ]
+ },
+ {
+  "case": "src/__tests__/project-context.test.ts > binds loopback HTTP reads to separate credentials and withholds results expiring during retrieval",
+  "ci_runs": [],
+  "local_agent_sessions": 2,
+  "local_days": [
+   "12-14",
+   "12-20"
+  ]
+ },
+ {
+  "case": "src/__tests__/project-context.test.ts > binds ranked reads to each recipient and suppresses revoked context and truncation counts",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-14"
+  ]
+ },
+ {
+  "case": "src/__tests__/project-context.test.ts > disables context on ambiguous startup policy, nonlocal binding or rollback without weakening legacy auth",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-14"
+  ]
+ },
+ {
+  "case": "src/__tests__/project-context.test.ts > distinguishes no matches from reader failures and rejects mixed or unapproved sources",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-14"
+  ]
+ },
+ {
+  "case": "src/__tests__/project-state-forget.test.ts > removes only the forgotten memory from every project summary reader",
+  "ci_runs": [],
+  "local_agent_sessions": 2,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/project-state-forget.test.ts > removes only the forgotten session from every project summary reader",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/recall-budget-fit.test.ts > fitSelectionToBudget — ceiling + degradation ladder > budget >= full cost: keeps today's rendering exactly, no degradation",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-16"
+  ]
+ },
+ {
+  "case": "src/__tests__/recall-output-rendering.test.ts > formatRecallInjection depth-aware rendering (MIM-69) > a stored kept-both link dates both selected lines and notes the difference without naming one current",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/recall-output-rendering.test.ts > formatRecallInjection depth-aware rendering (MIM-69) > dates either lone endpoint 30 days apart without declaring a winner or granting permission",
+  "ci_runs": [],
+  "local_agent_sessions": 2,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/recall-output-rendering.test.ts > formatRecallInjection depth-aware rendering (MIM-69) > depth='full' or depth=undefined produces full text (backward compatible)",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-16"
+  ]
+ },
+ {
+  "case": "src/__tests__/recall-output-rendering.test.ts > formatRecallInjection depth-aware rendering (MIM-69) > leaves a retired partner unmentioned even if it retired between selection and the link read",
+  "ci_runs": [],
+  "local_agent_sessions": 2,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/recall-rerank-budget.test.ts > rerank stage budget enforcement (Rúnir-ogkn.3) > normal (fast) reranker path is unchanged — reranker reorders, no timeout",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/recorded-change-route.test.ts > extracts a standing prompt once per user and project while retaining each reply and its source",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/recorded-change-route.test.ts > links a correction below the merge band to its only same-slot fact so the pause recalled alone shows the change",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/recorded-change-route.test.ts > links a correction to the only same-slot fact even when it names another row, and never with two candidates",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/recorded-change-route.test.ts > links a kept correction once and falls back to slot notices only without the link",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/recorded-change-route.test.ts > puts the change notice on the replaced fact's lineage, not on a same-slot sibling",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/relevance-gate.test.ts > relevanceGateDrops (Rúnir-2i8k) > NEVER fires on the RRF fallback — a hit with no reranker stage is not gated",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-19"
+  ]
+ },
+ {
+  "case": "src/__tests__/relevance-gate.test.ts > relevanceGateDrops (Rúnir-2i8k) > drops an automatic-hook turn with no reranker score when the prompt shares no topical word with any selected memory",
+  "ci_runs": [],
+  "local_agent_sessions": 4,
+  "local_days": [
+   "12-19",
+   "12-20"
+  ]
+ },
+ {
+  "case": "src/__tests__/relevance-gate.test.ts > relevanceGateDrops (Rúnir-2i8k) > keeps every other unscored turn: a related prompt, a deliberate search, a continuity request, the floor off",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-19"
+  ]
+ },
+ {
+  "case": "src/__tests__/repository-artifact-boundary.test.ts > agent-guidance progressive disclosure > keeps Verk and handoff details in separate conditional guides",
+  "ci_runs": [
+   "49047511385",
+   "49048181669"
+  ],
+  "local_agent_sessions": 0,
+  "local_days": []
+ },
+ {
+  "case": "src/__tests__/repository-artifact-boundary.test.ts > repository-generated artifact boundary > passes the reusable Styrir adoption boundary",
+  "ci_runs": [
+   "49689183266"
+  ],
+  "local_agent_sessions": 5,
+  "local_days": [
+   "12-18",
+   "12-20",
+   "12-22",
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/runir-session-store.test.ts > runir-session-store > clears closed markers when a closed session is resumed as active again",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/runir-session-store.test.ts > runir-session-store > creates a runir-owned session id while storing native session aliases",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/runir-session-store.test.ts > runir-session-store > normalizes Surreal RecordId-shaped ids when heartbeating existing sessions",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/source-layer-privacy-inventory.test.ts > Slice 3 count-only policy > counts only owner files and refuses empty owned vaults",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-19"
+  ]
+ },
+ {
+  "case": "src/__tests__/source-layer-privacy-inventory.test.ts > Slice 3 count-only policy > refuses absent, public, and repository-local backup files",
+  "ci_runs": [],
+  "local_agent_sessions": 4,
+  "local_days": [
+   "11-10",
+   "12-14",
+   "12-19",
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/source-layer-privacy-live-sql.test.ts > Slice 3 live SQL scrub > migrates an unproven source turn with datetime retention under production indexes, then replays unchanged",
+  "ci_runs": [
+   "49036249621",
+   "49036512743",
+   "49036773994"
+  ],
+  "local_agent_sessions": 0,
+  "local_days": []
+ },
+ {
+  "case": "src/__tests__/source-layer-privacy-live-sql.test.ts > Slice 3 live SQL scrub > scrubs every store, keeps spans, resumes, verifies and reruns unchanged",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-19"
+  ]
+ },
+ {
+  "case": "src/__tests__/source-turn-live-sql.test.ts > Slice 2 retained source SurrealQL > migrates old rows without copying content, enforces new keys, orders chunks and sweeps only expired unlinked rows",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/source-turn-lookup-live-sql.test.ts > reads primary and evidence-only links with tenant, session, team, project and path checks",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/source-turn-spool.test.ts > durable source spool > commits put and extraction marker in one sync, with restart replay",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/styrir-workspace-adoption.test.ts > Styrir repository adoption > passes the current repository without leaking environment secrets",
+  "ci_runs": [
+   "49689183266"
+  ],
+  "local_agent_sessions": 0,
+  "local_days": []
+ },
+ {
+  "case": "src/__tests__/supersession-judge-factory.test.ts > buildSupersessionJudge (handle) > keeps both without an LLM call when only provenance blocks differ (Rúnir-szl)",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "09-24"
+  ]
+ },
+ {
+  "case": "src/__tests__/surreal-store-extended.test.ts > fetchAllActiveMemoriesForScope > returns mapped memories",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/surreal-store.test.ts > compareAndSwapProjectState > creates version 1 project_state when no current row exists and expected version is 0",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/surreal-store.test.ts > compareAndSwapProjectState > treats legacy project_state rows without version as version 1 during CAS",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/synthesis-forget.test.ts > keeps a forgotten memory out of every synthesis note and its export",
+  "ci_runs": [
+   "51775820858",
+   "51776019128",
+   "51780320513",
+   "51782654534"
+  ],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/synthesis-forget.test.ts > keeps a forgotten session out of every synthesis note and its export",
+  "ci_runs": [
+   "51775820858",
+   "51776019128",
+   "51780320513",
+   "51782654534"
+  ],
+  "local_agent_sessions": 2,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/turn-by-turn-replay-harness.test.ts > buildIsolatedServiceEnv > does not inherit parent API auth into spawned replay services",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "src/__tests__/turn-by-turn-replay-harness.test.ts > runTurnByTurnReplayHarness dry-run > renders the same report model into the viewer html",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/__tests__/write-arbitrator-unit.test.ts > write-arbitrator unit tests (MIM-57) > skip: exact duplicate via in-memory cache",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/app/context-authority.test.ts > local context authority > scopes reads to the authenticated session and exact user, client, provider and project grant",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-14"
+  ]
+ },
+ {
+  "case": "src/app/context-authority.test.ts > local context authority > withholds pending results and errors after grant or session changes",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-14"
+  ]
+ },
+ {
+  "case": "src/mcp/__tests__/server-stdio.test.ts > runir-mcp stdio > confines opt-in context credentials and returns only budgeted evidence across both protocols",
+  "ci_runs": [],
+  "local_agent_sessions": 3,
+  "local_days": [
+   "12-19",
+   "12-20"
+  ]
+ },
+ {
+  "case": "src/mcp/__tests__/server-stdio.test.ts > runir-mcp stdio > lists runir_store and stores via stub HTTP (NDJSON framing)",
+  "ci_runs": [],
+  "local_agent_sessions": 2,
+  "local_days": [
+   "12-14",
+   "12-20"
+  ]
+ },
+ {
+  "case": "src/mcp/__tests__/server-stdio.test.ts > runir-mcp stdio > negotiates discovery and enforces stateless metadata before each store",
+  "ci_runs": [],
+  "local_agent_sessions": 2,
+  "local_days": [
+   "12-14"
+  ]
+ },
+ {
+  "case": "src/mcp/__tests__/store.test.ts > runir mcp store > resolveStoreConfig prefers RUNIR_PI_STORE_TOKEN only for the Pi client",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "src/storage/writes/__tests__/keepboth-novelty.test.ts > U6 — keepboth-derivation fixture sweep (flag ON) > no fixture row produces a conflicting-subjects keep-both (all absorbed by an earlier band)",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-15"
+  ]
+ },
+ {
+  "case": "src/storage/writes/__tests__/referent-gate-arbitration.test.ts > ARBITRATION-level derivation sweep (all flags OFF, keyless) > all 46 expected:block rows → NOT supersede through arbitrateWrite",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-15"
+  ]
+ },
+ {
+  "case": "src/storage/writes/__tests__/referent-identity.test.ts > proveReferentIdentity — derivation sweep (supersede-derivation.json, keyless) > every expected:block row yields unproven or conflict (0/46 may prove)",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-15"
+  ]
+ },
+ {
+  "case": "src/testing/judge-benchmark/__tests__/schema-cassette-cli.test.ts > committed legacy labels > matches the frozen Q4 and July-5 denominators",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-15"
+  ]
+ },
+ {
+  "case": "test/cli-get-lineage.test.ts > runir CLI get/lineage > lineage renders oldest→newest chain with supersession arrows",
+  "ci_runs": [
+   "49050310182"
+  ],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-26"
+  ]
+ },
+ {
+  "case": "test/private-backup.test.ts > reaps interrupted exporters and preserves the last verified generation",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-14"
+  ]
+ },
+ {
+  "case": "test/private-backup.test.ts > rotates only intact owned backups and refuses damaged or in-place restores",
+  "ci_runs": [],
+  "local_agent_sessions": 2,
+  "local_days": [
+   "12-14"
+  ]
+ },
+ {
+  "case": "test/processing-lineage-overlay-native.test.ts > R3 native overlay propagation — owned current-user typed fallback > drops mismatched, foreign, inactive, and schemaless missing/null/type identities before lineage",
+  "ci_runs": [],
+  "local_agent_sessions": 2,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "test/processing-lineage-overlay-native.test.ts > R3 native overlay propagation — owned current-user typed fallback > uses one actual typed-id fallback batch and keeps overlay precedence, durable stage, and wire omission",
+  "ci_runs": [],
+  "local_agent_sessions": 2,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "test/processing-lineage-query-native.test.ts > R2 native query lineage reads > keeps hybrid ranks private to the grant through candidate cuts and reclassification",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-14"
+  ]
+ },
+ {
+  "case": "test/processing-lineage-supersede-compose-native.test.ts > generic supersede H1 — owned native SurrealDB proof > binds nonempty RecordId and nested Uuid metadata through the real native path",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "test/processing-lineage-supersede-compose-native.test.ts > generic supersede H1 — owned native SurrealDB proof > commits row-disjoint fresh and existing plans together",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "test/processing-lineage-supersede-compose-native.test.ts > generic supersede H1 — owned native SurrealDB proof > commits shared fresh targets with provider-order payload and last bookkeeping",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-16"
+  ]
+ },
+ {
+  "case": "test/processing-lineage-supersede-compose-native.test.ts > generic supersede H1 — owned native SurrealDB proof > refuses a one-nanosecond current metadata race before any fresh mutation",
+  "ci_runs": [],
+  "local_agent_sessions": 1,
+  "local_days": [
+   "12-25"
+  ]
+ },
+ {
+  "case": "test/processing-lineage-supersede-compose-native.test.ts > generic supersede H1 — owned native SurrealDB proof > uses one precise server clock only for missing payload clocks and preserves ordinary explicit metadata",
+  "ci_runs": [],
+  "local_agent_sessions": 2,
+  "local_days": [
+   "12-25"
+  ]
+ }
+]

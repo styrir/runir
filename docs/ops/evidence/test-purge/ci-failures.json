@@ -1,0 +1,838 @@
+[
+ {
+  "run": "49034468816",
+  "when": "2026-12-12T22:28",
+  "commit": "162fc9d9",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Secret scan (gitleaks)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "gitleaks",
+   "lockfile"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49035600727",
+  "when": "2026-12-12T22:39",
+  "commit": "2cecaf43",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Secret scan (gitleaks)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "gitleaks",
+   "lockfile"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49036249621",
+  "when": "2026-12-12T22:46",
+  "commit": "bf606b68",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Secret scan (gitleaks)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "gitleaks",
+   "env-surreal-cli",
+   "timeout"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49036512743",
+  "when": "2026-12-12T22:49",
+  "commit": "ca745381",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "env-surreal-cli",
+   "timeout"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49036773994",
+  "when": "2026-12-12T22:51",
+  "commit": "ce9b86dc",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "env-surreal-cli",
+   "timeout"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49037315788",
+  "when": "2026-12-12T22:57",
+  "commit": "04ac1c11",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)"
+  ],
+  "cause": [
+   "env-surreal-cli",
+   "timeout"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49042367155",
+  "when": "2026-12-12T23:50",
+  "commit": "0937fc78",
+  "event": "push",
+  "failed_jobs": [
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "env-surreal-cli"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49047511385",
+  "when": "2026-12-13T00:46",
+  "commit": "6aebcad6",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)"
+  ],
+  "cause": [],
+  "failed_cases": []
+ },
+ {
+  "run": "49048181669",
+  "when": "2026-12-13T00:54",
+  "commit": "f1ca6ed7",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)"
+  ],
+  "cause": [],
+  "failed_cases": []
+ },
+ {
+  "run": "49050310182",
+  "when": "2026-12-13T01:17",
+  "commit": "5bb4e1dd",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)"
+  ],
+  "cause": [],
+  "failed_cases": []
+ },
+ {
+  "run": "49309099785",
+  "when": "2026-12-14T14:27",
+  "commit": "cedb7077",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49310377825",
+  "when": "2026-12-14T14:33",
+  "commit": "d50f75a6",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49311537689",
+  "when": "2026-12-14T14:39",
+  "commit": "2dc7f9c6",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49314526873",
+  "when": "2026-12-14T14:53",
+  "commit": "7b8ab47d",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49318954954",
+  "when": "2026-12-14T15:14",
+  "commit": "91645a9c",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49321353591",
+  "when": "2026-12-14T15:25",
+  "commit": "dde06ff0",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49322378236",
+  "when": "2026-12-14T15:29",
+  "commit": "af2bdb4d",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49324826569",
+  "when": "2026-12-14T15:40",
+  "commit": "649f8f5c",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49325535307",
+  "when": "2026-12-14T15:44",
+  "commit": "173719c1",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49327257738",
+  "when": "2026-12-14T15:52",
+  "commit": "15d557be",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49340309777",
+  "when": "2026-12-14T16:51",
+  "commit": "1bc8a037",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "49689183266",
+  "when": "2026-12-16T01:03",
+  "commit": "f4fb863b",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)"
+  ],
+  "cause": [],
+  "failed_cases": []
+ },
+ {
+  "run": "50107772200",
+  "when": "2026-12-17T16:58",
+  "commit": "e464659e",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50284315052",
+  "when": "2026-12-18T11:18",
+  "commit": "baf361ee",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50289958489",
+  "when": "2026-12-18T11:54",
+  "commit": "d59374bd",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50292592828",
+  "when": "2026-12-18T12:11",
+  "commit": "fa2f3463",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50307148452",
+  "when": "2026-12-18T13:40",
+  "commit": "a5af64f3",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50313840686",
+  "when": "2026-12-18T14:18",
+  "commit": "8e0a31d5",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50317332534",
+  "when": "2026-12-18T14:37",
+  "commit": "b76e85d1",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50385242844",
+  "when": "2026-12-18T20:47",
+  "commit": "195b8aef",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50386584930",
+  "when": "2026-12-18T20:55",
+  "commit": "18afc086",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50388265115",
+  "when": "2026-12-18T21:05",
+  "commit": "01948c55",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50393984842",
+  "when": "2026-12-18T21:40",
+  "commit": "7adfa526",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50394577674",
+  "when": "2026-12-18T21:43",
+  "commit": "c091c079",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50395612015",
+  "when": "2026-12-18T21:50",
+  "commit": "b1a72e1c",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50402569242",
+  "when": "2026-12-18T22:33",
+  "commit": "f6555cbf",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50402891173",
+  "when": "2026-12-18T22:35",
+  "commit": "eb552931",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50420589847",
+  "when": "2026-12-19T00:46",
+  "commit": "4e23bf17",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50431496604",
+  "when": "2026-12-19T02:25",
+  "commit": "29fe09bd",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50461362846",
+  "when": "2026-12-19T07:44",
+  "commit": "61e3c619",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50510607807",
+  "when": "2026-12-19T16:22",
+  "commit": "b2cf511e",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Secret scan (gitleaks)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "gitleaks",
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50531010546",
+  "when": "2026-12-19T19:39",
+  "commit": "84c1035c",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50590348699",
+  "when": "2026-12-20T06:18",
+  "commit": "f26a2e58",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50590516294",
+  "when": "2026-12-20T06:20",
+  "commit": "39998f1a",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Secret scan (gitleaks)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "gitleaks",
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50591073148",
+  "when": "2026-12-20T06:26",
+  "commit": "f6332aee",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50596157941",
+  "when": "2026-12-20T07:23",
+  "commit": "3aa33239",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50599071991",
+  "when": "2026-12-20T07:57",
+  "commit": "9fde3e8e",
+  "event": "push",
+  "failed_jobs": [
+   "Secret scan (gitleaks)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "50605306830",
+  "when": "2026-12-20T09:04",
+  "commit": "ec8e711e",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Secret scan (gitleaks)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "gitleaks"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "51771922246",
+  "when": "2026-12-25T10:39",
+  "commit": "b6bd72c7",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "51772919886",
+  "when": "2026-12-25T10:47",
+  "commit": "680105bd",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "51775820858",
+  "when": "2026-12-25T11:11",
+  "commit": "607e15d9",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "51776019128",
+  "when": "2026-12-25T11:12",
+  "commit": "3b788eb8",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "51780320513",
+  "when": "2026-12-25T11:48",
+  "commit": "2cb3f11c",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)"
+  ],
+  "cause": [],
+  "failed_cases": []
+ },
+ {
+  "run": "51782654534",
+  "when": "2026-12-25T12:08",
+  "commit": "a4074292",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)"
+  ],
+  "cause": [],
+  "failed_cases": []
+ },
+ {
+  "run": "51783148829",
+  "when": "2026-12-25T12:12",
+  "commit": "edfc76b4",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "51786394323",
+  "when": "2026-12-25T12:38",
+  "commit": "0dbdb306",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "51789170640",
+  "when": "2026-12-25T13:02",
+  "commit": "5ec50a3c",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "51791027507",
+  "when": "2026-12-25T13:17",
+  "commit": "c6642437",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "51794069414",
+  "when": "2026-12-25T13:42",
+  "commit": "4dead873",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "51890077069",
+  "when": "2026-12-26T03:24",
+  "commit": "ec0150d7",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "51891769342",
+  "when": "2026-12-26T03:40",
+  "commit": "ce63f199",
+  "event": "push",
+  "failed_jobs": [
+   "Fast (lint + typecheck + test:ci:fast)",
+   "Slow (containerized integration)"
+  ],
+  "cause": [
+   "guard-approval"
+  ],
+  "failed_cases": []
+ },
+ {
+  "run": "51931825063",
+  "when": "2026-12-26T10:01",
+  "commit": "60cbe739",
+  "event": "pull_request",
+  "failed_jobs": [],
+  "cause": [],
+  "failed_cases": []
+ }
+]
