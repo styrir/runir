@@ -1,4 +1,4 @@
-import { READ_ONLY_TOOL_ANNOTATIONS, projectParamDescription } from "./discovery.js";
+import { READ_ONLY_TOOL_ANNOTATIONS, projectParamDescription, type BoundProject } from "./discovery.js";
 import {
   postLoopbackJson,
   resolveLoopbackConfig,
@@ -11,7 +11,7 @@ const minBudget = 40, maxBudget = 16384;
 const factIdPattern = "^[A-Za-z0-9_-]{1,256}$";
 const FACT_ID_RE = new RegExp(factIdPattern);
 
-export function buildSourceTool(boundProject?: string) {
+export function buildSourceTool(boundProject?: BoundProject) {
   return {
     name: "runir_source",
     description:
@@ -121,7 +121,7 @@ export async function callSource(
   config: LoopbackConfig,
   args: Record<string, unknown>,
   signal: AbortSignal,
-  boundProject?: string,
+  boundProject?: BoundProject,
 ) {
   const { project, fact_id: factId, token_budget: budget } = args;
   if (

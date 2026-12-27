@@ -1,4 +1,4 @@
-import { READ_ONLY_TOOL_ANNOTATIONS, projectParamDescription } from "./discovery.js";
+import { READ_ONLY_TOOL_ANNOTATIONS, projectParamDescription, type BoundProject } from "./discovery.js";
 import {
   postLoopbackJson,
   resolveLoopbackConfig,
@@ -8,7 +8,7 @@ import { hasScopedTokenCollision } from "./store-key.js";
 
 // Match POST /context. 15 cl100k_base tokens cover the empty success envelope.
 const minBudget = 15, maxBudget = 16384;
-export function buildContextTool(boundProject?: string) {
+export function buildContextTool(boundProject?: BoundProject) {
   return {
     name: "runir_context",
     description:
@@ -81,7 +81,7 @@ export async function callContext(
   config: LoopbackConfig,
   args: Record<string, unknown>,
   signal: AbortSignal,
-  boundProject?: string,
+  boundProject?: BoundProject,
 ) {
   const { task, project, token_budget: budget } = args;
   if (Object.keys(args).length !== 3 || typeof task !== "string" || !task.trim() || task.length > 8192 ||
