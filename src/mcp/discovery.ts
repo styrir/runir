@@ -67,6 +67,15 @@ export function createBoundProjectReader(env: NodeJS.ProcessEnv = process.env): 
   return read;
 }
 
+/**
+ * The project of a save that names none. In folder mode it is the folder's, or `null` when none is known,
+ * and that save is refused. Otherwise it stays unnamed: an explicit key may sit beside a projectless
+ * store grant, which refuses any project.
+ */
+export function defaultSaveProject(boundProject: BoundProject, env: NodeJS.ProcessEnv = process.env): BoundProject {
+  return env.RUNIR_MCP_PROJECT === FOLDER_BINDING ? boundProject : undefined;
+}
+
 export function projectParamDescription(base: string, boundProject?: BoundProject): string {
   if (boundProject) {
     return `${base}. Bound project key for this session: "${boundProject}". Pass this exact string; never a bare name or path.`;

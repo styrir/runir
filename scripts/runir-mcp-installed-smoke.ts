@@ -304,7 +304,7 @@ function checkFreshBundle(expectedHash: string): void {
   try {
     const script = "scripts/build-runir-mcp.mjs";
     cpSync(join(repoRoot, script), join(build, script));
-    cpSync(join(repoRoot, "src/mcp"), join(build, "src/mcp"), { recursive: true });
+    for (const dir of ["src/mcp", "src/identity"]) cpSync(join(repoRoot, dir), join(build, dir), { recursive: true });
     execFileSync(process.execPath, [script], {
       cwd: build,
       env: { HOME: build, PATH: process.env.PATH, npm_config_offline: "true" },

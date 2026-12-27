@@ -1187,6 +1187,8 @@ describe("runir-mcp stdio", () => {
           rpc(4 + i * 3, "tools/call", { name: sourceName, arguments: { project, fact_id: "f-1", token_budget: 256 } }),
           rpc(5 + i * 3, "tools/call", { name: "runir_store", arguments: { text: "folder", project } }),
         ]),
+        // A save that names no project is saved to the session's own, when one is known.
+        rpc(9, "tools/call", { name: "runir_store", arguments: { text: "folder" } }),
       ], 0, base => ({
         ...enable(base),
         ...enableSource(base),
@@ -1203,7 +1205,7 @@ describe("runir-mcp stdio", () => {
         expect(instructions, folder).toContain(`Bound project key: "${own}"`);
         expect(JSON.stringify(replies.slice(0, 2)), folder).not.toContain(other);
         expect(requests.map((request: any) => [request.url, request.body.project]), folder).toEqual([
-          ["/context", own], ["/context/passage", own], ["/memory/store", own],
+          ["/context", own], ["/context/passage", own], ["/memory/store", own], ["/memory/store", own],
         ]);
         const refused = own === cobaltKey ? 6 : 3;
         expect(replies.filter((reply: any) => reply.id >= refused && reply.id < refused + 3), folder).toMatchObject([
@@ -1220,7 +1222,7 @@ describe("runir-mcp stdio", () => {
       ].join("\n"), { mode: 0o755 });
       const moved = await fromFolder(main, `${shim}:/usr/bin:/bin`);
       expect((moved.replies[0] as any).result.instructions).toContain(`Bound project key: "${cobaltKey}"`);
-      expect(moved.requests.map((request: any) => request.body.project)).toEqual([cobaltKey, cobaltKey, cobaltKey]);
+      expect(moved.requests.map((request: any) => request.body.project)).toEqual([cobaltKey, cobaltKey, cobaltKey, cobaltKey]);
       // A git failure is not "outside a repository": it never binds a worktree to its own folder's
       // name. Every project is refused until git answers, then the main checkout's key is used. Instructions
       // sent before that point the client to the tool descriptions, which name the key from then on.
@@ -1236,7 +1238,7 @@ describe("runir-mcp stdio", () => {
       const recovered = await fromFolder(worktree, `${recovering}:/usr/bin:/bin`);
       expect((recovered.replies[0] as any).result.instructions).toMatch(/No project was known when this session started.*description names a bound project key, pass that key/);
       expect((recovered.replies[1] as any).result.tools[1].inputSchema.properties.project.description).toContain(cobaltKey);
-      expect(recovered.requests.map((request: any) => request.body.project)).toEqual([cobaltKey, cobaltKey, cobaltKey]);
+      expect(recovered.requests.map((request: any) => request.body.project)).toEqual([cobaltKey, cobaltKey, cobaltKey, cobaltKey]);
       const failed = await fromFolder(main, `${failing}:/usr/bin:/bin`);
       expect((failed.replies[0] as any).result.instructions).toContain("No project was known when this session started");
       expect(failed.requests).toEqual([]);
@@ -1247,6 +1249,7 @@ describe("runir-mcp stdio", () => {
         expect((replies[0] as any).result.instructions, folder).toContain("No project was known when this session started");
         expect((replies[0] as any).result.instructions, folder).not.toContain("Bound project key");
         expect(replies.slice(2).every((reply: any) => reply.result.isError === true), folder).toBe(true);
+        expect(replies.at(-1), folder).toMatchObject(failure(9, "store_denied: nothing was saved"));
         expect(requests, folder).toEqual([]);
       }
     } finally {

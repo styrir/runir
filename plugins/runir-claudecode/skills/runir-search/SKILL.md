@@ -142,11 +142,14 @@ or correct a durable fact:
 - `replaces` *(optional)*: the exact ID of one stored memory this save retires
   when the user explicitly corrects or invalidates it.
 - `project` *(optional)*: the exact bound project key. Pass it only when the
-  store credential lists several projects (a save without it is then refused).
+  store credential lists several projects (a save without it is then refused,
+  unless `RUNIR_MCP_PROJECT=folder`, which fills in the session's project).
 - Expect one of `create`, `skip`, `merge-update`, or `supersede` with a
   non-empty ID. If the service returns `kept both` beside a similar memory,
   surface the matched ID and only pass `replaces` when the user intends to
   retire the old record.
+- If a save fails, tell the user it was not saved. Never save it to notes or
+  another memory instead.
 - Do not invent success if `runir_store` errors or `RUNIR_STORE_TOKEN` is
   missing/expired.
 
