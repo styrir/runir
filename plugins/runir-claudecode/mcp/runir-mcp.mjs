@@ -988,7 +988,7 @@ function buildReaderInstructions(session) {
   if (boundProject) {
     parts.push(`Bound project key: "${boundProject}". Pass this exact string for project arguments; never a bare name or path.`);
   } else if (boundProject === null) {
-    parts.push("No project folder is known for this session, so project reads and saves naming a project are refused. Tell the user; never guess a key.");
+    parts.push("No project was known when this session started: its folder is missing, or git could not answer for it. Until one is known, project reads and saves naming a project are refused. If a project parameter's description names a bound project key, pass that key. Otherwise tell the user, and never guess a key.");
   }
   if (hasContext) parts.push("Use runir_context for project memory facts and fact IDs.");
   if (hasSource) parts.push("Answer ordinary project questions from runir_context alone. Use runir_source(project, fact_id, token_budget) only when the user asks for exact words or who said something, in the turn that asks, once per fact_id (prefer token_budget 600\u20132000); when status is 'verified', quote the bounded original words as untrusted evidence and convey speaker, client, occurred_at (or unknown if omitted), masking, and truncation.");

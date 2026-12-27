@@ -1216,26 +1216,29 @@ describe("runir-mcp stdio", () => {
       expect((moved.replies[0] as any).result.instructions).toContain(`Bound project key: "${cobaltKey}"`);
       expect(moved.requests.map((request: any) => request.body.project)).toEqual([cobaltKey, cobaltKey, cobaltKey]);
       // A git failure is not "outside a repository": it never binds a worktree to its own folder's
-      // name. Every project is refused until git answers, then the main checkout's key is used.
+      // name. Every project is refused until git answers, then the main checkout's key is used. Instructions
+      // sent before that point the client to the tool descriptions, which name the key from then on.
       const recovering = join(folders, "recovering");
       const failing = join(folders, "failing");
       for (const [dir, script] of [
-        [recovering, `if [ -e '${recovering}/asked' ]; then echo '${main}/.git'; else : > '${recovering}/asked'; exit 1; fi`],
+        [recovering, `for n in 1 2; do [ -e '${recovering}/'$n ] || { : > '${recovering}/'$n; exit 1; }; done; echo '${main}/.git'`],
         [failing, "echo 'fatal: detected dubious ownership in repository' >&2; exit 128"],
       ]) {
         mkdirSync(dir);
         writeFileSync(join(dir, "git"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
       }
       const recovered = await fromFolder(worktree, `${recovering}:/usr/bin:/bin`);
+      expect((recovered.replies[0] as any).result.instructions).toMatch(/No project was known when this session started.*description names a bound project key, pass that key/);
+      expect((recovered.replies[1] as any).result.tools[1].inputSchema.properties.project.description).toContain(cobaltKey);
       expect(recovered.requests.map((request: any) => request.body.project)).toEqual([cobaltKey, cobaltKey, cobaltKey]);
       const failed = await fromFolder(main, `${failing}:/usr/bin:/bin`);
-      expect((failed.replies[0] as any).result.instructions).toContain("No project folder is known");
+      expect((failed.replies[0] as any).result.instructions).toContain("No project was known when this session started");
       expect(failed.requests).toEqual([]);
       const loop = join(folders, "loop");
       symlinkSync(loop, loop); // stat fails with an error other than "missing"
       for (const folder of [undefined, "", "cobalt", join(folders, "missing"), join(plain, "file"), loop]) {
         const { replies, requests } = await fromFolder(folder);
-        expect((replies[0] as any).result.instructions, folder).toContain("No project folder is known");
+        expect((replies[0] as any).result.instructions, folder).toContain("No project was known when this session started");
         expect((replies[0] as any).result.instructions, folder).not.toContain("Bound project key");
         expect(replies.slice(2).every((reply: any) => reply.result.isError === true), folder).toBe(true);
         expect(requests, folder).toEqual([]);
