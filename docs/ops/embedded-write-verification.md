@@ -4,6 +4,68 @@ The shipping code at merge b730809e (PR #17, including #18, #19 and #24)
 was compared with its original base ce63f199. This evidence supplements the
 [earlier prototype](compact-write-benchmark.md). No deployed store was used.
 
+## PR #25 follow-up on fully eligible partitions
+
+Merge `fc5d618c` has the same tree as the tested PR head `a8a6104c`.
+This section supersedes the earlier large-partition latency warning for
+the tested workload. All data was synthetic, using Node 26.15.1 and
+disposable embedded stores. No production rollout was tested.
+
+### Lookup after a write
+
+Using the generator in `scripts/measure-service-writes.mjs`, seed 50,000
+eligible 768-dimensional vectors. Reopen twice in separate processes.
+In each process run one cold lookup and ten further top-five lookups
+with a 7,200-hour window, distinct queries and the current clock. Before
+each repeat, update the timestamp on `semiote:s1` with the tracked
+`{ semiote: "s1" }` effect. Time only `findSimilarMemories`. Each call
+attempted one load, streamed all rows once and issued one SQL ranking.
+The previous reducer used 782 rankings. Ties can still require more than one.
+
+Cold calls took 655.39 and 660.63 ms. Subsequent wall times in ms were
+
+| Run | Ten observations in order |
+| --- | --- |
+| 1 | 493.762, 484.458, 475.180, 457.351, 449.839, 461.431, 469.187, 461.015, 461.527, 468.734 |
+| 2 | 511.777, 505.052, 510.681, 499.523, 492.338, 490.228, 503.767, 493.107, 494.171, 507.756 |
+
+Median 491.28 ms met the 510 ms target. The nearest-rank p95 was
+510.68 ms and 18 of 20 calls finished below 510 ms. The two processes
+returned the same ordered ID and score digest. Earlier paired runs on
+a busy host before the final hint accounting change measured 548 ms
+versus 7,816 ms on `bc289d1f`. Median RSS rose from 621 to 678 MiB.
+The 64 MiB retained index allowance does not bound process RSS.
+
+### Mixed readers and writers
+
+At 7,000 rows, overlap similarity, recall and novelty with staggered
+tracked writers. Run 32 trials per version, then reverse the order for
+another 32. Both versions returned matching output digests and had
+zero fallback scans. Writer median, p95 and maximum in ms were
+23.75, 36.87 and 41.75 on `bc289d1f`, and 24.35, 37.57 and 57.01
+on the PR head. The higher maximum did not recur in the reverse run.
+A small latency cost remains possible.
+
+### Native and HTTP verification
+
+At `fc5d618c`, `node --import tsx scripts/check-compact-index.mjs`
+passed migration, interruption, resume, rollback, subsequent writes,
+scope, updates, erasure, races, restore, crash recovery and shutdown
+during warmup. Its SQL control checks include near ties, integer overflow
+and deletion during streaming. The default isolated HTTP replay on the
+PR head recorded 12 hits including all 11 warm requests.
+
+For the overflow HTTP run on `fc5d618c`, use the same compact replay
+in `scripts/verify-runir.mjs` with a disposable preload that sets the
+index budget to 9,216 bytes before lookup. Replace the warm-hit expectation
+with a required miss and a completed fallback stream. Count rows in
+`SurrealClient.vectorRows` for the two-column ID and embedding projection
+with a cutoff. All 12 recall and capture pairs completed, each capture
+created one memory and issued one initial lookup. The first two hit.
+The remaining ten missed and streamed 2 through 11 rows respectively.
+This forces the HTTP fallback without changing service code or claiming
+that the HTTP fixture measures 50,000-row latency.
+
 ## Reproduction
 
 Use macOS arm64, Node 26.15.1 and the root and src installs in the prototype
