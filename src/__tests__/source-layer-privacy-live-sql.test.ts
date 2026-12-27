@@ -72,6 +72,10 @@ describe("Slice 3 live SQL scrub", () => {
         }; };`, { userId: "u".repeat(67), retainUntil: new Date(Date.now() + 365 * 86400_000).toISOString() }))
         .rejects.toMatchObject({ statementIndex: 3 });
       expect((await indexed.query("SELECT * FROM type::record('session_turn', 'bad-retention');"))[0]).toHaveLength(0);
+      const kept = (await indexed.query<{ source_turn_link_state?: string }>(
+        "SELECT source_turn_link_state FROM type::record('semiote', 'indexed');"))[0];
+      expect(kept).toHaveLength(1);
+      expect(kept[0].source_turn_link_state).not.toBe("temporary");
       const before = await inventory(indexed, target);
       const opts = { identity: target, inventoryHash: before.hash, inventoryCreatedAt: new Date().toISOString(),
         backupPath, checkpointPath: join(dir, "indexed-checkpoint.json"), hmacKey: "synthetic-hmac-key",
