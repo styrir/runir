@@ -113,18 +113,26 @@ function resolveCanonicalContextIdentity(input) {
 
 // src/mcp/folder-project.ts
 var GIT_TIMEOUT_MS = 2e3;
+var NO_CHECKOUT_RE = /not a git repository|must be run in a work tree/;
 function gitRevParse(folder, args, env) {
   try {
-    const out = execFileSync("git", ["-C", folder, "rev-parse", ...args], {
+    return execFileSync("git", ["-C", folder, "rev-parse", ...args], {
       encoding: "utf8",
       // Undefined entries are left out of the child environment.
-      env: { ...env, GIT_DIR: void 0, GIT_WORK_TREE: void 0, GIT_COMMON_DIR: void 0, GIT_OPTIONAL_LOCKS: "0" },
-      stdio: ["ignore", "pipe", "ignore"],
+      env: {
+        ...env,
+        GIT_DIR: void 0,
+        GIT_WORK_TREE: void 0,
+        GIT_COMMON_DIR: void 0,
+        GIT_OPTIONAL_LOCKS: "0",
+        LC_ALL: "C"
+      },
+      stdio: ["ignore", "pipe", "pipe"],
       timeout: GIT_TIMEOUT_MS
-    }).trim();
-    return out || void 0;
-  } catch {
-    return void 0;
+    }).trim() || void 0;
+  } catch (error) {
+    if (NO_CHECKOUT_RE.test(String(error.stderr ?? ""))) return void 0;
+    throw error;
   }
 }
 function isDirectory(folder) {
@@ -139,12 +147,15 @@ function mainCheckoutRoot(folder, env) {
   if (!common) return void 0;
   return basename2(common) === ".git" ? dirname(common) : gitRevParse(folder, ["--show-toplevel"], env);
 }
-function projectKeyFromFolder(folder, env = process.env) {
-  if (!folder || !isAbsolute(folder) || !isDirectory(folder)) return void 0;
-  return resolveCanonicalContextIdentity({
-    userId: "",
-    gitRepoRoot: mainCheckoutRoot(folder, env) ?? folder
-  }).projectKey;
+function resolveFolderProject(folder, env = process.env) {
+  if (!folder || !isAbsolute(folder) || !isDirectory(folder)) return { status: "no_folder" };
+  try {
+    const gitRepoRoot = mainCheckoutRoot(folder, env) ?? folder;
+    const key = resolveCanonicalContextIdentity({ userId: "", gitRepoRoot }).projectKey;
+    return key ? { status: "bound", key } : { status: "no_folder" };
+  } catch {
+    return { status: "lookup_failed" };
+  }
 }
 
 // src/mcp/store-key.ts
@@ -254,17 +265,26 @@ function isCanonicalProjectKey(value) {
   return typeof value === "string" && value.length <= 256 && !hasAsciiControlChar(value) && CANONICAL_BOUND_PROJECT_RE.test(value);
 }
 var FOLDER_BINDING = "folder";
-function isFolderBinding(env = process.env) {
-  return env.RUNIR_MCP_PROJECT === FOLDER_BINDING;
-}
-function resolveBoundProject(env = process.env) {
+function resolveExplicitProject(env) {
   const raw = env.RUNIR_MCP_PROJECT;
   if (typeof raw !== "string") return;
-  if (isFolderBinding(env)) return projectKeyFromFolder(env.CLAUDE_PROJECT_DIR, env) ?? null;
   const trimmed = raw.trim();
   if (trimmed !== raw || !isCanonicalProjectKey(trimmed)) return;
   if (containsConfiguredSecret(trimmed, env)) return;
   return trimmed;
+}
+function createBoundProjectReader(env = process.env) {
+  if (env.RUNIR_MCP_PROJECT !== FOLDER_BINDING) return () => resolveExplicitProject(env);
+  let settled;
+  const read = () => {
+    if (settled !== void 0) return settled;
+    const project = resolveFolderProject(env.CLAUDE_PROJECT_DIR, env);
+    if (project.status === "lookup_failed") return null;
+    settled = project.status === "bound" ? project.key : null;
+    return settled;
+  };
+  read();
+  return read;
 }
 function projectParamDescription(base, boundProject) {
   if (boundProject) {
@@ -1177,7 +1197,7 @@ async function dispatch(msg, id, session, getConfig, signal) {
   }
 }
 async function runStdioServer(getConfig = () => resolveStoreConfig()) {
-  const folderBinding = isFolderBinding() ? { key: resolveBoundProject() } : void 0;
+  const readBoundProject = createBoundProjectReader();
   const session = {
     phase: "new",
     // The explicit store key file can change between listing and calling.
@@ -1194,7 +1214,7 @@ async function runStdioServer(getConfig = () => resolveStoreConfig()) {
       return resolveSessionReadConfig();
     },
     get boundProject() {
-      return folderBinding ? folderBinding.key : resolveBoundProject();
+      return readBoundProject();
     }
   };
   const pending = /* @__PURE__ */ new Map();

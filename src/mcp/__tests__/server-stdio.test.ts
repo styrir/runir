@@ -1215,6 +1215,22 @@ describe("runir-mcp stdio", () => {
       const moved = await fromFolder(main, `${shim}:/usr/bin:/bin`);
       expect((moved.replies[0] as any).result.instructions).toContain(`Bound project key: "${cobaltKey}"`);
       expect(moved.requests.map((request: any) => request.body.project)).toEqual([cobaltKey, cobaltKey, cobaltKey]);
+      // A git failure is not "outside a repository": it never binds a worktree to its own folder's
+      // name. Every project is refused until git answers, then the main checkout's key is used.
+      const recovering = join(folders, "recovering");
+      const failing = join(folders, "failing");
+      for (const [dir, script] of [
+        [recovering, `if [ -e '${recovering}/asked' ]; then echo '${main}/.git'; else : > '${recovering}/asked'; exit 1; fi`],
+        [failing, "echo 'fatal: detected dubious ownership in repository' >&2; exit 128"],
+      ]) {
+        mkdirSync(dir);
+        writeFileSync(join(dir, "git"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+      }
+      const recovered = await fromFolder(worktree, `${recovering}:/usr/bin:/bin`);
+      expect(recovered.requests.map((request: any) => request.body.project)).toEqual([cobaltKey, cobaltKey, cobaltKey]);
+      const failed = await fromFolder(main, `${failing}:/usr/bin:/bin`);
+      expect((failed.replies[0] as any).result.instructions).toContain("No project folder is known");
+      expect(failed.requests).toEqual([]);
       const loop = join(folders, "loop");
       symlinkSync(loop, loop); // stat fails with an error other than "missing"
       for (const folder of [undefined, "", "cobalt", join(folders, "missing"), join(plain, "file"), loop]) {
