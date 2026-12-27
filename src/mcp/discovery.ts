@@ -31,6 +31,11 @@ export type BoundProject = string | null | undefined;
 /** `RUNIR_MCP_PROJECT` value that binds each session to the project of the folder the host opened. */
 const FOLDER_BINDING = "folder";
 
+/** Folder bindings are resolved once per server: a checkout changed mid-session must not move the session. */
+export function isFolderBinding(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.RUNIR_MCP_PROJECT === FOLDER_BINDING;
+}
+
 /**
  * Optional trusted canonical project binding advertised in discovery/schemas: an explicit key, or
  * `folder` for the key the hooks produce for `CLAUDE_PROJECT_DIR`. Never inferred from cwd (Codex
@@ -42,7 +47,7 @@ const FOLDER_BINDING = "folder";
 export function resolveBoundProject(env: NodeJS.ProcessEnv = process.env): BoundProject {
   const raw = env.RUNIR_MCP_PROJECT;
   if (typeof raw !== "string") return;
-  if (raw === FOLDER_BINDING) return projectKeyFromFolder(env.CLAUDE_PROJECT_DIR, env) ?? null;
+  if (isFolderBinding(env)) return projectKeyFromFolder(env.CLAUDE_PROJECT_DIR, env) ?? null;
   const trimmed = raw.trim();
   if (trimmed !== raw || !isCanonicalProjectKey(trimmed)) return;
   if (containsConfiguredSecret(trimmed, env)) return;

@@ -9,7 +9,7 @@
 
 import { createInterface } from "node:readline";
 import { buildContextTool, callContext, contextTool, resolveContextConfig } from "./context.js";
-import { projectParamDescription, resolveBoundProject, type BoundProject } from "./discovery.js";
+import { isFolderBinding, projectParamDescription, resolveBoundProject, type BoundProject } from "./discovery.js";
 import { callSessionRead, resolveSessionReadConfig, sessionReadTool } from "./session-read.js";
 import { buildSessionSearchTool, callSessionSearch, resolveSessionSearchConfig, sessionSearchTool } from "./session-search.js";
 import { buildSourceTool, callSource, resolveSourceConfig, sourceTool } from "./source.js";
@@ -293,6 +293,7 @@ async function dispatch(
 export async function runStdioServer(
   getConfig: () => StoreConfig = () => resolveStoreConfig(),
 ): Promise<void> {
+  const folderBinding = isFolderBinding() ? { key: resolveBoundProject() } : undefined;
   const session: Session = {
     phase: "new",
     // The explicit store key file can change between listing and calling.
@@ -300,7 +301,7 @@ export async function runStdioServer(
     get source() { return resolveSourceConfig(); },
     get sessionSearch() { return resolveSessionSearchConfig(); },
     get sessionRead() { return resolveSessionReadConfig(); },
-    get boundProject() { return resolveBoundProject(); },
+    get boundProject() { return folderBinding ? folderBinding.key : resolveBoundProject(); },
   };
   const pending = new Map<JsonRpcId, AbortController>();
   let chain: Promise<void> = Promise.resolve();

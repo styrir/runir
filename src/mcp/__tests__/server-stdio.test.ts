@@ -3,7 +3,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -1172,7 +1172,7 @@ describe("runir-mcp stdio", () => {
       git("worktree", "add", "-q", worktree, "-b", "feature-x");
       const cobaltKey = "git:d3fbe3c9b2186a01a99642cb";
       const harborKey = "git:e852c8d2260c2d9d4edb2892";
-      const fromFolder = (folder?: string) => exchange([
+      const fromFolder = (folder?: string, path = process.env.PATH ?? "") => exchange([
         rpc(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "host", version: "1" } }),
         initialized,
         rpc(2, "tools/list"),
@@ -1184,7 +1184,7 @@ describe("runir-mcp stdio", () => {
       ], 0, base => ({
         ...enable(base),
         ...enableSource(base),
-        PATH: process.env.PATH ?? "",
+        PATH: path,
         RUNIR_MCP_PROJECT: "folder",
         ...(folder === undefined ? {} : { CLAUDE_PROJECT_DIR: folder }),
       }));
@@ -1204,7 +1204,20 @@ describe("runir-mcp stdio", () => {
           failure(refused, "context_denied"), failure(refused + 1, "source_denied"), failure(refused + 2, "store_denied"),
         ]);
       }
-      for (const folder of [undefined, "", "cobalt", join(folders, "missing"), join(plain, "file")]) {
+      // The key is fixed at startup: a checkout whose layout changes later (here a git that names
+      // another checkout after its first answer) can't move the session to another listed project.
+      const shim = join(folders, "shim");
+      mkdirSync(shim);
+      writeFileSync(join(shim, "git"), [
+        "#!/bin/sh",
+        `if [ -e '${shim}/asked' ]; then echo '${plain}/.git'; else : > '${shim}/asked'; echo '${main}/.git'; fi`,
+      ].join("\n"), { mode: 0o755 });
+      const moved = await fromFolder(main, `${shim}:/usr/bin:/bin`);
+      expect((moved.replies[0] as any).result.instructions).toContain(`Bound project key: "${cobaltKey}"`);
+      expect(moved.requests.map((request: any) => request.body.project)).toEqual([cobaltKey, cobaltKey, cobaltKey]);
+      const loop = join(folders, "loop");
+      symlinkSync(loop, loop); // stat fails with an error other than "missing"
+      for (const folder of [undefined, "", "cobalt", join(folders, "missing"), join(plain, "file"), loop]) {
         const { replies, requests } = await fromFolder(folder);
         expect((replies[0] as any).result.instructions, folder).toContain("No project folder is known");
         expect((replies[0] as any).result.instructions, folder).not.toContain("Bound project key");

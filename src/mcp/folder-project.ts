@@ -20,6 +20,14 @@ function gitRevParse(folder: string, args: string[], env: NodeJS.ProcessEnv): st
   }
 }
 
+function isDirectory(folder: string): boolean {
+  try {
+    return statSync(folder).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /** Same rule as the hooks' `runir_git_root.py`: a worktree or subfolder names the main checkout. */
 function mainCheckoutRoot(folder: string, env: NodeJS.ProcessEnv): string | undefined {
   const common = gitRevParse(folder, ["--path-format=absolute", "--git-common-dir"], env);
@@ -29,13 +37,13 @@ function mainCheckoutRoot(folder: string, env: NodeJS.ProcessEnv): string | unde
 
 /**
  * The project key the service derives for a hook request sent from `folder`, or undefined
- * when `folder` is missing, relative or not a directory. The git remote is never used.
+ * when `folder` is missing, relative, unreadable or not a directory. The git remote is never used.
  */
 export function projectKeyFromFolder(
   folder: string | undefined,
   env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
-  if (!folder || !isAbsolute(folder) || !statSync(folder, { throwIfNoEntry: false })?.isDirectory()) return undefined;
+  if (!folder || !isAbsolute(folder) || !isDirectory(folder)) return undefined;
   return resolveCanonicalContextIdentity({
     userId: "",
     gitRepoRoot: mainCheckoutRoot(folder, env) ?? folder,

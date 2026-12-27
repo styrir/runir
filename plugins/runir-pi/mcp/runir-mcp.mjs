@@ -127,13 +127,20 @@ function gitRevParse(folder, args, env) {
     return void 0;
   }
 }
+function isDirectory(folder) {
+  try {
+    return statSync(folder).isDirectory();
+  } catch {
+    return false;
+  }
+}
 function mainCheckoutRoot(folder, env) {
   const common = gitRevParse(folder, ["--path-format=absolute", "--git-common-dir"], env);
   if (!common) return void 0;
   return basename2(common) === ".git" ? dirname(common) : gitRevParse(folder, ["--show-toplevel"], env);
 }
 function projectKeyFromFolder(folder, env = process.env) {
-  if (!folder || !isAbsolute(folder) || !statSync(folder, { throwIfNoEntry: false })?.isDirectory()) return void 0;
+  if (!folder || !isAbsolute(folder) || !isDirectory(folder)) return void 0;
   return resolveCanonicalContextIdentity({
     userId: "",
     gitRepoRoot: mainCheckoutRoot(folder, env) ?? folder
@@ -247,10 +254,13 @@ function isCanonicalProjectKey(value) {
   return typeof value === "string" && value.length <= 256 && !hasAsciiControlChar(value) && CANONICAL_BOUND_PROJECT_RE.test(value);
 }
 var FOLDER_BINDING = "folder";
+function isFolderBinding(env = process.env) {
+  return env.RUNIR_MCP_PROJECT === FOLDER_BINDING;
+}
 function resolveBoundProject(env = process.env) {
   const raw = env.RUNIR_MCP_PROJECT;
   if (typeof raw !== "string") return;
-  if (raw === FOLDER_BINDING) return projectKeyFromFolder(env.CLAUDE_PROJECT_DIR, env) ?? null;
+  if (isFolderBinding(env)) return projectKeyFromFolder(env.CLAUDE_PROJECT_DIR, env) ?? null;
   const trimmed = raw.trim();
   if (trimmed !== raw || !isCanonicalProjectKey(trimmed)) return;
   if (containsConfiguredSecret(trimmed, env)) return;
@@ -1167,6 +1177,7 @@ async function dispatch(msg, id, session, getConfig, signal) {
   }
 }
 async function runStdioServer(getConfig = () => resolveStoreConfig()) {
+  const folderBinding = isFolderBinding() ? { key: resolveBoundProject() } : void 0;
   const session = {
     phase: "new",
     // The explicit store key file can change between listing and calling.
@@ -1183,7 +1194,7 @@ async function runStdioServer(getConfig = () => resolveStoreConfig()) {
       return resolveSessionReadConfig();
     },
     get boundProject() {
-      return resolveBoundProject();
+      return folderBinding ? folderBinding.key : resolveBoundProject();
     }
   };
   const pending = /* @__PURE__ */ new Map();
