@@ -372,6 +372,9 @@ describe("rerankLocal", () => {
 
     const result = await rerankLocal("q", makeCandidates(2), provider, undefined, controller.signal);
     expect(result.scores.size).toBe(0);
+    const stored = [{ id: "stored", text: "q", embedding: [1, 0] }];
+    const reused = await rerankLocal("q", stored, provider, undefined, controller.signal, [1, 0]);
+    expect(reused.scores.size).toBe(0);
   }, 1500);
 
   it("ignores an unaborted signal — embeds normally", async () => {
