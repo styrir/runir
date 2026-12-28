@@ -79,7 +79,7 @@ async function checkWitness(db: SurrealClient, witness: string) {
 }
 
 async function connect(engine: Surreal, store: string, config: Config) {
-  await engine.connect(`surrealkv://${store}`, { reconnect: false });
+  await engine.connect(`surrealkv://${store}?block_cache_capacity=536870912`, { reconnect: false });
   await engine.use({ namespace: config.namespace, database: config.database });
 }
 
