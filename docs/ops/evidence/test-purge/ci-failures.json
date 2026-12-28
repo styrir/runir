@@ -831,8 +831,12 @@
   "when": "2026-12-26T10:01",
   "commit": "60cbe739",
   "event": "pull_request",
-  "failed_jobs": [],
-  "cause": [],
+  "failed_jobs": [
+   "Corpus PII scan (Presidio)"
+  ],
+  "cause": [
+   "pii-scan-model-download"
+  ],
   "failed_cases": []
  }
 ]

@@ -23,13 +23,17 @@ An earlier pair of 10-run sets, taken a day apart under heavier and unequal load
 
 ## CI wall time
 
-| Run | Head | Wall time |
-| --- | --- | --- |
-| 30 days before, 65 green runs | | 171 s median |
-| First run on the pull request, nothing cached | `41c5d064` | 163 s |
-| Installed dependencies restored | `286a3685` | 122 s |
-| After rebase onto `ec7049cb` | `af41d459` | 122 s |
-| Measured revision | `691e791e` | 116 s (fast job 110 s, slow job 93 s) |
+| Run | Head | Hosted run | Result | Wall time |
+| --- | --- | --- | --- | --- |
+| 30 days before, 65 green runs | | | | 171 s median |
+| First run on the pull request, nothing cached | `41c5d064` | [51959866347](https://github.com/styrir/runir/actions/runs/51959866347) | passed | 163 s |
+| Installed dependencies restored | `286a3685` | [51961302861](https://github.com/styrir/runir/actions/runs/51961302861) | passed | 122 s |
+| After rebase onto `ec7049cb` | `af41d459` | [52154128351](https://github.com/styrir/runir/actions/runs/52154128351) | passed | 122 s |
+| Measured revision | `691e791e` | [52161251620](https://github.com/styrir/runir/actions/runs/52161251620) | passed | 116 s (fast job 110 s, slow job 93 s) |
+| This record added | `8a2bddd6` | [52162271249](https://github.com/styrir/runir/actions/runs/52162271249) | failed | 165 s |
+| Tracker ids in the record replaced | `4e13efe9` | [52162652071](https://github.com/styrir/runir/actions/runs/52162652071) | passed, all 6 jobs | 144 s |
+
+The run on `8a2bddd6` failed in the fast job: `src/__tests__/repository-artifact-boundary.test.ts` rejected tracker ids inside test titles quoted by the evidence files. `4e13efe9` replaced them with `<id>`. The secret scan and the PII scan passed on both. Commits after `4e13efe9` change only this record and its evidence files; their runs are on the pull request.
 
 The drop comes from the workflow, not from the removed cases:
 
@@ -63,7 +67,7 @@ One loss was found in review after the fact and restored: the removed synthetic 
 
 ## What was protected
 
-[`kept-evidence.json`](evidence/test-purge/kept-evidence.json) lists 85 cases in 43 files that failed for a real reason in the 30 days to 2026-12-26, either in a CI run (run ids given) or in a local agent session (counts and days given; session text is not published). Failures caused by the runner, the lockfile or a missing tool were left out. All 85 are still registered at `691e791e`, and none was trimmed.
+[`kept-evidence.json`](evidence/test-purge/kept-evidence.json) lists 85 cases in 43 files that failed for a real reason in the 30 days to 2026-12-26, either in a CI run (run ids given) or in a local agent session (counts and days given; session text is not published). Failures caused by the runner, the lockfile or a missing tool were left out. All 85 are still registered at `691e791e`, and none was trimmed. Five cases carry a day before the window (`07-07`, `09-24` and `11-10`), and four of those have no failure inside it. They came from sessions in the searched set and are protected anyway.
 
 Sources searched: the logs of all 62 failed CI runs of the 127 in that window, and 380 local agent session transcripts from three coding hosts.
 
@@ -78,6 +82,7 @@ Sources searched: the logs of all 62 failed CI runs of the 127 in that window, a
 | SurrealDB CLI unavailable on the runner | 5 |
 | Timeouts on the runner | 4 |
 | Lockfile out of sync | 2 |
+| PII scan could not download its language model (HTTP 503) | 1 |
 | A test caught a defect | about 8 |
 
 ## Left as it is
