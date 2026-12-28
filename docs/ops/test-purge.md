@@ -87,7 +87,24 @@ Sources searched: the logs of all 62 failed CI runs of the 127 in that window, a
 
 ## Left as it is
 
-- The slow job started an Ollama container that nothing used. CI runs the merge base's slow suite, which still had the probe, so the container was removed in a follow-up once the purge was on main.
+- The slow job started an Ollama container that nothing used. CI runs the merge base's slow suite, which still had the probe, so the container was removed once the purge was on main, in commit `60bd8eb3` on [pull request 28](https://github.com/styrir/runir/pull/28).
+
+### Removing the unused container
+
+`60bd8eb3` is the only commit that changes `docker-compose.test.yml` or the workflow; commits after it on that pull request change only this record.
+
+| | Main, before | Pull request 28, after |
+| --- | --- | --- |
+| Head | `aa741a74` | `60bd8eb3` |
+| Hosted run | [52240253637](https://github.com/styrir/runir/actions/runs/52240253637) | [52240456638](https://github.com/styrir/runir/actions/runs/52240456638) |
+| Result | passed, all 6 jobs | passed, all 6 jobs |
+| Slow job | passed, 133 s | passed, 119 s |
+| Container start step | 36 s (`Start containerized deps (SurrealDB + Ollama)`) | 10 s (`Start the SurrealDB container`) |
+| Guard, slow lane | | passed: 3374 distinct cases at the merge base and 3374 at the head, no deletion or new case printed |
+
+The whole run took 217 s on the pull request against 156 s on main. That is not the container: the run started before main's run had saved its installed dependencies, so both test jobs ran `npm ci` (the log shows no cache found for the `modules-` key). Step times come from the run's job list, which is public at `https://api.github.com/repos/styrir/runir/actions/runs/52240456638/jobs`.
+
+Main's run on `aa741a74` did not record its cases: it ran the guard from `ec7049cb`, which predates recording. The first main push after it is the first that can.
 - 19 cases in five files no profile runs (`extract-raw-source-text`, `extraction-selectivity`, `memory-query-splitwindow`, `session-opener`, `ranking-profile`) check behaviour no collected case checks. Each failed under a deliberate break while the nearest collected case passed. Admitting them needs claims and an independent approval under [test admission](../agent-guidance/test-admission.md), so they are not admitted here.
 - `test/plugin-packaging.test.ts` stays excluded: one of its cases fails because `npm run build:plugin-archives` exits 1 on a clean checkout.
 - `src/__tests__/cross-scenario-bleed-e2e.test.ts`, `src/__tests__/recall-integration.test.ts` and `src/__tests__/turn-by-turn-replay-harness.live.test.ts` are opt-in: they need a live database, an embedder or a running service.
