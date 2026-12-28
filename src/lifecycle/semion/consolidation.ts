@@ -656,11 +656,14 @@ async function schedule(
   const minMs = MIN_HOURS * 60 * 60 * 1000;
 
   async function getEligibleUsers(): Promise<string[]> {
-    // Get all distinct userIds from memories
-    const memResults = await db.query<{ userId: string }>(
-      `SELECT payload.userId AS userId FROM ${PRIMARY_MEMORY_TABLE} WHERE payload.userId != NONE GROUP BY payload.userId;`,
+    // A positive threshold requires a watermark. Defer reading memories until someone is due.
+    const requireSessions = MIN_SESSIONS > 0;
+    const [users] = await db.query<{ userId: string }>(
+      requireSessions
+        ? "SELECT user_id AS userId FROM session_watermarks GROUP BY user_id;"
+        : `SELECT payload.userId AS userId FROM ${PRIMARY_MEMORY_TABLE} WHERE payload.userId != NONE GROUP BY payload.userId;`,
     );
-    const allUserIds = (memResults[0] ?? []).map((r) => r.userId).filter(Boolean);
+    const allUserIds = (users ?? []).map((r) => r.userId).filter(Boolean);
     if (allUserIds.length === 0) return [];
 
     const now = Date.now();
@@ -698,7 +701,14 @@ async function schedule(
 
       eligible.push(userId);
     }
-    return eligible;
+    if (!requireSessions || eligible.length === 0) return eligible;
+
+    // Watermarks can outlive a user's last memory.
+    const [owners] = await db.query<{ userId: string }>(
+      `SELECT payload.userId AS userId FROM ${PRIMARY_MEMORY_TABLE} WHERE payload.userId IN $eligible GROUP BY payload.userId;`,
+      { eligible },
+    );
+    return (owners ?? []).map((r) => r.userId);
   }
 
   async function runForUser(userId: string): Promise<void> {

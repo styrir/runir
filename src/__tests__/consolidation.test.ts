@@ -488,6 +488,7 @@ describe("startConsolidationScheduler", () => {
     );
     expect(logRowWrites).toHaveLength(0);
     expect(logger).toHaveBeenCalledWith(expect.stringContaining("1/5 new sessions"));
+    expect(db.query.mock.calls.some(([sql]: [string]) => sql.includes("FROM semiote"))).toBe(false);
   });
 
   it("startup backlog replay targets the semiote table, not the legacy 'memories' default (Rúnir-6btb)", async () => {
@@ -582,6 +583,9 @@ describe("startConsolidationScheduler", () => {
         return Promise.resolve([[]]);
       }
       if (sql.includes("GROUP BY") && sql.includes("userId")) {
+        if (sql.includes("session_watermarks")) {
+          return Promise.resolve([[{ userId: "user1" }, { userId: "no-memories" }]]);
+        }
         return Promise.resolve([[{ userId: "user1" }]]);
       }
       if (sql.includes("consolidation_state") && sql.includes("SELECT")) {
@@ -599,6 +603,7 @@ describe("startConsolidationScheduler", () => {
     stop();
     // Should have acquired lock (ran consolidation for user1)
     expect(mockAcquireLock).toHaveBeenCalled();
+    expect(mockAcquireLock.mock.calls.every(([, key]) => key.startsWith("user1::"))).toBe(true);
   });
 
   it("interval tick runs eligible users", async () => {
