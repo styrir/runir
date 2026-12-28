@@ -125,6 +125,7 @@ What the rejections changed:
 
 Not checked: the claim for the split-window case no longer cites the live noema fusion suite, because that suite needs a database and was not run under the break. Emptying, as opposed to deleting, the `recent_work` or `architecture` list in the profile fails no case.
 - `test/plugin-packaging.test.ts` stayed excluded with the purge: one of its cases failed because `npm run build:plugin-archives` exited 1 on a clean checkout, reading a marketplace file that is gitignored and in no commit.
+- `src/__tests__/cross-scenario-bleed-e2e.test.ts`, `src/__tests__/recall-integration.test.ts` and `src/__tests__/turn-by-turn-replay-harness.live.test.ts` are opt-in: they need a live database, an embedder or a running service.
 
 ### Plugin packaging cases
 
@@ -134,7 +135,6 @@ The plugins are installed from the repository, so a follow-up removes the archiv
 - The rejected case, the Claude plugin registration check, only looked for four command strings anywhere in the file. Dropping the failure-stop hook, swapping two scripts, misnaming an event or narrowing the session-start matcher all left it passing. It now compares each event with its matcher, hook type, full command and timeout. The reviewer ran the exact-comparison fix against those breaks; the automated pull request review added the bare-script-name and missing-type breaks, and both now fail the case.
 - The fifth case reads the Codex plugin manifest. It was first removed as an echo of two fields, and the Verk review sent it back. Its evidence comes from two separate reviewers: adding a `hooks` key to the manifest failed it while every collected case passed, and nothing else in the repository checks the manifest's `skills` pointer or the absence of a `hooks` key. It now also requires the skills folder to exist.
 - Known limits: the activation case seeds a foreign hook on one event only; the scope case passes every path explicitly, so the verifier's default paths are not covered; the miswired case has all five events, so a missing event is not tested.
-- `src/__tests__/cross-scenario-bleed-e2e.test.ts`, `src/__tests__/recall-integration.test.ts` and `src/__tests__/turn-by-turn-replay-harness.live.test.ts` are opt-in: they need a live database, an embedder or a running service.
 
 ## Reproduce
 

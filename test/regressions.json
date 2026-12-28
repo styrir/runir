@@ -273,6 +273,6 @@
   },
   "test/plugin-packaging.test.ts > plugin packaging migration surfaces > keeps the Codex manifest honest about plugin-owned components": {
     "regression": "The Codex plugin manifest stops pointing at its bundled skills folder, or starts declaring hooks that the plugin installs through its companion script instead.",
-    "gap": "No collected case reads the Codex plugin manifest. The two scripts that read it check only its MCP servers and are not collected."
+    "gap": "No collected case reads the Codex plugin manifest. The three scripts that read it check only its MCP servers or that it is valid JSON without secrets, and none is collected."
   }
 }
