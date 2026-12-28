@@ -205,7 +205,7 @@
   },
   "src/__tests__/memory-query-splitwindow.test.ts > runHybridQueryWithEvidenceTable candidate window is fixed at candidateLimit (post Rúnir-tp2w.3 strip) > default path (reranker off): candidatePoolIds == preRerankerIds, merge gets candidateLimit": {
     "regression": "With a noema policy active, recall returns only the requested number of hits instead of the threefold candidate pool, so lower-ranked facts disappear before final selection.",
-    "gap": "The rerank-budget degrade case sends more candidates than its limit but sets no noema policy, and the live noema fusion suite stays green when the merged list is clipped."
+    "gap": "The rerank-budget degrade case sends more candidates than its limit but sets no noema policy, so it passes when the merged pool is clipped to the limit."
   },
   "src/__tests__/session-opener.test.ts > session opener payload builder > prefers concrete continuity hits over verbose project_state summaries and suppresses env noise": {
     "regression": "A memory that only describes how recall itself works, tagged as current status, is shown in the opener's focus.",
@@ -224,7 +224,7 @@
     "gap": "blocker-next-step.test.ts calls only the text inference function and cannot see whether the opener puts its result in the next list."
   },
   "src/__tests__/session-opener.test.ts > session opener payload builder > renders typed continuity directives distinctly while preserving legacy blockers and next steps": {
-    "regression": "Stored avoid, wait-for, ask and verify directives never reach the opener's list of next actions.",
+    "regression": "A stored action or avoid directive never reaches the opener's list of next actions.",
     "gap": "compaction-projection.test.ts builds from a project state with no directives, so directive mapping is never exercised."
   },
   "src/__tests__/ranking-profile.test.ts > ranking-profile: fresh tenant (EMPTY_PROFILE) = clean behavior > collapseContradictions does not collapse the rename pair with no profile": {
@@ -246,5 +246,13 @@
   "src/__tests__/ranking-profile.test.ts > ranking-profile: load + resolve > path SET but file is MISSING THROWS (fail loud)": {
     "regression": "A mistyped profiles path lets the service start with every tenant's ranking rules silently switched off.",
     "gap": "No collected case gives the loader a path that does not exist."
+  },
+  "src/__tests__/ranking-profile.test.ts > ranking-profile: file loads + compiles > parses the checked-in runir profile without error": {
+    "regression": "An intent's stale-signal list is dropped from the checked-in ranking profile, so stale memories stop being demoted for that intent and nothing fails.",
+    "gap": "recall-selection-extended.test.ts exercises demotion for schema, debugging and current_status only. Deleting the recent_work, architecture or session_opener list leaves every collected case passing."
+  },
+  "src/__tests__/ranking-profile.test.ts > ranking-profile: equality with the removed constants (behavior-frozen) > STALE_SIGNALS.current_status === STALE_SIGNALS.session_opener (identical pattern set)": {
+    "regression": "The session_opener stale patterns drift from the current_status ones, so the opener stops demoting memories that current-status recall demotes.",
+    "gap": "No collected case reads the session_opener list. Cutting it to one pattern leaves every collected case passing."
   }
 }

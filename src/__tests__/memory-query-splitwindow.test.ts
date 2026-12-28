@@ -74,7 +74,7 @@ describe("runHybridQueryWithEvidenceTable candidate window is fixed at candidate
     const db = makeDb(30);
     const captured: RecallCandidateStages[] = [];
 
-    await runHybridQueryWithEvidenceTable({
+    const out = await runHybridQueryWithEvidenceTable({
       db, userId: "u1", query: "alpha", embedding: [1], limit: 5,
       evidenceTable: "memories",
       tuning: { onCandidateStages: (s: RecallCandidateStages) => captured.push(s) },
@@ -91,5 +91,7 @@ describe("runHybridQueryWithEvidenceTable candidate window is fixed at candidate
     // The merge ran and received candidateLimit (15).
     expect(mockMergeSpy).toHaveBeenCalledTimes(1);
     expect(mockMergeSpy.mock.calls[0][3]).toBe(15);
+    // The pool that leaves the query is not clipped to the requested limit.
+    expect(out).toHaveLength(15);
   });
 });

@@ -74,7 +74,7 @@ describe("extractMemories — raw_source_text stamping (Rúnir-o2kz close-gap)",
 
     expect(facts.length).toBe(1);
     const fact = facts[0]!;
-    expect(fact.raw_source_text ?? "").not.toContain("The change looks safe");
+    expect(fact.raw_source_text ?? "").toBe("");
   });
 
   it("relocated override: a later unrelated fence must NOT overwrite the source_turn_index turn (Rúnir-sm9k.2)", async () => {
