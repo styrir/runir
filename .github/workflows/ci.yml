@@ -130,7 +130,7 @@ jobs:
       - name: Install dependencies
         if: steps.modules.outputs.cache-hit != 'true'
         run: npm ci
-      - name: Start containerized deps (SurrealDB + Ollama)
+      - name: Start the SurrealDB container
         run: npm run test:ci:slow:up
       - name: Install pinned SurrealDB CLI for profile collection
         run: *install-surreal

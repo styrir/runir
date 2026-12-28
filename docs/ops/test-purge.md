@@ -87,7 +87,7 @@ Sources searched: the logs of all 62 failed CI runs of the 127 in that window, a
 
 ## Left as it is
 
-- The slow job still starts an Ollama container that nothing uses. CI runs the merge base's slow suite, which still has the probe, so the container can go only after this change is on main.
+- The slow job started an Ollama container that nothing used. CI runs the merge base's slow suite, which still had the probe, so the container was removed in a follow-up once the purge was on main.
 - 19 cases in five files no profile runs (`extract-raw-source-text`, `extraction-selectivity`, `memory-query-splitwindow`, `session-opener`, `ranking-profile`) check behaviour no collected case checks. Each failed under a deliberate break while the nearest collected case passed. Admitting them needs claims and an independent approval under [test admission](../agent-guidance/test-admission.md), so they are not admitted here.
 - `test/plugin-packaging.test.ts` stays excluded: one of its cases fails because `npm run build:plugin-archives` exits 1 on a clean checkout.
 - `src/__tests__/cross-scenario-bleed-e2e.test.ts`, `src/__tests__/recall-integration.test.ts` and `src/__tests__/turn-by-turn-replay-harness.live.test.ts` are opt-in: they need a live database, an embedder or a running service.

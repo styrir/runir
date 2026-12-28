@@ -17,14 +17,3 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
-
-  ollama:
-    image: ollama/ollama:0.3.14@sha256:e1ce9edb7ccd60ef8b4d99fffe7afdc67edfd1f4d7c6028a4253e6efa82f7e60
-    container_name: runir-test-ollama
-    ports:
-      - "127.0.0.1:21434:11434"
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 5s
-      timeout: 3s
-      retries: 12
