@@ -83,22 +83,22 @@ describe("plugin packaging migration surfaces", () => {
       source: "./plugins/runir-claudecode",
     });
 
-    // Each event, its matcher and its script. A script outside the plugin root keeps its
-    // full path here and fails the comparison.
+    // Each event with its matcher, hook type and full command.
     const registered = Object.fromEntries(
       Object.entries(hooksManifest.hooks).map(([event, groups]) => [
         event,
-        (groups as Array<{ matcher?: string; hooks: Array<{ command: string }> }>).flatMap((group) =>
-          group.hooks.map((hook) => [group.matcher, hook.command.replace("${CLAUDE_PLUGIN_ROOT}/hooks/", "")])
+        (groups as Array<{ matcher?: string; hooks: Array<{ type: string; command: string }> }>).flatMap((group) =>
+          group.hooks.map((hook) => [group.matcher, hook.type, hook.command])
         ),
       ])
     );
+    const root = "${CLAUDE_PLUGIN_ROOT}/hooks";
     expect(registered).toEqual({
-      SessionStart: [["startup|resume|clear|compact", "runir-opener.sh"]],
-      UserPromptSubmit: [[undefined, "runir-recall.sh"]],
-      Stop: [[undefined, "runir-capture.sh"]],
-      StopFailure: [[undefined, "runir-capture.sh"]],
-      SessionEnd: [[undefined, "runir-session-end.sh"]],
+      SessionStart: [["startup|resume|clear|compact", "command", `${root}/runir-opener.sh`]],
+      UserPromptSubmit: [[undefined, "command", `${root}/runir-recall.sh`]],
+      Stop: [[undefined, "command", `${root}/runir-capture.sh`]],
+      StopFailure: [[undefined, "command", `${root}/runir-capture.sh`]],
+      SessionEnd: [[undefined, "command", `${root}/runir-session-end.sh`]],
     });
   });
 
