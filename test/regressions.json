@@ -178,5 +178,73 @@
   "src/mcp/__tests__/store.test.ts > runir mcp store > resolveStoreConfig prefers RUNIR_PI_STORE_TOKEN only for the Pi client": {
     "regression": "The Pi MCP store sends a shared RUNIR_STORE_TOKEN exported for another agent even though RUNIR_PI_STORE_TOKEN is set (in env or RUNIR_ENV_FILE), so every Pi save is refused; or the Claude Code and Codex copies start reading Pi's token; or a malformed Pi token's error prints a token value.",
     "gap": "The existing refusal case sets only the shared name and no client, so it cannot see which of two names wins, the client gate, or the env-file source of Pi's own name."
+  },
+  "src/__tests__/extract-raw-source-text.test.ts > extractMemories — raw_source_text stamping (Rúnir-o2kz close-gap) > out-of-range source_turn_index: raw_source_text MUST stay empty (no fuzzy fallback)": {
+    "regression": "A fact whose source index points past the end of the transcript is saved with the last message as its source.",
+    "gap": "The source link case only sends a valid index and a missing one, so clamping an oversized index leaves it passing."
+  },
+  "src/__tests__/extract-raw-source-text.test.ts > extractMemories — raw_source_text stamping (Rúnir-o2kz close-gap) > relocated override: a later unrelated fence must NOT overwrite the source_turn_index turn (Rúnir-sm9k.2)": {
+    "regression": "A preference note is saved with a later unrelated SQL block as its source instead of the turn it came from.",
+    "gap": "The source link case has one message with no code, so it cannot see another turn displacing the indexed one."
+  },
+  "src/__tests__/extract-raw-source-text.test.ts > extractMemories — raw_source_text stamping (Rúnir-o2kz close-gap) > neighbor recovery: an indexed non-code turn still recovers a fenced neighbor (idx-1)": {
+    "regression": "A diff the user pasted is lost from the stored source when the extractor points at the reply that followed it.",
+    "gap": "The source link case indexes its only message directly and never searches the turn before it."
+  },
+  "src/__tests__/extract-raw-source-text.test.ts > extractMemories — raw_source_text stamping (Rúnir-o2kz close-gap) > ≥2-turns-away source: a mis-indexed non-code turn is left unstamped, not wrongly stamped (Rúnir-sm9k.2)": {
+    "regression": "A fact about a diff is saved with unrelated chat prose as its source when the real diff is two or more turns away.",
+    "gap": "The source link case has no code-bearing fact, so it never reaches the rule that leaves the source empty."
+  },
+  "src/__tests__/extract-raw-source-text.test.ts > extractMemories — raw_source_text stamping (Rúnir-o2kz close-gap) > forward neighbor: user question then assistant code block recovers via idx+1 (Rúnir-sm9k.2)": {
+    "regression": "A code answer is missing from the stored source when the extractor points at the question that asked for it.",
+    "gap": "The source link case has no following turn, so losing the look-ahead does not change its result."
+  },
+  "src/__tests__/extraction-selectivity.test.ts > extractMemories — per-category confidence gate (mocked LLM) > passes only the 3 facts that clear their per-category floor": {
+    "regression": "Event or pattern facts below their category confidence floor are stored instead of being reported as low-confidence rejections.",
+    "gap": "The unrecognized category case exercises only the strictest default floor, so weaker floors for known categories go unnoticed."
+  },
+  "src/__tests__/memory-query-splitwindow.test.ts > runHybridQueryWithEvidenceTable candidate window is fixed at candidateLimit (post Rúnir-tp2w.3 strip) > default path (reranker off): candidatePoolIds == preRerankerIds, merge gets candidateLimit": {
+    "regression": "With a noema policy active, recall returns only the requested number of hits instead of the threefold candidate pool, so lower-ranked facts disappear before final selection.",
+    "gap": "The rerank-budget degrade case sends more candidates than its limit but sets no noema policy, and the live noema fusion suite stays green when the merged list is clipped."
+  },
+  "src/__tests__/session-opener.test.ts > session opener payload builder > prefers concrete continuity hits over verbose project_state summaries and suppresses env noise": {
+    "regression": "A memory that only describes how recall itself works, tagged as current status, is shown in the opener's focus.",
+    "gap": "The deterministic opener case in hooks.test.ts seeds no process-commentary hit, so the skip is never taken there."
+  },
+  "src/__tests__/session-opener.test.ts > session opener payload builder > builds structured sections and keeps env notes supplemental": {
+    "regression": "Continuity borrowed from a fallback project path is presented without the path_fallback_used warning.",
+    "gap": "The overlay case in hooks.test.ts only asserts that the warning is absent, so it still passes when the warning is never emitted."
+  },
+  "src/__tests__/session-opener.test.ts > session opener payload builder > keeps demoted env notes in env via supplemental hits": {
+    "regression": "Memories that selection set aside disappear from the opener's supplemental evidence and no transitional-memory warning is raised for them.",
+    "gap": "The deterministic opener case in hooks.test.ts never reads supplemental evidence or warnings, and orchestrator tests replace the builder with a mock."
+  },
+  "src/__tests__/session-opener.test.ts > session opener payload builder > renders inferred next steps for blocked rollout memories": {
+    "regression": "A debugging memory that names a blocking rollout yields an opener with no next action to unblock it.",
+    "gap": "blocker-next-step.test.ts calls only the text inference function and cannot see whether the opener puts its result in the next list."
+  },
+  "src/__tests__/session-opener.test.ts > session opener payload builder > renders typed continuity directives distinctly while preserving legacy blockers and next steps": {
+    "regression": "Stored avoid, wait-for, ask and verify directives never reach the opener's list of next actions.",
+    "gap": "compaction-projection.test.ts builds from a project state with no directives, so directive mapping is never exercised."
+  },
+  "src/__tests__/ranking-profile.test.ts > ranking-profile: fresh tenant (EMPTY_PROFILE) = clean behavior > collapseContradictions does not collapse the rename pair with no profile": {
+    "regression": "A tenant with no ranking profile silently loses one of two memories because another tenant's symbol rename was applied to it.",
+    "gap": "The collected rename-collapse cases always pass rename pairs explicitly, so the contents of the clean default are never used."
+  },
+  "src/__tests__/ranking-profile.test.ts > ranking-profile: load + resolve > loadRankingProfiles(path) resolves the owner profile and falls back to EMPTY for others": {
+    "regression": "A user with no entry in the profiles file is ranked with another tenant's demotion and rename rules.",
+    "gap": "No collected case loads a profiles file and then resolves a second user, so the unknown-user fallback is never run against a populated cache."
+  },
+  "src/__tests__/ranking-profile.test.ts > ranking-profile: load + resolve > loadRankingProfiles(undefined) returns a quiet empty map (path unset)": {
+    "regression": "With no profiles path configured, startup loads a built-in profile and applies rules the operator never chose.",
+    "gap": "Collected ranking tests hand compiled profiles straight to selection and never ask the loader what an unset path produces."
+  },
+  "src/__tests__/ranking-profile.test.ts > ranking-profile: load + resolve > path SET but file is schema-invalid THROWS (fail loud)": {
+    "regression": "A profile entry without a user id is accepted at startup and its rules silently apply to nobody.",
+    "gap": "Every profile parsed by a collected test is the valid checked-in file, so schema rejection is never exercised."
+  },
+  "src/__tests__/ranking-profile.test.ts > ranking-profile: load + resolve > path SET but file is MISSING THROWS (fail loud)": {
+    "regression": "A mistyped profiles path lets the service start with every tenant's ranking rules silently switched off.",
+    "gap": "No collected case gives the loader a path that does not exist."
   }
 }

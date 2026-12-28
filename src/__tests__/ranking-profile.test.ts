@@ -1,48 +1,20 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   EMPTY_PROFILE,
-  parseRankingProfiles,
   loadRankingProfiles,
   resolveRankingProfile,
   resetRankingProfileCacheForTests,
-  type RankingProfile,
 } from "../recall/policy/ranking-profile";
 import { collapseContradictions } from "../recall/selection/recall-selection";
 import type { SearchHit } from "../domain/memory/types";
 
 const PROFILE_PATH = resolve(process.cwd(), "config/ranking-profiles.runir.json");
 
-function loadRunirProfile(): RankingProfile {
-  return parseRankingProfiles(JSON.parse(readFileSync(PROFILE_PATH, "utf8"))).get("owner")!;
-}
-
 afterEach(() => {
   resetRankingProfileCacheForTests();
-});
-
-describe("ranking-profile: file loads + compiles", () => {
-  it("parses the checked-in runir profile without error", () => {
-    const profile = loadRunirProfile();
-    expect(profile).toBeDefined();
-    expect(Object.keys(profile.staleSignals).sort()).toEqual(
-      ["architecture", "current_status", "debugging", "recent_work", "schema", "session_opener"],
-    );
-  });
-});
-
-// ── PROFILE-EQUALITY: intents that shared one hard-coded pattern set still do ──
-
-describe("ranking-profile: equality with the removed constants (behavior-frozen)", () => {
-  const profile = loadRunirProfile();
-
-  it("STALE_SIGNALS.current_status === STALE_SIGNALS.session_opener (identical pattern set)", () => {
-    const cs = profile.staleSignals.current_status.map((re) => re.source + "|" + re.flags);
-    const so = profile.staleSignals.session_opener.map((re) => re.source + "|" + re.flags);
-    expect(so).toEqual(cs);
-  });
 });
 
 // ── FRESH-TENANT: with no profile configured, contradiction collapse runs clean ──

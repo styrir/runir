@@ -22,11 +22,6 @@ export default defineConfig({
       "src/__tests__/recall-integration.test.ts",
       // Lab-coupled: scripts / harness / lab docs
       "src/__tests__/cross-scenario-bleed-e2e.test.ts",
-      "src/__tests__/extract-raw-source-text.test.ts",
-      "src/__tests__/extraction-selectivity.test.ts",
-      "src/__tests__/memory-query-splitwindow.test.ts",
-      "src/__tests__/ranking-profile.test.ts",
-      "src/__tests__/session-opener.test.ts",
       // Unsupported clients / packaging surfaces not in product export
       "test/plugin-packaging.test.ts",
       // Python / g004 lab under test/
