@@ -1,3 +1,4 @@
+import { RecordId } from "surrealdb";
 import { binarySearch } from "./compact-write-index.js";
 import { packEmbedding, readEmbedding, storedEmbedding } from "./binary-embedding.js";
 import { types as nodeTypes } from "node:util";
@@ -35,6 +36,21 @@ import { extractId, ACTIVE_MEMORY_FILTER, mapMemoryRowToSearchHit } from "./surr
 const DEFAULT_ACTIVE_LIFECYCLE: MemoryLifecycleState = {
   active: true,
 };
+
+export async function recordRecallAccess(db: SurrealClient, userId: string, tracked: string[], scope: ScopeFilter) {
+  const keys = new Set(tracked.map(id => id.replace(/^semiote:/, "")).filter(Boolean));
+  if (!keys.size) return;
+  const ids = Array.from(keys, key => new RecordId(PRIMARY_MEMORY_TABLE, key));
+  await db.query(
+    `UPDATE $ids SET payload.accessCount = (payload.accessCount ?? 0) + 1,
+       payload.lastAccessedAt = $now, retrieved_count = (retrieved_count ?? 0) + 1,
+       last_retrieved_at = <datetime>$now
+     WHERE payload.userId = $userId AND (user_id = NONE OR user_id = $userId)
+       ${ACTIVE_MEMORY_FILTER} ${scope.whereClause} RETURN NONE;`,
+    { ...scope.vars, ids, userId, now: new Date().toISOString() },
+    "unrelated",
+  );
+}
 
 export async function hydrateLatestStateRepresentativeHits(
   db: SurrealClient,

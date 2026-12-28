@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { RecordId } from "surrealdb";
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { loadScopedServicePolicy } from "../app/scoped-authority.js";
 import { loadClaudeHttpHookPolicy } from "../app/claude-http-hook.js";
@@ -692,7 +693,8 @@ describe("POST /hooks/recall — postProcessRecallResults pipeline (MIM-69)", ()
     });
 
     const updates = mockDbQuery.mock.calls.filter(([sql]) => sql.includes("accessCount"));
-    expect(updates.map(([, vars]) => vars.ids)).toEqual([["semiote:m1"]]);
+    expect(updates.map(([, vars]) => vars.ids)).toEqual([[expect.any(RecordId)]]);
+    expect(String(updates[0][1].ids[0])).toBe("semiote:m1");
   });
 
   it("RUNIR_DEBUG=1 response includes staleness metadata in _debug.trace.hits (MIM-69 Task 14)", async () => {

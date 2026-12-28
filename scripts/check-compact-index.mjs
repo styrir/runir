@@ -14,7 +14,7 @@ import { nativeRrfSearch, queryVectorLeg } from "../src/recall/query/memory-quer
 import { resolveScopeFilter, resolveProjectBoundaryFilter } from "../src/recall/query/scope-predicate.ts";
 import { ACTIVE_MEMORY_FILTER, SurrealClient } from "../src/storage/surreal/surreal-client.ts";
 import { CompactWriteIndex } from "../src/storage/surreal/compact-write-index.ts";
-import { queryTopMemoriesForNovelty, supersedeMemory, findSimilarMemories, upsertMemory, deleteMemoryById, restoreMemoryById } from "../src/storage/surreal/memory-crud-store.ts";
+import { recordRecallAccess, queryTopMemoriesForNovelty, supersedeMemory, findSimilarMemories, upsertMemory, deleteMemoryById, restoreMemoryById } from "../src/storage/surreal/memory-crud-store.ts";
 
 const config = { namespace: "main", database: "main", url: "", username: "", password: "" };
 const q = [1, 0, 0];
@@ -90,6 +90,15 @@ async function verify() {
     db.writeIndex.clear();
     await store(db, "foreign", q, "beta");
     await store(db, "private", q, "alpha", "session", "one");
+    const counters = async () => Object.fromEntries((await original(
+      "SELECT id, payload.accessCount AS accesses, retrieved_count FROM semiote:visible, semiote:foreign, semiote:private;",
+      {}, "unrelated",
+    ))[0].map(row => [row.id.id, [row.accesses ?? 0, row.retrieved_count ?? 0]]));
+    const beforeAccess = await counters();
+    await recordRecallAccess(db, "alpha", ["visible"], resolveProjectBoundaryFilter("other", "strict"));
+    assert.deepEqual(await counters(), beforeAccess);
+    await recordRecallAccess(db, "alpha", ["visible", "semiote:visible", "foreign", "private", "missing"], resolveScopeFilter("user"));
+    assert.deepEqual(await counters(), { ...beforeAccess, visible: beforeAccess.visible.map(n => n + 1) });
     // Keep two active partitions, touch the first again and force an
     // eviction. The second must miss, with no cross-user candidates.
     const limited = { embedded: true, query: db.query, vectorRows: stream, writeIndex: new CompactWriteIndex(5500) };

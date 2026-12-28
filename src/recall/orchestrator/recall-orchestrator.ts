@@ -75,6 +75,7 @@ import {
   getProjectStateForRecall,
   listContinuityMemoryHits,
 } from "../../storage/surreal/surreal-store.js";
+import { recordRecallAccess } from "../../storage/surreal/memory-crud-store.js";
 import { getProjectStateByProjectKey } from "../../storage/surreal/project-state-store.js";
 import {
   buildScopedCanonicalContext,
@@ -1304,13 +1305,7 @@ export async function orchestrateRecall(
     }
 
     if (accessTrackedIds.length > 0) {
-      const now = new Date().toISOString();
-      const trackedRefs = accessTrackedIds.map((id) => `semiote:${id.replace(/^semiote:/, "")}`);
-      db.query(
-        `UPDATE semiote SET payload.accessCount = (payload.accessCount ?? 0) + 1, payload.lastAccessedAt = $now, retrieved_count = (retrieved_count ?? 0) + 1, last_retrieved_at = <datetime>$now WHERE id INSIDE $ids;`,
-        { ids: trackedRefs, now },
-        "unrelated",
-      ).catch((err) => console.warn("runir-service: access tracking update failed:", err));
+      recordRecallAccess(db, uid, accessTrackedIds, scopeFilter).catch((err) => console.warn("runir-service: access tracking update failed:", err));
     }
 
     renderedText = markRecordedChanges(selected, renderedText, budgetTokens, await readKeptBothPairs(db, uid, selected, scopeFilter));
