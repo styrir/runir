@@ -83,20 +83,23 @@ describe("plugin packaging migration surfaces", () => {
       source: "./plugins/runir-claudecode",
     });
 
-    const hookCommands = Object.values(hooksManifest.hooks).flatMap((groups) =>
-      (groups as Array<{ hooks: Array<{ command: string }> }>).flatMap((group) => group.hooks.map((hook) => hook.command))
-    );
-    expect(hookCommands).toEqual(
-      expect.arrayContaining([
-        "${CLAUDE_PLUGIN_ROOT}/hooks/runir-opener.sh",
-        "${CLAUDE_PLUGIN_ROOT}/hooks/runir-recall.sh",
-        "${CLAUDE_PLUGIN_ROOT}/hooks/runir-capture.sh",
-        "${CLAUDE_PLUGIN_ROOT}/hooks/runir-session-end.sh",
+    // Each event, its matcher and its script. A script outside the plugin root keeps its
+    // full path here and fails the comparison.
+    const registered = Object.fromEntries(
+      Object.entries(hooksManifest.hooks).map(([event, groups]) => [
+        event,
+        (groups as Array<{ matcher?: string; hooks: Array<{ command: string }> }>).flatMap((group) =>
+          group.hooks.map((hook) => [group.matcher, hook.command.replace("${CLAUDE_PLUGIN_ROOT}/hooks/", "")])
+        ),
       ])
     );
-    for (const command of hookCommands) {
-      expect(command.includes("~/.claude/hooks")).toBe(false);
-    }
+    expect(registered).toEqual({
+      SessionStart: [["startup|resume|clear|compact", "runir-opener.sh"]],
+      UserPromptSubmit: [[undefined, "runir-recall.sh"]],
+      Stop: [[undefined, "runir-capture.sh"]],
+      StopFailure: [[undefined, "runir-capture.sh"]],
+      SessionEnd: [[undefined, "runir-session-end.sh"]],
+    });
   });
 
   it("activates project-scoped Codex companion hooks safely and idempotently", () => {
