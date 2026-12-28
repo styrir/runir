@@ -10,6 +10,7 @@ const CODEX_PLUGIN_ROOT = path.join(REPO_ROOT, "plugins/runir-codex");
 const CLAUDE_MANIFEST = path.join(CLAUDE_PLUGIN_ROOT, ".claude-plugin/plugin.json");
 const CLAUDE_MARKETPLACE = path.join(REPO_ROOT, ".claude-plugin/marketplace.json");
 const CLAUDE_HOOKS_MANIFEST = path.join(CLAUDE_PLUGIN_ROOT, "hooks/hooks.json");
+const CODEX_MANIFEST = path.join(CODEX_PLUGIN_ROOT, ".codex-plugin/plugin.json");
 const ACTIVATE_COMPANION = path.join(CODEX_PLUGIN_ROOT, "scripts/activate_companion_hooks.py");
 const VERIFY_COMPANION = path.join(CODEX_PLUGIN_ROOT, "scripts/verify_companion_hooks.py");
 
@@ -83,22 +84,22 @@ describe("plugin packaging migration surfaces", () => {
       source: "./plugins/runir-claudecode",
     });
 
-    // Each event with its matcher, hook type and full command.
+    // Each event with its matcher, hook type, full command and timeout.
     const registered = Object.fromEntries(
       Object.entries(hooksManifest.hooks).map(([event, groups]) => [
         event,
-        (groups as Array<{ matcher?: string; hooks: Array<{ type: string; command: string }> }>).flatMap((group) =>
-          group.hooks.map((hook) => [group.matcher, hook.type, hook.command])
+        (groups as Array<{ matcher?: string; hooks: Array<{ type: string; command: string; timeout?: number }> }>).flatMap((group) =>
+          group.hooks.map((hook) => [group.matcher, hook.type, hook.command, hook.timeout])
         ),
       ])
     );
     const root = "${CLAUDE_PLUGIN_ROOT}/hooks";
     expect(registered).toEqual({
-      SessionStart: [["startup|resume|clear|compact", "command", `${root}/runir-opener.sh`]],
-      UserPromptSubmit: [[undefined, "command", `${root}/runir-recall.sh`]],
-      Stop: [[undefined, "command", `${root}/runir-capture.sh`]],
-      StopFailure: [[undefined, "command", `${root}/runir-capture.sh`]],
-      SessionEnd: [[undefined, "command", `${root}/runir-session-end.sh`]],
+      SessionStart: [["startup|resume|clear|compact", "command", `${root}/runir-opener.sh`, undefined]],
+      UserPromptSubmit: [[undefined, "command", `${root}/runir-recall.sh`, undefined]],
+      Stop: [[undefined, "command", `${root}/runir-capture.sh`, undefined]],
+      StopFailure: [[undefined, "command", `${root}/runir-capture.sh`, undefined]],
+      SessionEnd: [[undefined, "command", `${root}/runir-session-end.sh`, 30]],
     });
   });
 
@@ -329,4 +330,12 @@ describe("plugin packaging migration surfaces", () => {
       hooksEnabled: false,
     });
   }, 30000);
+
+  it("keeps the Codex manifest honest about plugin-owned components", () => {
+    expect(existsSync(CODEX_MANIFEST)).toBe(true);
+    const manifest = parseJsonFile(CODEX_MANIFEST);
+    expect(manifest.skills).toBe("./skills/");
+    expect(existsSync(path.join(CODEX_PLUGIN_ROOT, manifest.skills))).toBe(true);
+    expect("hooks" in manifest).toBe(false);
+  });
 });

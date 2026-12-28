@@ -270,5 +270,9 @@
   "test/plugin-packaging.test.ts > plugin packaging migration surfaces > does not treat partial or miswired Codex hooks as installed": {
     "regression": "Decoy script names or a commented-out feature flag are reported as active capture although nothing is recorded.",
     "gap": "The user-scope activation check only feeds the verifier a correct install, so a looser path or flag match cannot turn it red."
+  },
+  "test/plugin-packaging.test.ts > plugin packaging migration surfaces > keeps the Codex manifest honest about plugin-owned components": {
+    "regression": "The Codex plugin manifest stops pointing at its bundled skills folder, or starts declaring hooks that the plugin installs through its companion script instead.",
+    "gap": "No collected case reads the Codex plugin manifest. The two scripts that read it check only its MCP servers and are not collected."
   }
 }
