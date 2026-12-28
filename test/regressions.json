@@ -254,5 +254,21 @@
   "src/__tests__/ranking-profile.test.ts > ranking-profile: equality with the removed constants (behavior-frozen) > STALE_SIGNALS.current_status === STALE_SIGNALS.session_opener (identical pattern set)": {
     "regression": "The session_opener stale patterns drift from the current_status ones, so the opener stops demoting memories that current-status recall demotes.",
     "gap": "No collected case reads the session_opener list. Cutting it to one pattern leaves every collected case passing."
+  },
+  "test/plugin-packaging.test.ts > plugin packaging migration surfaces > ships a native Claude plugin manifest and marketplace with plugin-root hook commands": {
+    "regression": "An installed Claude Code plugin loses or misdirects a lifecycle hook, and memory stops loading or saving without an error.",
+    "gap": "The session-end lifecycle case launches its script directly, so no collected case reads the registration that makes the host run any hook."
+  },
+  "test/plugin-packaging.test.ts > plugin packaging migration surfaces > activates project-scoped Codex companion hooks safely and idempotently": {
+    "regression": "Activating companion hooks in a project erases the hooks already there or duplicates the memory hooks on a rerun.",
+    "gap": "The Codex hook cases execute the hook programs themselves and never run the installer that rewrites a hooks file."
+  },
+  "test/plugin-packaging.test.ts > plugin packaging migration surfaces > verifies user-scoped Codex companion activation and reports the active mode": {
+    "regression": "After a global activation the verifier reports the wrong scope, sending the user to fix or reactivate a working setup.",
+    "gap": "No collected case runs the verifier, and the miswired-hooks case only expects the answer none, so scope selection goes unchecked."
+  },
+  "test/plugin-packaging.test.ts > plugin packaging migration surfaces > does not treat partial or miswired Codex hooks as installed": {
+    "regression": "Decoy script names or a commented-out feature flag are reported as active capture although nothing is recorded.",
+    "gap": "The user-scope activation check only feeds the verifier a correct install, so a looser path or flag match cannot turn it red."
   }
 }

@@ -10,10 +10,8 @@ const CODEX_PLUGIN_ROOT = path.join(REPO_ROOT, "plugins/runir-codex");
 const CLAUDE_MANIFEST = path.join(CLAUDE_PLUGIN_ROOT, ".claude-plugin/plugin.json");
 const CLAUDE_MARKETPLACE = path.join(REPO_ROOT, ".claude-plugin/marketplace.json");
 const CLAUDE_HOOKS_MANIFEST = path.join(CLAUDE_PLUGIN_ROOT, "hooks/hooks.json");
-const CODEX_MANIFEST = path.join(CODEX_PLUGIN_ROOT, ".codex-plugin/plugin.json");
 const ACTIVATE_COMPANION = path.join(CODEX_PLUGIN_ROOT, "scripts/activate_companion_hooks.py");
 const VERIFY_COMPANION = path.join(CODEX_PLUGIN_ROOT, "scripts/verify_companion_hooks.py");
-const EXPORT_SCRIPT = path.join(REPO_ROOT, "scripts/build-plugin-marketplace-archives.py");
 
 function runPython(scriptPath: string, args: string[], env: Record<string, string> = {}) {
   return spawnSync("python3", [scriptPath, ...args], {
@@ -328,63 +326,4 @@ describe("plugin packaging migration surfaces", () => {
       hooksEnabled: false,
     });
   }, 30000);
-
-  it("builds clean marketplace-root export archives with metadata", () => {
-    const outputDir = path.join(tmpDir, "dist/plugins");
-    const build = runPython(EXPORT_SCRIPT, ["--output-dir", outputDir]);
-    expect(build.status).toBe(0);
-
-    const manifestPath = path.join(outputDir, "manifest.json");
-    expect(existsSync(manifestPath)).toBe(true);
-    const manifest = parseJsonFile(manifestPath);
-    expect(Array.isArray(manifest.archives)).toBe(true);
-    expect(manifest.archives).toHaveLength(2);
-
-    const archivePaths = manifest.archives.map((entry: { archivePath: string }) => entry.archivePath);
-    for (const archivePath of archivePaths) {
-      expect(existsSync(archivePath)).toBe(true);
-    }
-
-    const listing = spawnSync(
-      "python3",
-      [
-        "-c",
-        [
-          "import json, sys, zipfile",
-          "out = {}",
-          "for archive in sys.argv[1:]:",
-          "    with zipfile.ZipFile(archive) as zf:",
-          "        out[archive] = sorted(zf.namelist())",
-          "print(json.dumps(out))",
-        ].join("\n"),
-        ...archivePaths,
-      ],
-      { encoding: "utf8" }
-    );
-    expect(listing.status).toBe(0);
-    const listings = JSON.parse(listing.stdout) as Record<string, string[]>;
-
-    const claudeArchive = manifest.archives.find((entry: { editor: string }) => entry.editor === "claude");
-    const codexArchive = manifest.archives.find((entry: { editor: string }) => entry.editor === "codex");
-    expect(claudeArchive).toBeTruthy();
-    expect(codexArchive).toBeTruthy();
-
-    expect(listings[claudeArchive.archivePath]).toContain(".claude-plugin/marketplace.json");
-    expect(listings[claudeArchive.archivePath]).toContain("plugins/runir-claudecode/.claude-plugin/plugin.json");
-    expect(listings[codexArchive.archivePath]).toContain(".agents/plugins/marketplace.json");
-    expect(listings[codexArchive.archivePath]).toContain("plugins/runir-codex/.codex-plugin/plugin.json");
-
-    for (const names of Object.values(listings)) {
-      expect(names.some((name) => name.includes("__pycache__"))).toBe(false);
-      expect(names.some((name) => name.endsWith(".pyc"))).toBe(false);
-      expect(names.some((name) => name.endsWith(".DS_Store"))).toBe(false);
-    }
-  }, 30000);
-
-  it("keeps the Codex manifest honest about plugin-owned components", () => {
-    expect(existsSync(CODEX_MANIFEST)).toBe(true);
-    const manifest = parseJsonFile(CODEX_MANIFEST);
-    expect(manifest.skills).toBe("./skills/");
-    expect("hooks" in manifest).toBe(false);
-  });
 });

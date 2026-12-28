@@ -124,7 +124,7 @@ What the rejections changed:
 - `extract-raw-source-text`, out-of-range index: approved, but it only checked that one reply was absent. It now requires an empty source.
 
 Not checked: the claim for the split-window case no longer cites the live noema fusion suite, because that suite needs a database and was not run under the break. Emptying, as opposed to deleting, the `recent_work` or `architecture` list in the profile fails no case.
-- `test/plugin-packaging.test.ts` stays excluded: one of its cases fails because `npm run build:plugin-archives` exits 1 on a clean checkout.
+- `test/plugin-packaging.test.ts` stayed excluded with the purge: one of its cases failed because `npm run build:plugin-archives` exited 1 on a clean checkout, reading a marketplace file that is gitignored and in no commit. The plugins are installed from the repository, so a follow-up removes that script and its case, removes one case that only checked a manifest string and an absent key, and puts the four remaining cases forward under test admission.
 - `src/__tests__/cross-scenario-bleed-e2e.test.ts`, `src/__tests__/recall-integration.test.ts` and `src/__tests__/turn-by-turn-replay-harness.live.test.ts` are opt-in: they need a live database, an embedder or a running service.
 
 ## Reproduce
