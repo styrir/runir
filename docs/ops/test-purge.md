@@ -105,7 +105,25 @@ Sources searched: the logs of all 62 failed CI runs of the 127 in that window, a
 The whole run took 217 s on the pull request against 156 s on main. That is not the container: the run started before main's run had saved its installed dependencies, so both test jobs ran `npm ci` (the log shows no cache found for the `modules-` key). Step times come from the run's job list, which is public at `https://api.github.com/repos/styrir/runir/actions/runs/52240456638/jobs`.
 
 Main's run on `aa741a74` did not record its cases: it ran the guard from `ec7049cb`, which predates recording. The first main push after it is the first that can.
-- 19 cases in five files no profile runs (`extract-raw-source-text`, `extraction-selectivity`, `memory-query-splitwindow`, `session-opener`, `ranking-profile`) check behaviour no collected case checks. Each failed under a deliberate break while the nearest collected case passed. Admitting them needs claims and an independent approval under [test admission](../agent-guidance/test-admission.md), so they were not admitted with the purge. A follow-up removes the five exclusions and adds a claim for each in `test/regressions.json`. Two of the 19, both in `ranking-profile`, had been judged config echoes; the admission review showed that deleting or thinning an intent's stale-signal list in the checked-in profile fails only those two, so they are put forward too.
+- 19 cases in five files no profile runs (`extract-raw-source-text`, `extraction-selectivity`, `memory-query-splitwindow`, `session-opener`, `ranking-profile`) check behaviour no collected case checks. Each failed under a deliberate break while the nearest collected case passed. Admitting them needs claims and an independent approval under [test admission](../agent-guidance/test-admission.md), so they were not admitted with the purge. A follow-up removes the five exclusions and adds a claim for each in `test/regressions.json`. Two of the 19, both in `ranking-profile`, had been judged config echoes; the admission review showed that deleting an intent's stale-signal list from the checked-in profile, or thinning the session-opener list, fails only those two, so they are put forward too.
+
+### Admission review of the 19 cases
+
+Reviewers that did not write the change checked each claim on their own runs: break the product code (or, for the two profile-file cases, the checked-in profile) so it gives the wrong result the claim states, see the case fail, see the collected suite still pass with the break in place, restore.
+
+| Round | Revision | Result |
+| --- | --- | --- |
+| 1 | `e18929ac` | 17 claims reviewed, 15 approved, 2 rejected |
+| 2 | `41ab22e2` | the 6 changed or new claims reviewed, 5 approved, 1 rejected with a tested fix |
+
+What the rejections changed:
+
+- `memory-query-splitwindow`: the case read only the argument passed to the merge, so clipping the merged result left it passing. It now also checks the size of the returned pool. Its fixture has no noema candidates, so it does not guard clipping inside the branches that merge active noema hits.
+- `session-opener`, typed directives: the claim named more directive kinds than the assertions on the next list cover. The claim now names action and avoid only.
+- `ranking-profile`, unset path: the result depended on `RUNIR_RANKING_PROFILES` in the shell. Pinning it to an empty string still passed when the default was changed to fall back to the checked-in profile, so the case now unsets the variable. The reviewer ran that fix: it passes with the variable unset, set to the checked-in profile and set to a missing path, and fails under four separate breaks.
+- `extract-raw-source-text`, out-of-range index: approved, but it only checked that one reply was absent. It now requires an empty source.
+
+Not checked: the claim for the split-window case no longer cites the live noema fusion suite, because that suite needs a database and was not run under the break. Emptying, as opposed to deleting, the `recent_work` or `architecture` list in the profile fails no case.
 - `test/plugin-packaging.test.ts` stays excluded: one of its cases fails because `npm run build:plugin-archives` exits 1 on a clean checkout.
 - `src/__tests__/cross-scenario-bleed-e2e.test.ts`, `src/__tests__/recall-integration.test.ts` and `src/__tests__/turn-by-turn-replay-harness.live.test.ts` are opt-in: they need a live database, an embedder or a running service.
 

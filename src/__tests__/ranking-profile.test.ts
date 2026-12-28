@@ -79,7 +79,7 @@ describe("ranking-profile: load + resolve", () => {
 
   it("loadRankingProfiles(undefined) returns a quiet empty map (path unset)", () => {
     // undefined takes the default parameter, which reads this variable.
-    vi.stubEnv("RUNIR_RANKING_PROFILES", "");
+    vi.stubEnv("RUNIR_RANKING_PROFILES", undefined);
     const map = loadRankingProfiles(undefined);
     expect(map.size).toBe(0);
     expect(resolveRankingProfile("owner")).toBe(EMPTY_PROFILE);
