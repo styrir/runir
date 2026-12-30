@@ -558,7 +558,8 @@ struct ReaderScriptTests {
         try write(Self.standInBuilder, to: mac.appendingPathComponent("scripts/build-companion.sh"))
         try write("#!/bin/zsh -f\nprint -r -- \"check-sqlite.sh $*\" >> @CALLS@\n", to: mac.appendingPathComponent("scripts/check-sqlite.sh"))
         let package = Self.scripts.deletingLastPathComponent()
-        for file in ["scripts/prepare-runir.sh", "scripts/release.zsh", ".gitignore", "Resources/Info.plist", "Resources/Companion-Info.plist"] {
+        for file in ["scripts/prepare-runir.sh", "scripts/release.zsh", "scripts/release-status.sh",
+                     ".gitignore", "Resources/Info.plist", "Resources/Companion-Info.plist"] {
             try files.copyItem(at: package.appendingPathComponent(file), to: mac.appendingPathComponent(file))
         }
         try Data("invented logo".utf8).write(to: mac.appendingPathComponent("Resources/AppIcon/logo-1024.png"))
@@ -641,6 +642,47 @@ struct ReaderScriptTests {
             #expect(info["CFBundleShortVersionString"] as? String == "2.0.0")
             #expect(info["CFBundleVersion"] as? String == "42")
         }
+    }
+
+    @Test func releaseStatusDistinguishesLegacyTaggedAndMismatchedBundles() throws {
+        let c = try checkout(listing: []), files = FileManager.default
+        let app = c.candidate, nested = app.appendingPathComponent("Contents/Helpers/Rúnir.app")
+        let tag = "v2.0.0-rc.1"
+        try git(["update-ref", "refs/remotes/origin/main", c.commit], in: c.mac, home: c.home)
+        try git(["tag", "-a", tag, "-m", "Candidate\n\nMac-Build: 42"], in: c.mac, home: c.home)
+        try git(["tag", "-a", "v2.0.0", "-m", "Stable\n\nMac-From: \(tag)"], in: c.mac, home: c.home)
+        // Sign private copies ad hoc. Even the conflicting pair must pass signature verification.
+        for bundle in [nested, app] {
+            let bin = bundle.appendingPathComponent("Contents/MacOS")
+            try files.createDirectory(at: bin, withIntermediateDirectories: true)
+            try files.copyItem(at: Self.program, to: bin.appendingPathComponent("sample"))
+        }
+        func inspect(build: String?) throws -> (status: Int32, said: String) {
+            for bundle in [nested, app] {
+                var info = ["CFBundleIdentifier": bundle == app ? "com.styrir.minni" : "com.styrir.runir.companion",
+                            "CFBundleExecutable": "sample", "CFBundlePackageType": "APPL", "RunirSourceCommit": c.commit,
+                            "CFBundleShortVersionString": bundle == app ? "0.2.0" : "0.1.0", "CFBundleVersion": "1"]
+                if let build {
+                    info["RunirReleaseTag"] = tag
+                    info["RunirReleaseChannel"] = "rc"
+                    info["CFBundleShortVersionString"] = "2.0.0"
+                    info["CFBundleVersion"] = bundle == app ? "42" : build
+                }
+                try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+                    .write(to: bundle.appendingPathComponent("Contents/Info.plist"))
+                let signed = try execute(URL(fileURLWithPath: "/usr/bin/codesign"), ["--force", "--sign", "-", bundle.path])
+                try #require(signed.status == 0, "\(signed.said)")
+            }
+            try #require(try execute(URL(fileURLWithPath: "/usr/bin/codesign"), ["--verify", "--deep", "--strict", app.path]).status == 0)
+            return try execute(c.mac.appendingPathComponent("scripts/release-status.sh"), [app.path], environment: ["HOME": c.home.root.path])
+        }
+        let legacy = try inspect(build: nil)
+        #expect(legacy.status == 0 && legacy.said.contains("untagged (app 0.2.0, companion 0.1.0)"))
+        let candidate = try inspect(build: "42")
+        #expect(candidate.status == 0 && candidate.said.contains("Mac: \(tag) (build 42)"))
+        #expect(candidate.said.contains("Same Mac build recorded for v2.0.0"))
+        let mismatch = try inspect(build: "43")
+        #expect(mismatch.status != 0 && !mismatch.said.contains("Mac: \(tag)"))
     }
 
     /// Plan behaviour 7: a checkout at the right commit with a file in it that is not committed is refused before anything is built.

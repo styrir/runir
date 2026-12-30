@@ -133,7 +133,7 @@ struct RunirCompanionApp: App {
             if testRun != nil { await Launch.exerciseQuit(capture) }
             #endif
         } catch {
-            openingProblem = IngestCoordinator.reason(error)
+            if !reads.hasStopped { openingProblem = IngestCoordinator.reason(error) }
         }
     }
 }
