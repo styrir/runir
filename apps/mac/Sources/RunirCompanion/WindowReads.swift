@@ -33,6 +33,7 @@ import RunirSources
     @ObservationIgnored private var isStoreDue = false
     @ObservationIgnored private var expiry: Task<Void, Never>?
     @ObservationIgnored private var following: Task<Void, Never>?
+    @ObservationIgnored private(set) var hasStopped = false
     /// Since when the reader has been asked without a break. Nobody can have been silent for longer.
     @ObservationIgnored private var began: ContinuousClock.Instant?
     /// Whose mark may keep the reader from writing.
@@ -60,7 +61,7 @@ import RunirSources
 
     /// Follows the reader until `stop()`. Waits for nothing.
     func start() {
-        guard following == nil else { return }
+        guard !hasStopped, following == nil else { return }
         began = .now
         following = Task {
             var isLooking = false
@@ -79,6 +80,7 @@ import RunirSources
     /// For quitting. Comes back when this window's own reader has ended, which merges the store's log. That takes a
     /// second at most, and it would end without this too.
     func stop() async {
+        hasStopped = true
         following?.cancel()
         expiry?.cancel()
         following = nil
@@ -204,7 +206,7 @@ import RunirSources
     /// Rúnir left, a reader has to make or upgrade it first, and this waits for that. Any other obstacle is thrown.
     func open(_ openStore: @escaping @Sendable (URL) throws -> ActivityStore?) async throws -> ActivityStore {
         defer { isWaitingForStore = false }
-        while true {
+        while !hasStopped {
             do {
                 // It can wait for whoever makes or upgrades the store just now.
                 if let store = try await opening({ [directory] in try openStore(directory) }) { return store }
@@ -213,6 +215,7 @@ import RunirSources
             start()
             try await Task.sleep(for: .milliseconds(100))
         }
+        throw CancellationError()
     }
 }
 

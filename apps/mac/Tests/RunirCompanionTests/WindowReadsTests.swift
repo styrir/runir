@@ -1026,6 +1026,23 @@ import TestSupport
         (try? FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent("activity.sqlite-wal").path)[.size] as? Int) ?? 0
     }
 
+    @Test func quittingWhileWaitingForTheFirstStoreEndsTheReader() async throws {
+        try session("first", made: 0, changed: 0)
+        let launch = TestRunLaunch.testRun(run), reads = reads(), capture = Launch.captureModel(launch)
+        let turns = try await Launch.window(launch, capture: capture)
+        // Keep the window waiting even after its reader has begun writing.
+        let opening = Task { try await Launch.coordinator(launch, capture: capture, turns: turns, reads: reads) { _ in nil } }
+        defer { opening.cancel() }
+        try await wait { reads.isWaitingForStore && logSize() > 32 }
+        let answer = await QuitPolicy.finish {
+            await QuitPolicy.stopForQuit(ingest: nil, capture: capture, settle: true, forced: true, openingReads: reads)
+        }
+        #expect(answer == .quit && logSize() == 0)
+        #expect(try await ReaderMonitor(directory: folder).sample(ping: false).held == false)
+        try await wait { !reads.isWaitingForStore }
+        await #expect(throws: CancellationError.self) { try await opening.value }
+    }
+
     /// A first read of the capture folder can take longer than quitting may. It ends after the items in hand, and only then
     /// the reader, which merges the log. The rest is read the next time.
     @Test func quittingDuringTheReadOfTheCaptureFolderEndsItInOrder() async throws {

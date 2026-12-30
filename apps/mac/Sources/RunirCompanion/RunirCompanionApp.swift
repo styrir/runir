@@ -82,6 +82,7 @@ struct RunirCompanionApp: App {
             .background(WindowChrome(isTestRun: testRun != nil))
             .task {
                 delegate.capture = capture
+                delegate.reads = reads
                 // Goes on if the window is closed and opened again meanwhile: there is one turn and one store.
                 guard !isOpening else { return }
                 isOpening = true
@@ -113,6 +114,7 @@ struct RunirCompanionApp: App {
         }
         do {
             let ingest = try await Launch.coordinator(launch, capture: capture, turns: turns, reads: reads)
+            guard !reads.hasStopped else { return }
             let recollection = RecollectionModel(ingest: ingest)
             self.recollection = recollection
             quickSearch = QuickSearch(ingest: ingest, defaults: testRun == nil ? .standard : nil) { id, search in
@@ -170,13 +172,16 @@ enum QuitPolicy {
     /// does with a problem that is `known`, to the owner who said to quit all the same: staying for that one would mean
     /// staying for good. Without it, what there is now is known.
     @MainActor static func stopForQuit(ingest: IngestCoordinator?, capture: CaptureModel?, settle: Bool,
-                                       forced: Bool = false, known: Set<String>? = nil) async -> AfterWork {
+                                       forced: Bool = false, known: Set<String>? = nil, openingReads: WindowReads? = nil) async -> AfterWork {
         let known = known ?? Set(capture?.quitProblems.map(\.id) ?? [])
         if settle, let capture {
             await capture.settle()
             if !forced, let problem = capture.quitProblems.first(where: { !known.contains($0.id) }) { return .stayAndTell(problem.text) }
         }
-        await ingest?.stop()
+        // The reader can be creating the first store before there is a coordinator.
+        // The coordinator may also have become ready while the capture jobs settled.
+        if let coordinator = ingest ?? capture?.coordinator { await coordinator.stop() }
+        else { await openingReads?.stop() }
         return .quit
     }
 }
@@ -204,6 +209,7 @@ enum QuitPolicy {
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Set by the window; asked before quitting so a running Forget is not cut off.
     var capture: CaptureModel?
+    var reads: WindowReads?
     /// Likewise, as soon as there is one.
     var turns: WindowTurn?
     private var quitSignals: QuitSignals?
@@ -321,7 +327,8 @@ enum QuitPolicy {
         isStopping = true
         Task {
             let answer = await QuitPolicy.finish {
-                await QuitPolicy.stopForQuit(ingest: ingest, capture: capture, settle: settle, forced: forced, known: known)
+                await QuitPolicy.stopForQuit(ingest: ingest, capture: capture, settle: settle, forced: forced, known: known,
+                                             openingReads: self.reads)
             }
             switch answer {
             case .quit: NSApp.reply(toApplicationShouldTerminate: true)
