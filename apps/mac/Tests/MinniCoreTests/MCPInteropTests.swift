@@ -3,12 +3,14 @@ import XCTest
 @testable import MinniCore
 
 final class MCPInteropTests: XCTestCase {
-    private func fixture() throws -> (MCPHandler, String) {
+    private func fixture(bundleInfo: [String: Any]? = nil) throws -> (MCPHandler, String) {
         let directory = try temporary(self)
         let store = try EventStore(directory:directory)
         let registry = try ConsumerRegistry(directory:directory)
         let (_, token) = try registry.add(client:"codex",provider:"openai",tiers:["summaries","raw"],local:false,termsNote:"Synthetic terms reviewed",reviewBy:Clock.iso(Clock.milliseconds()+86_400_000))
-        return (MCPHandler(store:store,registry:registry,config:MinniConfig()),token)
+        let handler = MCPHandler(store: store, registry: registry, config: MinniConfig(),
+                                 now: { Clock.milliseconds() }, systemTimeZone: { .current }, bundleInfo: bundleInfo)
+        return (handler, token)
     }
 
     private func post(_ handler: MCPHandler, _ token: String, _ message: Any) throws -> HTTPReply {
@@ -42,7 +44,7 @@ final class MCPInteropTests: XCTestCase {
     }
 
     func testInitializeEchoesSupportedVersions() throws {
-        let (handler,token) = try fixture()
+        let (handler,token) = try fixture(bundleInfo: ["RunirReleaseTag": "v2.3.4-rc.7", "CFBundleShortVersionString": "2.3.4"])
         for version in ["2025-06-18","2025-03-26"] {
             let reply = try post(handler,token,["jsonrpc":"2.0","id":"init","method":"initialize","params":["protocolVersion":version]])
             XCTAssertEqual(reply.status,200)
@@ -50,14 +52,16 @@ final class MCPInteropTests: XCTestCase {
             XCTAssertEqual(result["protocolVersion"] as? String,version)
             XCTAssertNotNil((result["capabilities"] as? [String:Any])?["tools"])
             XCTAssertEqual((result["serverInfo"] as? [String:Any])?["name"] as? String,"minni")
+            XCTAssertEqual((result["serverInfo"] as? [String:Any])?["version"] as? String, "2.3.4-rc.7")
         }
     }
 
     func testInitializeUnsupportedVersionReturnsLatest() throws {
-        let (handler,token) = try fixture()
+        let (handler,token) = try fixture(bundleInfo: ["CFBundleShortVersionString": "1.2.3"])
         let reply = try post(handler,token,["jsonrpc":"2.0","id":1,"method":"initialize","params":["protocolVersion":"2099-01-01"]])
         let result = try XCTUnwrap(object(reply)["result"] as? [String:Any])
         XCTAssertEqual(result["protocolVersion"] as? String,"2025-06-18")
+        XCTAssertEqual((result["serverInfo"] as? [String:Any])?["version"] as? String, "1.2.3")
     }
 
     func testGetWithoutContentLengthReturnsMethodNotAllowed() throws {
@@ -111,6 +115,7 @@ final class MCPInteropTests: XCTestCase {
         let initReply = try post(handler, token, ["jsonrpc": "2.0", "id": "init-desc", "method": "initialize", "params": ["protocolVersion": "2025-06-18"]])
         XCTAssertEqual(initReply.status, 200)
         let initResult = try XCTUnwrap(object(initReply)["result"] as? [String: Any])
+        XCTAssertEqual((initResult["serverInfo"] as? [String: Any])?["version"] as? String, "0.0.0-dev")
         let instructions = try XCTUnwrap(initResult["instructions"] as? String)
         XCTAssertTrue(instructions.localizedCaseInsensitiveContains("desktop"), "instructions must identify desktop screen/page/window recall")
         XCTAssertTrue(instructions.contains("timeline"), "instructions must route time-based questions to timeline")

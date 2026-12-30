@@ -203,6 +203,7 @@ private enum DeliveryAuthorityError: Error {
 }
 
 public final class MCPHandler: @unchecked Sendable {
+    private let serverVersion: String
     private let store: EventStore
     private let registry: ConsumerRegistry
     private let fallbackConfig: MinniConfig?
@@ -227,7 +228,13 @@ public final class MCPHandler: @unchecked Sendable {
             return TimeZone.current
         })
     }
-    init(store: EventStore, registry: ConsumerRegistry, config: MinniConfig?, now: @escaping @Sendable () -> Int64, systemTimeZone: @escaping @Sendable () -> TimeZone) {
+    init(store: EventStore, registry: ConsumerRegistry, config: MinniConfig?, now: @escaping @Sendable () -> Int64,
+         systemTimeZone: @escaping @Sendable () -> TimeZone, bundleInfo: [String: Any]? = Bundle.main.infoDictionary) {
+        if let tag = bundleInfo?["RunirReleaseTag"] as? String, tag.hasPrefix("v"), tag.count > 1 {
+            serverVersion = String(tag.dropFirst())
+        } else {
+            serverVersion = bundleInfo?["CFBundleShortVersionString"] as? String ?? "0.0.0-dev"
+        }
         self.now = now
         self.systemTimeZone = systemTimeZone
         self.store = store
@@ -398,7 +405,7 @@ public final class MCPHandler: @unchecked Sendable {
         case "initialize":
             let requested = (request["params"] as? [String:Any])?["protocolVersion"] as? String
             let version = requested.flatMap { ["2025-06-18","2025-03-26"].contains($0) ? $0 : nil } ?? "2025-06-18"
-            return (success(["protocolVersion":version,"capabilities":["tools":[:]],"serverInfo":["name":"minni","version":"0.2.0"],"instructions":Self.serverInstructions(canReadRaw: consumer.canReadRaw)]), nil)
+            return (success(["protocolVersion":version,"capabilities":["tools":[:]],"serverInfo":["name":"minni","version":serverVersion],"instructions":Self.serverInstructions(canReadRaw: consumer.canReadRaw)]), nil)
         case "ping": return (success([:]), nil)
         case "tools/list":
             let listedTools = Self.tools(canReadRaw: consumer.canReadRaw)
