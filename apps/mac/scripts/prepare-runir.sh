@@ -3,7 +3,8 @@
 # with its readers, is nested at Contents/Helpers/Rúnir.app. Both Info.plists carry the checkout's full commit as
 # RunirSourceCommit, put in before signing. It installs, launches and registers nothing, and there is no login list in it.
 #
-#   prepare-runir.sh --commit <full 40-hex commit> (--system-tools | --tools <folder>)
+#   prepare-runir.sh --commit <full 40-hex commit> [--release <tag>] (--system-tools | --tools <folder>)
+# --release names the annotated product tag with a Mac-Build trailer. Omit only for development.
 #
 # --commit is the commit recorded for this build elsewhere; the checkout must be at exactly it. --system-tools builds and
 # signs with the system's swift, security and codesign; --tools <folder> takes all three from that folder (for tests), by
@@ -15,7 +16,7 @@
 # The result is .build/candidate/Rúnir.app, made only when every check has passed.
 setopt no_xtrace err_exit no_unset pipe_fail extended_glob
 fail() { print -u2 -r -- "ERROR: $1"; exit 1 }
-usage() { print -u2 'Usage: prepare-runir.sh --commit <full 40-hex commit> (--system-tools | --tools <folder>)'; exit 2 }
+usage() { print -u2 'Usage: prepare-runir.sh --commit <full 40-hex commit> [--release <tag>] (--system-tools | --tools <folder>)'; exit 2 }
 
 # What is chosen at run time is kept here and taken out of what the programs below are given.
 fingerprint="${RUNIR_SIGNING_FINGERPRINT:-}" team="${RUNIR_SIGNING_TEAM:-}" keychain="${RUNIR_SIGNING_KEYCHAIN:-}"
@@ -26,10 +27,11 @@ zmodload zsh/parameter
 keep=(HOME USER LOGNAME TMPDIR PWD SHLVL)
 for name in ${(k)parameters[(R)*export*]}; do (( ${keep[(Ie)$name]} )) || unset -- "$name"; done
 
-commit= pinned_once= mode= tools=
+commit= pinned_once= mode= tools= release=
 while (( $# )); do
   case $1 in
     --commit) (( $# > 1 )) && [[ -z $pinned_once && -n $2 ]] || usage; pinned_once=1 commit=$2; shift ;;
+    --release) (( $# > 1 )) && [[ -z $release && -n $2 ]] || usage; release=$2; shift ;;
     --system-tools) [[ -z $mode ]] || usage; mode=system ;;
     --tools) (( $# > 1 )) && [[ -z $mode ]] || usage; mode=folder tools=$2; shift ;;
     *) usage ;;
@@ -69,6 +71,10 @@ pinned() {
 }
 pinned ''
 [[ ! -e .build && ! -L .build ]] || fail 'this checkout already has a build folder'
+if [[ -n $release ]]; then
+  source "$root/scripts/release.zsh"
+  read_mac_release "$release" "$commit" || fail 'expected a release tag at this commit with one positive Mac-Build number'
+fi
 
 # Signing: the one valid Apple Development identity in the keychain given, which must be the fingerprint given.
 [[ $fingerprint =~ '^[0-9A-Fa-f]{40}$' ]] || fail 'RUNIR_SIGNING_FINGERPRINT must be a full 40-hex fingerprint'
@@ -121,7 +127,16 @@ done
 plutil -insert CFBundleIconFile -string AppIcon -- "$plist"
 xml="$(plutil -convert xml1 -o - -- "$plist")" || fail 'the outer Info.plist cannot be read'
 [[ ${xml//<string>MinniApp<\/string>/} != *Minni* ]] || fail 'the outer Info.plist still says Minni'
-for bundle in $app $nested; do plutil -insert RunirSourceCommit -string "$commit" -- "$bundle/Contents/Info.plist"; done
+for bundle in $app $nested; do
+  plist="$bundle/Contents/Info.plist"
+  plutil -insert RunirSourceCommit -string "$commit" -- "$plist"
+  if [[ -n $release ]]; then
+    plutil -replace CFBundleShortVersionString -string "$release_version" -- "$plist"
+    plutil -replace CFBundleVersion -string "$release_build" -- "$plist"
+    plutil -insert RunirReleaseTag -string "$release" -- "$plist"
+    plutil -insert RunirReleaseChannel -string "$release_channel" -- "$plist"
+  fi
+done
 # Exactly these files and nothing else: no login list, no link.
 expected=(Contents/Info.plist Contents/MacOS/MinniApp Contents/MacOS/minni Contents/Resources/AppIcon.icns
   Contents/Resources/StatusTemplate.png Contents/Helpers/Rúnir.app/Contents/{Info.plist,Resources/AppIcon.icns,_CodeSignature/CodeResources}
@@ -167,9 +182,13 @@ check "$nested/Contents/MacOS/runir-reader-testrun" com.styrir.runir.companion.r
 check "$nested" com.styrir.runir.companion
 check "$app/Contents/MacOS/minni" com.styrir.minni.cli
 check "$app" com.styrir.minni
+if [[ -n $release ]]; then
+  read_mac_release "$release" "$commit" || fail 'release tag changed during preparation'
+fi
 for bundle in $app $nested; do
   stamp="$(plutil -extract RunirSourceCommit raw -o - -- "$bundle/Contents/Info.plist")" || fail 'a sealed commit cannot be read'
   [[ $stamp == "$commit" ]] || fail 'a sealed commit is not the one given'
+  [[ -z $release ]] || check_release_stamp "$bundle" "$release" || fail 'sealed release metadata differs from the tag'
 done
 pinned "$built"
 mv -- "$partial" "$candidate"

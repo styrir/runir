@@ -558,7 +558,7 @@ struct ReaderScriptTests {
         try write(Self.standInBuilder, to: mac.appendingPathComponent("scripts/build-companion.sh"))
         try write("#!/bin/zsh -f\nprint -r -- \"check-sqlite.sh $*\" >> @CALLS@\n", to: mac.appendingPathComponent("scripts/check-sqlite.sh"))
         let package = Self.scripts.deletingLastPathComponent()
-        for file in ["scripts/prepare-runir.sh", ".gitignore", "Resources/Info.plist", "Resources/Companion-Info.plist"] {
+        for file in ["scripts/prepare-runir.sh", "scripts/release.zsh", ".gitignore", "Resources/Info.plist", "Resources/Companion-Info.plist"] {
             try files.copyItem(at: package.appendingPathComponent(file), to: mac.appendingPathComponent(file))
         }
         try Data("invented logo".utf8).write(to: mac.appendingPathComponent("Resources/AppIcon/logo-1024.png"))
@@ -614,6 +614,33 @@ struct ReaderScriptTests {
         try reader.close()
         #expect(try execute(codesign, ["--verify", "--deep", "--strict", app.path], environment: environment).status != 0,
                 "the stand-in's verify rejects unsigned code inside")
+    }
+
+    @Test func aReleaseBuildSealsOnlyTheTagForThePinnedRevision() throws {
+        let c = try checkout(listing: [Self.developer])
+        let tag = "v2.0.0-rc.1"
+        let note = "Candidate\n\nMac-Build: 42"
+        try git(["tag", "-a", tag, "-m", note], in: c.mac, home: c.home)
+        try git(["tag", "-a", "v2.0.0-rc.01", "-m", note], in: c.mac, home: c.home)
+        try git(["tag", "-a", "v2.0.0", "-m", "No build"], in: c.mac, home: c.home)
+        try git(["commit", "-q", "--allow-empty", "-m", "Other revision"], in: c.mac, home: c.home)
+        try git(["tag", "-a", "v2.0.0-rc.2", "-m", note], in: c.mac, home: c.home)
+        try git(["switch", "-q", "--detach", c.commit], in: c.mac, home: c.home)
+        for invalid in ["v2.0.0", "v2.0.0-rc.01", "v2.0.0-rc.2"] {
+            #expect(try prepare(c, also: ["--release", invalid]).status != 0)
+        }
+        #expect(!c.built)
+        let result = try prepare(c, also: ["--release", tag])
+        try #require(result.status == 0, "\(result.said)")
+        for app in [c.candidate, c.candidate.appendingPathComponent("Contents/Helpers/Rúnir.app")] {
+            let data = try Data(contentsOf: app.appendingPathComponent("Contents/Info.plist"))
+            let info = try #require(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+            #expect(info["RunirSourceCommit"] as? String == c.commit)
+            #expect(info["RunirReleaseTag"] as? String == tag)
+            #expect(info["RunirReleaseChannel"] as? String == "rc")
+            #expect(info["CFBundleShortVersionString"] as? String == "2.0.0")
+            #expect(info["CFBundleVersion"] as? String == "42")
+        }
     }
 
     /// Plan behaviour 7: a checkout at the right commit with a file in it that is not committed is refused before anything is built.

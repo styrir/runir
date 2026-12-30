@@ -611,3 +611,6 @@ curl -X POST http://localhost:7700/memory/store \
 ## Release status
 
 **Stable 1.0.0** (2026-07-13, tag `v1.0.0`). See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
+Use the [release runbook](docs/release/README.md) to check an installed Mac build,
+cut an on-demand candidate, promote it or roll back.
