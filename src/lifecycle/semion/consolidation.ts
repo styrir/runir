@@ -199,18 +199,18 @@ export async function runConsolidationForScope(
     // Resolve every row to a comparable vector ONCE. Stored embeddings win;
     // embedText covers rows without one; rows that still fail are excluded
     // from dedup (nothing to compare) but counted for the log line.
-    const vectors = new Map<string, number[]>();
+    const vectors = new Map<string, ReturnType<typeof measureVector>>();
     let fallbackEmbedded = 0;
     let unembeddable = 0;
     for (const mem of allMemories) {
       if (Array.isArray(mem.embedding) && mem.embedding.length > 0) {
-        vectors.set(mem.id, mem.embedding);
+        vectors.set(mem.id, measureVector(mem.embedding));
         continue;
       }
       try {
         const computed = await embedText(mem.l2);
         if (Array.isArray(computed) && computed.length > 0) {
-          vectors.set(mem.id, computed);
+          vectors.set(mem.id, measureVector(computed));
           fallbackEmbedded++;
         } else {
           unembeddable++;
@@ -285,7 +285,7 @@ export async function runConsolidationForScope(
                 id: newer.id,
                 l2: newer.l2,
                 userId,
-                embedding: newerVec,
+                embedding: newerVec.values,
                 metadata: { inactive_reason: "consolidation-dedup" },
                 scope: scope,
                 writeSource: "session_summary",
@@ -612,16 +612,19 @@ async function logConsolidationRun(
   );
 }
 
-function cosineSimilarity(a: number[], b: number[]): number {
-  if (a.length !== b.length) return 0;
-  let dot = 0, normA = 0, normB = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    normA += a[i] * a[i];
-    normB += b[i] * b[i];
-  }
-  const denom = Math.sqrt(normA) * Math.sqrt(normB);
-  return denom === 0 ? 0 : dot / denom;
+function measureVector(values: number[]) {
+  let squared = 0;
+  for (let i = 0; i < values.length; i++) squared += values[i] * values[i];
+  return { values, norm: Math.sqrt(squared) };
+}
+
+function cosineSimilarity(a: ReturnType<typeof measureVector>, b: ReturnType<typeof measureVector>): number {
+  if (a.values.length !== b.values.length) return 0;
+  const denom = a.norm * b.norm;
+  if (denom === 0) return 0;
+  let dot = 0;
+  for (let i = 0; i < a.values.length; i++) dot += a.values[i] * b.values[i];
+  return dot / denom;
 }
 
 /**
